@@ -12,7 +12,7 @@ is back at the next start, whatever ended the test: a power-off, a crash, the OS
 | `xy-forever/open-xy-own/` | the owner's set: there only while the test's is in, or after a cut in a swap |
 | `xy-forever/open-xy-test/` | the test's set, as `xyf` sent it, then as the test left it: the next run sends only what changed |
 
-`target/menu/usb_menu_test_mods.cpp` swaps whole folders by renames, as a job (kind 4, the workspace's). Which folders are
+`target/menu/usb_menu_test_mods.cpp` swaps whole folders by renames, as a job (kind 4). Which folders are
 there says how far it got, so nothing records it and every step can run again after a cut.
 
 - **To the test**, the last step before the boot: only for a boot once of `xyf-dev` whose manifest says `loader: yes`, with

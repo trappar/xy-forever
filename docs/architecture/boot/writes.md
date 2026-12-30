@@ -19,7 +19,7 @@ four:
    default; a plan that keeps the default goes on in it to 3 (a delete opens two in all).
 2. A's own, for the state slot (`default_commit`: B checks the default in A's new scan). Only then is anything that
    depends on it removed: the journal, the firmware that ran.
-3. The journal's removal, the workspace, the plan's fingerprint. Closed before the boot.
+3. The journal's removal, the plan's fingerprint. Closed before the boot.
 4. The menu log's last lines.
 
 - Inside a window each file is closed before the next is touched, which puts it on flash: 1.2.1's yaffs flushes a file

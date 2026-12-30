@@ -532,10 +532,10 @@
   font-weight: inherit;
 }
 
-/* For owners: two rows of three cards, each led by a dot picture. */
+/* For owners: two wide cards above three, each led by a dot picture. */
 .home .cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(18px, 2.4vw, 36px);
   margin-top: 28px;
 }
@@ -547,6 +547,17 @@
 }
 .home .cards p {
   margin-top: 0.4em;
+}
+@media (width >= 820px) {
+  .home .cards article {
+    grid-column: span 2;
+  }
+  .home .cards article:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+  .home .cards article:nth-child(-n + 2) .picture {
+    aspect-ratio: 2 / 1;
+  }
 }
 
 /* For developers: the CLI. */

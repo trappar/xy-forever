@@ -28,7 +28,6 @@ it("follows the uninstall's stages by the OP-XY's lines, never back", () => {
     ['inputs', 'Checking OP-XY 1.2.1'],
     ['content', 'Restoring OP-XY 1.2.1 content'],
     ['content', 'Checking OP-XY 1.2.1 content'],
-    ['content', 'Restoring OP-XY 1.2.1 workspace'],
     ['finish', 'Checking os.ldr for OP-XY 1.2.1'],
     ['finish', 'Restoring OP-XY 1.2.1'],
     ['finish', 'Verifying OP-XY 1.2.1'],
@@ -39,6 +38,6 @@ it("follows the uninstall's stages by the OP-XY's lines, never back", () => {
   ];
   let at = 0;
   const stages = lines.map(([phase, detail]) => (at = uninstallStage(at, phase, detail)));
-  expect(stages).toEqual([0, 1, 2, 3, 4, 5, 6, 6, 7, 7, 8, 9, 10]);
+  expect(stages).toEqual([0, 1, 2, 3, 4, 5, 5, 6, 6, 7, 8, 9]);
   expect(uninstallStage(8, 'finish', 'Restoring OP-XY 1.2.1')).toBe(8);
 });

@@ -7,7 +7,7 @@
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
-#include "menu/usb_menu_workspace.hpp"
+#include "menu/usb_menu_rename_job.hpp"
 namespace usb_service {
 
 namespace mlg = xyf::menu_log;
@@ -240,10 +240,9 @@ U32 menu_log_flush(bool& opened) {
 void menu_log_jobs() {
     if (job_state == job_none) return;
     static const char* const kinds[5] = {"job", "content switch", "record write", "content adoption/cleanup",
-                                         "workspace swap"};
+                                         "renames"};
     const char* kind = kinds[job_kind < 5 ? job_kind : 0];
     if (job_kind == 1 && cslot().verify_stock) kind = "stock recovery";
-    if (job_kind == 4 && wslot().mods) kind = "mods swap";
     JobView v;
     job_view(v);
     char id[12];
@@ -251,7 +250,7 @@ void menu_log_jobs() {
     if (v.id != menu_log_job_id) {
         const char* what = job_kind == 1 ? cslot().job.target :
                            job_kind == 2 ? gslot().path :
-                           job_kind == 4 ? wslot().target :
+                           job_kind == 4 ? rename_name() :
                                            "";
         menu_log_add(false, "job", id, kind, what);
         menu_log_job_id = v.id;

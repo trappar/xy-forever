@@ -3,7 +3,6 @@ import { busyCause, patient } from './busy.ts';
 import type { Client, CallOptions, DirEntry, TransferOptions } from './client.ts';
 import { isXyfError, orMissing } from './errors.ts';
 import { LIBRARY_ROOT, TMP_ROOT, XYF_ROOT } from './paths.ts';
-import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
 const ROOT = XYF_ROOT,
   TMP = TMP_ROOT;
 
@@ -15,7 +14,6 @@ const SWAP = /^(.+)\.(?:old|new)$/;
 const EARLIER_SWAP = /^((?:pkg-v1|rename)-[0-9a-f]{16})-old$/;
 /** How long reading the library waits for the package session a cut client left: the OP-XY ends it after 10 s. */
 const ABANDONED_MS = 12_000;
-const WORKSPACES = '/fat32/xy-forever/workspaces';
 
 /** A new entry's id from its name: `user-` and the name's letters and digits, made unique among taken. */
 export function userId(name: string, taken: Iterable<string>): string {
@@ -155,8 +153,7 @@ export class PackageSession {
   }
   /**
    * The entry an earlier client's swap was of: the one its name gives, if that is in the library, or if it is missing
-   * there and the OP-XY knows it (its saved setup, the open project's record or a parked project). Else null: a name
-   * can have changed since.
+   * there and in the OP-XY's saved setup. Else null: a name can have changed since.
    */
   private async earlierId(folders: readonly string[], library: ReadonlySet<string>): Promise<string | null> {
     for (const folder of folders) {
@@ -164,9 +161,7 @@ export class PackageSession {
       if (!name) continue;
       const id = userId(name, []);
       if (library.has(id)) return id;
-      for (const record of ['config.json', 'workspace-state.json'])
-        if ((await this.text(`${ROOT}/${record}`)).includes(`"${id}"`)) return id;
-      return (await this.entries(WORKSPACES)).some((entry) => entry.name === id) ? id : null;
+      return (await this.text(`${ROOT}/config.json`)).includes(`"${id}"`) ? id : null;
     }
     return null;
   }
@@ -259,24 +254,6 @@ export class PackageSession {
     await this.rename(`${target}.new`, target);
     await this.erase(`${target}.old`);
   }
-  private async workspaceActive(entryId: string): Promise<boolean> {
-    for (const suffix of ['', '.old']) {
-      try {
-        await this.command(1);
-        const raw = await this.client.readFile(`${ROOT}/workspace-state.json${suffix}`, this.options);
-        const rec = parseRecord(raw, WORKSPACE_STATE_SCHEMA);
-        if (!rec) return false;
-        const state = rec['state'];
-        if (state === 'active') return rec['entry'] === entryId;
-        if (state === 'parking') return rec['from'] === entryId;
-        if (state === 'restoring') return rec['to'] === entryId;
-        return false;
-      } catch {
-        // missing file: try .old or treat as absent
-      }
-    }
-    return false;
-  }
   async remove(target: string): Promise<void> {
     const scratch = await this.scratch();
     await this.command(1);
@@ -284,18 +261,6 @@ export class PackageSession {
     await this.command(1);
     await this.client.renamePath(target, scratch, this.options);
     await this.erase(scratch);
-    const fwPrefix = `${ROOT}/firmware/`;
-    if (target.startsWith(fwPrefix)) {
-      const id = target.slice(fwPrefix.length);
-      if (id && !id.includes('/') && !(await this.workspaceActive(id))) {
-        const wsPath = `${WORKSPACES}/${id}`;
-        try {
-          if (await remoteTree(this.client, wsPath, this.options)) await this.erase(wsPath);
-        } catch {
-          // /fat32 unavailable: never fail firmware removal
-        }
-      }
-    }
   }
 }
 

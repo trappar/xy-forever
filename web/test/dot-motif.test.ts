@@ -41,20 +41,6 @@ const sizes = [
   [17, 13],
 ] as const;
 
-it('brings the first work in progress back exactly as it was left, then adds to it', () => {
-  for (const [cols, rows] of sizes) {
-    const draw = frame('workspace', cols, rows);
-    const orange = (t: number) => draw(t).map((row) => row.map(([o]) => o));
-    const lit = (t: number) =>
-      orange(t)
-        .flat()
-        .filter((o) => o > 0.9).length;
-    expect(orange(4000), `${cols}x${rows}`).not.toEqual(orange(2400));
-    expect(orange(7600), `${cols}x${rows}`).toEqual(orange(2400));
-    expect(lit(8000)).toBeGreaterThan(lit(7600));
-  }
-});
-
 it('undoes the changes one at a time and ends exactly as it began', () => {
   for (const [cols, rows] of sizes) {
     const draw = frame('undo', cols, rows);

@@ -6,7 +6,7 @@
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_recovery.hpp"
-#include "menu/usb_menu_workspace.hpp"
+#include "menu/usb_menu_rename_job.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_pack_import.hpp"
@@ -62,7 +62,7 @@ void job_view(JobView& v) {                                             // as jo
         return;
     }
     if (job_kind == 3) return adopt_view(v);                             // the stock entry's adoption
-    if (job_kind == 4) return workspace_view(v);                         // workspace swapper
+    if (job_kind == 4) return rename_view(v);
     if (job_kind) {                                                      // a content switch (its own id)
         const ContentSlot& c = cslot();
         v.state = job_state;

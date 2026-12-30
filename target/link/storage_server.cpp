@@ -4,7 +4,6 @@
 #include "spans/span_check.hpp"
 #include "link/storage_server.hpp"
 #include "boot/converge.hpp"
-#include "content/workspace.hpp"
 #include "platform/cold_heap.hpp"
 #include "platform/clock.hpp"
 #include "menu/usb_menu.hpp"
@@ -78,15 +77,6 @@ uint32_t own_area(const char* path) {
         if (!word[k]) return 0;
     }
     return root;
-}
-bool workspace_mkdir_allowed(const char* path) {
-    return valid_path(path) && xyf::workspace::mkdir_allowed(path) && valid_change_path(path, file_engine::op_mkdir);
-}
-bool workspace_rmdir_allowed(const char* path) {
-    return valid_path(path) && xyf::workspace::rmdir_allowed(path) && valid_change_path(path, file_engine::op_rmdir);
-}
-bool workspace_file_allowed(const char* path) {
-    return valid_path(path) && xyf::workspace::file_allowed(path) && valid_change_path(path, file_engine::op_unlink);
 }
 bool valid_change_path(const char* path, file_engine::Operation op) {
     return write_root(path) && file_engine::decide_engine(op, path) == file_engine::allow;

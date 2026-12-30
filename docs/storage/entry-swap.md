@@ -29,15 +29,14 @@ session: the OP-XY drops a cut client's after 10 s without a file or session req
 still held then is another client's, which is left alone. An add that finds
 in its own session that an entry came back stops and asks to be run again.
 
-The startup choice, the content's record and the parked workspace go by the id and are not touched. A menu that *starts* while the entry
+The startup choice and the content's record go by the id and are not touched. A menu that *starts* while the entry
 is away drops its delete mark, as for any name it can't find; updates take the mark off before they begin.
 
 ## Earlier clients
 
 npm up to 0.4.0 and xyf up to 0.4.1 kept the old package in `tmp/pkg-v1-<token>-old` (a rename on the website:
 `tmp/rename-<token>-old`), where neither they nor the OP-XY spare it. A client of today puts one back if it comes before the
-OP-XY's sweep: when the id its name gives is missing in the library and known to the saved setup, the workspace record or a parked
-workspace. Else it leaves it alone.
+OP-XY's sweep: when the id its name gives is missing in the library and known to the saved setup. Else it leaves it alone.
 
 They erase neither `.old` nor `.new`, but take them for firmwares, which the OP-XY can't start. The next current client
 ends the swap.

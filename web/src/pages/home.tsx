@@ -209,11 +209,6 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
     line: 'Drop a pack on this site and press m4. Turn packs on or off whenever you like; every firmware shares them.',
   },
   {
-    motif: 'workspace',
-    title: 'Pick up where you left off',
-    line: 'Each firmware keeps its own work in progress. Your saved projects are shared by all of them.',
-  },
-  {
     motif: 'storages',
     title: 'Access all your files',
     line: 'Browse, upload, and download files from both system and user storage, directly in your browser.',

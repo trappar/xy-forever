@@ -69,7 +69,7 @@ struct GarbageIo : ContentIo {
 };
 
 // ---- B's job slot: the state every job shares (the region, the busy gate, tmp/'s sweep, the idle collector) -----
-// A content switch, the config job, an adoption, a workspace swap and the uninstall run in XYF_JOB_REGION
+// A content switch, the config job, an adoption, a rename job and the uninstall run in XYF_JOB_REGION
 // (cold_layout.hpp: 8 MiB on B), each with its own slot after this one (usb_menu_content.cpp and the rest). One job
 // at a time; while it runs, a request the busy rule refuses answers busy (busy_refuses, storage_held).
 // Every file call is one bounded file-client request. The boot sweep removes tmp/'s leftovers (sweep_step) and then
@@ -189,7 +189,7 @@ void save_lap(U32 part);
 void content_pump();
 void config_pump();
 void adopt_pump();
-void workspace_pump();
+void rename_pump();
 void job_pump();
 }
 #endif

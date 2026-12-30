@@ -44,7 +44,7 @@ def _call(dev, kind, payload):
 
 
 def read(dev):
-    """(status, fields or None) of settings.get: power_on, usb, confirm, saver, workspaces (value numbers), newer, saving."""
+    """(status, fields or None) of settings.get: power_on, usb, confirm, saver (value numbers), newer, saving."""
     code, body = _call(dev, P.ids.SETTINGS_GET, struct.pack('<I', 1))
     _, f = P.decode_reply(P.ids.SETTINGS_GET, struct.pack('<I', code) + body)
     if code or f is None:
@@ -85,7 +85,6 @@ def help_text():
     """Every setting and its values, for --help: name, then each value's word and what it does."""
     rows = []
     for s in SETTINGS:
-        note = ' %s%s: %s' % (s['label'][0].upper(), s['label'][1:], s['note']) if s['note'] else ''
-        rows.append('%s (%s): %s%s' % (s['name'], s['label'], s['doc'], note))
+        rows.append('%s (%s): %s' % (s['name'], s['label'], s['doc']))
         rows.append('  ' + ', '.join(v['word'] + (' (%s)' % v['doc'] if v['doc'] else '') for v in s['values']))
     return '\n'.join(rows)

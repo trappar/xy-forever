@@ -6,7 +6,7 @@
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_content.hpp"
-#include "menu/usb_menu_workspace.hpp"
+#include "menu/usb_menu_rename_job.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_mtp_session.hpp"
@@ -223,7 +223,7 @@ extern const char job_tmp[] = "/yaffs2/xy-forever/tmp";
 static_assert(sizeof(JobSlot) <= job_slot_bytes, "the job's state fits before its work region");
 volatile U32 job_state XYF_DATA = job_none;
 volatile U32 job_counter XYF_DATA = 0;
-volatile U32 job_kind XYF_DATA = 0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 workspace swap, uninstall_kind
+volatile U32 job_kind XYF_DATA = 0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 renames, uninstall_kind
 volatile U32 job_usb XYF_DATA = 0; // the job was started over USB
 // the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
 // plan runs) and the step's label. Every job.status reply ends with it (job_status_reply).
@@ -442,8 +442,7 @@ U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 kept) { //
     for (U32 i = 0; i != name; ++i) t.path[n + 1 + i] = char(entry[6 + i]);
     t.path[n + 1 + name] = 0;
     if (uninstall) {
-        if ((!inside(t.path, "/yaffs2/xy-forever") && !inside(t.path, "/yaffs2/open-xy") &&
-             !inside(t.path, "/fat32/xy-forever/workspaces")) ||
+        if ((!inside(t.path, "/yaffs2/xy-forever") && !inside(t.path, "/yaffs2/open-xy")) ||
             !storage_server::valid_write_path(t.path))
             return tree_failed;
     } else if (!tmp_ok(t.path)) return tree_failed;
@@ -801,7 +800,7 @@ void job_pump() {
     if (job_kind == uninstall_kind) return; // uninstall_turn owns the outer job
     if (job_kind == 2) return config_pump(); // the config job
     if (job_kind == 3) return adopt_pump(); // the stock entry's adoption
-    if (job_kind == 4) return workspace_pump(); // workspace swapper
+    if (job_kind == 4) return rename_pump();
     if (job_kind) return content_pump();
 }
 }

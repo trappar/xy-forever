@@ -6,7 +6,7 @@
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
-#include "menu/usb_menu_workspace.hpp"
+#include "menu/usb_menu_rename_job.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_pack_plan.hpp"
@@ -431,7 +431,7 @@ void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
     if (length == 4 && uninstall_owned()) return uninstall_status(seq, want);
     if (length == 4 && job_kind == 2) return config_status(seq, want);
     if (length == 4 && job_kind == 3) return adopt_status(seq, want);
-    if (length == 4 && job_kind == 4) return workspace_status(seq, want);
+    if (length == 4 && job_kind == 4) return rename_status(seq, want);
     if (length == 4 && job_kind) return content_status(seq, want);
     uint8_t* p = files;
     const U32 code = length != 4 ? P::s_bad_request : P::s_not_found; // no job runs or ran

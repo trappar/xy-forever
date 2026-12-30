@@ -72,12 +72,9 @@ changing anything. If one is damaged, it stops, says so and shows what it can re
 - **There is no OS to restore** means uninstall can’t proceed. You can keep using XY Forever
   and [add missing recovery files](website.md#stock-recovery) later.
 
-Back up anything you want to keep before uninstalling. You keep your projects,
-active sound packs and the workspace of the restored OS. You lose other
-firmware, parked workspaces, disabled packs, queued uploads and edited factory
-files kept in `xy-forever/edited-121/`. To back up the parked workspaces, copy
-`xy-forever/workspaces/` from user storage using Files on the website or MTP
-from the menu.
+Back up anything you want to keep before uninstalling. You keep your projects and
+active sound packs. You lose other firmware, disabled packs, queued uploads and
+edited factory files kept in `xy-forever/edited-121/`.
 
 Keep the OP-XY powered until it restarts. If power is lost before the new OS takes over, hold PLAY at
 power-on to return to XY Forever and retry. After the OS takes over, a power

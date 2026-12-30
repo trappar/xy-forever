@@ -46,11 +46,6 @@ struct Info {
 // "/fat32" is the volume's root: true when path is it or below it (rest: FatFs's path, from its first '/';
 // "" for the root itself).
 bool local_path(const char* path, const char*& rest);
-// the only /fat32 paths A's own code (boot-time workspace convergence) may use, matched without ASCII case
-// (FAT's names are not cased): /fat32/projects/workspace.xy, workspace.oxy and workspace@players.oxy (the OS's open
-// workspace) and anything below /fat32/xy-forever/workspaces/ (the parked ones). MTP is not bound by it: the user
-// storage is the whole volume.
-bool convergence_path(const char* path);
 // The volume's sector calls; unmounts first. No call reaches storage before attach.
 void attach(const SectorIo& io);
 // Closes every file and folder (flushing written files), then unmounts. Nothing is written after it.
@@ -77,6 +72,9 @@ int remove_folder(const char* path);                     // an empty folder only
 // new entry is written before the old one is removed, so a power cut between them leaves both names on the
 // same clusters (docs/hardware/fat32.md); never neither.
 int rename(const char* from, const char* to);
+// Ends a rename cut there: from's name goes, its clusters stay to's. e_exist when they are two files: other clusters, or
+// one written since (other sizes).
+int end_rename(const char* from, const char* to);
 // sector_bytes, the volume's data sectors, the free ones (FSINFO's count, else one scan of the whole FAT, 8 MiB
 // at most; 0 in the read-only build).
 int space(uint32_t& sector_bytes, uint32_t& sectors, uint32_t& free_sectors);

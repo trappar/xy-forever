@@ -101,7 +101,7 @@ const char* install_note();
 const char* version_label();
 const char* image_label();
 // b: the menu's state (mods_io.cpp). job_view: the running or last job as job.status sees it (state 0 none,
-// 1 running, 2 ended; a content switch, the config job, an adoption, a workspace swap, the uninstall). page_serving: is A
+// 1 running, 2 ended; a content switch, the config job, an adoption, a rename job, the uninstall). page_serving: is A
 // XY Forever's file engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the menu's reads.
 // page_busy: a job owns the slot or its write window is closing: the menu sends no storage request then (no request;
 // A's handles are gone after the window). It only asks (the menu polls it every frame); page_claim asks as work
@@ -237,10 +237,6 @@ uint32_t os_version_store(const char* text);
 // the first start's setup record (converge.hpp setup_path): "state=running", or with done "state=done",
 // replaced as config.json is (the config job, no default change; status as config_store).
 uint32_t setup_store(bool done);
-// per-firmware workspace swapping (usb_menu_workspace.cpp). workspace_swap starts the swap job for target;
-// workspace_needs_swap checks if workspaces is enabled and workspace-state.json does not match id.
-uint32_t workspace_swap(const char* target);
-bool workspace_needs_swap(const char* id);
 // the mods of a build tried once (usb_menu_test_mods.cpp). test_mods_in: they are in the place of the owner's.
 // test_mods_swap starts the job that puts the owner's back, then with test the test's in; not_found: nothing to do.
 bool test_mods_in();

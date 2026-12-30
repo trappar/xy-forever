@@ -33,7 +33,6 @@ SWAP = re.compile(r'(.+)\.(?:old|new)\Z')
 EARLIER_SWAP = re.compile(r'((?:pkg-v1|rename)-[0-9a-f]{16})-old\Z')
 # How long reading the library waits for the package session a cut client left: the OP-XY ends it after 10 s.
 ABANDONED_S = 12
-WORKSPACES = '/fat32/xy-forever/workspaces'
 READ_LIMIT = 64 * 1024 * 1024 + P.ids.MAX_READ
 
 
@@ -287,8 +286,7 @@ class Session:
 
     def earlier_id(self, folders, library):
         """The entry an earlier client's swap was of: the one its name gives, if that is in the library, or if it is
-        missing there and the OP-XY knows it (its saved setup, the open project's record or a parked project). Else
-        None: a name can have changed since."""
+        missing there and in the OP-XY's saved setup. Else None: a name can have changed since."""
         for folder in folders:
             with contextlib.suppress(ValueError):
                 record = self.read(folder + '/' + package_records.NATIVE, optional=True)
@@ -298,10 +296,8 @@ class Session:
                 entry = user_id(name, ())
                 if entry in library:
                     return entry
-                for known in ('config.json', 'workspace-state.json'):
-                    if b'"%s"' % entry.encode() in (self.read(ROOT + '/' + known, optional=True) or b''):
-                        return entry
-                return entry if entry in self.names(WORKSPACES) else None
+                known = self.read(ROOT + '/config.json', optional=True) or b''
+                return entry if b'"%s"' % entry.encode() in known else None
         return None
 
     def scratch(self):

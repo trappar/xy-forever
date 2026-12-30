@@ -134,8 +134,6 @@ class Startup(I.PackSetup):
         self.until(lambda: len(ended()) > before, 'the plain power-on', 100)
         self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
         # a later start, nothing left to apply: home's row asks for one, m4 boots nothing, knob 2 picks there
-        # workspaces off: else m4 has the workspace to swap first
-        (self.root / 'xy-forever/settings.json').write_bytes(sim.settings_text(confirm=False, workspaces=False))
         self.menu_again()
         row = lambda: self.lines('menu: home row: ')[-1].split(';')[0]
         self.assertEqual(row(), 'choose a firmware pending=0')
@@ -259,12 +257,11 @@ class RanDeleted(I.PackSetup):
         self.deleted_next(self.boot())
 
     def test_a_cut_before_its_delete_keeps_its_mark(self):
-        """The power cut once the settings are saved, before A's delete: the record kept A's mark, so the power-on's
-        plan deletes it. The cut comes right after the plan's seventh rename, whatever the host's pace: the four the
-        content's facts are put with, the record's, the save-time log's, then workspace-state.json's, the last of the
-        step (A's delete renames next)."""
-        self.marked(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', 7)))
-        self.until(lambda: self.sim.status()['cuts'], 'the cut', 10)
+        """The power cut once the settings and the new default are saved, before A's delete: the record kept A's mark,
+        so the power-on's plan deletes it."""
+        self.ran_marked()
+        self.until(lambda: self.slots()[-1][1] == STOCK, 'the new default saved', 1)
+        self.sim.control('cut')
         self.dev.t.close()
         self.sim.set('hold_clock', 0)
         self.assertTrue((self.root / 'xy-forever/firmware' / SLOT).exists())

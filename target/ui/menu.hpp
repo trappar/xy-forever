@@ -124,7 +124,6 @@ struct State {
     // refusal_disk, why the packs to unpack do not fit (every boot that applies changes is refused): the
     // row's PLAY then says it (note) and nothing starts.
     bool pending;
-    bool workspace_due; // set by the caller while SHIFT is held on home: m4 would swap the workspace first
     // unchosen: a setup is saved, a firmware could start and none is chosen: home's row and boot_label are
     // continue_label, and m4 never boots.
     bool unchosen;
@@ -303,9 +302,7 @@ void start(State& state, const catalog::Catalog* catalog);
 void rescan(State& state, const catalog::Catalog* catalog);
 // SHIFT + m4 on home does something (its label "apply"): m4 would change something before the boot, and the status
 // line offers no undo. (picked, mods_edited: a firmware picked, a mod turned, not taken yet.)
-inline bool applies(const State& s) {
-    return !s.undo_offer && (s.pending || s.workspace_due || s.picked[0] || s.mods_edited);
-}
+inline bool applies(const State& s) { return !s.undo_offer && (s.pending || s.picked[0] || s.mods_edited); }
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);
 // Label of a main-menu row ("content").

@@ -1,6 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): The content switch and config jobs; durable content intent (menu/service startup).
 #include "menu/usb_menu_content.hpp"
-#include "menu/usb_menu_workspace.hpp"
+#include "menu/usb_menu_rename_job.hpp"
 #include "menu/usb_menu_recovery.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "content/stock_recovery.hpp"
@@ -598,6 +598,8 @@ void recovery_turn() {
     ContentSlot& c = cslot();
     if (!recovery_scan) {
         if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok) return;
+        parked_turn();
+        if (job_state == job_busy) return;
         c.io.link = 0;
         xj::begin(c.intent_file);
         recovery_scan = 1;

@@ -541,7 +541,6 @@ def product_previews(lib, fb, out=None, small=None):
         ('link', b'', b"Storage doesn't answer.", b'Turn the OP-XY off and on, then uninstall.', b''),
         ('files', b'', b"Can't restore OP-XY 1.2.1's files.", b'Boot first, then uninstall.', b''),
         ('content', b'', b"The last content change isn't finished.", b'Boot first, then uninstall.', b''),
-        ('workspace', b'', b"Can't restore the workspace.", stays, b''),
         ('install', b'', b"Can't install OP-XY 1.2.1.", stays, b''),
         ('again', b'', b"The OP-XY can't start as it is.", b'', b'Do not turn off, uninstall again.'),
         (

@@ -29,7 +29,6 @@ enum SaveStage : uint32_t {
     sv_once_mark, // a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
     sv_factory,
     sv_recovery,
-    sv_workspace, // per-firmware workspace swap for sv.target
     sv_version, // firmware.version says sv.target's
     sv_mods, // Open-XY's mods switched in its settings.json, after the pack steps
     sv_mods_saving,
@@ -57,11 +56,10 @@ struct Save {
     uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
     uint32_t migrated, verified, waiting; // waiting: no factory set saved, so no firmware import in this plan
     uint32_t unsaved, import_job; // why_import: no factory set saved yet; its import's job (0: not started)
-    uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
-    uint32_t tm_done; // the same for the mods of a build tried once
+    uint32_t tm_done; // the mods swapped (or not to be) for this converge sequence
     uint32_t os_done, os_marked; // firmware.version the same; a boot once's: no fingerprint while it is another's
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
-    // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
+    // until the switch has made another the default (the record); held, no switch: it stays marked
     uint32_t late, held;
     // the deleted packs' cleanup in this sequence: 1 before the packs are read again (space for them), 2 done
     uint32_t freed;
@@ -180,8 +178,7 @@ uint32_t fail_code(uint32_t code, const char* a, const char* b = "", const char*
 static const char unread_content[] = "Can't read the content.",
                   no_setup[] = "The setup can't start: the next start tries again.",
                   unsaved_packs[] = "Can't save the content packs.", unsaved_mods[] = "Can't save the mods.",
-                  no_answer[] = "Storage doesn't answer.", no_workspace[] = "Can't switch the workspace.",
-                  no_test_mods[] = "Can't switch to the other mods.",
+                  no_answer[] = "Storage doesn't answer.", no_test_mods[] = "Can't switch to the other mods.",
                   unsaved_factory[] = "Can't save the factory content.",
                   goes_on[] = "Stopped: the next start goes on from here.";
 // STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
@@ -1195,18 +1192,6 @@ uint32_t mark() {
     if (usb_menu::mark_store(want, n) != s_ok) return 1;
     return job_begin(sv_marking);
 }
-// The workspace swap for sv.target, once: ws_done at once when workspaces are off, else sv_workspace after its job.
-uint32_t workspace_step() {
-    if (!usb_menu::settings_load()) return moved(false);
-    if (!usb_menu::settings().workspaces) {
-        sv.ws_done = 1;
-        return 0;
-    }
-    const uint32_t code = usb_menu::workspace_swap(sv.target);
-    if (code == xyf::usbp::s_busy) return moved(false);
-    if (code != s_ok) return fail_code(code, no_workspace);
-    return job_begin(sv_workspace);
-}
 // firmware.version for sv.target, once: os_done at once when it says that already, else sv_version after its job. Written
 // or not, it boots. A boot once ends the fingerprint first: the next plain power-on then puts the default's back.
 uint32_t version_step() {
@@ -1241,8 +1226,6 @@ uint32_t test_mods_step() {
 }
 // What a boot of sv.target needs besides its content. False: a step of it runs (draw: as pump).
 bool boot_ready(uint32_t& draw) {
-    if (sv.target[0] && !sv.ws_done) draw = workspace_step();
-    if (sv.target[0] && !sv.ws_done) return false;
     if (sv.target[0] && !sv.os_done) draw = version_step();
     if (sv.target[0] && (!sv.os_done || sv.stage == sv_version)) return false;
     if (sv.target[0] && !sv.tm_done) draw = test_mods_step();
@@ -1452,14 +1435,6 @@ uint32_t converge_follow() {
         if (code != s_ok) return 1; // unrecorded: the next menu start resumes a plan with nothing left to do
         return job_begin(sv_marking); // written or not, it boots
     }
-    case sv_workspace: { // per-firmware workspace swap for sv.target
-        const JobNow job = job_poll();
-        if (job == job_runs) return moved(false);
-        if (job != job_done) return fail(no_workspace);
-        sv.ws_done = 1;
-        sv.stage = sv.why == why_once ? sv_record : sv_mark;
-        return 1;
-    }
     case sv_test_mods: {
         const JobNow job = job_poll();
         if (job == job_runs) return moved(false);
@@ -1521,7 +1496,6 @@ void window_follow() {
     case sv_record:
     case sv_recording:
     case sv_once_mark:
-    case sv_workspace:
     case sv_version:
     case sv_test_mods:
     case sv_mark:

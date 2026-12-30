@@ -536,7 +536,7 @@ async function previewUninstall(page: Page, fallback = false): Promise<void> {
   } else await press(page, 'Uninstall XY Forever');
   const dialog = page.getByRole('alertdialog');
   await untilPage(page, 'restore target before uninstall', () => dialog.isVisible());
-  for (const phrase of ['parked workspaces', 'disabled sound packs', 'queued uploads', 'active sound packs'])
+  for (const phrase of ['disabled sound packs', 'queued uploads', 'active sound packs'])
     await expect(dialog).toContainText(phrase);
 }
 

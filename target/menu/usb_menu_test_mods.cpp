@@ -1,5 +1,5 @@
 // XY Forever USB service (usb_menu.hpp): the mods of a build tried once (xyf dev), swapped for the owner's.
-#include "menu/usb_menu_workspace.hpp"
+#include "menu/usb_menu_rename_job.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "content/open_xy_crash.hpp"
 namespace usb_service {
@@ -48,23 +48,23 @@ static bool tm_drop(ContentIo& io, const char* folder, U32 which) {
     char path[file_engine::max_path];
     return join(path, folder, state_names[which]) && io.unlink(path) >= 0;
 }
-static int tm_put(WorkspaceSlot& w, const char* folder, U32 which, const uint8_t* text) {
+static int tm_put(RenameSlot& w, const char* folder, U32 which, const uint8_t* text) {
     char path[file_engine::max_path];
     if (!join(path, folder, state_names[which])) return -1;
     return xyf::records::replace(w.put, w.io, path, text, w.length);
 }
 
 static volatile U32 tm_away XYF_DATA = 0; // (crash_moved)
-int test_mods_step(WorkspaceSlot& w) {
+int test_mods_step(RenameSlot& w) {
     ContentIo& io = w.io;
     const auto next = [&w](U32 step) {
-        w.swap = step;
+        w.at = step;
         w.which = 0;
         return 0;
     };
-    switch (w.swap) {
+    switch (w.at) {
     case tm_look: {
-        const int own = ws_there(io, om::own_folder);
+        const int own = there(io, om::own_folder);
         return own < 0 ? -1 : next(own ? tm_park_own : tm_merge);
     }
     // The owner's set back.
@@ -83,7 +83,7 @@ int test_mods_step(WorkspaceSlot& w) {
         return !r || io.link ? r : next(tm_aside); // not written (no room): the owner's stays as it is, and starts
     }
     case tm_aside: { // both there: something else made open-xy anew during a swap; the later one is kept
-        const int live = ws_there(io, om::folder), test = live ? 1 : ws_there(io, om::test_folder);
+        const int live = there(io, om::folder), test = live ? 1 : there(io, om::test_folder);
         if (live < 0 || test < 0) return -1;
         if (live) return next(tm_forget);
         char gone[file_engine::max_path];
@@ -103,8 +103,8 @@ int test_mods_step(WorkspaceSlot& w) {
         return next(tm_park_own);
     // The test's in its place.
     case tm_park_own: {
-        if (!w.to_test) return 1;
-        const int test = ws_there(io, om::test_folder), live = ws_there(io, om::folder);
+        if (w.work != rw_test_mods) return 1;
+        const int test = there(io, om::test_folder), live = there(io, om::folder);
         if (test < 0 || live < 0) return -1;
         if (test) return 1;
         if (live ? io.mkdir(om::own_folder) : io.rename(om::folder, om::own_folder)) return -1;
@@ -115,7 +115,7 @@ int test_mods_step(WorkspaceSlot& w) {
         if (w.which == 3) return next(tm_in);
         w.length = tm_read(io, om::own_folder, w.which, tm_text(0));
         if (io.link) return -1;
-        if (w.length && w.length != tm_large) w.swap = tm_carried;
+        if (w.length && w.length != tm_large) w.at = tm_carried;
         else if (tm_drop(io, om::test_folder, w.which)) ++w.which;
         else return -1;
         return 0;
@@ -123,7 +123,7 @@ int test_mods_step(WorkspaceSlot& w) {
         const int r = tm_put(w, om::test_folder, w.which, tm_text(0));
         if (r > 0) {
             ++w.which;
-            w.swap = tm_carry;
+            w.at = tm_carry;
         }
         return r > 0 ? 0 : r;
     }
@@ -137,14 +137,14 @@ static volatile U32 tm_due XYF_DATA = 1;
 static bool tm_ready() {
     return !job_running() && !closing && a_serving() && file_client::mount_ready(mounted) == P::s_ok;
 }
-static int tm_folder(const char* path) { // as ws_there, for a caller without a job
+static int tm_folder(const char* path) { // as there, for a caller without a job
     ContentIo io = {};
-    return ws_there(io, path);
+    return there(io, path);
 }
 void test_mods_turn() {
     if (!tm_due || (!recovery_pending && xy_forever::mods_io::converging())) return; // its boot still comes
     if (!tm_ready()) return;
-    if (tm_folder(om::own_folder) || test_mods_begin(false) == P::s_ok) tm_due = 0; // (unread: the next boot tries)
+    if (tm_folder(om::own_folder) || rename_begin(rw_own_mods) == P::s_ok) tm_due = 0; // (unread: the next boot tries)
 }
 bool test_mods_wait() { return tm_due != 0; }
 }
@@ -160,6 +160,6 @@ uint32_t test_mods_swap(bool test) {
     if (own < 0 || sent < 0) return P::s_link;
     if (own && sent) return P::s_not_found;
     if (test) tm_due = 1; // should it not start after all
-    return test_mods_begin(test);
+    return rename_begin(test ? rw_test_mods : rw_own_mods);
 }
 }}

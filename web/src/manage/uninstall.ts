@@ -79,20 +79,21 @@ const FAILURES: Record<number, (os: string | null, detail: string) => string> = 
 };
 
 /** An uninstall that ended after the OS was written did its work: only the clean-up or the last save failed. stage: the
- * last seen (uninstallStage; 10: removing XY Forever's files), for an OS whose name hides the end of the line. null: it
+ * last seen (uninstallStage; 9: removing XY Forever's files), for an OS whose name hides the end of the line. null: it
  * ended before. */
 function writtenNote(os: string | null, stage: number, detail: string): string | null {
-  if (stage < 10 && !detail.includes(' written;')) return null;
+  if (stage < 9 && !detail.includes(' written;')) return null;
   const left = detail.includes(' written; close') ? 'may be' : 'are';
   return `${os ?? 'The OS'} is installed, but some XY Forever files ${left} left. Switch your OP-XY off and on to start it.`;
 }
 
 /** Whether its uninstall leaves the system drive as before XY Forever (protocol 1.57): the ones before keep the dev menu,
  * mods and logs. */
-export const leavesNothing = (proto: string): boolean => Number(proto.split('.')[1]) >= 57;
+const leavesNothing = (proto: string): boolean => Number(proto.split('.')[1]) >= 57;
 
-/** A legacy menu has no verified preview. Never present a folder name as a checked restore target. all: leavesNothing. */
-export function uninstallWarning(choice: RestoreChoice | null, all = true): string {
+/** A legacy menu has no verified preview. Never present a folder name as a checked restore target. proto: the menu's; one before
+ * 1.60 deletes the projects it set aside for other firmware. */
+export function uninstallWarning(choice: RestoreChoice | null, proto: string = protocol.VERSION): string {
   let restore: string;
   if (!choice) {
     restore =
@@ -106,10 +107,11 @@ export function uninstallWarning(choice: RestoreChoice | null, all = true): stri
   } else {
     restore = `Your OP-XY will restore ${choice.label} and its original factory files. Edits and extra files in the factory area will be lost.`;
   }
-  const stock = all && choice?.target === 'stock';
+  const parked = Number(proto.split('.')[1]) < 60 ? 'parked workspaces, ' : '';
+  const stock = leavesNothing(proto) && choice?.target === 'stock';
   return [
     restore,
-    'Back up anything you want to keep. Uninstall removes other firmware, parked workspaces, disabled sound packs, queued uploads and XY Forever settings.',
+    `Back up anything you want to keep. Uninstall removes other firmware, ${parked}disabled sound packs, queued uploads and XY Forever settings.`,
     ...(stock ? ['It also removes Open-XY’s mods and their settings, and the logs.'] : []),
     `Your projects and active sound packs stay. The developer menu ${
       stock && choice.content ? 'is switched off' : 'setting stays the same'

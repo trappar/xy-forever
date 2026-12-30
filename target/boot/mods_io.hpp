@@ -92,12 +92,7 @@ bool saving_startup();
 // a change taken and not written yet (a pack change, a base pick, a USB config.set's): a boot
 // converges to write it first (key_ui: PLAY's continue_boot taken after a key becomes apply).
 bool unsaved();
-// workspaces enabled and workspace-state.json does not match the default entry: continue_boot converges.
-bool workspace_mismatch();
 bool version_mismatch(); // firmware.version is not the default's (one small read)
-// State::workspace_due while SHIFT is held on home: one small read when SHIFT goes down, and again after a plan. True when
-// it changed.
-bool workspace_view(xyf::menu::State& app);
 const xyf::mods::Progress& progress();
 // the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
 const xyf::mods::Progress& progress_now();

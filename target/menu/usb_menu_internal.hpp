@@ -10,7 +10,6 @@
 #include <stdlib.h>                     // getenv: the simulator's official content digests
 #endif
 #include "records/state_write.hpp"
-#include "content/workspace.hpp"
 #include "ui/usb_pulse.hpp"
 #include "menu/usb_menu.hpp"
 #include "spans/usb_spans.hpp"
@@ -88,7 +87,6 @@ namespace xl = xyf::save_log;
 namespace xc = xyf::content;
 namespace xj = xyf::journal;
 namespace xg = xyf::config;
-namespace xw = xyf::workspace;
 namespace xo = xyf::official;
 namespace ms = xy_forever::mtp_session;
 namespace sp = xy_forever::sound_pack_archive;

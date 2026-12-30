@@ -41,7 +41,7 @@ class OsVersion(Driver, unittest.TestCase):
             entry.mkdir(parents=True)
             (entry / 'os.ldr').write_bytes(image)
             (entry / 'manifest.json').write_bytes(firmware_document(entry_id, version, kind, image))
-        settings = {'confirm': False, 'power_on': 'play', 'usb': 'mtp_serial', 'saver': '1', 'workspaces': False}
+        settings = {'confirm': False, 'power_on': 'play', 'usb': 'mtp_serial', 'saver': '1'}
         (self.root / 'xy-forever/settings.json').write_bytes(native_json.record(native_json.SETTINGS_SCHEMA, settings))
         self.sim = sim.Simulator(self.root, path / 'bootpart.bin', otp=I.OTP, log=path / 'sim.log').start()
         self.addCleanup(self.sim.stop)

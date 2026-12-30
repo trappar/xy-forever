@@ -239,9 +239,9 @@ class Progress(unittest.TestCase):
         self.assertEqual(lib.mods_count_text(), b'200 of 400')
         self.assertEqual(lib.mods_uninstall(b'Restoring Open-XY content', 4, 0, 0, 0, 0), 500000)  # holds
         self.assertEqual(lib.mods_count_text(), b'')
-        self.assertEqual(lib.mods_uninstall(b'Removing XY Forever files', 11, 0, 0, 1, 0), 0)  # listing
+        self.assertEqual(lib.mods_uninstall(b'Removing XY Forever files', 10, 0, 0, 1, 0), 0)  # listing
         self.assertEqual(lib.mods_count_text(), b'0 of \x7f')
-        self.assertEqual(lib.mods_uninstall(b'Removing XY Forever files', 11, 53, 212, 1, 0), 250000)
+        self.assertEqual(lib.mods_uninstall(b'Removing XY Forever files', 10, 53, 212, 1, 0), 250000)
         lib.mods_update(fb)
         updated = list(fb)
         lib.mods_draw(fb)
@@ -249,19 +249,19 @@ class Progress(unittest.TestCase):
         self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])  # no stop
 
     def test_the_uninstall_bar_goes_by_each_stages_expected_time(self):
-        """The whole bar over the uninstall's 11 stages: it never goes back, and two long ones, the recovery files'
+        """The whole bar over the uninstall's 10 stages: it never goes back, and two long ones, the recovery files'
         check and the content's restore, have their own share by time, half of it at half their bytes."""
         lib = self.lib
         lib.mods_reset()
         dots = []
-        for stage in range(1, 12):
+        for stage in range(1, 11):
             for done in (0, 50, 100):
                 lib.mods_uninstall(b'Working', stage, done, 100, 2, 0)
                 dots.append(400 * lib.mods_plan_bar() / 1_000_000)
         self.assertEqual(dots, sorted(dots))
         self.assertEqual((dots[0], dots[-1]), (0, 400))
-        ms = 400 + 32500 + 1000 + 102400 + 2700 + 1400 + 900 + 400 + 1300 + 8000 + 30000
-        for stage, own in ((2, 32500), (4, 102400), (11, 30000)):
+        ms = 400 + 32500 + 1000 + 102400 + 2700 + 900 + 400 + 1300 + 8000 + 30000
+        for stage, own in ((2, 32500), (4, 102400), (10, 30000)):
             start, half, end = dots[3 * stage - 3 : 3 * stage]
             self.assertAlmostEqual(end - start, 400 * own / ms, delta=2)
             self.assertAlmostEqual(half - start, 200 * own / ms, delta=2)

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { XyfError, protocol } from 'xy-forever';
 import type { Client, RestoreChoice } from 'xy-forever';
-import { NOT_CHECKED, leavesNothing, stockVisible, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
+import { NOT_CHECKED, stockVisible, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
 
 const status = (phase: number, detail: string, code = 0) => ({
   phase,
@@ -46,7 +46,7 @@ it('starts one device job, displays its progress and waits for stock boot confir
   expect(call.mock.calls.map(([name]) => name)).toEqual(['boot.uninstall_start', 'job.status', 'job.status']);
   expect(call.mock.calls[0]?.[1]).toEqual({ confirm: 1 });
   expect(call.mock.calls[1]?.[1]).toEqual({ job: 15 });
-  expect(step).toHaveBeenCalledWith('Checking stock recovery', expect.closeTo((400 + 32_500 / 4) / 181_000, 5));
+  expect(step).toHaveBeenCalledWith('Checking stock recovery', expect.closeTo((400 + 32_500 / 4) / 179_600, 5));
 });
 
 it("fills one bar over the whole job by each stage's time, never back", async () => {
@@ -63,8 +63,8 @@ it("fills one bar over the whole job by each stage's time, never back", async ()
   call.mockResolvedValueOnce(status(8, 'Complete'));
   await run();
   const bar = step.mock.calls.slice(1, -1).map(([, fraction]) => fraction as number);
-  const share = (ms: number) => ms / 181_000;
-  expect(bar).toEqual([16_650, 32_900, 33_900, 85_100, 85_100, 151_000].map((ms) => expect.closeTo(share(ms), 5)));
+  const share = (ms: number) => ms / 179_600;
+  expect(bar).toEqual([16_650, 32_900, 33_900, 85_100, 85_100, 149_600].map((ms) => expect.closeTo(share(ms), 5)));
 });
 
 it('names OS 1.2.1 from the library when no other OS could be restored', async () => {
@@ -191,7 +191,9 @@ it('uses the exact choice and its token, with no fallback or automatic retry on 
   expect(uninstallWarning(stock)).toContain('developer menu is switched off');
   expect(uninstallWarning(stock)).toContain('mods and their settings, and the logs');
   expect(uninstallWarning({ ...stock, content: false })).toContain('developer menu setting stays the same');
-  expect(uninstallWarning(stock, leavesNothing('1.56'))).not.toContain('mods');
+  expect(uninstallWarning(stock, '1.56')).not.toContain('mods');
+  expect(uninstallWarning(stock, '1.59')).toContain('other firmware, parked workspaces, disabled');
+  expect(uninstallWarning(stock, '1.60')).not.toContain('parked');
   const { call, run } = fixture([entry('opxy-121')]);
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Complete'));
   await expect(run(choice)).resolves.toMatchObject({ os: 'Custom OS' });

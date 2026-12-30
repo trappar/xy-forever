@@ -61,8 +61,7 @@ Decided by the maintainer; changing it needs the maintainer.
 - **Keys on the device need no protection** (no peek exclusion, no key hiding in the
   firmware); keys stay out of the repository, commits and published files.
 - **The owner's files are in scope**: MTP shows `/fat32` (projects, samples, presets) as the
-  `user` storage next to `system` (`/yaffs2`), read and write, and A's own code may use it
-  (workspaces). Never formatted.
+  `user` storage next to `system` (`/yaffs2`), read and write. Never formatted.
 
 ## Open-XY and mods
 
@@ -91,10 +90,5 @@ Decided by the maintainer; changing it needs the maintainer.
   content back before it boots (with Menu at power-on set to Always, the menu opens and m4 does it). A `.tfw` is
   deleted after install. Stock's `upgrade/` folder is never deleted automatically (showing its size and offering
   removal: not built).
-- **Per-firmware workspaces:** on by default (Settings → start-up → workspaces). When booting another
-  library entry (startup change or Boot Once), XY Forever parks `workspace.xy`, `workspace.oxy` and
-  `workspace@players.oxy` from `/fat32/projects/` into `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
-  duplication), journaled cut-safely in `/yaffs2/xy-forever/workspace-state.json`. Only those three workspace
-  files and `/fat32/projects` (mkdir) are touched outside `/fat32/xy-forever/`; user projects are never
-  modified. Uninstall restores the target OS's workspace into `/fat32/projects/` before deleting
-  `/fat32/xy-forever/`.
+- **The open project is the firmware's own business:** XY Forever never swaps it. Stock versions open `workspace.xy`;
+  Open-XY versions with the `.openxy` project file open `workspace.openxy`.

@@ -2,8 +2,7 @@
 // /fat32, the stock OS's user volume (docs/hardware/fat32.md), on A. The stock 1.2.1 posix layer looks a path's
 // provider up by name; next to yaffs ("/yaffs2") A registers its own provider for "/fat32", whose methods run
 // xyf_core::fat (native/fat_volume.cpp: ChaN's FatFs over the eMMC sectors of native/fat_region.hpp). So the stock
-// executors serve B's /fat32 requests as they serve yaffs's (streamed reads included), and A's own code (the workspace
-// convergence) calls the same layer directly (user_files below).
+// executors serve B's /fat32 requests as they serve yaffs's (streamed reads included).
 // Sectors: the bootloader's own eMMC calls (A_FAT_CALLS in xyf_build.py; a_side::fat_sectors is their one caller),
 // only for runs inside the /fat32 region (checked there again), only while no boot partition is selected, only
 // while the stock code they reach matches fat_spans (CRC, once per attach). The 1.2.1 bootloader installs no RSI
@@ -141,12 +140,14 @@ bool register_fat() {
     return end - begin == 16 && word(begin) == XYF_ADDR(U32, &provider_object) && word(begin + 4) == 0x119073acu &&
            word(begin + 8) == XYF_ADDR(U32, &fat_object) && word(begin + 12) == XYF_ADDR(U32, fat_name);
 }
-// A's own /fat32 calls (the boot-time workspace convergence) are the volume's API (native/fat_volume.hpp:
-// stat, open/read/write/seek/close, make_folder, remove_file, rename never over) after fat_ready(), every path
-// passed through fat::convergence_path first. Mounted on first use, nothing written before the first change.
 // rename_now's /fat32 pair (both there: valid_rename): FatFs never replaces (EEXIST). 0 or the error number.
 U32 fat_rename(const char* from, const char* to) {
     if (!fat_ready()) return error_access;
-    const int r = F::rename(from, to);
+    int r = F::rename(from, to);
+    // One a cut left half done, for the workspaces of an earlier version only (usb_menu_parked.cpp).
+    static const char parked[] = "/fat32/xy-forever/workspaces/";
+    U32 n = 0;
+    while (parked[n] && from[n] == parked[n]) ++n;
+    if (r == -F::e_exist && !parked[n]) r = F::end_rename(from, to);
     return r < 0 ? U32(-r) : 0;
 }

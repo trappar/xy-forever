@@ -23,6 +23,7 @@ struct Emmc {
     std::map<uint32_t, std::array<uint8_t, 512>> sectors;   // absent: zero
     std::vector<std::pair<uint32_t, uint32_t>> reads, writes;  // (physical, count) of each call
     bool fail = false;
+    size_t cut_after = SIZE_MAX;   // writes until the power goes: none lands after
 };
 Emmc emmc;
 bool emmc_read(void*, uint32_t physical, uint8_t* out, uint32_t count) {
@@ -43,7 +44,7 @@ bool emmc_write(void*, uint32_t physical, const uint8_t* data, uint32_t count) {
     REQUIRE(count <= fat::max_run);
     REQUIRE(reinterpret_cast<uintptr_t>(data) % 32 == 0);
     emmc.writes.push_back({physical, count});
-    if (emmc.fail) return false;
+    if (emmc.fail || emmc.writes.size() > emmc.cut_after) return false;
     for (uint32_t i = 0; i != count; ++i) {
         std::array<uint8_t, 512> s;
         std::memcpy(s.data(), data + 512 * i, 512);
@@ -80,20 +81,6 @@ std::string get(const char* path) {
     REQUIRE(fat::close(f) == 0);
     return out;
 }
-}
-
-TEST_CASE("fat: the workspace convergence allowlist") {
-    for (const char* ok : {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy",
-                           "/fat32/PROJECTS/Workspace.XY", "/fat32/projects/workspace@players.oxy",
-                           "/fat32/xy-forever/workspaces/opxy-121", "/fat32/xy-forever/workspaces/a/workspace.xy"})
-        CHECK_MESSAGE(fat::convergence_path(ok), ok);
-    for (const char* no :
-         {"/fat32", "/fat32/projects", "/fat32/projects/workspace.xyz", "/fat32/projects/workspace.",
-          "/fat32/projects/workspace@players.xy", "/fat32/projects/workspace@players.oxy2", "/fat32/projects/song.xy",
-          "/fat32//projects/workspace.xy", "/fat32/xy-forever/workspaces/", "/fat32/xy-forever/workspaces//a",
-          "/fat32/xy-forever/workspaces/../projects/a", "/fat32/xy-forever/workspace", "/fat320/projects/workspace.xy",
-          "/yaffs2/projects/workspace.xy", "", "/fat32/samples/a.wav"})
-        CHECK_MESSAGE(!fat::convergence_path(no), no);
 }
 
 TEST_CASE("fat_region maps the volume onto eMMC sectors 0xcf8000..0x1cf7fff, rotated, and nothing else") {
@@ -238,6 +225,63 @@ TEST_CASE("files and folders: long names, no replacing rename, folder rules") {
     CHECK(boot->second[511] == 0xaa);
     CHECK(std::memcmp(boot->second.data() + 82, "FAT32   ", 8) == 0);
     for (const auto& s : emmc.sectors) CHECK(fr::inside(s.first, 1));
+}
+
+TEST_CASE("end_rename ends a rename cut after any of its writes: one name, the whole file") {
+    const char *from = "/fat32/parked/workspace.xy", *to = "/fat32/user/OP-XY 1.2.1 workspace.xy";
+    const std::string song(100000, 's');
+    format();
+    REQUIRE((fat::make_folder("/fat32/parked") == 0 && fat::make_folder("/fat32/user") == 0));
+    put(from, song);
+    fat::detach();
+    const auto sectors = emmc.sectors;
+    fat::Info info;
+    size_t both_after = 0, writes = 0;
+    for (size_t cut = 0; cut <= writes; ++cut) {
+        CAPTURE(cut);
+        emmc = Emmc();
+        emmc.sectors = sectors;
+        emmc.cut_after = cut;
+        fat::attach(io);
+        const int cut_rename = fat::rename(from, to);
+        writes = emmc.writes.size();
+        fat::detach();
+        CHECK((cut_rename == 0) == (writes <= cut));
+        emmc.cut_after = SIZE_MAX;
+        fat::attach(io);
+        const bool old_name = fat::stat(from, info) == 0, new_name = fat::stat(to, info) == 0;
+        CHECK((old_name || new_name));
+        if (old_name && new_name) {
+            both_after = cut;
+            CHECK((fat::rename(from, to) == -fat::e_exist && fat::end_rename(from, to) == 0));
+        } else CHECK(fat::rename(from, to) == (old_name ? 0 : -fat::e_noent));
+        CHECK(fat::stat(from, info) == -fat::e_noent);
+        put("/fat32/next", std::string(100000, 'n'));   // takes free clusters: none of the file's
+        CHECK(get(to) == song);
+        fat::detach();
+    }
+    REQUIRE(both_after != 0);
+    // written again under the old name since: two files, both kept
+    emmc = Emmc();
+    emmc.sectors = sectors;
+    emmc.cut_after = both_after;
+    fat::attach(io);
+    fat::rename(from, to);
+    fat::detach();
+    emmc.cut_after = SIZE_MAX;
+    fat::attach(io);
+    const std::string longer(200000, 'l');
+    const int f = fat::open(from, fat::o_write);
+    REQUIRE((f >= 0 && fat::write(f, longer.data(), uint32_t(longer.size())) == int(longer.size()) && !fat::close(f)));
+    CHECK(fat::end_rename(from, to) == -fat::e_exist);
+    CHECK(get(from) == longer);
+    fat::detach();
+    // two empty files share no cluster: two files
+    format();
+    put("/fat32/a", "");
+    put("/fat32/b", "");
+    CHECK(fat::end_rename("/fat32/a", "/fat32/b") == -fat::e_exist);
+    fat::detach();
 }
 
 TEST_CASE("an open file can't be removed or renamed, and a failed eMMC call is an error") {

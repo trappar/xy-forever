@@ -94,18 +94,6 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
   const publish = () =>
     packageTransaction(client, {}, (session) => session.publish(`/yaffs2/xy-forever/firmware/${ID}`, next));
 
-  const PARKED = ['/fat32/xy-forever', '/fat32/xy-forever/workspaces', `/fat32/xy-forever/workspaces/${ID}`];
-  /** Runs work with a project of the entry parked, as while another firmware is in use; it has to be there after. */
-  const withParked = async (work: () => Promise<void>): Promise<void> => {
-    const [project, data] = [`${PARKED[2]}/workspace.xy`, new Uint8Array([1, 2, 3])];
-    for (const folder of PARKED) await client.makeDir(folder);
-    await client.writeFile(project, data);
-    await work();
-    expect(await client.readFile(project)).toEqual(data);
-    await client.deleteFile(project);
-    for (const folder of [...PARKED].reverse()) await client.removeDir(folder);
-  };
-
   test('a replacement, after each change', () => everywhere(publish, old, next));
 
   test('a rename, after each change', async () => {
@@ -128,7 +116,7 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
     }
   });
 
-  test('cut between the renames: startup choice, delete mark and parked project stay', async () => {
+  test('cut between the renames: startup choice and delete mark stay', async () => {
     /** Left alone for long: the menu starts (power), sweeps tmp/ and collects blobs. */
     const away = async (power: boolean): Promise<void> => {
       await client.close();
@@ -138,25 +126,23 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
     };
     const saved = () => until(sim!.control, 'the setup saved', async () => (await configGet(client)).write === 'saved');
     const marked = { id: ID, source: '', where: 'retained' } as const;
-    await withParked(async () => {
-      // A menu that starts while the entry is away forgets its mark, so that one is for the cable alone. No replacement
-      // starts with one: the clients take it off first.
-      for (const power of [true, false]) {
-        seed();
-        await away(true); // the menu finds the entry
-        await setStartup(client, power ? ID : 'opxy-121');
-        await saved();
-        if (!power) await savePackChange(client, marked, 'delete', []);
-        await saved();
-        const before = await configGet(client);
-        expect([before.base === ID, packMarked(marked, before.packs)]).toEqual([power, !power]);
-        renameSync(join(library, ID), join(library, `${ID}.old`));
-        cpSync(join(library, `${ID}.old`), join(library, `${ID}.new`), { recursive: true });
-        await away(power);
-        await whole(old);
-        expect(await configGet(client)).toMatchObject({ base: before.base, packs: before.packs });
-      }
-    });
+    // A menu that starts while the entry is away forgets its mark, so that one is for the cable alone. No replacement
+    // starts with one: the clients take it off first.
+    for (const power of [true, false]) {
+      seed();
+      await away(true); // the menu finds the entry
+      await setStartup(client, power ? ID : 'opxy-121');
+      await saved();
+      if (!power) await savePackChange(client, marked, 'delete', []);
+      await saved();
+      const before = await configGet(client);
+      expect([before.base === ID, packMarked(marked, before.packs)]).toEqual([power, !power]);
+      renameSync(join(library, ID), join(library, `${ID}.old`));
+      cpSync(join(library, `${ID}.old`), join(library, `${ID}.new`), { recursive: true });
+      await away(power);
+      await whole(old);
+      expect(await configGet(client)).toMatchObject({ base: before.base, packs: before.packs });
+    }
     await savePackChange(client, marked, 'keep', []);
     await saved();
   });
@@ -176,10 +162,11 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
     renameSync(join(library, ID), kept);
     expect(await recover()).toBe(true); // a name alone: neither put back nor erased
     expect(names()).toEqual([]);
-    await withParked(async () => {
-      expect(await recover()).toBe(false);
-      await whole(old);
-    });
+    seed();
+    await setStartup(client, ID);
+    await until(sim!.control, 'the setup saved', async () => (await configGet(client)).write === 'saved');
+    expect(await recover()).toBe(false); // the startup firmware
+    await whole(old);
   });
 
   test("each client ends the other's, at once", async () => {

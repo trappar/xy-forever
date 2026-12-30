@@ -556,9 +556,6 @@ TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and st
     menu::start(s, &cat);
     s.storage = menu::storage_ready;
     REQUIRE((!menu::applies(s) && shift_m4(s) == Action::none));
-    s.workspace_due = true; // only the workspace: m4 would swap it
-    REQUIRE(shift_m4(s) == Action::apply_stay);
-    s.workspace_due = false;
     s.pending = true;
     REQUIRE((shift_m4(s) == Action::apply_stay && press(s, m4) == Action::apply));
     // refused as a boot is: no room, storage not there (no firmware: A refuses m4's boot, "not in the library")

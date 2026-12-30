@@ -30,18 +30,15 @@ content switch, then the boot: no record or default written; `library.boot` runs
 
 SHIFT + m4 on Home (`why_apply_stay`) runs the sequence m4 runs, fingerprint included, and ends in the menu. Home comes
 back once the record and the packs are read again (`settle`), so the next boot finds nothing to do. It is offered
-(`menu::applies`) only when m4 would change something first; the workspace is checked when SHIFT goes down.
+(`menu::applies`) only when m4 would change something first.
 
-**Per-firmware workspaces** (`target/content/workspace.hpp`, `target/menu/usb_menu_workspace.cpp`): when
-`settings.json` has `workspaces` enabled (the default), A's `a_converge` shares the `settings.json` read
-with `power_on` and checks `/yaffs2/xy-forever/workspace-state.json` (else `.old`), never mounting `/fat32`.
-If `workspace-state.json` is present and `active` for `default_id`, zero doubt is added (zero-write fast
-path); otherwise (absent, `.old`-only, `parking`/`restoring`, malformed, or another entry) A sets
-`doubt_workspace`. A newer `schema_version` never sets `doubt_workspace` and is never overwritten. On B,
-convergence swaps `/fat32/projects/`'s `workspace.xy`, `workspace.oxy` and `workspace@players.oxy` with
-`/fat32/xy-forever/workspaces/<id>/` by pure `rename` for every boot target (including Boot Once and
-`custom`-kind firmwares), skipping gracefully if `/fat32` is absent or unmountable; `Action::continue_boot` in
-the menu promotes to converge when the active workspace does not match the default.
+**Workspaces set aside by an earlier version** (`target/menu/usb_menu_parked.cpp`): up to 0.7 each firmware had a
+workspace of its own, the others' waiting in `/fat32/xy-forever/workspaces/<id>/`. While its record
+(`/yaffs2/xy-forever/workspace-state.json` or `.old`) is there, a plain power-on has `doubt_parked`, and the menu's start
+renames each set to a project in `/fat32/projects/user/` named after its firmware ("OP-XY 1-2-1 workspace": the OS's file transfer hides a
+name with a dot), " 1" after a
+name that is taken. A swap that was cut is put together first, live. The empty folders go, then the record, so a cut
+anywhere is finished at the next start. Without a readable `/fat32` all of it stays and the boot goes on.
 
 **A build tried once** that loads mods has [a set of them of its own](dev-mods.md): `doubt_mods` while it is in place.
 

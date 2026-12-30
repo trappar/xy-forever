@@ -71,8 +71,8 @@ const packs: Layout = (w, h, step) => {
 
 /** Lights one dot by column and row; where shapes overlap the brighter light wins. */
 type Put = (c: number, r: number, orange: number, white: number) => void;
-/** A picture drawn dot by dot: laid out once for its columns and rows, then painted at a time. wipe darkens a dot. */
-type Scene = (cols: number, rows: number) => (t: number, put: Put, wipe: (c: number, r: number) => void) => void;
+/** A picture drawn dot by dot: laid out once for its columns and rows, then painted at a time. */
+type Scene = (cols: number, rows: number) => (t: number, put: Put) => void;
 
 // The renderer lays down one point at half a step and then one per step while inside the canvas.
 const countDots = (span: number, step: number) => Math.ceil(span / step - 0.5);
@@ -85,15 +85,11 @@ const painted =
       orange = new Float32Array(cols * rows),
       white = new Float32Array(cols * rows),
       paint = scene(cols, rows);
-    const inside = (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < rows;
     const put: Put = (c, r, o, l) => {
-      if (!inside(c, r)) return;
+      if (c < 0 || r < 0 || c >= cols || r >= rows) return;
       const i = r * cols + c;
       orange[i] = Math.max(orange[i]!, o);
       white[i] = Math.max(white[i]!, l);
-    };
-    const wipe = (c: number, r: number) => {
-      if (inside(c, r)) orange[r * cols + c] = white[r * cols + c] = 0;
     };
     let last = -1;
     return (x, y, t) => {
@@ -101,7 +97,7 @@ const painted =
         last = t;
         orange.fill(0);
         white.fill(0);
-        paint(t, put, wipe);
+        paint(t, put);
       }
       const i = Math.floor(y / step) * cols + Math.floor(x / step);
       return [clamp(orange[i]!), clamp(white[i]!)];
@@ -119,53 +115,6 @@ const outline = (put: Put, x: number, y: number, w: number, h: number, o: number
   block(put, x, y + 1, 1, h - 2, o, l);
   block(put, x + w - 1, y + 1, 1, h - 2, o, l);
 };
-
-// Two firmwares' work in progress, a sheet each: the open one in front, the other waiting behind it. The first stops
-// half way up a hill of notes, the second is opened and gains two, then the first comes back as it was and is finished.
-const workspace = painted((cols, rows) => {
-  const n = cols >= 32 ? 7 : cols >= 24 ? 5 : 3,
-    levels = rows >= 17 ? 4 : 3,
-    pitch = rows >= 23 ? 3 : 2,
-    w = n * 3 + 3,
-    h = levels * pitch + 3,
-    dx = Math.min(6, cols - w - 2),
-    dy = Math.min(6, rows - h - 2),
-    fx = Math.floor((cols - w - dx) / 2),
-    fy = Math.floor((rows - h - dy) / 2) + dy;
-  const hill = Array.from({ length: n }, (_, i) => Math.min(i, n - 1 - i)),
-    wave = Array.from({ length: n }, (_, i) => (i % 4 < 2 ? levels - 1 : levels - 3));
-  const stop = (n + 1) / 2,
-    finish = Array.from({ length: n - stop }, (_, i) => 7700 + i * 480),
-    lap = 7700 + finish.length * 480 + 2600;
-  const count = (t: number, from: number, times: number[]) => from + times.filter((at) => t >= at).length;
-  return (time, put, wipe) => {
-    const t = time % lap,
-      open = go(t, 2500, 850) - go(t, 6100, 850),
-      show = go(t, 0, 350) * (1 - go(t, lap - 450, 400)),
-      away = t < 5000, // the first switch puts the first sheet away, the second brings it back
-      cursor = t % 700 < 400 ? 0.75 : 0.12;
-    const sheets = [
-      { notes: hill, have: count(t, stop - 2, [700, 1250, ...finish]), back: open, leaving: away },
-      { notes: wave, have: count(t, Math.min(2, n - 2), [4500, 5050]), back: 1 - open, leaving: !away },
-    ].sort((a, b) => b.back - a.back);
-    for (const { notes, have, back, leaving } of sheets) {
-      // They circle past each other: one goes up then right, the other down then left.
-      const soon = clamp(back * 1.6),
-        late = clamp(back * 1.6 - 0.6),
-        x = fx + Math.round(dx * (leaving ? late : soon)),
-        y = fy - Math.round(dy * (leaving ? soon : late)),
-        on = 1 - back;
-      for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) wipe(x + c, y + r);
-      outline(put, x, y, w, h, on * 0.8 * show, 0.5 * back * show);
-      for (const [i, level] of notes.entries()) {
-        const nx = x + 2 + i * 3,
-          ny = y + 2 + (levels - 1 - level) * pitch;
-        if (i < have) block(put, nx, ny, 2, pitch - 1, on * show, 0.5 * back * show);
-        else if (i === have && back < 0.5) block(put, nx, ny, 2, pitch - 1, 0, cursor * show);
-      }
-    }
-  };
-});
 
 type Pt = [number, number];
 /** v moved to the nearest dot's middle (dots sit at step / 2 + k * step). */
@@ -346,14 +295,13 @@ const stock = painted((cols, rows) => {
   };
 });
 
-export const motifs = { firmware, packs, workspace, storages, undo, stock };
+export const motifs = { firmware, packs, storages, undo, stock };
 export type MotifName = keyof typeof motifs;
 
 /** The time of each picture's one still frame, for reduced motion. */
 export const stillAt: Record<MotifName, number> = {
   firmware: 4800,
   packs: 4800,
-  workspace: 2300, // one sheet half finished, the other behind it
   storages: 4800,
   undo: 4700, // one change undone, two pending
   stock: 3400, // the figure-eight on the screen

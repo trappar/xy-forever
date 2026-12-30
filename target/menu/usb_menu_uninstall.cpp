@@ -7,7 +7,7 @@
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_content.hpp"
-#include "menu/usb_menu_workspace.hpp"
+#include "menu/usb_menu_rename_job.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_mtp_session.hpp"
@@ -118,8 +118,8 @@ static void uninstall_says(UninstallJob& u, U32 code) {
     } else if (step < un_restore) {
         u.said_end = code == P::s_sha || code == P::s_refused ? "The files to restore have changed." :
                                                                 "Can't read the files to restore.";
-    } else if (step < un_workspace) u.said_end = end_text(u, "Can't restore ", "'s files.");
-    else if (step < un_root_check) u.said_end = "Can't restore the workspace.";
+    } else if (step < un_own_mods) u.said_end = end_text(u, "Can't restore ", "'s files.");
+    else if (step < un_root_check) u.said_end = "Can't restore the mods.";
     else u.said_end = end_text(u, "Can't install ", ".");
     if (!must_repeat()) return;
     if (step == un_flash) u.said_end = "The OP-XY can't start as it is.";
@@ -167,7 +167,7 @@ U32 uninstall_begin(bool preview, U32 token, bool look) {
     u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = u.steps = u.mods = u.removed = 0;
     u.stock = true;
     u.stock_id = xa::stock_id;
-    u.manager = u.root_image = u.content = u.dismissed = u.own_mods = u.os_written = false;
+    u.manager = u.root_image = u.content = u.dismissed = u.os_written = false;
     u.said_title = u.said_end = u.said_next = 0;
     u.name[0] = 0;
     uninstall_close_failed = false;
@@ -246,8 +246,8 @@ U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
         done = v.done;
         total = v.total;
         unit = 2;
-    } else if (u.step == un_fat_remove || u.step == un_count || u.step == un_remove) { // XY Forever's files
-        done = u.removed;                                      // (the user drive's before the count)
+    } else if (u.step == un_count || u.step == un_remove) { // XY Forever's files
+        done = u.removed;
         total = u.step == un_remove ? u.walk.files : 0;
         unit = 1;
     } else if (u.step == un_publish || u.step == un_leftovers || u.step == un_sync || u.step == un_done)
@@ -259,24 +259,23 @@ U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
     case un_restore:
     case un_switching: return 4;
     case un_tidy:
-    case un_tidying: return 5;
-    case un_workspace:
-    case un_workspacing: return 6;
+    case un_tidying:
+    case un_own_mods:
+    case un_mods_moving: return 5;
     case un_root_check:
     case un_root_read:
     case un_make:
-    case un_copy: return 7;
+    case un_copy: return 6;
     case un_back:
-    case un_publish: return 8;
+    case un_publish: return 7;
     case un_close:
-    case un_hash_stage: return 9;
-    case un_flash: return 10;
-    case un_fat_remove:
+    case un_hash_stage: return 8;
+    case un_flash: return 9;
     case un_count:
     case un_remove:
     case un_leftovers:
     case un_sync:
-    case un_done: return 11;
+    case un_done: return 10;
     default: return 1;
     }
 }
@@ -286,7 +285,7 @@ void uninstall_view(JobView& v) {
     v.phase = u.step == un_done        ? xc::phase_done :
               u.step == un_failed      ? xc::phase_failed :
               u.step < un_restore      ? xc::phase_inputs :
-              u.step <= un_workspacing ? xc::phase_content :
+              u.step <= un_mods_moving ? xc::phase_content :
                                          xc::phase_finish;
     uint32_t unit;
     uninstall_at(v.done, v.total, unit);
@@ -297,7 +296,7 @@ void uninstall_view(JobView& v) {
 // It waits for a content job of its own, whose steps count as its (uninstall_turn adds them once that ends); or for any.
 static bool content_waited(const UninstallJob& u) { return u.step == un_checking || u.step == un_switching; }
 static bool job_waited(const UninstallJob& u) {
-    return content_waited(u) || u.step == un_tidying || u.step == un_workspacing;
+    return content_waited(u) || u.step == un_tidying || u.step == un_mods_moving;
 }
 void uninstall_status(uint8_t seq, U32 want) {
     const auto& u = uninstall_job;
@@ -418,8 +417,10 @@ static U32 uninstall_plan(UninstallJob& u) {
     return P::s_ok;
 }
 static void uninstall_restore(UninstallJob& u) {
-    if (u.from == uninstall_upgrade || (!u.stock && u.live_previous))
-        return uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
+    if (u.from == uninstall_upgrade || (!u.stock && u.live_previous)) {
+        u.step = un_own_mods;
+        return;
+    }
     if (u.stock && !u.complete && u.live_stock) {
         u.step = un_tidy;
         return;
@@ -520,11 +521,6 @@ static void uninstall_look(UninstallJob& u) {
     if (!stock_look.unsure) return uninstall_found(u, stock_look.os, stock_look.content);
     u.look = false;
     u.step = un_check;
-}
-// the library entry id whose workspace should be restored before uninstall wipes /yaffs2/xy-forever/.
-static const char* uninstall_workspace_id(const UninstallJob& u) {
-    if (!u.stock) return check_ids[u.from - uninstall_previous];
-    return !catalog_item("opxy-121") && catalog_item("opxy-121-stock") ? "opxy-121-stock" : "opxy-121";
 }
 // /yaffs2/firmware.version as the stock updater left it: OS 1.2.1's, or that of upgrade/'s OS when it is the one restored.
 static bool uninstall_version(UninstallJob& u) {
@@ -754,8 +750,7 @@ static void uninstall_step(UninstallJob& u) {
             return uninstall_fail(P::s_storage, named(u, "", " content: restore failed"));
         job_kind = uninstall_kind;
         job_state = job_busy;
-        if (!u.stock) return uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
-        u.step = un_tidy;
+        u.step = u.stock ? un_tidy : un_own_mods;
         return;
     case un_tidy: {
         job_state = job_ended;
@@ -772,31 +767,26 @@ static void uninstall_step(UninstallJob& u) {
                                   named(u, "", " content: check failed"));
         job_kind = uninstall_kind;
         job_state = job_busy;
-        uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
+        u.step = un_own_mods;
         return;
-    case un_workspace: { // restore u.from's workspace if workspace-state.json exists (even if workspaces is off)
-        const char* target = uninstall_workspace_id(u);
+    case un_own_mods: { // the owner's, should a test's be in their place: xy-forever/, which holds them, goes next
         job_state = job_ended;
-        // The owner's mods first, should a test's still be in their place: xy-forever/, which holds them, goes next
-        U32 code = u.own_mods ? U32(P::s_not_found) : xy_forever::usb_menu::test_mods_swap(false);
-        u.own_mods = true;
-        if (code == P::s_not_found) code = workspace_begin(target, true);
-        if (code) return uninstall_fail(code, named(u, "Can't restore ", " workspace"));
-        u.step = un_workspacing;
-        return;
-    }
-    case un_workspacing:
-        if (job_state == job_busy) return;
-        if (uninstall_close_failed) return uninstall_fail(P::s_storage, "Storage close failed");
-        if (wslot().error)
-            return uninstall_fail(wslot().code ? wslot().code : U32(P::s_storage),
-                                  named(u, "", " workspace: restore failed"));
-        job_kind = uninstall_kind;
-        job_state = job_busy;
-        if (wslot().mods) {
-            u.step = un_workspace;
+        const U32 code = xy_forever::usb_menu::test_mods_swap(false);
+        if (code && code != P::s_not_found) return uninstall_fail(code, "Can't restore the mods");
+        if (!code) {
+            u.step = un_mods_moving;
             return;
         }
+        job_state = job_busy;
+        uninstall_stage(un_root_check, named(u, "Checking os.ldr for "));
+        return;
+    }
+    case un_mods_moving:
+        if (job_state == job_busy) return;
+        if (uninstall_close_failed) return uninstall_fail(P::s_storage, "Storage close failed");
+        if (rename_slot().error) return uninstall_fail(rename_slot().code, "Can't restore the mods");
+        job_kind = uninstall_kind;
+        job_state = job_busy;
         uninstall_stage(un_root_check, named(u, "Checking os.ldr for "));
         return;
     case un_root_check:
@@ -881,52 +871,10 @@ static void uninstall_step(UninstallJob& u) {
         mounted = 0;
         if (!a_serving()) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
         u.removed = 0;
-        uninstall_stage(un_fat_remove, "Removing XY Forever files");
-        return;
-    }
-    case un_fat_remove: { // remove /fat32/xy-forever/workspaces/ (and /fat32/xy-forever/ if empty) first
-        if (u.at == 0) {
-            if (!storage_server::workspace_rmdir_allowed(xw::parked_root)) {
-                u.at = 3;
-            } else {
-                const U32 ready = file_client::mount_ready(mounted);
-                if (ready == P::s_link) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
-                if (ready != P::s_ok) {
-                    u.at = 3;
-                } else {
-                    uint8_t record[file_client::record_bytes];
-                    const file_client::Reply st = file_client::stat(xw::parked_root, record);
-                    if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
-                    if (st.value == 0) {
-                        join(u.tree.path, xw::parked_root, "");
-                        u.tree.root = xt::length(xw::parked_root);
-                        u.at = 1;
-                        return;
-                    }
-                    u.at = 2;
-                }
-            }
-        }
-        if (u.at == 1) {
-            const U32 step = tree_step(u.tree, files, true, &u.removed);
-            if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
-            if (step == tree_done) u.at = 2;
-            return;
-        }
-        if (u.at == 2) {
-            uint8_t record[file_client::record_bytes];
-            const file_client::Reply st = file_client::stat(xw::fat_root, record);
-            if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
-            if (st.value == 0 && storage_server::workspace_rmdir_allowed(xw::fat_root))
-                tree_change(0x27u, xw::fat_root); // rmdir if empty; ignore non-empty
-            u.at = 3;
-        }
         join(u.tree.path, xa::root, "");
         u.tree.root = xt::length(xa::root);
         walk_begin(u.walk, xa::root);
-        if (u.manager) {
-            u.step = un_count;
-        } else uninstall_stage(un_leftovers, u.detail);
+        uninstall_stage(u.manager ? un_count : un_leftovers, "Removing XY Forever files");
         return;
     }
     case un_count: { // the files listed first, for the count (a list that fails: removed without one)

@@ -93,7 +93,10 @@ static inline uint32_t os_version_line(const char* text, char (&line)[os_version
 // the first start, or an older install's menu start: mods_save.ipp cset_due). B converges
 // (Actual::catalog_changed): the switch to the same target runs again. User firmware and the previous OS (their content
 // as found) are never checked; a read that fails is no doubt.
+// doubt_parked: an XY Forever up to 0.7 left workspaces it had set aside (usb_menu_parked.cpp).
 // doubt_mods: the mods of a build tried once are in the place of the owner's (usb_menu_test_mods.cpp). B swaps them back.
+static const char* const parked_records[2] = {"/yaffs2/xy-forever/workspace-state.json",
+                                              "/yaffs2/xy-forever/workspace-state.json.old"};
 XYF_SHARED_CONST char mark_path[] = "/yaffs2/xy-forever/converged.json";
 XYF_SHARED_CONST char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
 XYF_SHARED_CONST char mark_schema[] = "xy-forever.converged";
@@ -107,7 +110,7 @@ enum Doubt : uint32_t {
     doubt_onboard = 64,
     doubt_content_set = 128,
     doubt_catalog = 256,
-    doubt_workspace = 512,
+    doubt_parked = 512,
     doubt_firmware = 1024,
     doubt_mods = 2048
 };

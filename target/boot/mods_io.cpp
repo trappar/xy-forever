@@ -127,28 +127,11 @@ bool unsaved() { return ppick.written != ppick.flips || ppick.stage == 1; }
 bool start_looked() {
     return sv.looked || (rec.state != xg::unread && rec.state != xg::none && rec.state != xg::present);
 }
-bool workspace_mismatch() {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (!c || c->default_index >= c->count) return false;
-    return usb_menu::workspace_needs_swap(c->items[c->default_index].id);
-}
 bool version_mismatch() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     char text[xc::os_version_max];
     return c && c->default_index < c->count && !usb_menu::page_claim() && usb_menu::page_serving() == s_ok &&
            usb_menu::os_version_due(version_text(c->default_index, text));
-}
-
-// workspace_view: whether a.workspace_due is known (read once SHIFT is down on home)
-static uint32_t workspace_read XYF_DATA = 0;
-bool workspace_view(xyf::menu::State& a) {
-    const bool wanted = a.shift_held && a.screen == xyf::menu::Screen::main && !converging();
-    if (wanted && (workspace_read || usb_menu::page_claim() || usb_menu::page_serving() != s_ok))
-        return false; // known, or not yet (a job first)
-    const bool was = a.workspace_due;
-    a.workspace_due = wanted && workspace_mismatch();
-    workspace_read = wanted;
-    return a.workspace_due != was;
 }
 
 bool settling() { return sv.stage == sv_boot && sv.why == why_apply_stay && !sv.fresh; }
@@ -322,8 +305,8 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.verified = sv.migrated = sv.waiting = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
-    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.tm_done = sv.os_done = sv.os_marked = sv.late = sv.held =
-        sv.freed = sv.followed = sv.unrepaired = sv.fresh = sv.settle_units = 0;
+    sv.marked = sv.stay = sv.stopping = sv.tm_done = sv.os_done = sv.os_marked = sv.late = sv.held = sv.freed =
+        sv.followed = sv.unrepaired = sv.fresh = sv.settle_units = 0;
     sv.plan_steps = sv.step_now = 0; // the last sequence's: factory_save counts a step before any scan sets them
     sv.mods = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in

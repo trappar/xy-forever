@@ -19,7 +19,6 @@ XYF_SHARED_CONST char job_schema[] = "xy-forever.job";
 XYF_SHARED_CONST char store_schema[] = "xy-forever.store";
 XYF_SHARED_CONST char pack_schema[] = "xy-forever.pack";
 XYF_SHARED_CONST char inbox_packs_schema[] = "xy-forever.inbox-packs"; // what the inbox's .tfw files hold
-XYF_SHARED_CONST char workspace_state_schema[] = "xy-forever.workspace-state"; // per-firmware workspace swapping
 // A small record's property pool (root and every value): parse_in_place with a caller array of this many.
 static const uint32_t small_count = 24;
 enum Status { ok = 0, size, syntax, depth, duplicate, schema, version, type, value, capacity, unicode };

@@ -24,11 +24,11 @@ static const uint32_t import_bytes_per_ms = 704, import_ms = 500, import_unknown
 static const uint32_t setup_steps = 6;
 static const uint32_t setup_ms[setup_steps] = {1000, 2700, 28000, 108000, 100, 2000}; // web/src/lib/job-bar.ts too
 // The uninstall's stages, each the step of uninstall_steps the screen names for it: checking the device's files, the
-// stock recovery files, the OS (1); restoring the content, checking it, restoring the workspace (2); restoring os.ldr,
+// stock recovery files, the OS (1); restoring the content, checking it (2); restoring os.ldr,
 // verifying it (3); checking the staged OS, writing the boot partition (4); removing XY Forever's files (5).
-static const uint32_t uninstall_steps = 5, uninstall_stages = 11;
-static const uint32_t uninstall_step[uninstall_stages] = {1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5};
-static const uint32_t uninstall_ms[uninstall_stages] = {400, 32500, 1000, 102400, 2700, 1400,
+static const uint32_t uninstall_steps = 5, uninstall_stages = 10;
+static const uint32_t uninstall_step[uninstall_stages] = {1, 1, 1, 2, 2, 3, 3, 4, 4, 5};
+static const uint32_t uninstall_ms[uninstall_stages] = {400, 32500, 1000, 102400, 2700,
                                                         900, 400,   1300, 8000,   30000}; // job-bar.ts too
 // An import of a .tfw of bytes (0: its size not known).
 inline uint32_t import_time(uint32_t bytes) {

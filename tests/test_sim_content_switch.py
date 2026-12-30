@@ -298,7 +298,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             'OP-XY 1.2.1 has a bad or missing file: add its .tfw again.',
         )
 
-    # -- the boot plan of a picked startup firmware (content, record, default, journal, workspace, fingerprint) --
+    # -- the boot plan of a picked startup firmware (content, record, default, journal, fingerprint) --
     def picked(self):
         """Build alpha as the startup firmware in config.json, nothing else changed; the disk to start each case from."""
         a = self.build('alpha')
@@ -368,8 +368,8 @@ class SyntheticSwitch(Switch, unittest.TestCase):
 
     @pytest.mark.sweep  # a serial chain of simulator restarts
     def test_a_power_cut_anywhere_in_a_whole_plan(self):
-        """One plan with every kind of step: a pack on, alpha's content installed, the settings, the default, the
-        workspace, gamma (which ran) deleted, the fingerprint, on to the menu log's last line. On the disk each storage
+        """One plan with every kind of step: a pack on, alpha's content installed, the settings, the default,
+        gamma (which ran) deleted, the fingerprint, on to the menu log's last line. On the disk each storage
         operation leaves: the default's image is there; gamma is touched only once alpha is the default, that only once
         config.json has it and its content is installed (a switch begun has its journal); the fingerprint only after it.
         From each such disk, and from one whose new state slot is cut short, the next plan ends it all. (A pack's

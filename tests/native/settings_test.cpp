@@ -15,14 +15,12 @@ static Record parsed(const std::string& fields,
 }
 TEST_CASE("record, page and gate") {
     Record r = parsed("-"); // an empty file: unreadable (a missing one: defaults(), below)
-    CHECK((r.confirm == 1 && r.power_on == power_play && r.usb == usb_mtp_serial && r.workspaces == 1 && !r.newer));
+    CHECK((r.confirm == 1 && r.power_on == power_play && r.usb == usb_mtp_serial && !r.newer));
     r = parsed(",\"confirm\":false");                              // a missing field: its default
-    CHECK((r.confirm == 0 && r.power_on == power_play && r.usb == usb_mtp_serial && r.workspaces == 1 && !r.newer));
-    r = parsed(",\"workspaces\":false");
-    CHECK((r.workspaces == 0 && r.confirm == 0)); // no confirm: off
+    CHECK((r.confirm == 0 && r.power_on == power_play && r.usb == usb_mtp_serial && !r.newer));
+    r = parsed(",\"power_on\":\"always\",\"workspaces\":false"); // a field of an earlier version: ignored
+    CHECK((r.power_on == power_always && r.confirm == 0));         // no confirm: off
     CHECK(parsed(",\"confirm\":true").confirm == 1);
-    r = parsed(",\"workspaces\":\"off\"");                          // only a boolean counts
-    CHECK(r.workspaces == 1);
     r = parsed(",\"power_on\":\"always\",\"usb\":\"serial\"");
     CHECK((r.confirm == 0 && r.power_on == power_always && r.usb == usb_serial));
     r = parsed(",\"power_on\":\"wait\",\"usb\":\"serial2\"");     // only exact values count (no "wait")
@@ -51,15 +49,11 @@ TEST_CASE("record, page and gate") {
     uint32_t n = format(out, sizeof(out), w);
     const char want[] =
         "{\"schema\":\"xy-forever.settings\",\"schema_version\":1,\"confirm\":false,\"power_on\":\"play\","
-        "\"usb\":\"mtp_serial\",\"saver\":\"1\",\"workspaces\":true}\n";
+        "\"usb\":\"mtp_serial\",\"saver\":\"1\"}\n";
     CHECK((n == sizeof(want) - 1 && std::memcmp(out, want, n) == 0));
     Record back;
     parse(out, n, back);
-    CHECK((back.confirm == 0 && back.power_on == power_play && back.usb == usb_mtp_serial && back.workspaces == 1));
-    w.workspaces = 0;
-    n = format(out, sizeof(out), w);
-    parse(out, n, back);
-    CHECK((n && n <= max_text && back.workspaces == 0 && !back.newer));
+    CHECK((back.confirm == 0 && back.power_on == power_play && back.usb == usb_mtp_serial));
     for (uint32_t p = 0; p != 2; ++p)
         for (uint32_t u = 0; u != usb_modes; ++u) {
             w.power_on = p;
@@ -81,11 +75,10 @@ TEST_CASE("record, page and gate") {
     for (uint32_t r = 0; r != rows; ++r)
         for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));
     // settings.set's setting and value: power_on, usb, confirm, saver, each only with a value it has.
-    CHECK((usb_settings == 5 && usb_row(0, power_always) == row_power_on && usb_row(1, usb_serial) == row_usb &&
-           usb_row(2, 0) == row_confirm && usb_row(3, saver_off) == row_saver && usb_row(4, 0) == row_workspaces));
+    CHECK((usb_settings == 4 && usb_row(0, power_always) == row_power_on && usb_row(1, usb_serial) == row_usb &&
+           usb_row(2, 0) == row_confirm && usb_row(3, saver_off) == row_saver));
     CHECK((usb_row(0, 2) == rows && usb_row(1, usb_modes) == rows && usb_row(2, 2) == rows &&
-           usb_row(3, saver_modes) == rows && usb_row(4, 2) == rows && usb_row(5, 0) == rows &&
-           usb_row(0xffffffffu, 0) == rows));
+           usb_row(3, saver_modes) == rows && usb_row(4, 0) == rows && usb_row(0xffffffffu, 0) == rows));
     // The sections: every setting once, then About's facts.
     uint32_t seen = 0, all = 0;
     for (uint32_t s = 0; s != sections; ++s) {

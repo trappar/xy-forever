@@ -173,14 +173,13 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
 }
 namespace xy_forever { namespace usb_menu {
 // settings.json (settings.hpp; usb_menu.hpp).
-xs::Record settings_record XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
+xs::Record settings_record XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
 U32 settings_loaded XYF_DATA = 0;
 // what settings.json holds (as read or last saved): the page marks a row whose value differs from it.
 U32 stored_power_on XYF_DATA = xs::power_play;
 U32 stored_usb XYF_DATA = xs::usb_mtp_serial;
 U32 stored_confirm XYF_DATA = 1;
 U32 stored_saver XYF_DATA = xs::saver_1;
-U32 stored_workspaces XYF_DATA = 1;
 bool settings_load() {
     if (settings_loaded) return true;
     if (!menu_link::usb_idle()) return false; // not while A's catalog is on its way
@@ -201,7 +200,6 @@ bool settings_load() {
     stored_usb = settings_record.usb; // nothing marked
     stored_confirm = settings_record.confirm;
     stored_saver = settings_record.saver;
-    stored_workspaces = settings_record.workspaces;
     settings_loaded = 1; // one try: bounded
     return true;
 }
@@ -224,7 +222,7 @@ U32 settings_fails XYF_DATA = 0;
 U32 settings_job XYF_DATA = 0;
 U32 settings_left XYF_DATA = 0;
 static const U32 settings_tries = 3;
-xs::Record settings_written XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
+xs::Record settings_written XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
 // the setup's end (no question): 1 its record "done" due, 2 that write runs.
 U32 setup_stage XYF_DATA = 0;
 U32 setup_job XYF_DATA = 0;
@@ -276,8 +274,7 @@ U32 settings_marks() {
     const xs::Record& r = settings_record;
     return (r.power_on != stored_power_on ? 1u << xs::row_power_on : 0u) |
            (r.usb != stored_usb ? 1u << xs::row_usb : 0u) | (r.confirm != stored_confirm ? 1u << xs::row_confirm : 0u) |
-           (r.saver != stored_saver ? 1u << xs::row_saver : 0u) |
-           (r.workspaces != stored_workspaces ? 1u << xs::row_workspaces : 0u);
+           (r.saver != stored_saver ? 1u << xs::row_saver : 0u);
 }
 // USB mode as B's copy holds it: a pick applies at once (usb_menu.hpp serial_off, mtp_off).
 bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }
@@ -291,7 +288,6 @@ const char* settings_set(uint32_t row, uint32_t value) {
     else if (row == xs::row_usb) r.usb = value;
     else if (row == xs::row_confirm) r.confirm = value;
     else if (row == xs::row_saver) r.saver = value; // key_ui's next pass uses it
-    else if (row == xs::row_workspaces) r.workspaces = value;
     else return 0;
     settings_due = 1;
     settings_fails = 0;
@@ -318,7 +314,6 @@ const char* settings_step(bool now_due) {
         stored_usb = settings_written.usb;
         stored_confirm = settings_written.confirm;
         stored_saver = settings_written.saver;
-        stored_workspaces = settings_written.workspaces;
         return xs::note_saved;
     }
     if (!settings_due) return 0;
@@ -379,7 +374,7 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
             if (on_page) s.settings_note = note; // on the page too
         }
     }
-    const U32 values[] = {r.power_on, r.usb, r.confirm, r.saver, r.workspaces}; // xs::Row from row_power_on
+    const U32 values[] = {r.power_on, r.usb, r.confirm, r.saver}; // xs::Row from row_power_on
     static_assert(sizeof(values) / sizeof(values[0]) == xs::rows - xs::row_power_on, "settings values");
     for (U32 i = 0; i != sizeof(values) / sizeof(values[0]); ++i) {
         if (s.settings_picked >> (xs::row_power_on + i) & 1u) continue; // a click not taken yet stays shown
@@ -394,7 +389,7 @@ namespace usb_service {
 // the device settings over USB, the Settings pages' own (usb_menu_settings.cpp settings, settings_set): a
 // change takes the path a value's knob takes, applied at once and saved quiet_ms after the last change; the pages
 // show it on their next pass (settings_view). A build without them: unsupported.
-// SETTINGS_GET: u32 version. Reply: u32 status, version, power_on, usb, confirm, saver, workspaces, newer, saving.
+// SETTINGS_GET: u32 version. Reply: u32 status, version, power_on, usb, confirm, saver, 0 (workspaces until 1.59), newer, saving.
 // SETTINGS_SET: u32 version, setting (settings.hpp usb_row), value. Reply: u32 status, version, the reason
 // (refused: the line the pages would show). busy until settings.json is read.
 void settings_get(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -407,7 +402,7 @@ void settings_get(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
     const xyf::settings::Record& r = us::settings();
-    const U32 words[] = {code, 1, r.power_on, r.usb, r.confirm, r.saver, r.workspaces, r.newer, us::settings_saving()};
+    const U32 words[] = {code, 1, r.power_on, r.usb, r.confirm, r.saver, 0, r.newer, us::settings_saving()};
     uint8_t* const p = files;
     for (U32 i = 0; i != sizeof(words) / sizeof(words[0]); ++i) P::put32(p + 4 * i, words[i]);
     send(P::t_settings_get, seq, p, sizeof(words));

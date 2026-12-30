@@ -5,7 +5,6 @@
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
-#include "menu/usb_menu_workspace.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_mtp_session.hpp"
@@ -82,8 +81,6 @@ const char* uninstall_message() {
 uint32_t uninstall_progress(uint32_t& done, uint32_t& total, uint32_t& unit) {
     return uninstall_job.preview || !uninstall_active() ? 0u : uninstall_at(done, total, unit);
 }
-uint32_t workspace_swap(const char* target) { return workspace_begin(target, false); }
-bool workspace_needs_swap(const char* id) { return ws_needs_swap(id); }
 uint32_t presence() {
     // 1: the stock bootloader started USB (MSC). It does so only on its "wait
     // for battery" path (88a1dbae: 88a1c8fc -> 88a35044(0x40)), i.e. powered on

@@ -1232,7 +1232,9 @@ class InTheSimulatorTest(unittest.TestCase):
         boot) follows the boot until the OS runs, asks it to restart (the simulator's OS stands in for USB MIDI), and
         ends at the menu."""
         with tempfile.TemporaryDirectory(prefix='xyf-menu-') as tmp:
-            simulator = sim.Simulator(sim.seed(Path(tmp) / 'yaffs2'), Path(tmp) / 'bootpart.bin').start()
+            root = sim.seed(Path(tmp) / 'yaffs2')
+            (root / 'firmware.version').write_text('1.0.0+0\n')  # another OS's: the boot has a step to run first
+            simulator = sim.Simulator(root, Path(tmp) / 'bootpart.bin').start()
             self.addCleanup(simulator.stop)
             asked = []
 

@@ -21,8 +21,6 @@
 // usb_menu_settings.cpp.
 //   "saver": "1"|"2"|"5"|"10"|"off"   Screen saver: minutes without a key, knob or USB activity before the menu
 //                          gives way to the bouncing mark (saver.hpp), or off; default 1.
-//   "workspaces": true|false   Per-firmware workspace swapping: keep workspace.{xy,oxy} per library entry;
-//                          default true.
 // A higher schema_version is a newer XY Forever's record: it reads as unreadable with newer set (the page says so and
 // changes nothing); anything else unreadable: the defaults, but Ask before USB control on. No file: the defaults.
 // Replaced as config.json is.
@@ -43,7 +41,7 @@ enum Usb : uint32_t { usb_mtp_serial = 0, usb_mtp_only = 1, usb_serial = 2, usb_
 // the screen saver's start, an option index (saver_options; saver_values the record's words, saver_ms the time).
 enum Saver : uint32_t { saver_1 = 0, saver_2, saver_5, saver_10, saver_off, saver_modes };
 struct Record {
-    uint32_t confirm, power_on, usb, newer, saver, workspaces;
+    uint32_t confirm, power_on, usb, newer, saver;
 };
 static inline void defaults(Record& r) {
     r.confirm = 0;
@@ -51,7 +49,6 @@ static inline void defaults(Record& r) {
     r.usb = usb_mtp_serial;
     r.newer = 0;
     r.saver = saver_1;
-    r.workspaces = 1;
 }
 // A settings.json that is there and says nothing this build can read: the defaults, but it may have asked to be
 // asked, so Ask before USB control stays on.
@@ -89,8 +86,6 @@ static inline void parse(char* text, uint32_t length, Record& r) {
     r.power_on = word(json::text_field(d.root, "power_on"), power_values, 2, power_play);
     r.usb = word(json::text_field(d.root, "usb"), usb_values, usb_modes, usb_mtp_serial);
     r.saver = word(json::text_field(d.root, "saver"), saver_values, saver_modes, saver_1);
-    bool workspaces = true;
-    if (json::bool_value(json::get(d.root, "workspaces"), workspaces)) r.workspaces = workspaces ? 1u : 0u;
 }
 // The whole record; bytes, 0 when it does not fit.
 static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
@@ -100,7 +95,6 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
     w.text("power_on", r.power_on == power_always ? "always" : "play");
     w.text("usb", usb_values[r.usb < usb_modes ? r.usb : usb_mtp_serial]);
     w.text("saver", saver_values[r.saver < saver_modes ? r.saver : saver_1]);
-    w.boolean("workspaces", r.workspaces != 0);
     return w.end();
 }
 
@@ -117,7 +111,6 @@ enum Row : uint32_t {
     row_usb,
     row_confirm,
     row_saver,
-    row_workspaces,
     rows,
     info_version = rows,
     info_image,
@@ -128,31 +121,27 @@ enum Row : uint32_t {
 enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_about, sections };
 static const char* const section_names[sections] = {"start-up", "USB", "screen", "about"};
 // Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
-XYF_SHARED_CONST uint8_t order[infos] = {row_power_on, row_workspaces, row_usb,       row_confirm,  row_saver,
-                                         info_version, info_image,     info_firmware, row_uninstall};
-XYF_SHARED_CONST uint8_t section_first[sections + 1] = {0, 2, 4, 5, infos};
-static const char* const row_names[infos] = {
-    "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
-    "XY Forever",       "image",    "firmware",           "uninstall"};
-// A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and the line
+XYF_SHARED_CONST uint8_t order[infos] = {row_power_on, row_usb,    row_confirm,   row_saver,
+                                         info_version, info_image, info_firmware, row_uninstall};
+XYF_SHARED_CONST uint8_t section_first[sections + 1] = {0, 1, 3, 4, infos};
+static const char* const row_names[infos] = {"menu at power-on", "USB mode", "ask before control", "screen saver",
+                                             "XY Forever",       "image",    "firmware",           "uninstall"};
+// A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver), and the line
 // on what each does.
 static const char* const power_on_options[] = {"play held", "always"};
 static const char* const usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
 static const char* const confirm_options[] = {"off", "on"};
 static const char* const saver_options[saver_modes] = {"1 min", "2 min", "5 min", "10 min", "off"};
-static const char* const workspaces_options[] = {"off", "on"};
-static const char* const* const options[rows] = {power_on_options, usb_options, confirm_options, saver_options,
-                                                 workspaces_options};
-XYF_SHARED_CONST uint8_t option_counts[rows] = {2, usb_modes, 2, saver_modes, 2};
+static const char* const* const options[rows] = {power_on_options, usb_options, confirm_options, saver_options};
+XYF_SHARED_CONST uint8_t option_counts[rows] = {2, usb_modes, 2, saver_modes};
 static const char* const effects[rows][saver_modes] = {
     {"the OS starts; hold PLAY at power-on for this menu.", "this menu opens at every power-on."},
     {"files and control over USB.", "files only: no web app or host tools.", "control only: no file transfers."},
     {"a computer takes control without asking.", "the OP-XY asks before a computer takes control."},
     {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
      "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
-     "no screen saver: the screen stays on."},
-    {"every firmware shares one workspace.", "each firmware keeps its own workspace."}};
-// settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its
+     "no screen saver: the screen stays on."}};
+// settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver: Row from row_power_on) as its
 // Row, or rows when there is none or value is not one of its values.
 static const uint32_t usb_settings = rows - row_power_on;
 static inline uint32_t usb_row(uint32_t setting, uint32_t value) {

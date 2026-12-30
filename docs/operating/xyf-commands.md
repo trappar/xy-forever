@@ -24,7 +24,7 @@ xyf settings set saver off      # change one: in effect at once, saved by the OP
 xyf settings -h                 # every setting and value, with what each does
 ```
 
-A setting and a value can be given by name (`power_on`, `usb`, `confirm`, `saver`, `workspaces`; `mtp_serial`, `off`, `10`) or as
+A setting and a value can be given by name (`power_on`, `usb`, `confirm`, `saver`; `mtp_serial`, `off`, `10`) or as
 the OP-XY's pages name them (`"menu at power-on"`, `"MTP + serial"`). The names and words are the protocol
 spec's (`protocol/v1.json` `settings`), the same the website shows.
 
@@ -32,8 +32,8 @@ spec's (`protocol/v1.json` `settings`), the same the website shows.
 |---|---|
 | `menu at power-on   play held    hold PLAY at power-on to open it` | One line per setting: its name on the OP-XY, its value, a few words on what that value does. |
 | `Not saved yet: …` | A change waits for the OP-XY's quiet moment, or its write failed (it says which); it is in effect either way. |
-| `xyf settings: workspaces is now off: every firmware opens the same project` | The change is in effect on the OP-XY and shows on its Settings page; it saves it by itself. |
-| `refused: no setting 'foo': one of power_on, usb, confirm, saver, workspaces` or `refused: saver takes 1, 2, 5, 10, off` (exit 2) | Nothing was sent: use a name or value the line lists (a value by its word or label, never its number). |
+| `xyf settings: menu at power-on is now always: opens at every power-on` | The change is in effect on the OP-XY and shows on its Settings page; it saves it by itself. |
+| `refused: no setting 'foo': one of power_on, usb, confirm, saver` or `refused: saver takes 1, 2, 5, 10, off` (exit 2) | Nothing was sent: use a name or value the line lists (a value by its word or label, never its number). |
 | `refused: USB mode MTP turns serial off … Add --yes to do it.` (exit 2) | `usb mtp_only` needs `--yes`: after it no tool reaches the OP-XY until USB mode is changed back on the OP-XY itself (Settings → USB → USB mode, MTP + serial). |
 | `Serial is off on your OP-XY: …` (exit 2, any xyf command) | USB mode is MTP: change it back on the OP-XY itself, as the line says. |
 | `refused: The settings are from a newer XY Forever.` (exit 2) | The OP-XY keeps that file unchanged and runs on the defaults, asking before control: update XY Forever, or change nothing. |

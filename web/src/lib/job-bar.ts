@@ -3,9 +3,9 @@
 export const SETUP_MS = [1000, 2700, 28_000, 108_000, 100, 2000];
 
 /** The uninstall's stages' expected times (ms; step_times.hpp uninstall_ms): checking the device's files, the stock
- * recovery files, the OS; restoring the content, checking it, restoring the workspace; restoring os.ldr, verifying it;
+ * recovery files, the OS; restoring the content, checking it; restoring os.ldr, verifying it;
  * checking the staged OS, writing the boot partition; removing XY Forever's files. */
-export const UNINSTALL_MS = [400, 32_500, 1000, 102_400, 2700, 1400, 900, 400, 1300, 8000, 30_000];
+export const UNINSTALL_MS = [400, 32_500, 1000, 102_400, 2700, 900, 400, 1300, 8000, 30_000];
 
 /** The uninstall's stage (0-based) that a job.status names, at or after the last one: by its phase and its line's first
  * words (the device cuts a line to 31 characters, so an OS's name can hide its end). */
@@ -13,12 +13,12 @@ export function uninstallStage(last: number, phase: string, detail: string): num
   const says = (...heads: string[]) => heads.some((head) => detail.startsWith(head));
   let at = last;
   if (phase === 'inputs') at = says('Checking device files') ? 0 : says('Checking stock recovery') ? 1 : 2;
-  else if (phase === 'content') at = says('Checking') ? 4 : last < 4 ? 3 : 5;
+  else if (phase === 'content') at = says('Checking') ? 4 : 3;
   else if (phase === 'finish') {
-    if (says('Removing', 'Restarting')) at = 10;
-    else if (says('Installing')) at = 9;
-    else if (says('Checking staged', 'Preparing')) at = 8;
-    else at = says('Verifying', 'Publishing') ? 7 : 6;
+    if (says('Removing', 'Restarting')) at = 9;
+    else if (says('Installing')) at = 8;
+    else if (says('Checking staged', 'Preparing')) at = 7;
+    else at = says('Verifying', 'Publishing') ? 6 : 5;
   }
   return Math.max(last, at);
 }

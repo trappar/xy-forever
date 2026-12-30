@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.59",
+    "version": "1.60",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -1094,7 +1094,7 @@
     {
       "type": "0x36", "name": "settings.get", "symbol": "settings_get", "class": "product",
       "since": "1.43", "switch": null,
-      "summary": "read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver",
+      "summary": "read the device settings: menu at power-on, USB mode, ask before control, screen saver",
       "timeout_ms": 5000, "destructive": false, "while_busy": "answers",
       "request": {"size": [4, 4], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"}
@@ -1105,7 +1105,7 @@
         {"name": "usb", "type": "u32", "range": [0, 2], "doc": "USB mode (`settings` usb: 0 MTP + serial, 1 MTP only: every request but `hello` then answers `serial_off`, 2 serial only: MTP refused)"},
         {"name": "confirm", "type": "u32", "range": [0, 1], "doc": "Ask before control (`settings` confirm: 0 off, 1 on); `hello` `confirm` says what is saved"},
         {"name": "saver", "type": "u32", "range": [0, 4], "doc": "Screen saver (`settings` saver: 0 1 min, 1 2 min, 2 5 min, 3 10 min, 4 off)"},
-        {"name": "workspaces", "type": "u32", "range": [0, 1], "doc": "Workspaces, per-firmware workspace swapping (`settings` workspaces: 0 off, 1 on)"},
+        {"name": "workspaces", "type": "u32", "range": [0, 1], "doc": "always 0 since 1.60: XY Forever no longer swaps the open project. Before, whether it did at a switch of firmware (0 off, 1 on)"},
         {"name": "newer", "type": "u32", "range": [0, 1], "doc": "1: `settings.json` is from a newer XY Forever: the fields are the defaults and `settings.set` is `refused`"},
         {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what `settings.json` holds", "1": "a change waits for its quiet moment (1 s after the last) or is being written (a failed write is tried again: three writes in all)", "2": "its writes failed: the next change, or leaving the Settings pages, writes it again"}, "doc": "the write of the latest change"}
       ]},
@@ -1119,7 +1119,7 @@
       "timeout_ms": 5000, "destructive": false, "while_busy": "saved_later",
       "request": {"size": [12, 12], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
-        {"name": "setting", "type": "u32", "range": [0, 4], "values": {"0": "power_on", "1": "usb", "2": "confirm", "3": "saver", "4": "workspaces"}, "doc": "the setting, in `settings.get`'s order"},
+        {"name": "setting", "type": "u32", "range": [0, 3], "values": {"0": "power_on", "1": "usb", "2": "confirm", "3": "saver"}, "doc": "the setting, in `settings.get`'s order (4, `workspaces`, until 1.59: `bad_request` since)"},
         {"name": "value", "type": "u32", "doc": "its value, as `settings.get` reports it; one the setting does not have is `bad_request`"}
       ]},
       "reply": {"size": [4, 84], "on_error": "full", "extensible": false, "fields": [
@@ -1208,7 +1208,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.59;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000046eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35393b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303436656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30d4b44b34"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.60;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000046eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e36303b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303436656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d309d186676"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
      "fields": {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024}, "hex": "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6"},
     {"name": "file.read, file not found", "message": "file.read", "direction": "reply", "seq": 2, "status": "not_found",
@@ -1274,7 +1274,7 @@
      "doc": "`XF` and a byte, then the `stage.data` reply seq 14 in three reads"}
   ],
   "settings": {
-    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/records/settings.hpp, checked against these); the sentences are for the web app and the host tools.",
+    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/records/settings.hpp, checked against these); the sentences are for the web app and the host tools.",
     "items": [
       {"name": "power_on", "section": "start-up", "label": "menu at power-on", "doc": "When the XY Forever menu opens as your OP-XY switches on.", "values": [
         {"word": "play", "label": "play held", "doc": "hold PLAY at power-on to open it"},
@@ -1295,10 +1295,6 @@
         {"word": "5", "label": "5 min", "doc": ""},
         {"word": "10", "label": "10 min", "doc": ""},
         {"word": "off", "label": "off", "doc": ""}
-      ]},
-      {"name": "workspaces", "section": "start-up", "label": "workspaces", "doc": "Whether each firmware in your library reopens its own project when you switch firmware.", "note": "The project your OP-XY has open, saved as you work.", "values": [
-        {"word": "off", "label": "off", "doc": "every firmware opens the same project"},
-        {"word": "on", "label": "on", "doc": "each firmware reopens the project you left it on"}
       ]}
     ]
   },

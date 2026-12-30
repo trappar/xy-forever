@@ -395,7 +395,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                                                     nullptr},
                                      {"keeps", "projects, active packs"},
                                      {"removes", "XY Forever, other firmware"},
-                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : "parked workspaces"},
+                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : nullptr},
                                      {"", full ? "dev menu, disabled packs" : "disabled packs"}};
     ui::Cell names[6], values[6];
     uint32_t count = 0;

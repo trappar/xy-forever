@@ -220,15 +220,14 @@ void a_check(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession
     if (reason == reason_no_library) reason = a_content_reason(lib, index);   // the menu says why
     a_prepared = reason == reason_ok ? index : 0xffffffffu;
     // read settings.json once before the status is built (both use the scan scratch): power_on
-    // (also when only the default's content is missing) and workspaces (a_converge).
+    // (also when only the default's content is missing).
     xyf::settings::Record settings;
     xyf::settings::defaults(settings);
     if (item == xyf_boot::item_check_default) a_settings(storage, mounted, settings);
     const U32 power_on = item == xyf_boot::item_check_default && (reason == reason_ok || reason == reason_content) ?
                              settings.power_on :
                              0u;
-    const U32 converge =
-        item == xyf_boot::item_check_default ? a_converge(storage, mounted, lib, settings.workspaces != 0) : 0u;
+    const U32 converge = item == xyf_boot::item_check_default ? a_converge(storage, mounted, lib) : 0u;
     xyf_boot::CheckStatus& s = *XYF_PTR(xyf_boot::CheckStatus*, xyf_boot::status_buffer);
     for (U32 i = 0; i != sizeof(s); ++i) reinterpret_cast<volatile Byte*>(&s)[i] = 0;
     s.magic = xyf_boot::check_magic;

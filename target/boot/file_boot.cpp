@@ -11,7 +11,6 @@
 #include "platform/crc32.hpp"
 #include "boot/library.hpp"
 #include "boot/converge.hpp" // the fingerprint a plain power-on compares (a_converge)
-#include "content/workspace.hpp" // per-firmware workspace state
 #include "content/open_xy_mods.hpp" // where the owner's mods are kept during a test
 #include "records/job_journal.hpp"
 #include "records/state_write.hpp"
@@ -190,8 +189,8 @@ U32 a_content_reason(const xyf::library::Library& lib, U32& index) {
     return lib.content.kind == xyf::content::switching ? reason_content_repair : reason_content;
 }
 
-// read settings.json (else .old) once for B's check of the default: power_on and workspaces.
-// Absent, unreadable, too long or a newer record: the defaults (power_play, workspaces on). Uses the scan scratch,
+// read settings.json (else .old) once for B's check of the default: power_on.
+// Absent, unreadable, too long or a newer record: the defaults (power_play). Uses the scan scratch,
 // free here (the check's status is built there afterwards: xyf_boot status_buffer).
 void a_settings(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xyf::settings::Record& record) {
     namespace xs = xyf::settings;
@@ -335,8 +334,7 @@ bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf
     if (own || factory) return true;
     return live && a_file_sha(storage, xn::saved_catalog, d) == 1 && xn::hash_equal(want, d.bytes);
 }
-U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib,
-               bool workspaces_on) {
+U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib) {
     namespace xc = xyf::converge;
     if (!mounted || !storage.direct_ready()) return 0;
     U32 doubt = 0;
@@ -355,18 +353,8 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     else if (a_catalog_changed(storage, lib, lib.entries[def])) doubt |= xc::doubt_catalog;
     Byte* text = XYF_PTR(Byte*, xyf_boot::scan_buffer);
     uint32_t length = 0;
-    if (workspaces_on && def >= 0) { // workspace-state.json (else .old) must be active for the default
-        namespace xw = xyf::workspace;
-        const bool live = a_present(storage, xw::state_path);
-        uint32_t ws_len = 0;
-        xw::Record ws;
-        xw::clear(ws);
-        if (live && a_read(storage, xw::state_path, text, xw::max_text, ws_len))
-            xw::parse(reinterpret_cast<char*>(text), ws_len, ws);
-        else if (!live && a_read(storage, xw::state_old, text, xw::max_text, ws_len))
-            xw::parse(reinterpret_cast<char*>(text), ws_len, ws);
-        if (xw::needs_converge(true, live, ws, lib.state.default_id)) doubt |= xc::doubt_workspace;
-    }
+    if (a_present(storage, xc::parked_records[0]) || a_present(storage, xc::parked_records[1]))
+        doubt |= xc::doubt_parked;
     if (a_setup_due(storage, lib, text)) doubt |= xc::doubt_onboard; // the first start's setup
     if (!a_config(storage, text, length)) return doubt | xc::doubt_mark;
     xyf_core::hash::Sha256 h;

@@ -27,16 +27,16 @@ let leave = (): void => {};
 /** A connected OP-XY (confirm on, the rest the defaults); refuse: the settings whose settings.set
  * answers refused, as with a newer file; answer: what each settings.set waits for before it answers. The settings are shown, as on the page (read again when asked). */
 async function connected({ refuse = [], answer }: { refuse?: number[]; answer?: Promise<void> } = {}) {
-  const values = { power_on: 0, usb: 0, confirm: 1, saver: 0, workspaces: 1 };
+  const values = { power_on: 0, usb: 0, confirm: 1, saver: 0 };
   const sets: number[][] = [];
   const call = vi.fn(async (name: string, request: { setting: number; value: number }) => {
-    if (name === 'settings.get') return { version: 1, ...values, newer: 0, saving: 0 };
+    if (name === 'settings.get') return { version: 1, ...values, workspaces: 0, newer: 0, saving: 0 };
     if (name !== 'settings.set') throw new Error(name);
     sets.push([request.setting, request.value]);
     await answer;
     if (refuse.includes(request.setting))
       throw new XyfError('refused', 'settings.set: refused', { status: 14, fields: { reason: NEWER } });
-    values[(['power_on', 'usb', 'confirm', 'saver', 'workspaces'] as const)[request.setting]!] = request.value;
+    values[(['power_on', 'usb', 'confirm', 'saver'] as const)[request.setting]!] = request.value;
     return { version: 1, reason: '' };
   });
   const client = {

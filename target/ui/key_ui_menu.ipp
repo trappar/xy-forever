@@ -158,7 +158,6 @@ void jobs_step(Menu& m) {
         dirty = 1;
     }
     app.undo_offer = xy_forever::usb_menu::content_offer(); // PLAY on the first row undoes
-    if (xy_forever::mods_io::workspace_view(app)) dirty = 1; // SHIFT's label
 }
 
 // The converge sequence ended: boot the default (the desired state), or back to the menu with the reason (the
@@ -285,12 +284,11 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
         return pass_next;
     }
     // the key found nothing pending, then home_pump took a change over USB before the
-    // action runs here, or the active workspace, firmware.version or the mods are not the default's: converge first
+    // action runs here, or firmware.version or the mods are not the default's: converge first
     if (action == uint32_t(Action::continue_boot) &&
         (xy_forever::mods_io::unsaved() || xy_forever::usb_menu::content_reading() || // (saved pack changes not known)
          (*xy_forever::mods_io::mod_switches() && !xy_forever::usb_menu::open_xy_mods()) || // (nor the mods')
-         xy_forever::mods_io::workspace_mismatch() || xy_forever::mods_io::version_mismatch() ||
-         xy_forever::usb_menu::test_mods_in()))
+         xy_forever::mods_io::version_mismatch() || xy_forever::usb_menu::test_mods_in()))
         action = uint32_t(Action::apply);
     const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::apply) ||
                        action == uint32_t(Action::apply_stay); // or its plan alone: held back the same

@@ -91,10 +91,13 @@ class ModsPage(I.PackSetup):
     def apply(self):
         """SHIFT + m4 on Home, until the menu is back with nothing left to do."""
         ended = len(self.lines('menu: plan ended, the menu stays'))
+        label = lambda want: self.until(lambda: self.lines('frame: home shift ')[-1:] == [want], want)
         self.key(SHIFT, 1)
+        label('held, m4 apply')
         self.press(M4)
-        self.key(SHIFT, 0)
         self.until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'the plan')
+        label('held')  # nothing left to apply
+        self.key(SHIFT, 0)
         self.changes('No changes:')
         self.sim.settle()
 
@@ -147,7 +150,8 @@ class ModsPage(I.PackSetup):
         self.changes('No changes:')
         self.waits()
         self.assertEqual(self.settings.read_bytes(), before)
-        self.press(M1, M4)  # and a boot has nothing to do
+        self.press(M1)
+        self.key(M4, 1)  # and a boot has nothing to do
         self.os_runs()
         self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse(any(' plan_now=1 ' in line for line in self.log()))
@@ -418,7 +422,8 @@ class ModsPage(I.PackSetup):
         self.waits()
         self.changes('No changes:')
         self.assertEqual(self.switch('+glass'), (ids.S_REFUSED, "Open-XY's settings are from a newer version."))
-        self.press(M1, M4)
+        self.press(M1)
+        self.key(M4, 1)
         self.os_runs()
         self.assertEqual(self.settings.read_bytes(), newer)
 
@@ -431,7 +436,8 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/settings.json', whole + b' ' * 200000)  # far over what Open-XY takes
         self.changes('No changes:')
         self.assertEqual(self.switch('+bus'), (ids.S_REFUSED, "Open-XY's settings can't be read."))
-        self.press(M1, M4)
+        self.press(M1)
+        self.key(M4, 1)
         self.os_runs()  # no boot is held up
         self.power_play(startup_ready=True)
         self.waits('+glass')
@@ -521,7 +527,8 @@ class ModsPage(I.PackSetup):
         self.press(M1)
         self.press(CLICK1)  # home selects the row before the one gone
         self.until(lambda: self.lines('] menu: screen ')[-1].startswith('5 '), 'Content', 100)
-        self.press(M1, M4)
+        self.press(M1)
+        self.key(M4, 1)
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted(STARTED))
         self.plain()

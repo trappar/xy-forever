@@ -38,8 +38,6 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`), and A's
   (EEXIST) and never cross volumes.
 - `storage.space`'s user storage: B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
   from FSINFO's free count once read).
-- A's own code: the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
-  `workspace.oxy`, `workspace@players.oxy` and anything below `xy-forever/workspaces/`.
 
 ## Rules (binding, with docs/SAFETY.md)
 
@@ -50,6 +48,7 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`), and A's
 
 - The stock OS formats `/fat32` if its mount fails: a damaged FAT can cost every project at the next boot.
 - `f_rename` writes the new name, then removes the old one: a power cut in between leaves both names on the same
-  clusters (never neither). Recovery must drop the stale name without freeing its clusters.
+  clusters (never neither). Recovery must drop the stale name without freeing its clusters:
+  `fat::end_rename`, which only the workspaces of an earlier version use.
 - A move between volumes is a copy and a delete by the caller; the copy can be cut.
 - Measured over MTP: the whole tree (374 folders, 1438 files) walks in about 5 s, files read at about 10 MB/s.

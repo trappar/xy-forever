@@ -21,7 +21,6 @@ CONVERGED_SCHEMA = 'xy-forever.converged'
 ONBOARDING_SCHEMA = 'xy-forever.onboarding'
 FOUND_SCHEMA = 'xy-forever.found'  # what the first start found
 CONTENT_STATE_SCHEMA = 'xy-forever.content-state'
-WORKSPACE_STATE_SCHEMA = 'xy-forever.workspace-state'  # per-firmware workspace swapping
 DOCUMENT_BYTES, PROPERTY_COUNT, FIELD_COUNT, LIST_COUNT, MAX_DEPTH = 8448, 128, 32, 96, 4
 VALUE_BYTES, KEY_BYTES = 127, 31
 NUMBERS = frozenset(

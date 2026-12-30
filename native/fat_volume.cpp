@@ -119,29 +119,6 @@ bool local_path(const char* path, const char*& rest) {
     return true;
 }
 
-namespace {
-// rest starts with text, ASCII case aside; the length matched, else 0.
-uint32_t starts(const char* rest, const char* text) {
-    uint32_t i = 0;
-    for (; text[i]; ++i) {
-        const char c = rest[i] >= 'A' && rest[i] <= 'Z' ? char(rest[i] + 32) : rest[i];
-        if (c != text[i]) return 0;
-    }
-    return i;
-}
-}
-bool convergence_path(const char* path) {
-    const char* rest = 0;
-    if (!local_path(path, rest)) return false;
-    uint32_t n = starts(rest, "/projects/workspace");
-    if (n) {
-        const uint32_t x = starts(rest + n, ".xy"), p = starts(rest + n, "@players"), o = starts(rest + n + p, ".oxy");
-        return (x && !rest[n + x]) || (o && !rest[n + p + o]);
-    }
-    n = starts(rest, "/xy-forever/workspaces/");
-    return n && rest[n] && rest[n] != '/';
-}
-
 void attach(const SectorIo& sectors) {
     detach();
     io = sectors;
@@ -343,6 +320,24 @@ int rename(const char* from, const char* to) {
     while (a[n] && a[n] == b[n]) ++n;
     if (!a[n] && b[n] == '/') return -e_inval;
     return error(f_rename(a, b));   // FR_EXIST when to exists: never replaced
+}
+int end_rename(const char* from, const char* to) {
+    const char *a = 0, *b = 0;
+    if (!local_path(from, a) || !local_path(to, b)) return -e_noent;
+    FATFS* fs = 0;
+    DIR old, now;
+    FRESULT r = mount_volume(&a, &fs, FA_WRITE);
+    old.obj.fs = now.obj.fs = fs;
+    if (r == FR_OK) r = follow_path(&old, a);
+    if (r != FR_OK) return error(r);
+    const DWORD cluster = ld_clust(fs, old.dir), size = ld_32(old.dir + DIR_FileSize);
+    r = follow_path(&now, b);
+    if (r != FR_OK) return error(r);
+    if (!cluster || ((old.obj.attr | now.obj.attr) & AM_DIR) || ld_clust(fs, now.dir) != cluster ||
+        ld_32(now.dir + DIR_FileSize) != size)
+        return -e_exist;
+    r = dir_remove(&old);
+    return error(r == FR_OK ? sync_fs(fs) : r);
 }
 #if defined(XYF_FAT_MKFS)
 int format() {

@@ -35,6 +35,7 @@ int fat_sectors(bool write, uint32_t sector, uint8_t* data, uint32_t count) {
     }
     const ssize_t n = write ? pwrite(fat_image(), data, count * 512u, at) : pread(fat_image(), data, count * 512u, at);
     if (!write && n >= 0 && size_t(n) < count * 512u) memset(data + n, 0, count * 512u - size_t(n));   // sparse end
+    if (write && !fat_formatting) storage_op_done(); // each write: a cut can fall inside a FAT change
     return n < 0 ? 1 : 0;
 }
 bool fat_io(void*, uint32_t sector, uint8_t* data, uint32_t count) { return !fat_sectors(false, sector, data, count); }

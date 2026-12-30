@@ -121,7 +121,6 @@ test('Home says what it does and explains when to use Preview or Canary', async 
   await expect(cards.locator('h3')).toHaveText([
     'Choose what boots',
     'Manage sound packs',
-    'Pick up where you left off',
     'Access all your files',
     'Change your mind',
     'Go back to stock',
@@ -338,16 +337,6 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
   await expect(usb.getByRole('radio', { name: 'MTP', exact: true })).toHaveAccessibleDescription(
     "files only; web app and xyf can't connect",
   );
-  const workspaces = settings.getByRole('radiogroup', { name: 'Workspaces' });
-  await expect(workspaces.getByRole('radio').first()).toHaveAccessibleName('On'); // On first (the device: Off first)
-  await expect(workspaces.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
-  await expect(workspaces.getByRole('radio', { name: 'On', exact: true })).toHaveAccessibleDescription(
-    'each firmware reopens the project you left it on',
-  );
-  await expect(settings.locator('[data-setting=workspaces]')).toContainText(
-    'The project your OP-XY has open, saved as you work.',
-  );
-  await expect(settings.locator('[data-setting=usb] p')).toHaveCount(0); // no line under the other names
   await saver.getByRole('radio', { name: 'Off', exact: true }).click();
   await expect(saver.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   const stored = join(simRoot, 'xy-forever/settings.json');
