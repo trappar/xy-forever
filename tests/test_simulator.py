@@ -555,14 +555,16 @@ class SimulatorTest(Driver, unittest.TestCase):
     # open is a power cut for yaffs: no checkpoint, a full scan at the next mount).
     @pytest.mark.sim
     def test_reboot_closes_the_write_window(self):
-        """Kept: Reset: a reboot closes the write window first."""
+        """Kept: Reset: a reboot closes the write window first: the window as A's reset found it (the menu may have
+        opened it again since, for its log), and no mount after it a scan."""
         dev = self.connect(startup_ready=True)
         self.write_entry()
         boots = self.sim.status()['b_boots']
+        self.assertEqual(self.sim.status()['rw_at_reset'], -1)  # no reset of A yet
         self.assertEqual(dev.call(P.HOLD, struct.pack('<I', 1))[0], 0)
         self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
         status = self.restarted(boots)
-        self.assertEqual((status['a_boots'], status['rw_open'], status['unclean_mounts']), (2, 0, 0))
+        self.assertEqual((status['a_boots'], status['rw_at_reset'], status['unclean_mounts']), (2, 0, 0))
 
     @pytest.mark.sim
     def test_silent_b_ends_the_session_with_the_write_window_closed(self):

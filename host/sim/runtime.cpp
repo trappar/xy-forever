@@ -340,8 +340,10 @@ void resetting(int which) {
     // host/sim/boot.cpp b_boot_a: a reset of A lets a B that is resetting or waits in its
     // bootloader through; a reset of B gets through at once only if A reset at most boot_a_window_ms
     // before it (A still in its boot ROM).
-    if (which == 0) shared->b_gate = 1;
-    else {
+    if (which == 0) {
+        shared->b_gate = 1;
+        shared->rw_at_reset = shared->rw_open.load();
+    } else {
         shared->b_waits_a = 0;
         shared->b_gate = reset_ms[0] >= 0 && board_ms() - reset_ms[0] <= boot_a_window_ms ? 1 : 0;
         log("board: B resets %lld ms after A's last reset: its bootloader %s",
@@ -577,6 +579,7 @@ int main(int argc, char** argv) {
     shared->battery_ma = 640;
     shared->battery_limit_ma = 1200;
     shared->led = -1;
+    shared->rw_at_reset = -1;
     shared->b_sent_ms = -1;
     board_start_us = now_us();
     int control_port = 7342, control_listener = -1; // the usage's defaults: two fixed ports, each its own

@@ -7,7 +7,8 @@ The control port (its own setting, never derived from the endpoint's: `--control
 ## Status
 
 `status` reports A's `partition`; `boot_writes`, yaffs changes on a boot partition; `rw_open`/`unclean_mounts`,
-read-write mounts never unmounted, and mounts without a checkpoint (each a full scan on the device); `to_a`, link messages relayed to A; `held`, `steps`, `work`, `idle`:
+read-write mounts never unmounted, and mounts without a checkpoint (each a full scan on the device); `rw_at_reset`, `rw_open` as A's last reset found it (-1: none);
+`to_a`, link messages relayed to A; `held`, `steps`, `work`, `idle`:
 the clock's state; `pid`: the board's; `led`: the side LED's last colour (r << 16 | g << 8 | b; -1: none sent).
 
 `partition` opens the one active boot partition as the stock reader does and gives its `slot`, `size`, header `crc`
