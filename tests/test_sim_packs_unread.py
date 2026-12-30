@@ -111,12 +111,17 @@ class PacksUnread(Driver, unittest.TestCase):
         # (one read a try: no fields while the write runs)
         self.sim.until(lambda: (packs.saved(self.dev)[1] or {'saving': 1})['saving'] == 0, 'saved', most=100)
         self.sim.settle()
-        self.power_play()
+        self.sim.set('hold_clock', 1)  # the reading doesn't end first on a slow host
         self.sim.set('a_slow_ms', 30)  # the reading takes a while
+        self.sim.control('power play')
+        self.until(lambda: self.sim.status()['listening'], 'the menu', 1)
+        self.dev = self.connect(hello=False)
+        self.assertEqual(self.held(self.dev.hello)[0], ids.S_OK)
         self.until(lambda: len(self.lines('storage view 1:')) == 3, 'storage', 1)
         self.sim.advance(800)  # past the start's look for an unfinished switch, which refuses a boot
-        self.press(KEYS['m4'])
+        self.held(lambda: self.press(KEYS['m4']))
         self.assertEqual(self.content()[-1], '-')
+        self.sim.set('hold_clock', 0)
         self.sim.set('a_slow_ms', 0)
         self.os_runs()
         self.assertFalse((self.root / 'content/dlc/one').exists())
