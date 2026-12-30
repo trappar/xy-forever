@@ -131,6 +131,35 @@ void keep(int fd) {
     if (k.fd >= 0) close(k.fd);
     k = {fd, st.st_dev, st.st_ino};
 }
+// The same for folders: the menu lists a few of them again and again.
+struct KeptFolder {
+    DIR* dir = nullptr;
+    dev_t device = 0;
+    ino_t file = 0;
+} kept_folders[16];
+unsigned kept_folders_next = 0;
+DIR* open_folder(const char* where) {
+    struct stat st;
+    if (!stat(where, &st) && (st.st_mode & 0777)) // (not a test's unreadable folder: chmod 0)
+        for (KeptFolder& k : kept_folders)
+            if (k.dir && k.file == st.st_ino && k.device == st.st_dev) {
+                DIR* const dir = k.dir;
+                k.dir = nullptr;
+                rewinddir(dir); // reads it again, as it is now
+                return dir;
+            }
+    return opendir(where);
+}
+void keep_folder(DIR* dir) {
+    struct stat st;
+    if (fstat(dirfd(dir), &st) || !st.st_nlink) { // deleted since
+        closedir(dir);
+        return;
+    }
+    KeptFolder& k = kept_folders[kept_folders_next++ % 16];
+    if (k.dir) closedir(k.dir);
+    k = {dir, st.st_dev, st.st_ino};
+}
 int open_file(const char* path, bool write, bool create, bool truncate, bool exclusive, uint32_t mode = 0644) {
     std::string where;
     if (path && strstr(path, "/xy-forever/stage2/")) ++shared->stage2_opens;          // test count
@@ -410,7 +439,8 @@ void look_ahead(int i) {
     while (e && (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")));
     if (!e) return;
     struct stat st = {};
-    if (lstat((handles[i].folder + "/" + e->d_name).c_str(), &st)) st.st_mode = e->d_type == DT_DIR ? S_IFDIR : S_IFREG;
+    if (fstatat(dirfd(handles[i].dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW))
+        st.st_mode = e->d_type == DT_DIR ? S_IFDIR : S_IFREG;
     const uint32_t type = S_ISLNK(st.st_mode) ? 2 : S_ISDIR(st.st_mode) ? 3 : 1;
     const std::string where = handles[i].folder + "/" + e->d_name;
     const std::vector<std::string> names =
@@ -435,7 +465,7 @@ uint32_t open_directory(const char* path) {
         last_error = 24;
         return 0;
     }
-    DIR* d = opendir(where.c_str());
+    DIR* d = open_folder(where.c_str());
     if (!d) {
         last_error = errno;
         return 0;
@@ -476,7 +506,7 @@ uint32_t next_entry(uint32_t handle) {                 // yaffs_dirent: type at 
 int close_directory(uint32_t handle) {
     const int i = directory_of(handle);
     if (i < 0) return fail(9);
-    closedir(handles[i].dir);
+    keep_folder(handles[i].dir);
     handles[i] = Handle();
     return 0;
 }
