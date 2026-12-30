@@ -57,6 +57,12 @@ numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --
 ../builds` running to boot new builds once. If several finish between checks, only the newest boots.
 With `--watch --persist`, the chosen build becomes the startup firmware.
 
+In the menu the build is **Development build (xyf)**, or **Development A**, **B** or **C** with `--persist`. To call
+it something else, add `--name`: `xyf dev ../builds/mine-001 --name "With Morph32"`. A name is 1 to 47 plain
+letters, digits, spaces and signs (no `=`), and not one another firmware has. Each push writes the name anew, so give
+it every time: a push without it goes back to the usual name. Saved builds take turns in three entries, so earlier
+saves can keep the same name.
+
 Any other firmware works too: `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip` (the build
 runs with only the ZIP's mods, and the mods on your OP-XY are back at the next start; `--persist` adds them to yours). The push line says
 `open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile, or,

@@ -61,6 +61,9 @@ step's time) and exits 0 only when the build booted. A refusal says why. `xyf de
 new builds until you press Ctrl-C. If several finish between checks, only the newest boots. By default it boots
 once. Add `--persist` to save it as the startup firmware. From outside the checkout, add `--sdk OPEN_XY`.
 
+To tell a build apart in the menu, name it: `xyf dev ../builds/mine-002 --name "With Morph32"`. Give the name on
+every push ([the rules](../../clients/python/README.md#the-loop)).
+
 ## Other ways to boot a build
 
 | Command | What it does |
