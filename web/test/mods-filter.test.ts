@@ -13,12 +13,19 @@ const listed = (filter: ModFilter, on: string[] = [], kept: string[] = []) =>
 
 it('each kind lists its own mods, All every one', () => {
   expect(listed('all')).toHaveLength(mods.length);
-  expect(MOD_FILTERS.slice(2).map(({ id }) => listed(id))).toEqual(mods.slice(0, 6).map(({ id }) => [id]));
+  expect(MOD_FILTERS.slice(3).map(({ id }) => listed(id))).toEqual(mods.slice(0, 6).map(({ id }) => [id]));
 });
 
 it('On only lists what is on, and what was switched off there', () => {
   expect(listed('on')).toEqual([]);
   expect(listed('on', ['a_drum', 'a_newer'], ['a_synth'])).toEqual(['a_synth', 'a_drum', 'a_newer']);
+});
+
+it('Off only lists every mod On only does not, and what was switched on there', () => {
+  expect(listed('off')).toEqual(listed('all'));
+  const on = ['a_drum', 'a_newer'];
+  expect([...listed('on', on), ...listed('off', on)].toSorted()).toEqual(listed('all').toSorted());
+  expect(listed('off', ['a_drum', 'a_synth'], ['a_synth'])).toEqual(listed('all').filter((id) => id !== 'a_drum'));
 });
 
 it('sorted by kind as the filters are, then name; a kind not known and a file not read last', () => {

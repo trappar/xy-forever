@@ -937,6 +937,15 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     await mods.getByRole('switch', { name: 'Silt on' }).click();
     await expect(mods.getByRole('switch', { name: 'Silt on' })).not.toBeChecked();
     expect(await ids()).toEqual(['silt', 'dust']);
+    // "Off only" the other way round
+    await show.getByRole('radio', { name: 'Off only' }).click();
+    expect(await ids()).toEqual(['halo', 'silt']);
+    await expect(kinds).toBeVisible();
+    await mods.getByRole('switch', { name: 'Halo on' }).click();
+    await expect(mods.getByRole('switch', { name: 'Halo on' })).toBeChecked();
+    expect(await ids()).toEqual(['halo', 'silt']);
+    await mods.getByRole('switch', { name: 'Halo on' }).click();
+    await expect(mods.getByRole('switch', { name: 'Halo on' })).not.toBeChecked();
     await show.getByRole('radio', { name: 'Synths' }).click();
     expect(await ids()).toEqual(['halo']);
     // a file added that the filter would hide brings back All

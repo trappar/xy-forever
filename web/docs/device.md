@@ -79,9 +79,9 @@ a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, 
 - **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
   manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
 - **The filters** (`MOD_FILTERS`) are the menu's, in its order and by its names. **On only** keeps a mod switched off
-  there until another filter is picked, as the menu does. Files added that the filter would hide bring back **All**. A kind
-  the page doesn't know is listed under All and On only, last: the list is by kind in that order, then name
-  (`modsInOrder`). Only those two have the Kind column.
+  there, and **Off only** one switched on there, until another filter is picked, as the menu does. Files added that the
+  filter would hide bring back **All**. A kind the page doesn't know is listed under All, On only and Off only, last: the
+  list is by kind in that order, then name (`modsInOrder`). Only those three have the Kind column.
 - **The drop area** is one row once there are mods (`DropZone`'s `compact`); a drop works anywhere on the page.
 - **A switch** shows at once and waits on the OP-XY for its next boot (`switchMod` in `src/manage/mods.ts`; `config.set`),
   as one made in the menu does: either side sees, replaces and undoes the other's (`checkDevice`). Orange (`modChanged`) is

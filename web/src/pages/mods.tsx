@@ -105,7 +105,7 @@ export default function ModsPage() {
   const [refused, setRefused] = useState<Refusal[]>([]);
   const [done, setDone] = useState('');
   const [filter, setFilter] = useState<ModFilter>('all');
-  const [kept, setKept] = useState<ReadonlySet<string>>(new Set()); // switched off under "On only" (modListed)
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set()); // switched under "On only" or "Off only" (modListed)
   const pick = (id: ModFilter): void => {
     setFilter(id);
     setKept(new Set());
@@ -206,7 +206,7 @@ export default function ModsPage() {
   const newer = settings.state === 'newer';
   const files = modsInOrder(data.files);
   const listed = files.filter((mod) => modListed(filter, mod, settings.on, kept));
-  const kinds = filter === 'all' || filter === 'on'; // the Kind column: a kind's own list is all one
+  const kinds = filter === 'all' || filter === 'on' || filter === 'off'; // the Kind column: a kind's own list is all one
 
   return (
     <div {...drop.handlers} className="relative flex-1" data-testid="mods">
@@ -296,7 +296,9 @@ export default function ModsPage() {
                 ? count(listed.length, 'mod')
                 : filter === 'on'
                   ? 'No mods are on.'
-                  : 'No mods of this kind.'}
+                  : filter === 'off'
+                    ? 'No mods are off.'
+                    : 'No mods of this kind.'}
             </p>
           </div>
         )}
@@ -332,7 +334,7 @@ export default function ModsPage() {
                         label={`${mod.name} on`}
                         disabled={working || newer || (!on && mod.problem !== null)}
                         onChange={(next) => {
-                          if (!next && filter === 'on') setKept((ids) => new Set(ids).add(mod.id));
+                          if (filter === (next ? 'off' : 'on')) setKept((ids) => new Set(ids).add(mod.id));
                           switchMod(mod.id, next);
                         }}
                       />

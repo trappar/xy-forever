@@ -42,6 +42,7 @@ export const useOldMods = (enabled: boolean) =>
 export const MOD_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'on', label: 'On only' },
+  { id: 'off', label: 'Off only' },
   { id: 'synths', label: 'Synths', kind: 'synth' },
   { id: 'drums', label: 'Drums', kind: 'drum' },
   { id: 'samplers', label: 'Samplers', kind: 'sample' },
@@ -51,14 +52,14 @@ export const MOD_FILTERS = [
 ] as const satisfies readonly { id: string; label: string; kind?: string }[];
 export type ModFilter = (typeof MOD_FILTERS)[number]['id'];
 
-/** Whether filter lists mod. kept: the mods switched off since "on" was picked, which stay until another is. */
+/** Whether filter lists mod. kept: the mods switched since "on" or "off" was picked, which stay until another is. */
 export function modListed(
   filter: ModFilter,
   mod: InstalledMods['files'][number],
   on: ReadonlySet<string>,
   kept: ReadonlySet<string>,
 ): boolean {
-  if (filter === 'on') return on.has(mod.id) || kept.has(mod.id);
+  if (filter === 'on' || filter === 'off') return on.has(mod.id) === (filter === 'on') || kept.has(mod.id);
   const chosen = MOD_FILTERS.find(({ id }) => id === filter)!;
   return !('kind' in chosen) || mod.kind === chosen.kind;
 }
