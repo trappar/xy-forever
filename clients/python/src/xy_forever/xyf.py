@@ -415,6 +415,28 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
 
 
 # -- xyf dev --------------------------------------------------------------------------------------------
+def bad_name(args, out):
+    """True, its line said, when --name can't be a firmware's name (the rule of xyf add)."""
+    from xy_forever import open_xy_zip
+
+    name = getattr(args, 'name', None)
+    why = None if name is None else open_xy_zip.name_refusal(name)
+    if why:
+        out('xyf dev: refused: %s' % why)
+    return bool(why)
+
+
+def check_name_free(dev, name):
+    """Refused when another firmware has name, case aside. xyf dev's own entries don't count: one build is often tried
+    once and saved, and the saves take turns in three entries."""
+    from xy_forever import dev_entry, dev_persist, open_xy_zip
+
+    own = (dev_entry.ENTRY, *dev_persist.BUILDS)
+    for entry_id, fields in open_xy_zip.library_entries(dev):
+        if entry_id not in own and fields.get('name', '').lower() == name.lower():
+            raise Refused('your OP-XY has a firmware named %s already: give another --name' % fields['name'])
+
+
 def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     """Check one build (folder, os.ldr, or Open-XY .zip), then try it once or save it as the startup firmware."""
     from xy_forever import dev_entry, dev_mods, dev_persist, device_jobs, open_xy_mods, open_xy_zip
@@ -422,6 +444,9 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     persist = getattr(args, 'persist', False)
     watch = getattr(args, 'watch', False)
     mods, numbers, loader = {}, {}, None
+    name = getattr(args, 'name', None)
+    if bad_name(args, out):
+        return 2
     try:
         if not watch and open_xy_zip.is_zip_path(folder):
             bundle = open_xy_zip.parse_zip(folder)
@@ -435,7 +460,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
             )
         if persist and content and 'op1_factory.json' not in content:
             raise Refused('a persistent build with content requires content/op1_factory.json')
-        files = dev_entry.entry_files(image, content, kind, loader=loader)
+        files = dev_entry.entry_files(image, content, kind, loader=loader, name=name)
     except (Refused, OSError) as error:
         out('xyf dev: refused: %s' % error)
         return 2
@@ -443,6 +468,8 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         out('xyf dev: not an Open-XY build on 1.2.1 as far as xyf can tell: it %s' % dev_entry.AS_GIVEN)
 
     def work(dev, detail):
+        if name is not None:
+            check_name_free(dev, name)
         before = os_log_names(dev)
         first = not persist and dev_entry.preflight(dev, kind=kind)
         # The mods before the build, which boots as soon as it is on the OP-XY
@@ -464,7 +491,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         if not all(phases.run('mods', step) for step in steps):
             return 1
         if persist:
-            code = dev_persist.run(dev, image, content, kind, out, detail)
+            code = dev_persist.run(dev, image, content, kind, out, detail, name)
         else:
             code = dev_entry.run(dev, files, out, detail, content_first=first)
         if code == 0:
@@ -531,6 +558,8 @@ def watch(args, out=print, sleep=time.sleep, run=dev_build):
     folder = Path(args.folder)
     if not folder.is_dir():
         out('xyf dev: refused: %s is not a folder' % folder)
+        return 2
+    if bad_name(args, out):
         return 2
     action = 'becomes the startup firmware' if getattr(args, 'persist', False) else 'boots once'
     out('xyf dev: watching %s; when builds arrive, the newest %s (Ctrl-C stops)' % (folder, action))
@@ -870,6 +899,11 @@ def parser():
         '--persist',
         action='store_true',
         help='save this build and its content as the startup firmware without changing when the menu opens',
+    )
+    d.add_argument(
+        '--name',
+        help='the name the build has in the menu (default: Development build (xyf), with --persist Development A, B '
+        'or C). Each push writes the name anew: give it again to keep it',
     )
     d.add_argument(
         '--watch',

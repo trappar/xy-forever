@@ -28,9 +28,11 @@ from xy_forever import (
     host_trust,
     menu_log,
     midi_menu,
+    open_xy_zip,
     package_records,
     transport,
     xyf,
+    xyf_entry,
 )
 from xy_forever import device_settings as xyf_settings
 from xy_forever import usb_proto as P
@@ -968,6 +970,81 @@ class PreflightTest(unittest.TestCase):
         del files[folder % 'user-last']
         files[folder % dev_entry.ENTRY] = b'{}'
         self.assertIs(dev_entry.preflight(Dev(files), kind=dev_entry.KIND_CUSTOM), False)
+
+
+class NameTest(Synthetic, unittest.TestCase):
+    """xyf dev --name: the name the pushed build has in the menu."""
+
+    FOLDER = dev_entry.package_store.LIBRARY + '/%s/manifest.json'
+
+    def run_dev(self, library=(), **kw):
+        """xyf dev of a build against a library of {id: name}: (exit code, lines, the names of the entries pushed)."""
+        files = {
+            self.FOLDER % entry: xyf_entry.firmware_document(name, '', 'custom', b'x')
+            for entry, name in dict(library).items()
+        }
+        dev, lines, pushed = FakeDevice(files), [], []
+
+        def run(_, entry, *a, **k):
+            pushed.append(package_records.parse(entry[package_records.NATIVE])['name'])
+            return 0
+
+        def persist(*a):
+            pushed.append(a[-1])
+            return 0
+
+        with (
+            mock.patch.object(device_jobs, 'ready'),
+            mock.patch.object(xyf, 'os_log_names', return_value=[]),
+            mock.patch.object(xyf, 'remember_dev'),
+            mock.patch.object(dev_entry, 'preflight', return_value=False),
+            mock.patch.object(dev_entry, 'run', run),
+            mock.patch('xy_forever.dev_persist.run', persist),
+            mock.patch('xy_forever.dev_persist.check_target'),
+        ):
+            args = dev_args(sdk=self.sdk, stock_os=self.stock_path, **kw)
+            connect = lambda *a, **k: (dev, 'COM1', HELLO % '1.48')
+            code = xyf.dev_build(args, self.build(), lines.append, connect)
+        return code, lines, pushed
+
+    def test_the_name_reaches_the_entry(self):
+        for slot, usual in ((None, dev_entry.NAME), ('xyf-keep-b', 'Development B')):
+            for given, expected in ((None, usual), ('With Morph32', 'With Morph32')):
+                with self.subTest(slot=slot, name=given):
+                    files = dev_entry.entry_files(self.image, {}, dev_entry.KIND_OPEN_XY, slot=slot, name=given)
+                    fields = package_records.parse(files[package_records.NATIVE])
+                    self.assertEqual(fields['name'], expected)
+                    # The name alone: no Open-XY that xyf add would update in place (that would be a second one)
+                    entry = (slot or dev_entry.ENTRY, fields)
+                    self.assertIsNone(open_xy_zip.find_open_xy(mock.Mock(), [entry]))
+        self.assertEqual(self.run_dev()[2], [dev_entry.NAME])
+        self.assertEqual(self.run_dev(name='With Morph32')[2], ['With Morph32'])
+        self.assertEqual(self.run_dev(name='With Morph32', persist=True)[2], ['With Morph32'])
+
+    def test_a_name_another_firmware_has(self):
+        for persist in (False, True):
+            with self.subTest(persist=persist):
+                code, lines, pushed = self.run_dev({'user-mine': 'with morph32'}, name='With Morph32', persist=persist)
+                self.assertEqual((code, pushed), (2, []))
+                self.assertIn('has a firmware named with morph32 already', lines[-1])
+                own = dict.fromkeys(('xyf-dev', 'xyf-keep-a', 'xyf-keep-b'), 'With Morph32')
+                self.assertEqual(self.run_dev(own, name='With Morph32', persist=persist)[0], 0)
+
+    def test_a_bad_name_before_connecting(self):
+        for name, why in (
+            ('', 'Give the firmware a name.'),
+            ('x' * 48, 'A name has at most 47 characters.'),
+            ('a=b', 'A name holds plain letters'),
+            ('Development A', 'kept for xyf dev --persist'),
+        ):
+            for watch in (False, True):
+                with self.subTest(name=name, watch=watch):
+                    lines = []
+                    args = dev_args(name=name, watch=watch, folder=self.tmp)
+                    self.assertEqual(xyf.dev(args, lines.append), 2)
+                    self.assertEqual(len(lines), 1, lines)
+                    self.assertIn('xyf dev: refused: ', lines[0])
+                    self.assertIn(why, lines[0])
 
 
 def os_log(name, lines):

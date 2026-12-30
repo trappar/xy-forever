@@ -268,9 +268,14 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual({p: (self.root / 'xy-forever' / p).read_bytes() for p in slots}, slots)
 
         self.menu_again()
-        code, lines, _ = self.xyf_dev(self.files)
+        library = sorted(p.name for p in (self.root / LIB).iterdir())
+        named = dev_entry.entry_files(self.image, BUILD, OPEN_XY, needs_os=sha256_hex(self.stock), name='With Morph32')
+        code, lines, _ = self.xyf_dev(named)  # the same build under a name: the entry is renamed, nothing added
         self.assertEqual(code, 0, lines)
         self.assertRegex(lines[0], r'open-xy, os\.ldr unchanged, 2 of 2 content files sent$')
+        self.assertEqual(sorted(p.name for p in (self.root / LIB).iterdir()), library)
+        manifest = (self.root / LIB / 'xyf-dev' / package_records.NATIVE).read_bytes()
+        self.assertEqual(package_records.parse(manifest)['name'], 'With Morph32')
 
     @pytest.mark.gate
     def test_a_push_looks_up_only_its_own_blobs(self):

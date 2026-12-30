@@ -199,6 +199,15 @@ class Persist(unittest.TestCase):
             self.device.data[package_store.LIBRARY + '/' + keep.BUILDS[0] + '/' + path] = data
         self.assertEqual(self.install(), 0, self.lines)  # the slot's own name, Development A, is no clash
 
+    def test_named_saves_keep_taking_turns(self):
+        """--name: the next save under the same name goes to the next slot, the earlier one still holding it."""
+        for slot in keep.BUILDS[:2]:
+            code = keep.run(self.device, b'image', {}, dev_entry.KIND_CUSTOM, self.lines.append, name='With Morph32')
+            self.assertEqual(code, 0, self.lines)
+            self.assertEqual(keep.default(self.device), slot)
+            manifest = self.device.data[package_store.LIBRARY + '/' + slot + '/manifest.json']
+            self.assertEqual(package_records.parse(manifest)['name'], 'With Morph32')
+
     def test_content_needs_an_open_xy_build(self):
         """xyf dev refuses content/ with an image that is not Open-XY, or that it can't tell, before connecting."""
         build = Path(self.tmp.name) / 'mine'  # a standalone folder: os.ldr and content/

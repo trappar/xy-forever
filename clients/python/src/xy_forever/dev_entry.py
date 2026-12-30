@@ -285,22 +285,23 @@ def entry_kind(image, content, stock_path, sdk, folder=None):
     return KIND_CUSTOM
 
 
-def entry_files(image, content, kind, needs_os=None, *, slot=None, loader=None):
+def entry_files(image, content, kind, needs_os=None, *, slot=None, loader=None, name=None):
     """The library entry: os.ldr, content/..., manifest.json and files.sha256. kind is the manifest's (entry_kind):
     only an Open-XY build carries content. With content, an assembled set (its content/ files go over the official
     set), or with slot the content the save installs; without, a plain firmware entry. loader: whether it loads mods from
     files (yes: XY Forever starts it on its own set of them, dev_mods.py; None: not known). Its manifest is the one
-    the website writes for the same image and name (clients/ts/src/firmware.ts firmwareFiles)."""
+    the website writes for the same image and name (clients/ts/src/firmware.ts firmwareFiles). name: the name shown
+    (xyf dev --name), in the place of the entry's own."""
     if kind not in (KIND_OPEN_XY, KIND_CUSTOM):
         raise ValueError('kind must be open-xy or custom')
     if content and kind != KIND_OPEN_XY:
         raise Refused('only an Open-XY build ships content/: this one boots as given')
     digest = sha256_hex(image)
     files = {'os.ldr': image, **{'content/' + rel: data for rel, data in content.items()}}
-    fields = firmware_fields(NAME, digest[:12], kind, image)
+    fields = firmware_fields(name or NAME, digest[:12], kind, image)
     if slot:
         # A standalone base with its own content can be picked again from Firmware.
-        fields.update(name=slot_name(slot), source='xyf-persist')
+        fields.update(name=name or slot_name(slot), source='xyf-persist')
         if content:
             fields.update(content='development')
     elif content:
