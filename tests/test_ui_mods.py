@@ -149,7 +149,7 @@ class UiModsTest(unittest.TestCase):
 
     def test_a_mod_without_a_version_has_no_row_for_it(self):
         pages = []
-        for version, turns in ('1.2.0', 2), ('0.0.0', 1):  # 0.0.0: what Open-XY's tooling writes for none
+        for version, turns in ('1.2.0', 3), ('0.0.0', 2):  # 0.0.0: what Open-XY's tooling writes for none
             self.lib.flow_mods(b'', [(b'tide', mod_package('Tide', 'tide', 'synth', version))], b'', b'')
             self.lib.flow_key(KNOB2)
             pages.append(self.drawn())
@@ -157,6 +157,30 @@ class UiModsTest(unittest.TestCase):
             self.assertEqual(turned.count(REDRAW), turns)
             self.lib.flow_key(M1)
         self.assertNotEqual(*pages)
+
+    def test_a_mods_page_shows_its_files_size(self):
+        """The value drawn on the size row is what a pack's page draws for that text (one row higher)."""
+        lib = self.lib
+
+        def value(row):
+            self.drawn()
+            return [line[3 * 98 :] for line in P.pixels(self.fb)[29 + 23 * row : 50 + 23 * row]]
+
+        sizes = {b'1 KiB': 0, b'800 KiB': 800 << 10, b'12.3 MiB': 12_900_000}
+        mods = []
+        for size in sizes.values():
+            lib.flow_mods(b'', [(b'tide', mod_package('Tide', 'tide', 'synth', size=size))], b'', b'')
+            lib.flow_key(KNOB2)
+            mods.append(value(2))
+            lib.flow_key(M1)
+        lib.flow_start(1)
+        lib.flow_turn(1, 1)
+        self.assertEqual((lib.flow_key(KNOB1), lib.flow_screen()), (REDRAW, CONTENT))
+        for text, drawn in zip(sizes, mods, strict=True):
+            lib.flow_packs([(b'Snaps', 1)], [text, b'1.0.0', b'TE'], b'', b'')
+            lib.flow_key(KNOB1)
+            self.assertEqual(value(1), drawn, text)
+            lib.flow_key(M1)
 
     def test_256_mods_draw(self):
         files = [(b'm%03d' % i, mod_package('Mod %03d' % i, 'm%03d' % i, 'synth')) for i in range(256)]

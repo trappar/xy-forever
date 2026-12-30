@@ -95,7 +95,7 @@ on home only while the startup firmware is an Open-XY build that can load them; 
 are meanwhile. For a build added before XY Forever noted that, the row shows once you have mods.
 
 - **Knob 1** picks the kind; its push opens that kind's own page. The page opens again on the kind you left.
-- **Knob 2** moves through the mods; its push opens a mod's page (kind, version).
+- **Knob 2** moves through the mods; its push opens a mod's page (kind, size, version).
 - **Knob 3** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.
 - **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.
 

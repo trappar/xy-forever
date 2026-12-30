@@ -235,8 +235,8 @@ static const uint32_t hold_ms = 1200, hold_steps = 12;
 // the most bases listed: the whole library (the page scrolls).
 static const uint32_t max_bases = catalog::max_entries;
 // the Mods page's columns of a cell for each mod (name, on/off, what is wrong; the kinds come before them); a mod's own
-// page: on/off, kind, version.
-static const uint32_t mods_columns = 3, mod_facts = 3;
+// page: on/off, kind, size, version.
+static const uint32_t mods_columns = 3, mod_facts = 4;
 inline bool on_mods(Screen screen) {
     return screen == Screen::mods || screen == Screen::mod_kind || screen == Screen::mod;
 }
@@ -249,7 +249,7 @@ enum class AllMods : uint32_t { none, on, off };
 AllMods all_mods(const State& s);
 // The filter chosen: what it lists now, its own row selected.
 void show_mods(State& s, uint32_t filter);
-// A mod's page: on/off, kind, and its version when it has one.
+// A mod's page: on/off, kind, size, and its version when it has one.
 inline uint32_t mod_rows(const State& s) {
     const open_xy::Row* r = selected_mod(s);
     return r && open_xy::has_version(*r) ? mod_facts : mod_facts - 1;
