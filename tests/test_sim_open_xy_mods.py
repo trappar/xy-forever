@@ -437,6 +437,7 @@ class ModsPage(I.PackSetup):
         self.waits('+glass')
         self.put('/yaffs2/open-xy/settings.json', whole)
         self.changes('Changes: 1: Glass Bell=on')
+        self.sim.settle()  # the write closed: the menu refuses a boot during a change
         self.key(M4, 1)
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
