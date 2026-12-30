@@ -112,13 +112,11 @@ int cdc_available() {
     }
     cdc_accept();
     if (client < 0) return 0;
+    char probe;
+    const ssize_t r = recv(client, &probe, 1, MSG_PEEK | MSG_DONTWAIT);
+    if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) cdc_close_client("closed the port");
     int n = 0;
-    if (ioctl(client, FIONREAD, &n) || n < 0) n = 0;
-    if (!n) {
-        char probe;
-        const ssize_t r = recv(client, &probe, 1, MSG_PEEK | MSG_DONTWAIT);
-        if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) cdc_close_client("closed the port");
-    }
+    if (r <= 0 || ioctl(client, FIONREAD, &n) || n < 0) return 0;
     return n;
 }
 int cdc_read(uint8_t* out, uint32_t n) {

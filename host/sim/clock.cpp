@@ -41,6 +41,7 @@
 #include <sched.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
+#include <sys/select.h>
 #include <time.h>
 #include <unistd.h>
 #include <vector>
@@ -146,13 +147,36 @@ void block() {
         awake(1, false);
         return;
     }
-    while (::poll(p, 4, -1) < 0 && errno == EINTR) {}
+    while (ready(p, 4, -1) < 0 && errno == EINTR) {}
     awake(1, p[0].revents != 0);
     if (p[1].revents) usb_check(true);
     if (p[2].revents) ++shared->work[1];
     if (p[3].revents) usb_check(false, true);
 }
 uint64_t to_ns(uint64_t cycles) { return start_ns + (cycles - 400000000u) * 5 / 2; }
+}
+
+// ::poll by select(): one poll() call costs macOS four times the instructions, even with nothing to look at.
+int ready(pollfd* p, int count, int ms) {
+    fd_set in, out;
+    FD_ZERO(&in);
+    FD_ZERO(&out);
+    int top = -1;
+    for (int k = 0; k != count; ++k) {
+        p[k].revents = 0;
+        if (p[k].fd < 0) continue;
+        if (p[k].fd >= FD_SETSIZE) crash("fd %d: too high for select", p[k].fd);
+        if (p[k].events & POLLIN) FD_SET(p[k].fd, &in);
+        if (p[k].events & POLLOUT) FD_SET(p[k].fd, &out);
+        if (p[k].fd > top) top = p[k].fd;
+    }
+    timeval limit = {ms / 1000, (ms % 1000) * 1000};
+    const int n = select(top + 1, &in, &out, 0, ms < 0 ? 0 : &limit);
+    if (n > 0)
+        for (int k = 0; k != count; ++k)
+            if (p[k].fd >= 0)
+                p[k].revents = short((FD_ISSET(p[k].fd, &in) ? POLLIN : 0) | (FD_ISSET(p[k].fd, &out) ? POLLOUT : 0));
+    return n;
 }
 
 uint64_t now_us() {
@@ -231,7 +255,7 @@ void cdc_wait(int ms, uint64_t event) { // B's menu loop pause, woken by USB dat
     // the port before it came, so the next pass looks now. Else B rests on unread bytes no step will come for.
     if (seen != told) ms = 0;
     for (const uint64_t until = device_cycles() + uint64_t(ms) * 400000u; device_cycles() < until;) {
-        if (fd >= 0 && ::poll(p, 2, 0) > 0 && usb_check(p[0].revents, p[1].revents)) break; // new, not left unread
+        if (fd >= 0 && ready(p, 2, 0) > 0 && usb_check(p[0].revents, p[1].revents)) break; // new, not left unread
         menu_pause = true;
         idle_pause(event > device_cycles() ? event : 0, true);
         menu_pause = false;

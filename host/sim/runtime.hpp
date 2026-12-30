@@ -2,6 +2,7 @@
 #define XYF_SIM_RUNTIME_HPP
 // Simulator internals shared by host/sim/*.cpp (not included by device code).
 #include <atomic>
+#include <poll.h>
 #include <string>
 #include <stdint.h>
 #include <stddef.h>
@@ -274,6 +275,7 @@ void kick(int which); // work for processor which (it wakes)
 void wake(int which); // processor which or the board (2) looks again
 bool may_sleep(int which); // about to wait on its pipe: false when there is news already
 void awake(int which, bool readable); // after that wait (readable: the pipe has a byte)
+int ready(pollfd* p, int count, int ms); // poll() by select(): POLLIN (also at the end) and POLLOUT
 void active(); // the main thread did something (it is not idle)
 // One pause of a wait on the main thread (B's stock request, a bootloader's wait, a fault's delay): idle
 // meanwhile. bound: the device_cycles() at which the wait ends by itself (the board steps no further), 0

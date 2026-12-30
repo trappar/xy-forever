@@ -716,15 +716,19 @@ int main(int argc, char** argv) {
             if (wait_ms < 0 || wait_ms > left) wait_ms = left;
         }
         if (!may_sleep(2)) wait_ms = 0;
-        if (::poll(fds.data(), fds.size(), wait_ms) < 0 && errno != EINTR) crash("poll: %s", strerror(errno));
+        if (ready(fds.data(), int(fds.size()), wait_ms) < 0 && errno != EINTR) crash("select: %s", strerror(errno));
         awake(2, fds[wake_index].revents != 0);
         // Ended processors: on a hung-up link (a processor's end closes when it exits).
         bool hung_up = false;
         for (int k = 0; k != 2; ++k)
-            if (link_index[k] >= 0 && (fds[link_index[k]].revents & (POLLHUP | POLLERR))) hung_up = true;
+            if (link_index[k] >= 0 && fds[link_index[k]].revents) {
+                char byte;
+                const ssize_t n = recv(procs[k].fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT);
+                if (!n || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) hung_up = true;
+            }
         if (hung_up) reap();
         for (int k = 0; k != 2; ++k)
-            if (link_index[k] >= 0 && procs[k].fd >= 0 && (fds[link_index[k]].revents & (POLLIN | POLLHUP))) drain(k);
+            if (link_index[k] >= 0 && procs[k].fd >= 0 && fds[link_index[k]].revents) drain(k);
         while (!to_a.empty() && to_a.front().at <= board_us()) {
             deliver(0, to_a.front().m, to_a.front().body.data());
             to_a.pop_front();
@@ -747,10 +751,9 @@ int main(int argc, char** argv) {
         }
         for (size_t i = 0; i < clients.size();) {
             char buffer[512];
-            const ssize_t n =
-                (fds.size() > i + 1 && fds[i + 1].fd == clients[i] && (fds[i + 1].revents & (POLLIN | POLLHUP))) ?
-                    read(clients[i], buffer, sizeof(buffer)) :
-                    -2;
+            const ssize_t n = (fds.size() > i + 1 && fds[i + 1].fd == clients[i] && fds[i + 1].revents) ?
+                                  read(clients[i], buffer, sizeof(buffer)) :
+                                  -2;
             if (n == 0 || (n < 0 && n != -2 && errno != EAGAIN)) {
                 board_forget(clients[i]);
                 close(clients[i]);
