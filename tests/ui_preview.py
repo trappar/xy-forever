@@ -345,7 +345,7 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_turn(1, 30)
     save('content-24-packs-end.png')
     # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is
-    # bad, one switched on for the next boot), one kind, a kind without mods, "on only" with one turned off, a kind's page, SHIFT's
+    # bad, one switched on for the next boot), one kind, a kind without mods, "on only" with one turned off, "off only" with one turned on, a kind's page, SHIFT's
     # labels, a mod's page with why it did not load, turning on a bad file refused, damaged settings, a newer Open-XY's,
     # many mods with long names.
     start()
@@ -368,7 +368,7 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_turn(3, 1)
     save('mods-bad-file.png')
     lib.flow_turn(2, -9)
-    lib.flow_turn(1, 5)
+    lib.flow_turn(1, 6)
     save('mods-effects.png')
     lib.flow_hold(SHIFT, 1)
     save('mods-effects-shift.png')
@@ -376,7 +376,7 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_key(KNOB1)
     save('mods-kind-page.png')
     lib.flow_key(M1)
-    lib.flow_turn(1, -4)
+    lib.flow_turn(1, -5)
     save('mods-on-only.png')
     lib.flow_hold(SHIFT, 1)
     save('mods-on-only-shift.png')
@@ -384,10 +384,21 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_turn(2, 1)
     lib.flow_turn(3, -1)
     save('mods-on-only-one-off.png')
+    lib.flow_turn(1, 1)
+    save('mods-off-only.png')
+    lib.flow_turn(2, 1)
+    lib.flow_turn(3, 1)
+    save('mods-off-only-one-on.png')
+    lib.flow_hold(SHIFT, 1)
+    save('mods-off-only-shift.png')
+    lib.flow_hold(SHIFT, 0)
+    lib.flow_mods(mod_settings(['tide']), [(b'tide', mod_package('Tide', 'tide', 'synth'))], b'', b'')
+    lib.flow_turn(1, 2)
+    save('mods-none-off.png')
     lib.flow_mods(mod_settings([]), [(b'tide', mod_package('Tide', 'tide', 'synth'))], b'', b'')
     lib.flow_turn(1, 1)
     save('mods-none-on.png')
-    lib.flow_turn(1, 2)
+    lib.flow_turn(1, 3)
     save('mods-no-drums.png')
     kinds = ('synth', 'drum', 'sample', 'effect', 'player', 'extension')
     many = ['Retrospective Capture %03d' % i for i in range(121)]
@@ -397,7 +408,7 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_mods(mod_settings(on), files, ran, b'')
     lib.flow_turn(2, -9)
     save('mods-121.png')
-    lib.flow_turn(1, 5)
+    lib.flow_turn(1, 6)
     lib.flow_turn(2, 9)
     save('mods-121-effects.png')
     lib.flow_turn(1, -9)

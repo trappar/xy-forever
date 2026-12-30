@@ -306,10 +306,11 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             mod                               ? mod->name :
             s.screen == Screen::mod_kind && t ? open_xy::filter_names[t->filter] :
                                                 "mods",
-            !t                              ? "reading" :
-            !t->files                       ? "no mods yet" :
-            t->filter == open_xy::filter_on ? "no mods are on" :
-                                              "no mods of this kind",
+            !t                               ? "reading" :
+            !t->files                        ? "no mods yet" :
+            t->filter == open_xy::filter_on  ? "no mods are on" :
+            t->filter == open_xy::filter_off ? "no mods are off" :
+                                               "no mods of this kind",
             s, chrome);
     f.columns = columns;
     f.column_count = c + 2;

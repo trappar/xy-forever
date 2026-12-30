@@ -267,7 +267,7 @@ uint32_t row_of(Table& t, const char* id, uint32_t n, bool make) {
     r.crc = r.size = r.needs = r.last_crc[0] = r.last_crc[1] = 0;
     r.other[0] = r.other[1] = no_row;
     r.reason[0] = r.reason[1] = r.refused = r.listed = r.flags = r.problem = 0;
-    r.kept = false;
+    r.kept = 0;
     return t.count++;
 }
 
@@ -294,7 +294,7 @@ void list_end(Table& t) {
         if (r.flags & f_seen) r.flags |= f_file;
         else {
             r.flags &= uint8_t(~(f_file | f_crc));
-            r.kept = false;
+            r.kept = 0;
         }
     }
 }
@@ -831,16 +831,17 @@ uint32_t kind_filter(const Row& r) { // the filter of r's kind; filters: none ha
 }
 }
 bool lists(const Row& r, uint32_t filter) {
-    return filter == filter_all || (filter == filter_on ? on(r) || r.kept : kind_filter(r) == filter);
+    if (filter == filter_on || filter == filter_off) return on(r) == (filter == filter_on) || r.kept == filter;
+    return filter == filter_all || kind_filter(r) == filter;
 }
 void show(Table& t, uint32_t filter, bool fresh) {
     t.filter = filter;
     t.shown = 0;
     for (uint32_t i = 0; i != t.files; ++i) {
         Row& r = t.rows[t.order[i]];
-        if (fresh) r.kept = false;
+        if (fresh) r.kept = 0;
         if (!lists(r, filter)) continue;
-        r.kept = filter == filter_on;
+        r.kept = uint8_t(filter < filter_kinds ? filter : 0u);
         t.list[t.shown++] = t.order[i];
     }
 }

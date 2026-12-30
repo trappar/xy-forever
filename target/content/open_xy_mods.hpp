@@ -40,12 +40,13 @@ struct Row {
     uint8_t refused;           // bit per processor: refused, skipped or not loaded there (reasons 25, 26)
     uint8_t listed;            // bit per processor: its status names the mod
     uint8_t flags, problem;
-    bool kept;                 // listed under filter_on since it was on: stays there once turned off
+    uint8_t kept;              // filter_on or filter_off while that lists it: stays there once switched; else 0
 };
-// What the Mods page lists: all, the mods that are on, or one kind (filter_kinds + its place in the order below).
-enum Filter : uint32_t { filter_all = 0, filter_on = 1, filter_kinds = 2, filters = 8 };
-static const char* const filter_names[filters] = {"all",      "on only", "synths",  "drums",
-                                                  "samplers", "effects", "players", "extensions"};
+// What the Mods page lists: all, the mods that are on, those that are off, or one kind (filter_kinds + its place in the
+// order below).
+enum Filter : uint32_t { filter_all = 0, filter_on = 1, filter_off = 2, filter_kinds = 3, filters = 9 };
+static const char* const filter_names[filters] = {"all",      "on only", "off only", "synths",    "drums",
+                                                  "samplers", "effects", "players",  "extensions"};
 // s_unread: it can't be read, or is far over the size Open-XY takes (nothing is changed then, as for s_newer).
 enum SettingsState : uint32_t { s_ok = 0, s_damaged, s_newer, s_unread };
 struct Table {
@@ -128,7 +129,8 @@ const char* problem(const Table& t, uint32_t i, bool unchanged, char* out);
 // The listed files' rows by kind (the filters' order; another or none last), then name (A to Z, capitals aside), into
 // order and files; then list and shown, as show does with nothing fresh.
 void sort(Table& t);
-// The rows filter lists, into list and shown. fresh: filter_on lists what is on now; else what it listed stays too.
+// The rows filter lists, into list and shown. fresh: filter_on and filter_off list what is on or off now; else
+// what they listed stays too.
 void show(Table& t, uint32_t filter, bool fresh);
 bool lists(const Row& r, uint32_t filter); // whether filter lists r
 }}

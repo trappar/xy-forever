@@ -61,9 +61,10 @@ class UiModsTest(unittest.TestCase):
         lib = self.lib
         mods_example(lib)
         lib.flow_turn(2, 5)
-        kinds = [self.listed()] + [(lib.flow_turn(1, 1), self.listed())[1] for _ in range(7)]
+        kinds = [self.listed()] + [(lib.flow_turn(1, 1), self.listed())[1] for _ in range(8)]
         want = {
             b'on only': b'bus tide paper quiet loose',
+            b'off only': b'water grit clock glass',  # the damaged file too: it is off
             b'synths': b'bus tide',
             b'drums': b'paper',
             b'samplers': b'water',
@@ -72,10 +73,10 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual(kinds[1:], list(want.items()))
         self.assertEqual((lib.flow_turn(1, 1), lib.flow_turn(1, -2)), (NONE, REDRAW))
         lib.flow_turn(2, 1)
-        lib.flow_turn(1, -5)
+        lib.flow_turn(1, -6)
         self.assertEqual((self.listed()[0], self.state()[0]), (b'all', 5))  # each keeps its row
         # a kind's own page: the mod is column 1 there, and m1 on the mod's page goes back to it
-        lib.flow_turn(1, 5)
+        lib.flow_turn(1, 6)
         self.assertEqual((lib.flow_key(KNOB1), lib.flow_screen()), (REDRAW, MOD_KIND))
         self.assertEqual((lib.flow_turn(1, -1), lib.flow_turn(2, 1), lib.flow_turn(3, 1)), (REDRAW, REDRAW, NONE))
         self.assertEqual(self.state()[:2], (0, sorted([*ON, b'grit'])))
@@ -102,6 +103,33 @@ class UiModsTest(unittest.TestCase):
         lib.flow_key(KNOB1)  # opened again: what is on now
         self.assertEqual(self.listed()[1], b'paper quiet loose')
 
+    def test_off_only_keeps_what_is_turned_on_until_the_kind_changes(self):
+        lib = self.lib
+        mods_example(lib)
+        lib.flow_turn(1, 2)
+        lib.flow_turn(2, 1)
+        lib.flow_turn(3, 1)
+        self.assertEqual(self.listed()[1], b'water grit clock glass')
+        self.assertEqual(self.state()[1], sorted([*ON, b'grit']))
+        lib.flow_turn(1, -1)
+        self.assertEqual(self.listed(), (b'on only', b'bus tide paper grit quiet loose'))
+        lib.flow_turn(1, 1)
+        self.assertEqual(self.listed(), (b'off only', b'water clock glass'))
+        # SHIFT + m3: every one that can be turned on, none leaving the list, then off again
+        lib.flow_hold(SHIFT, 1)
+        everything = sorted([*ON, b'water', b'grit', b'clock'])
+        self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, everything))
+        self.assertEqual(self.listed()[1], b'water clock glass')
+        self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, sorted([*ON, b'grit'])))
+        lib.flow_key(M3)
+        lib.flow_hold(SHIFT, 0)
+        lib.flow_key(M1)
+        lib.flow_key(KNOB1)  # opened again on the same kind: what is off now, a file that can't be turned on
+        self.assertEqual(self.listed(), (b'off only', b'glass'))
+        lib.flow_hold(SHIFT, 1)
+        self.assertEqual(lib.flow_key(M3), NONE)
+        lib.flow_hold(SHIFT, 0)
+
     def test_all_on_and_off(self):
         lib = self.lib
         mods_example(lib)
@@ -110,12 +138,12 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual(lib.flow_key(M3), REDRAW)
         everything = sorted([*ON, b'water', b'grit', b'clock'])  # but the damaged one
         self.assertEqual(self.state()[1:3], (everything, True))
-        lib.flow_turn(1, 5)
+        lib.flow_turn(1, 6)
         self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, [m for m in everything if m not in EFFECTS]))
         self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, everything))
         lib.flow_hold(SHIFT, 0)
         lib.flow_mods(b'', [(b'tide', mod_package('Tide', 'tide', 'synth'))], b'', b'')
-        lib.flow_turn(1, 3)
+        lib.flow_turn(1, 4)
         lib.flow_hold(SHIFT, 1)
         self.assertEqual((self.listed(), lib.flow_key(M3), lib.flow_turn(3, 1)), ((b'drums', b''), NONE, NONE))
         lib.flow_hold(SHIFT, 0)

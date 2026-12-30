@@ -90,17 +90,17 @@ Turning a pack off never deletes it.
 ## Mods
 
 The mods Open-XY loads from files of their own ([`.xymod`](open-xy.md#builds-with-loadable-mods)), each on or off, by
-kind: **all**, **on only**, **synths**, **drums**, **samplers**, **effects**, **players** or **extensions**. The row is
-on home only while the startup firmware is an Open-XY build that can load them; your mods and their settings stay as they
-are meanwhile. For a build added before XY Forever noted that, the row shows once you have mods.
+kind: **all**, **on only**, **off only**, **synths**, **drums**, **samplers**, **effects**, **players** or
+**extensions**. The row is on home only while the startup firmware is an Open-XY build that can load them; your mods and their
+settings stay as they are meanwhile. For a build added before XY Forever noted that, the row shows once you have mods.
 
 - **Knob 1** picks the kind; its push opens that kind's own page. The page opens again on the kind you left.
 - **Knob 2** moves through the mods; its push opens a mod's page (kind, version).
 - **Knob 3** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.
 - **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.
 
-On a kind's own page, the mods are on knob 1 and their switches on knob 2. A mod you turn off under **on only** stays
-listed until you pick another kind.
+On a kind's own page, the mods are on knob 1 and their switches on knob 2. A mod you turn off under **on only**, or on
+under **off only**, stays listed until you pick another kind.
 
 A switch waits for the next boot, as a pack's does: until then the mod has an orange dot, its kind too, and a row on
 **changes**, where you can undo it; turning the mod back does the same. If the startup firmware can't load mods, the
