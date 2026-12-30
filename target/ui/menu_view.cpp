@@ -156,7 +156,8 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             columns[0].list = true;
             c = 1;
         }
-        const uint32_t n = settings::section_rows(section);
+        // uninstall: a row with nothing beside it
+        const uint32_t n = section == settings::section_uninstall ? 0 : settings::section_rows(section);
         for (uint32_t i = 0; i != n; ++i) {
             const uint32_t r = settings::section_row(section, i);
             names[i].text = settings::row_names[r];
@@ -173,15 +174,17 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             }
             values[i].text = v;
         }
-        columns[c].cells = names;
-        columns[c].count = n;
-        columns[c].selected = s.settings_rows[section];
-        columns[c].list = true;
-        columns[c + 1].cells = values;
-        columns[c + 1].count = n;
-        columns[c + 1].selected = columns[c].selected;
-        columns[c + 1].list = false;
-        c += 2;
+        if (n) {
+            columns[c].cells = names;
+            columns[c].count = n;
+            columns[c].selected = s.settings_rows[section];
+            columns[c].list = true;
+            columns[c + 1].cells = values;
+            columns[c + 1].count = n;
+            columns[c + 1].selected = columns[c].selected;
+            columns[c + 1].list = false;
+            c += 2;
+        }
         f.title = s.screen == Screen::settings ? "settings" : settings::section_names[section];
     }
     f.shift = s.shift_held;
@@ -379,7 +382,7 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "the OS before XY Forever";
     return previous && !stock ? firmware_name(out, bytes, *previous) : "OP-XY 1.2.1";
 }
-// the Uninstall page (About's last row): what it does, as facts (what it restores once); holding m4 the
+// the Uninstall page (Settings' last row): what it does, as facts (what it restores once); holding m4 the
 // band, "uninstall XY Forever?". The line: why it did not start. Until the OS is known, the
 // facts are a full restore's, the usual one. When it can't uninstall: only what is wrong and what to do.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {

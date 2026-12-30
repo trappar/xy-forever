@@ -179,14 +179,12 @@ class UninstallBase(AdoptBase):
         self.wait(lambda: len(self.lines(marker)) > seen, marker)
 
     def uninstall_page(self):
-        """home's last row (knob 1), Settings (its push), about (knob 1), uninstall (knob 2, its push): the
-        Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
+        """home's last row (knob 1), Settings (its push), uninstall (knob 1, its push): the Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
         for marker, act in (
             ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10')),
             ('menu: screen 3 ', lambda: self.press(KNOB1)),
-            ('menu: screen 3 row 4 setting 5', lambda: self.sim.control('knob 1 2 10')),
-            ('menu: screen 3 row 4 setting 8', lambda: self.sim.control('knob 2 2 10')),
-            (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2)),
+            ('menu: screen 3 row 4 setting 8', lambda: self.sim.control('knob 1 3 10')),
+            (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1)),
         ):
             self.until_more(marker, act)
 
@@ -569,7 +567,7 @@ class SizesOff(UninstallBase):
         checked = self.root / 'xy-forever/recovery/checked'
         for detail, enter in (
             ('Checking device', self.uninstall_page),
-            ('Checking stock', lambda: self.press(KNOB2)),  # in the stock check itself
+            ('Checking stock', lambda: self.press(KNOB1)),  # in the stock check itself
         ):
             self.sim.set('a_slow_ms', 300)
             enter()
@@ -584,7 +582,7 @@ class SizesOff(UninstallBase):
             self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
             self.assertFalse(checked.exists())  # not the upgrade's one check
         # Free again: the page checks from the start when it opens.
-        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1))
         self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'a new check')
 
 
@@ -689,7 +687,7 @@ class Look(UninstallBase):
         self.assertFalse(raw.exists() and any(raw.read_bytes()))
         # The page again: still the previous OS, never the damaged one. So for a client.
         self.until_more('menu: screen 3 ', lambda: self.press(M1))
-        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1))
         self.wait(lambda: self.restores()[-1:] == ['3'], 'the previous OS')
         self.assertEqual(self.restores().count('2'), 1)
         self.assertEqual(self.preview(2)[:3], [1, 0, 2])
@@ -730,7 +728,7 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, bytes(4))[0], ids.S_BAD_REQUEST)
         self.assertEqual(self.preview(), [0, 1, 0, 0, ''])
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, struct.pack('<II', 1, 0))[0], ids.S_REFUSED)
-        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1))
         self.wait(lambda: self.lines('menu: uninstall restores: 4'), 'unavailable')
         self.press(M4)
         self.assertFalse(self.lines('menu: hold 2 of '))
@@ -808,7 +806,7 @@ class DeviceUninstall(UninstallBase):
 
     def client_uninstall(self):
         self.sim.set('a_slow_ms', 300)
-        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1))
         self.wait(lambda: self.dev.call(ids.RESTORE_STATUS, bytes(4))[0] == ids.S_BUSY, "the page's check")
         self.start_job()
         self.press(M1)

@@ -86,7 +86,7 @@ TEST_CASE("record, page and gate") {
     CHECK((usb_row(0, 2) == rows && usb_row(1, usb_modes) == rows && usb_row(2, 2) == rows &&
            usb_row(3, saver_modes) == rows && usb_row(4, 2) == rows && usb_row(5, 0) == rows &&
            usb_row(0xffffffffu, 0) == rows));
-    // The sections: every setting once, then About's facts.
+    // The sections: every setting once, then About's facts, then uninstall.
     uint32_t seen = 0, all = 0;
     for (uint32_t s = 0; s != sections; ++s) {
         CHECK(section_rows(s) != 0);

@@ -474,13 +474,13 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_key(KNOB1)
     lib.flow_key(KNOB1)
     save('settings-screen-saver.png')
-    # Uninstall (About's last row): what it does, holding m4 (the band), its progress screen (each step's count;
+    # Uninstall (Settings' last row): what it does, holding m4 (the band), its progress screen (each step's count;
     # a moment between counts holds the bar, no count), its failed end.
     start()
     row(3)
-    lib.flow_turn(1, 3)
-    lib.flow_turn(2, 3)
-    lib.flow_key(KNOB2)
+    lib.flow_turn(1, 4)
+    save('settings-uninstall.png')
+    lib.flow_key(KNOB1)
     for state, name in (
         (1, 'checking'),
         (3, 'previous'),

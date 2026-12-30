@@ -110,8 +110,8 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // change (quick changes: one write), or at once when the pages are left (usb_menu settings_view: the config job, so
 // settings.json always holds a whole record). A power cut before that loses only that change.
 // settings.set (usb_menu_settings.cpp) takes the same path as a knob (usb_menu settings_set).
-// A setting (its value: setting_value in menu State), then About's facts (read-only), then About's last row,
-// Uninstall: no value; its own page (menu Screen::uninstall) confirms with a held m4.
+// A setting (its value: setting_value in menu State), then About's facts (read-only), then Uninstall: no value,
+// alone in Settings' last section, which opens its own page (menu Screen::uninstall; a held m4 confirms).
 enum Row : uint32_t {
     row_power_on = 0,
     row_usb,
@@ -125,12 +125,19 @@ enum Row : uint32_t {
     row_uninstall,
     infos
 };
-enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_about, sections };
-static const char* const section_names[sections] = {"start-up", "USB", "screen", "about"};
+enum Section : uint32_t {
+    section_startup = 0,
+    section_usb,
+    section_screen,
+    section_about,
+    section_uninstall,
+    sections
+};
+static const char* const section_names[sections] = {"start-up", "USB", "screen", "about", "uninstall"};
 // Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
 XYF_SHARED_CONST uint8_t order[infos] = {row_power_on, row_workspaces, row_usb,       row_confirm,  row_saver,
                                          info_version, info_image,     info_firmware, row_uninstall};
-XYF_SHARED_CONST uint8_t section_first[sections + 1] = {0, 2, 4, 5, infos};
+XYF_SHARED_CONST uint8_t section_first[sections + 1] = {0, 2, 4, 5, 8, infos};
 static const char* const row_names[infos] = {
     "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
     "XY Forever",       "image",    "firmware",           "uninstall"};

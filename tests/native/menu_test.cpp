@@ -171,17 +171,21 @@ TEST_CASE("menu state machine") {
     turn(s, 1, 2);
     REQUIRE((s.settings_section == settings::section_about && menu::about_shown(s) &&
              press(s, menu::key_knob1 + 1) == Action::none && turn(s, 3, 1) == Action::none));
-    // About's last row, uninstall: knob 2's push opens its page (not About's facts there); m1 back. Only m4 held
+    // Settings' last row, uninstall: nothing beside it, so only knob 1's push opens its page; m1 back. Only m4 held
     // to the band's end uninstalls: let go early, nothing; the other keys do nothing.
     turn(s, 2, 9);
-    REQUIRE((menu::settings_row(s) == settings::row_uninstall && turn(s, 3, 1) == Action::none &&
-             press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::uninstall &&
-             !menu::about_shown(s)));
+    REQUIRE((menu::settings_row(s) == settings::info_firmware && press(s, menu::key_knob1 + 1) == Action::none &&
+             s.screen == Screen::settings)); // About: facts only
+    turn(s, 1, 1);
+    REQUIRE((menu::settings_row(s) == settings::row_uninstall && turn(s, 2, 1) == Action::none &&
+             turn(s, 3, 1) == Action::none && press(s, menu::key_knob1 + 1) == Action::none &&
+             press(s, menu::key_knob1 + 2) == Action::none && press(s, menu::key_knob1 + 3) == Action::none &&
+             press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::uninstall && !menu::about_shown(s)));
     for (uint32_t k : {uint32_t(menu::key_play), uint32_t(menu::key_stop), uint32_t(menu::key_knob1)})
         REQUIRE(press(s, k) == Action::none);
     REQUIRE((turn(s, 1, 1) == Action::none && s.screen == Screen::uninstall));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
-    REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::uninstall));
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::uninstall));
     s.uninstall_os = 1;
     REQUIRE((press(s, m4) == Action::none && !s.hold));
     s.uninstall_os = 4;
@@ -197,9 +201,8 @@ TEST_CASE("menu state machine") {
         (menu::hold_step(s, 7000 + menu::hold_ms) == Action::uninstall && !s.hold && s.screen == Screen::uninstall));
     REQUIRE(menu::key(s, m4, false) == Action::none);
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
-    turn(s, 2, -9);
     // A section's page: knob 1 the setting, knob 2 its value; back to Settings.
-    turn(s, 1, -2);
+    turn(s, 1, -3);
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::section &&
              s.settings_section == settings::section_usb));
     REQUIRE((turn(s, 1, 1) == Action::redraw && menu::settings_row(s) == settings::row_confirm));
@@ -507,12 +510,14 @@ TEST_CASE("home and Settings rows: no mods section, no safe boot") {
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings));
     REQUIRE((shift_m4(s) == Action::none && !s.note)); // SHIFT + m4, nothing to apply: nothing (no label, no note)
     REQUIRE(press(s, m4) == Action::continue_boot);
-    // Settings: start-up, usb, screen, about
-    REQUIRE((settings::sections == 4 && press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings));
+    // Settings: start-up, usb, screen, about, uninstall
+    REQUIRE((settings::sections == 5 && press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings));
     turn(s, 1, 2);
     REQUIRE(s.settings_section == settings::section_screen);
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.settings_section == settings::section_about));
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.settings_section == settings::section_uninstall));
     REQUIRE(turn(s, 1, 1) == Action::none);
+    turn(s, 1, -1);
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.settings_section == settings::section_screen));
     menu::rescan(s, &cat);
     REQUIRE(menu::home_rows(s, rows) == 4);

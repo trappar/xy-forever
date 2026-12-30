@@ -285,7 +285,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_turn(1, 1)
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, SETTINGS))
         self.drawn()
-        self.assertEqual(self.lib.flow_turn(1, 3), REDRAW)  # start-up, usb, screen, about: four sections
+        self.assertEqual(self.lib.flow_turn(1, 4), REDRAW)  # start-up, usb, screen, about, uninstall: five rows
         self.assertEqual(self.lib.flow_turn(1, 1), NONE)
         self.drawn()
 
@@ -309,12 +309,15 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_settings_rows(1, 0, 0)
         self.assertEqual((self.open_row(3), self.lib.flow_screen()), (REDRAW, SETTINGS))  # Settings, the last row
         save('settings.png')
-        for _ in range(4):  # start-up, usb, screen, about: each section's settings and their values
+        for _ in range(5):  # start-up, usb, screen, about: each section's settings and their values; uninstall
             for power_on in range(2):
                 for usb in range(3):
                     self.lib.flow_settings_rows(power_on, usb, 0)
                     self.drawn()
             self.lib.flow_turn(1, 1)
+        self.assertEqual(self.lib.flow_setting()[:2], (4, 8))  # uninstall (settings::row_uninstall)
+        save('settings-uninstall.png')
+        self.lib.flow_turn(1, -1)
         self.assertEqual(self.lib.flow_setting()[:2], (3, 5))  # about: its first fact (settings::info_version)
         save('settings-about.png')
         self.lib.flow_turn(1, -2)  # usb

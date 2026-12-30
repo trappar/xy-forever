@@ -37,7 +37,7 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // Settings is section . setting . value (Screen::settings), with a section's own page (Screen::section) and a
 // setting's own page (Screen::setting); settings.hpp. Every build has them.
 // content: the Content page (the content packs); pack: a pack's own page. changes: what the
-// next boot changes (changes.hpp), a row each. firmware: the bases (base switching). uninstall: About's Uninstall
+// next boot changes (changes.hpp), a row each. firmware: the bases (base switching). uninstall: Settings' Uninstall
 // row's own page (a Settings page). mods: Open-XY's mods; mod_kind: one kind's own page; mod: a mod's own page. The simulator's log gives the numbers
 // (its tests read them).
 enum class Screen : uint32_t {
@@ -71,7 +71,7 @@ enum class Action : uint32_t {
     apply_stay // SHIFT + m4 on home while m4 would change something first (applies): apply's plan, then the menu
 };
 // Main menu rows, in order. No MTP mode row (MTP is always on with the composite USB device). No Info
-// row (Settings' About). No Uninstall row on home (it is About's last row, and the web app's).
+// row (Settings' About). No Uninstall row on home (it is Settings' last row, and the web app's).
 // (the redesign): home is firmware, content, mods, changes (only while the next boot changes something) and settings,
 // each with its value; m4 boots, SHIFT + m4 applies the changes and stays.
 enum MainItem : uint32_t {

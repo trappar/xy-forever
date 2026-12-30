@@ -113,8 +113,7 @@ Action hold_begin(State& s) {
 // the Settings pages. Their columns: the section (Settings only), the setting, its value; knob n turns column n
 // from the page's first. A list's knob moves its selection (clamped) and its click goes into the selected item; a
 // value's knob sets the value at once (a turn: the next or previous, clamped; a click: the next, wrapping). m1 back;
-// -, +, PLAY and STOP do nothing. The Uninstall page (About's last row, knob 2's push there; knob 1's on a
-// section's page): holding m4 to the end of its band uninstalls (hold_step); m1 back.
+// -, +, PLAY and STOP do nothing. The Uninstall page (Settings' last row, knob 1's push on it): holding m4 to the end of its band uninstalls (hold_step); m1 back.
 Action settings_key(State& s, uint32_t k) {
     if (k == key_track1) { // m1: back
         s.settings_note = 0;
@@ -145,10 +144,9 @@ Action settings_key(State& s, uint32_t k) {
             s.settings_note = 0;
             return Action::redraw;
         }
-        if (column == 1 && row >= settings::rows && row != settings::row_uninstall)
-            return Action::none; // About's facts: nothing inside
+        if (column == 1 && row >= settings::rows) return Action::none; // About's facts, uninstall: nothing inside
         s.setting_back = s.screen;
-        s.screen = !column ? Screen::section : row == settings::row_uninstall ? Screen::uninstall : Screen::setting;
+        s.screen = column ? Screen::setting : row == settings::row_uninstall ? Screen::uninstall : Screen::section;
         s.settings_note = 0;
         return Action::redraw;
     }
