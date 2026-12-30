@@ -37,8 +37,8 @@ simulator restarts: they doubled a shared run, so only `test-sweeps`).
 Budgets are enforced everywhere, CI too: one test's and each tier's sum (`tests/conftest.py`, the one place they
 live), each test's phases in its worker plus the child processes it waited for (a simulator it stopped); the host
 C++ is built before the run, never in a test. Going over fails the run, naming the test or tier: make it faster
-or move it a tier. On macOS they are on instructions retired (`INSTRUCTIONS`), which a busy Mac does not change
-(within 2%), where the CPU time of the same work grows by half and more; so a tier over its budget there does
+or move it a tier. On macOS they are on instructions retired (`INSTRUCTIONS`), which a busy Mac hardly changes
+(other programs: 1%; several checks at once: up to 3% more, so a tier needs that much room), where the CPU time of the same work grows by half and more; so a tier over its budget there does
 more work, and a rerun does not help. On Linux they are on CPU time (`BUDGETS`): a probe raises the limits on slower
 hardware and, rerun as the tests run, on a busy machine; `--testmon` by its tracing. Wall time is only reported. The TS suites' budgets (Vitest, Playwright) are on CPU time too: a test's process plus, sampled, the
 simulator and Chrome processes it drives, counted on macOS in instructions, which a busy Mac does not raise

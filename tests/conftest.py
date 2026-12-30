@@ -9,7 +9,7 @@ every other test is `fast`. `mise run test` runs the fast tier (named tests: any
 Budgets: one test's, and the sum of a tier's tests'. On macOS they are on instructions retired (INSTRUCTIONS), by this
 process, the commands a test ran and the simulators it stopped: a busy Mac stretches the CPU time of the same work by
 half and more (slower cores, contended caches: the sim tier's 15.5 s read 18-22 s, past what the probe below allows
-for), its instructions by 2%. What those commands started themselves (a compiler's own steps, a nested run's commands)
+for), its instructions by up to 3% (several checks at once). What those commands started themselves (a compiler's own steps, a nested run's commands)
 counts by its CPU time, scaled as below, at INSTRUCTIONS_PER_S: the kernel keeps no count of it.
 Elsewhere (CI's Linux) they are on CPU time (BUDGETS). A test's CPU time sums its setup,
 call and teardown: this process (every thread) and the child processes it waited for (a simulator it stopped,
