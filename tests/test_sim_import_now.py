@@ -86,16 +86,19 @@ class ImportNow(held.Held):
         self.assertEqual(self.ask('opxy-127'), ids.S_NOT_FOUND)
 
     def test_asked_while_storage_is_open_it_stays_in_the_menu(self):
-        """In the middle of a deleted pack's cleanup, which the import shares files with: those stay."""
+        """In the middle of a deleted pack's cleanup, which the import shares files with: those stay. The clock is
+        held once the cleanup is under way: at the host's pace it can end before the import is asked for."""
         gone = self.deleted_pack()
         self.queued.write_bytes(held.archive(self.wanted))
         self.power_play(startup_ready=True)
         self.sim.set('hold_after', 12)
         self.sim.until(lambda: self.sim.status()['hold_after'] < 0, 'the cleanup', 60000)
+        self.sim.set('hold_clock', 1)
         self.sim.set('hold_after', 0)
         self.assertEqual(self.sim.status()['rw_open'], 1)
-        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
-        self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.assertTrue(gone.exists())
+        self.assertEqual(self.held(lambda: self.ask('opxy-126')), ids.S_OK)
+        self.until(lambda: self.held(self.report).get('state') == 0, 'ended')
         self.assertTrue(gone.exists())
         self.sim.until(lambda: not gone.exists(), 'the rest of the cleanup', 60000)
         self.imported()
