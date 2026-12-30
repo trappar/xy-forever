@@ -74,7 +74,7 @@ an OS reinstall, so crash logs can be fetched from it.
   confirm before building.
 - **Hardware time is limited.** Pack more information into each test, plan boots
   carefully, and leave no junk on the device.
-- **Uninstall runs on the OP-XY.** Settings → about → uninstall, held m4, or start the same job
+- **Uninstall runs on the OP-XY.** Settings → uninstall, held m4, or start the same job
   from the web app or `uv run xyf-host uninstall --yes-uninstall` (without the flag: what it would do). To iterate on it with no hands, install the
   rehearsal build (`mise run build-rehearsal`): its uninstall skips only the stock boot write, then the first start
   runs; `scripts/device/uninstall_rehearsal.py` loops uninstall → first start → checks and refuses any other build. The real

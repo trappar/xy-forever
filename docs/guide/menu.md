@@ -149,4 +149,5 @@ projects are shared by every firmware.
 | USB → USB mode | **MTP + serial** (default), MTP or serial |
 | USB → ask before control | **off** (default): any computer controls it at once; on: a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
 | screen → screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |
-| about | versions, and **uninstall** ([troubleshooting](troubleshooting.md#uninstall)) |
+| about | versions |
+| uninstall | removes XY Forever ([troubleshooting](troubleshooting.md#uninstall)) |

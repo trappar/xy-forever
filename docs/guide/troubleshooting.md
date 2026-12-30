@@ -46,7 +46,7 @@ says) until the line goes. **"Install failed: the old version is still installed
 
 ## Uninstall
 
-Open **Settings → about → uninstall** on the OP-XY, or **Device → Uninstall** on
+Open **Settings → uninstall** on the OP-XY, or **Device → Uninstall** on
 the website. Check which OS the device offers before confirming. On the OP-XY,
 hold **m4** until the band fills to confirm. It then checks every file it needs before
 changing anything. If one is damaged, it stops, says so and shows what it can restore instead.
