@@ -14,10 +14,11 @@ std::string command(const std::string& line, bool& quit, int client) {
         power_cycle(n < 2 || (strcmp(name, "plain") && !fast), fast ? "fast, SDRAM kept" : "control", fast);
         return "{\"ok\": true}";
     }
-    if (n == 2 && !strcmp(verb, "advance")) {             // advance MS: host/sim/clock.cpp
+    if (n == 2 && !strcmp(verb, "advance")) {             // advance MS [reply BYTES]: host/sim/clock.cpp
         const long long ms = strtoll(name, 0, 10);
         if (ms <= 0) return "{\"ok\": false, \"error\": \"advance: MS > 0\"}";
-        board_advance(client, ms);
+        const size_t reply = line.find(" reply "); // the bytes the host has read on its connection
+        board_advance(client, ms, reply == std::string::npos ? -1 : strtoll(&line[reply + 7], 0, 10));
         return "";                                        // answered when the clock is there
     }
     if (n == 1 && !strcmp(verb, "settle")) {

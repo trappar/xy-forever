@@ -151,13 +151,16 @@ class Driver:
         return self.sim.until(cond, what, most=most)
 
     def held(self, request):
-        """request() with the clock held: each read that finds no reply yet moves device time 1 ms (B needs it to
-        answer), so the reply comes at the same device time however slowly the host reads."""
+        """request() with the clock held: a read that finds no reply yet moves device time by 1 ms steps until B wrote
+        one, so the reply comes at the same device time however slowly the host reads."""
         port, read = self.dev.t, self.dev.t.read
 
         def stepped(timeout):
             data = read(0)
             if not data:
+                self.sim.advance_to_reply(100, port.received)
+                data = read(0)
+            if not data:  # (100 ms without one, or B has not taken this connection yet)
                 self.sim.advance(1)
             return data
 

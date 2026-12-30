@@ -96,6 +96,7 @@ void cdc_accept() {
     cdc_close_client("replaced by a new connection");
     client = c;
     ++connections;
+    shared->usb_sent = 0;
     fcntl(client, F_SETFL, O_NONBLOCK);
     const int one = 1;
     setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
@@ -140,6 +141,7 @@ int cdc_write(const uint8_t* data, uint32_t n) {
         xyf_sim::active();
         shared->usb_held = 0;
         shared->usb_asked = 0;
+        shared->usb_sent += sent;
         replied_frames = xy_forever::usb_menu::result.frames;
     }
     if (sent < 0) {

@@ -446,6 +446,12 @@ class Simulator:
         if not self.control('advance %d' % ms, timeout=timeout).get('ok'):
             raise ValueError('simulator: advance %r refused' % ms)
 
+    def advance_to_reply(self, ms, read):
+        """advance(ms) in 1 ms steps, ended early once B has sent the host more than the read bytes it has read on this
+        connection: one control line for a reply that takes many ms."""
+        if not self.control('advance %d reply %d' % (ms, read), timeout=bounds.WAIT_S).get('ok'):
+            raise ValueError('simulator: advance %r reply %r refused' % (ms, read))
+
     def settle(self, limit_ms=2000):
         """Returns once the device is at rest, as a host that comes a moment later finds it: device time moves on
         until 10 ms pass with nothing done (at most limit_ms: a device that polls on its own never comes to rest),

@@ -275,6 +275,7 @@ namespace {
 struct Advance {
     int client;
     uint64_t until;
+    int64_t read; // or until B has sent the host more than this (-1: not asked)
 };
 std::vector<Advance> advances; // control "advance" lines not answered yet
 std::vector<int> settles; // control "settle" lines not answered yet
@@ -306,7 +307,10 @@ Turn clock_turn() {
     // only advance: a test that acts while B waits, so that B's wait never ends at the host's pace.
     const bool hold = shared->hold_clock.load() != 0;
     const uint64_t advance = shared->advance_due.load(), event = shared->board_due.load();
-    if ((advance && advance <= now) || (event && event <= now)) return Turn::board;
+    const int64_t past = shared->reply_past.load();
+    const bool reply = advance && past >= 0;
+    if ((advance && advance <= now) || (reply && shared->usb_sent.load() > past) || (event && event <= now))
+        return Turn::board;
     uint64_t bound = advance && (!event || advance < event) ? advance : event;
     const uint64_t due = hold ? advance : bound; // the nearest time something is due
     // bound: a step goes no further: also a processor's wait's end
@@ -350,6 +354,7 @@ Turn clock_turn() {
     if (!due && !working && (!waited || c.hung)) // nothing is due: the clock stands still
         return shared->board_asked.load() && role >= 0 ? Turn::board : Turn::still;
     uint64_t step = worked ? min_step : c.step_ns;
+    if (reply) step = min_step; // as asked for one at a time
     if (bound && bound - now < step) step = bound - now;
     const uint64_t most = rest ? max_rest_step : max_step;
     c.step_ns = worked ? 2 * min_step : (c.step_ns * 2 < most ? c.step_ns * 2 : most);
@@ -371,8 +376,8 @@ void board_reset_flight(int which) {
         shared->usb_asked = 0;
     } // B's held reply went with it, and the request
 }
-void board_advance(int client, int64_t ms) {
-    advances.push_back({client, shared->clock_ns.load() + uint64_t(ms) * 1000000u});
+void board_advance(int client, int64_t ms, int64_t read) {
+    advances.push_back({client, shared->clock_ns.load() + uint64_t(ms) * 1000000u, read});
 }
 void board_settle(int client) { settles.push_back(client); }
 void board_idle_wall() { idle_wall = true; }
@@ -390,14 +395,19 @@ int board_clock() {
     if (holds || quiescent()) {
         const uint64_t now = shared->clock_ns.load();
         for (size_t i = 0; i < advances.size();)
-            if (holds || advances[i].until <= now) {
+            if (holds || advances[i].until <= now ||
+                (advances[i].read >= 0 && shared->usb_sent.load() > advances[i].read)) {
                 if (write(advances[i].client, "{\"ok\": true}\n", 13) < 0) {}
                 advances.erase(advances.begin() + long(i));
             } else ++i;
     }
     uint64_t next = 0;
-    for (const Advance& a : advances)
+    int64_t past = -1;
+    for (const Advance& a : advances) {
         if (!next || a.until < next) next = a.until;
+        if (a.read >= 0) past = a.read;
+    }
+    shared->reply_past = past;
     shared->advance_due = next;
     const Turn turn = clock_turn();
     const bool up = shared->ring[0].up.load() || shared->ring[1].up.load();

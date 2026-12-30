@@ -59,7 +59,8 @@ own and which are hardlinks, through renames and deletions as yaffs does; a link
 
 `advance MS` moves device time ahead, so a device time-out (A's idle window, a held window) passes unwaited
 (`Simulator.advance`: in the clock's idle steps, answered once there and idle again); `settle` answers once the
-clock stands still (`Simulator.settle`). `set hold_clock 1`: only `advance` moves it, not B's waits or work, nor a board event
+clock stands still (`Simulator.settle`). `advance MS reply READ` goes 1 ms at a time and ends early once B has sent
+the host more than the READ bytes it has read on its connection (`Driver.held`). `set hold_clock 1`: only `advance` moves it, not B's waits or work, nor a board event
 (`a_slow_ms`, a reset's delay): a test that acts while B waits on device time or on a slow A, so that the wait never
 ends at the host's pace.
 

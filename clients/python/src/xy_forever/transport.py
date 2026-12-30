@@ -315,6 +315,7 @@ class TcpPort:
         self.sock = socket.create_connection((host, port), timeout=2.0)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.fd = self.sock.fileno()
+        self.received = 0  # bytes read, ever
 
     def write(self, data):
         _, ready, _ = select.select([], [self.sock], [], 2.0)
@@ -329,6 +330,7 @@ class TcpPort:
         data = self.sock.recv(65536)
         if not data:
             raise OSError('the simulator closed the connection (device restart or USB off)')
+        self.received += len(data)
         return data
 
     def pause(self, seconds):
