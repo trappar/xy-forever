@@ -825,14 +825,17 @@ class SimulatorTest(Driver, unittest.TestCase):
 
     def assert_nothing_reaches_a(self, commands):
         """commands() changes nothing in storage and sends A no request. A request of B's own (its keepalive every
-        250 ms, a look at the inbox) can fall between: then once more, as one the commands send comes every time."""
+        250 ms, a look at the inbox) can fall between: then once more, as one the commands send comes every time. The
+        clock is held: at the host's pace a keepalive can fall in every try."""
+        self.sim.set('hold_clock', 1)
         for _ in range(4):
             before = self.sim.status()
-            commands()
+            self.held(commands)
             after = self.sim.status()
             for name in ('storage_ops', 'rw_mounts'):
                 self.assertEqual(after[name], before[name], name)
             if after['to_a'] == before['to_a']:
+                self.sim.set('hold_clock', 0)
                 return
         self.fail('%d requests reached A, and some each time' % (after['to_a'] - before['to_a']))
 
@@ -1183,7 +1186,7 @@ class SimulatorTest(Driver, unittest.TestCase):
         renames."""
         root = self.dir / 'yaffs2'
         (root / 'bootloader.dev').write_bytes(b'dev menu\n')
-        dev = self.connect(startup_ready=True)
+        dev = self.dev = self.connect(startup_ready=True)
         self.settled(dev)  # next menu turn: deferred startup config read finished before counters
 
         def refused():
@@ -1369,7 +1372,7 @@ class SimulatorTest(Driver, unittest.TestCase):
         (root / 'xy-forever/wt/t/u/v').mkdir(parents=True)  # a tree 3 folders tall
         (root / 'xy-forever/wt/t/u/v/x.txt').write_bytes(b'x')
         (root / 'xy-forever/wt/s.txt').write_bytes(b's')
-        dev = self.connect(startup_ready=True)
+        dev = self.dev = self.connect(startup_ready=True)
         self.settled(dev)  # next menu turn: deferred startup config read finished before counters
 
         def refused():
