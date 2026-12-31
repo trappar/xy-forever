@@ -251,8 +251,16 @@ void begin(State& t) {
     go(t, steps, 0);
 }
 
+// PLAY was held for as long as the page asks: the last page.
+bool held_out(State& t, uint32_t now) {
+    if (t.page != play || !t.holds || now - t.since < play_ms) return false;
+    go(t, end, now);
+    return true;
+}
+
 bool key(State& t, uint32_t k, bool pressed, uint32_t now) {
-    if (!pressed) return k == menu::key_play && end_hold(t);
+    // (its release may be read before pass() saw the time was up)
+    if (!pressed) return k == menu::key_play && (held_out(t, now) || end_hold(t));
     if (k == menu::key_shift) return false;
     const uint32_t m1 = menu::key_track1, m4 = m1 + 3;
     if (k == menu::key_stop || (k == m1 && t.page == offer) || (k == m4 && t.page == end)) {
@@ -310,11 +318,7 @@ bool pass(State& t, uint32_t now) {
         go(t, play, now);
         return true;
     }
-    if (t.page == play && t.holds && gone >= play_ms) {
-        go(t, end, now);
-        return true;
-    }
-    return false;
+    return held_out(t, now);
 }
 
 uint32_t due(const State& t) {

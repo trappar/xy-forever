@@ -74,6 +74,10 @@ TEST_CASE("the tutorial: each step ends with what it asks for, on the practice c
     tutorial::key(lesson, menu::key_play, true, now_ms);
     later(tutorial::play_ms);
     CHECK(lesson.page == tutorial::end);
+    go(moves); // held to the end, but the release is read before any pass: not let go too early
+    tutorial::key(lesson, menu::key_play, true, now_ms);
+    CHECK(tutorial::key(lesson, menu::key_play, false, now_ms + tutorial::play_ms));
+    CHECK((lesson.page == tutorial::end && !lesson.holds));
     press(m1);
     CHECK((lesson.page == tutorial::steps && lesson.step == 0 && !practice.changes.count));
 }
