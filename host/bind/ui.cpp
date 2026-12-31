@@ -150,6 +150,10 @@ void bind_screens(nb::module_ m) {
         ui::empty_page(Frame(fb), ui::Picture(picture), "", 0, 0, boxed);
         ui::light(Frame(fb), ms);
     });
+    m.def("ui_host_marks", [](nb::handle fb, unsigned hollow) {
+        const gfx::Span span = ui::host_marks(Frame(fb), hollow & 1u, hollow & 2u);
+        return nb::make_tuple(span.from, span.to);
+    });
     m.def("ui_light", [](nb::handle fb, unsigned ms) {
         const gfx::Span s = ui::light(Frame(fb), ms);
         return uint64_t(s.dots[1]) << 32 | s.dots[0];

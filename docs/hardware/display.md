@@ -42,6 +42,8 @@ with soft edges.
 - **Pace** (`key_ui_pace.ipp` `moving_pace`): a picture each 1/60 s where nothing else runs; at most every 20 ms while
   a plan's progress moves and 40 ms while only its lamp pulses.
 - **Only what changed** is drawn and flushed, and a picture with nothing new isn't sent.
+- **The USB and MTP marks** blink about four times a second while a computer works: they are drawn over the page
+  (`host_marks`), never the whole page for them.
 - **While a computer sends or reads files** (`files_moving`) its speed comes first: a picture of dots then has at most 20
   steps a second, a progress or a held key's bar one every 100 ms.
 

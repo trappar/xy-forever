@@ -56,6 +56,7 @@ struct Display {
     uint32_t pace, cost, draws, whole, sent_at[4096], sent;
     uint16_t place; // where the moving part is
     int dot;
+    uint32_t hollow; // the marks that are hollow now
     uint16_t bar; // a fact of the page (the battery) that can change unnoticed
     void step() {
         if (sending != 2 && !stuck && int32_t(now - ends) >= 0) sending = 2; // (busy stays, as with no interrupt)
@@ -139,7 +140,13 @@ gfx::Span draw_screen(uint16_t* fb, screen::Kind kind, bool moving, Drawn& d) {
     }
     if (all) gfx::fill(fb, 400, 4, 8, 8, display.bar);
     if (kind == screen::crash) return gfx::whole;
-    if (!all && display.pace == motion::still) return gfx::nothing;
+    if (all) gfx::fill(fb, 300, 4, 8, 8, gfx::Color(d.hollow = 0));
+    if (display.pace == motion::still) { // only a mark that blinks
+        if (d.hollow == display.hollow) return all ? gfx::whole : gfx::nothing;
+        d.hollow = display.hollow;
+        gfx::fill(fb, 300, 4, 8, 8, gfx::Color(d.hollow));
+        return all ? gfx::whole : gfx::Span{300, 307, {0, 0}};
+    }
     if (display.dot) { // a picture of dots (frame.hpp light): the dot in column `dot` of 59 in a new shade
         gfx::fill(fb, 6 + display.dot * 8, 50, 4, 4, gfx::Color(display.place));
         gfx::Span span = all ? gfx::whole : gfx::nothing;
@@ -245,6 +252,19 @@ TEST_CASE("present: nothing new on a moving screen sends nothing") {
     const uint32_t sent = display.sent;
     present(moves);
     CHECK((display.sent == sent && !display.wrong && glass(0, 0) == 1));
+}
+
+TEST_CASE("present: a mark that blinks on a still page is shown each time, also back as the other buffer has it") {
+    start();
+    display.pace = motion::still;
+    present(changed);
+    const uint32_t whole = display.whole;
+    for (uint32_t hollow : {4, 0, 4, 4, 0, 0, 4, 0}) {
+        display.hollow = hollow;
+        present(moves);
+        REQUIRE((glass(303, 6) == hollow && !display.wrong));
+    }
+    CHECK(display.whole == whole);
 }
 
 TEST_CASE("present: a picture whose single dots changed is sent, with those dots flushed") {

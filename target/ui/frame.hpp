@@ -100,6 +100,8 @@ void message(uint16_t* fb, Picture p, const char* title, const char* why, const 
 // loop, in frame.cpp's list.
 bool moves();
 gfx::Span light(uint16_t* fb, uint32_t ms);
+// The USB and MTP marks of that page again, filled or hollow (they blink while a computer works); their columns.
+gfx::Span host_marks(uint16_t* fb, bool usb_hollow, bool mtp_hollow);
 static const char website[] = "xy-forever.trappar.com", mods_website[] = "open-xy.com";
 // A key held (the Uninstall page's m2): a red box in the status box's place that fills with the time, held ms of total.
 // h: what fb holds of it (on 0: nothing); only the columns that filled since are drawn: the ones it returns.

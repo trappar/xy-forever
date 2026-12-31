@@ -14,7 +14,7 @@ const char* volatile ui_status XYF_DATA = 0;
 // What a buffer holds, so that a picture draws only what changed in it: the kind of screen, the page (page_now when it
 // was drawn whole, 0: not whole), the progress screen's and the saver's own records.
 struct Drawn {
-    uint32_t kind, page;
+    uint32_t kind, page, hollow; // hollow: the marks that are (usb_menu host_marks bits 2 and 3)
     xyf::mods::Frame mods;
     xyf::saver::Drawn saver;
     xyf::ui::Hold hold; // the held key's bar
@@ -77,12 +77,14 @@ void present(Picture picture) {
     }
     d.kind = kind;
     xyf::gfx::Span span = draw_screen(buffer(to), kind, moving, d);
-    const bool same = moving && xyf::gfx::empty(span) && before.page == page_now; // the display shows just that
+    const bool same = moving && xyf::gfx::empty(span) && before.page == page_now &&
+                      before.hollow == d.hollow; // the display shows just that
     if (copied) span = xyf::gfx::whole;
     if (span.dots[0] | span.dots[1]) { // single dots of a picture of dots
         for (int i = 0; i != 59; ++i)
             if (span.dots[i >> 5] >> (i & 31) & 1u) flush_columns(to, 6 + i * 8, 9 + i * 8);
-    } else if (span.to >= span.from) flush_columns(to, span.from, span.to);
+    }
+    if (span.to >= span.from) flush_columns(to, span.from, span.to);
     const uint32_t drawn = cycles_div1024();
     if ((d.mods.drawn && before.mods.drawn && xyf::mods::same(d.mods, before.mods)) || same) {
         presented_at = drawn; // check again at the normal frame rate

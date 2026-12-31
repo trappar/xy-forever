@@ -73,11 +73,18 @@ const char* volatile image_drawn XYF_DATA = 0;
 volatile uint32_t menu_screen XYF_DATA = 0;
 volatile uint32_t trust_drawn XYF_DATA = 0; // the question on screen
 volatile uint32_t battery_drawn XYF_DATA = 0; // the battery's mark and warning on screen (battery.hpp view)
+// The marks looked at: whether one came or went. marks_blink: one only turned hollow or filled, which needs no whole page.
+bool marks_blink XYF_DATA = false;
+bool marks_changed() {
+    const uint32_t differ = xy_forever::usb_menu::host_marks() ^ usb_drawn;
+    marks_blink = (differ & 12u) != 0;
+    return (differ & 3u) != 0;
+}
 bool usb_view_changed() {
     if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0) || xy_forever::usb_menu::question_unseen())
         return true;
     if (xyf::battery::view() != battery_drawn) return true;
-    return xy_forever::usb_menu::host_marks() != usb_drawn || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
+    return marks_changed() || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
            (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
 }
 // the uninstall's progress screen (mods_view.hpp uninstall_progress) runs.
@@ -129,7 +136,8 @@ void owe_picture() { dirty = 1; }
 #include "key_ui_pace.ipp" // the pace of what moves, and when a picture may be drawn
 // a frame of a screen that moves by itself is due (the saver's are the loop's: saver_step). waits: frame_due.
 bool moving_frame_due(bool waits) {
-    const uint32_t pace = saver.on ? uint32_t(xyf::motion::still) : moving_pace();
+    uint32_t pace = saver.on ? uint32_t(xyf::motion::still) : moving_pace();
+    if (pace == xyf::motion::still && !saver.on && marks_blink) pace = xyf::motion::work;
     return pace != xyf::motion::still && frame_due(pace, waits);
 }
 // A lost link ends the menu only when nothing can answer: with USB on, B never resets itself; the

@@ -70,6 +70,15 @@ class UiFlowTest(unittest.TestCase):
             self.fb[:] = array(self.fb.typecode, [0xFFFF]) * len(self.fb)
             lib.flow_draw(self.fb, b'')
             self.assertEqual(over, list(self.fb), on)
+            over = self.fb[:]
+            for hollow in (3, 0):  # they blink in place, as a page drawn again shows them
+                first, last = lib.ui_host_marks(self.fb, hollow)
+                blinked = self.fb[:]
+                lib.ui_chrome(b'v0.1.0', ('usb' in on) | ('mtp' in on) << 1 | hollow << 2, b'')
+                lib.flow_draw(self.fb, b'')
+                self.assertEqual(blinked, self.fb, on)
+                at, end = ((P.WIDTH - 1 - last) * P.STRIDE, (P.WIDTH - first) * P.STRIDE) if last > first else (0, 0)
+                self.assertEqual((blinked[:at], blinked[end:]), (over[:at], over[end:]), on)  # its columns only
 
         def check(on, line, start):
             """The marks lit are on's, 4 px apart, the last ending at 476; the columns lit from start to the fact's end."""

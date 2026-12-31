@@ -26,13 +26,23 @@ xyf::screen::Kind screen_kind() {
     f.checking = f.checking || ui_screen == 5;
     return xyf::screen::kind(f);
 }
-// The part of a page that moves by itself, over the page as d's buffer holds it: its columns.
+// The parts of a page that move by themselves, over the page as d's buffer holds it: its columns.
 xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
     namespace ui = xyf::ui;
+    xyf::gfx::Span span = xyf::gfx::nothing;
     if (ui::moves())
-        return ui::light(fb, checking_for ? checking_for : xyf::clock::ms()); // (the heartbeat from its start)
-    if (kind != xyf::screen::menu || !app.hold) return xyf::gfx::nothing;
-    return xyf::menu::draw_hold(fb, app, d.hold);
+        span = ui::light(fb, checking_for ? checking_for : xyf::clock::ms()); // (the heartbeat from its start)
+    else if (kind == xyf::screen::menu && app.hold) span = xyf::menu::draw_hold(fb, app, d.hold);
+    const uint32_t hollow = xy_forever::usb_menu::host_marks() & 12u;
+    if (hollow != d.hollow) {
+        const xyf::gfx::Span marks = ui::host_marks(fb, (hollow & 4u) != 0, (hollow & 8u) != 0);
+        if (marks.from < span.from) span.from = marks.from;
+        if (marks.to > span.to) span.to = marks.to;
+        d.hollow = hollow;
+    }
+    usb_drawn = (usb_drawn & 3u) | hollow;
+    marks_blink = false;
+    return span;
 }
 // The screen into fb, which holds d; the columns drawn. moving: only its moving part, if the rest is there already.
 xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Drawn& d) {
@@ -100,6 +110,7 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
     }
     d.mods.drawn = 0; // (the uninstall's end over its progress)
     d.page = page_now;
+    d.hollow = marks & 12u;
     d.hold.on = 0;
     draw_moving(fb, kind, d);
     return xyf::gfx::whole;

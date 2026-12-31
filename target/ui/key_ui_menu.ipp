@@ -500,14 +500,14 @@ void job_frame(bool waits) {
         turn_knobs(ms_since(result.start_cycles));
         if (xyf::key_repeat::due(held, ms_since(result.start_cycles))) dispatch(held.key, 1);
     }
+    const bool marks = menu_screen && marks_changed();
     const bool moving = moving_frame_due(waits);
-    const bool pulsing = menu_screen && xy_forever::usb_menu::host_marks() != usb_drawn; // a host's write advances
     const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
     if (dirty) { // the loop's pass still draws its own state at its end (its status line may have changed meanwhile)
         dirty = 0;
         redraw_owed = 1;
         present(changed);
-    } else if (!still && (moving || pulsing)) present(pulsing ? changed : moves);
+    } else if (!still && (moving || marks)) present(marks ? changed : moves);
     wait_pass = 0;
 }
 void checking_wait(uint32_t ms) {

@@ -222,9 +222,12 @@ namespace {
 // The picture on the page drawn last (picture_wrong: none, or one that stays as it is) and its top.
 Picture moving XYF_DATA = picture_wrong;
 int moving_top XYF_DATA = 0;
+// Where the USB and the MTP mark are on it (x 0: not there).
+int host_x[2] XYF_DATA = {}, host_y XYF_DATA = 0;
 }
 void page_start(uint16_t* fb) {
     clear(fb, black);
+    host_x[0] = host_x[1] = 0;
     moving = picture_wrong;
 #if !defined(__bfin__)
     drawn_count = 0;
@@ -295,14 +298,30 @@ void battery_mark(uint16_t* fb, int x, int y, uint32_t mark) {
     for (const auto& at : around) draw_bolt(fb, x + at[0], y + at[1], black);
     draw_bolt(fb, x + 9, y + 2, tone::fg);
 }
+}
+gfx::Span host_marks(uint16_t* fb, bool usb_hollow, bool mtp_hollow) {
+    gfx::Span span = gfx::nothing;
+    for (int i = 0; i != 2; ++i) {
+        const int x = host_x[i];
+        if (!x) continue;
+        fill(fb, x, host_y, mark_w, mark_h, black); // (its soft corners)
+        chip(fb, x, host_y, mark_w, i ? "MTP" : "USB", tone::chip, i ? mtp_hollow : usb_hollow);
+        span.from = x; // (the MTP mark stands left of the other)
+        if (span.to < x) span.to = x + mark_w - 1;
+    }
+    return span;
+}
+namespace {
 // The marks, centred at y, from the right: the battery, USB, MTP, SHIFT. Returns the right end of what stands left of
 // them.
 int marks(uint16_t* fb, int y, const Chrome* c, bool shift) {
     int x = 480;
     y -= mark_h / 2;
     if (c && c->battery) battery_mark(fb, x = 448, y, c->battery);
-    if (c && c->usb) chip(fb, x -= mark_w + mark_gap, y, mark_w, "USB", tone::chip, c->hollow);
-    if (c && c->mtp) chip(fb, x -= mark_w + mark_gap, y, mark_w, "MTP", tone::chip, c->mtp_hollow);
+    host_y = y;
+    if (c && c->usb) host_x[0] = x -= mark_w + mark_gap;
+    if (c && c->mtp) host_x[1] = x -= mark_w + mark_gap;
+    if (c) host_marks(fb, c->hollow, c->mtp_hollow);
     if (shift) chip(fb, x -= shift_w + mark_gap, y, shift_w, "shift", tone::fg, false);
     return x - 5;
 }

@@ -50,7 +50,9 @@ class StockWriterIntegration(unittest.TestCase):
         """Kept: The boot partition writer installs and uninstalls with read-back."""
         dev = self.connect(startup_ready=True)  # this case begins with a staged mutation
         stock = sim.STOCK_OS.read_bytes()
-        self.assertEqual(dev.stage(stock), 0)
+        # (device time passes as over USB: a fast Mac sends it all before the mark's next picture is due)
+        passes = lambda done, of: done >> 18 != (done - 1) >> 18 and self.sim.advance(100)
+        self.assertEqual(dev.stage(stock, passes), 0)
         log = lambda: (self.dir / 'log.txt').read_text(errors='replace')
         self.wait(
             lambda _: log().rfind('usb mark solid') > log().rfind('usb mark hollow') > 0, 'the mark solid: staged'
