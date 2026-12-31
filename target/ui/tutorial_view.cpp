@@ -30,12 +30,14 @@ void draw_end(uint16_t* fb, const ui::Chrome& chrome, bool followed) {
     ui::head(fb, "tutorial", 0, false, &chrome, false);
     ui::picture(fb, ui::picture_done, 32);
     font::middle(fb, middle, 115, "that's XY Forever", font::body, tone::fg);
-    if (followed) font::middle(fb, middle, 140, "Continue on your computer.", font::body, tone::grey);
-    else {
+    if (followed) {
+        font::middle(fb, middle, 137, "Continue on your computer.", font::body, tone::fg);
+        font::middle(fb, middle, 163, "Later, add firmware, sound packs, or mods at", font::body, tone::grey);
+    } else {
         font::middle(fb, middle, 140, "To set up your device with new firmware,", font::body, tone::grey);
         font::middle(fb, middle, 159, "sound packs, or mods, visit", font::body, tone::grey);
-        font::middle(fb, middle, 182, ui::website, font::body, tone::fg);
     }
+    font::middle(fb, middle, 182, ui::website, font::body, tone::fg);
     ui::label(fb, 0, "again");
     ui::label(fb, 3, "done");
 }
