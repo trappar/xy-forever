@@ -18,7 +18,6 @@ struct Drawn {
     xyf::mods::Frame mods;
     xyf::saver::Drawn saver;
     xyf::ui::Hold hold; // the held key's bar
-    uint32_t light; // when its moving light was drawn (ms; ~0: not yet)
 };
 Drawn drawn_in[2] XYF_DATA = {};
 uint32_t page_now XYF_DATA = 0; // counts the pictures that are not a moving screen's next one

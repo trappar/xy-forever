@@ -713,7 +713,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     keep('checking-storage.png')
     lib.ui_render_waiting(fb, 1800)
     keep('waiting-for-the-page.png')
-    lib.ui_render_ask(fb)
+    lib.ui_render_ask(fb, 1000)
     keep('ask.png')
     cycle, com = b'Turn the OP-XY off and on.', b'To recover, hold COM at power-on.'
     for name, why, todo in (

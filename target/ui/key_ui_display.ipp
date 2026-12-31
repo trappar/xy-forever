@@ -29,12 +29,8 @@ xyf::screen::Kind screen_kind() {
 // The part of a page that moves by itself, over the page as d's buffer holds it: its columns.
 xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
     namespace ui = xyf::ui;
-    if (kind == xyf::screen::waiting || kind == xyf::screen::checking) {
-        const bool heart = kind == xyf::screen::checking;
-        const uint32_t was = d.light;
-        d.light = heart && checking_for ? checking_for : xyf::clock::ms();
-        return ui::light(fb, heart ? ui::picture_wait : ui::picture_usb, d.light, was);
-    }
+    if (ui::moves())
+        return ui::light(fb, checking_for ? checking_for : xyf::clock::ms()); // (the heartbeat from its start)
     if (kind != xyf::screen::menu || !app.hold) return xyf::gfx::nothing;
     return xyf::menu::draw_hold(fb, app, d.hold);
 }
@@ -72,7 +68,7 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
     } else if (kind == xs::ask) { // Ask before USB control: m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
         namespace st = xyf::settings;
-        draw_message(fb, "USB", picture_usb, st::ask_title, st::ask_line, 0, &chrome, st::ask_no, st::ask_yes);
+        draw_message(fb, "USB", picture_ask, st::ask_title, st::ask_line, 0, &chrome, st::ask_no, st::ask_yes);
     } else if (kind == xs::uninstall) { // its step, or its end
         const char* message = xy_forever::usb_menu::uninstall_message();
         if (!message) message = ""; // (ended since screen_kind asked)
@@ -88,6 +84,9 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
         else if (draw_uninstall(fb, message, quiet, d, span)) return span;
     } else if (kind == xs::waiting) { // a first start, until the install page connects
         draw_waiting(fb, &chrome);
+#if defined(XYF_FRAME_LOG)
+        if (measured) draw_message(fb, "measured", xyf::ui::Picture(measured_picture), "", "", 0, &chrome, 0);
+#endif
     } else if (kind == xs::progress) {                // the progress screen, from the home menu
         const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0, false}; // no marks
         return xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, progress_way, d.mods);
@@ -101,7 +100,6 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
     }
     d.mods.drawn = 0; // (the uninstall's end over its progress)
     d.page = page_now;
-    d.light = ~0u;
     d.hold.on = 0;
     draw_moving(fb, kind, d);
     return xyf::gfx::whole;

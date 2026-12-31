@@ -30,17 +30,20 @@ Like stock `88a1de7c`, but without waiting for the picture's own DMA:
 
 ## Moving screens
 
-The uninstall's hold, the progress, the light of "almost there" and "checking storage", the screen saver
-(`target/ui/motion.hpp`). Each picture shows where things are at its own time: the hold and the saver between pixels,
+The uninstall's hold, the progress, the pictures of dots, the screen saver (`target/ui/motion.hpp`). Each picture shows where things are at its own time: the hold and the saver between pixels,
 with soft edges.
 
-- **A picture made of dots keeps its grid** (`frame.hpp` `light`: the click that runs to the OP-XY, the heartbeat): no
-  dot moves or changes its shape, dots only fade in and out.
-- **Pace** (`key_ui_keys.ipp` `moving_pace`): a picture each 1/60 s where nothing else runs; at most every 20 ms while
+- **A picture made of dots keeps its grid** (`frame.hpp` `light`): no dot moves or changes its shape, dots only fade in
+  and out. They move on "almost there", "checking storage", the USB question and the pages without sound packs, mods or
+  firmware. A page drawn with one of them moves without more code. A new one is a function (how bright is the dot at
+  x, y at the time t) and its loop's length, in the list in `frame.cpp`.
+- **Both buffers hold the same page:** a moving picture whose buffer holds an older page takes a copy of the other one,
+  never a page drawn again, whose marks may be newer.
+- **Pace** (`key_ui_pace.ipp` `moving_pace`): a picture each 1/60 s where nothing else runs; at most every 20 ms while
   a plan's progress moves and 40 ms while only its lamp pulses.
 - **Only what changed** is drawn and flushed, and a picture with nothing new isn't sent.
-- **Nothing moves smoothly while a computer sends or reads files** (`files_moving`): the transfer's speed comes first.
-  A progress or a held key's bar then takes a step every 100 ms.
+- **While a computer sends or reads files** (`files_moving`) its speed comes first: a picture of dots then has at most 20
+  steps a second, a progress or a held key's bar one every 100 ms.
 
 ### What runs under a moving screen
 
@@ -50,7 +53,8 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
   0.2 ms a picture for the memory the transfer reads. The next one waits until that is earned, so the pace falls by
   itself. A changed screen (a key, the next step) may go 10 ms into debt, which the moving pictures then wait for.
 - **Nothing in it waits for the display.** While a picture is being sent the next one is left out. Exceptions: the
-  crash and fault screens, a start's screens and the last picture before a boot.
+  crash and fault screens, a start's screens, the last picture before a boot, and a question that isn't on the display
+  yet: its keys count only from then on (`question_unseen`).
 - **Waits come first:** in the middle of B's own work a picture comes up to 20 ms later, so that B's next wait for A
   takes it. A loop that asks for pictures (`job_frame`) looks only every 2 ms.
 
@@ -59,6 +63,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 | progress | a plan's steps: pack import (B unpacks, A writes), copies, deletes, checks, content switch, records; a first start's setup; the uninstall | the menu loop's passes, B's waits for A, the import's and copy's checkpoints |
 | "checking storage" | A's mount with its full scan, then its check of the startup firmware | B's two waits for A's answer (`file_boot_b_link.ipp`, `file_boot_b_menu.ipp`); B has nothing else to do, so at full pace: the answer waits for one picture at most |
 | "almost there" | what the first start's setup still does; a computer connecting | the menu loop |
+| the empty pages, the USB question | reading the packs, a computer's requests and transfers, saves | the menu loop, B's waits for A |
 | the hold on Uninstall | reading the packs, a save of settings, the menu log's write | the menu loop, B's waits for A |
 | screen saver | the same; a job, a plan or a computer's request ends it | the menu loop only |
 

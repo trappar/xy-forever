@@ -8,21 +8,20 @@
 // job gives fewer pictures by itself. And nothing in an operation ever waits for the display: a picture whose turn it is
 // while the last one is still being sent is left out.
 // The pace of the screen that moves by itself now (motion.hpp; still: none does). The one place it is set, and the rule
-// is: nothing moves smoothly while a computer sends or reads files. Its transfer comes first, so a plan's progress or a
-// held key's bar then takes a step now and then, and the other moving screens don't show at all (usb_menu files_moving).
-// What else runs under a moving screen thins its pictures out by itself (key_ui_pace.ipp).
+// is: a computer that sends or reads files comes first (usb_menu files_moving). A picture of dots then has 20 steps a
+// second, a plan's progress or a held key's bar a step now and then. What else runs thins the pictures out by itself.
 uint32_t moving_pace() {
     namespace motion = xyf::motion;
     const bool plan = xy_forever::mods_io::converging(), waits = xy_forever::mods_io::page_waits();
     uint32_t pace = motion::still;
-    if (waits || measured == 1) pace = plan ? motion::work : motion::full;
-    else if (plan || uninstall_runs())
+    if (uninstall_runs() || (plan && !waits))
         pace =
             progress_way.on && xyf::clock::ms() - progress_way.since < motion::glide_ms ? motion::work : motion::rest;
-    else if (app.hold || saver.on || checking_for || measured == 2) pace = motion::full;
+    else if (app.hold || saver.on || xyf::ui::moves()) pace = plan ? motion::work : motion::full;
     if (measured_pace == 4) return motion::still;
     if (measured_pace == 5 && pace != motion::still) return motion::full;
-    return pace != motion::still && xy_forever::usb_menu::files_moving() ? uint32_t(motion::transfer) : pace;
+    if (pace == motion::still || !xy_forever::usb_menu::files_moving()) return pace;
+    return xyf::ui::moves() ? motion::dots : motion::transfer;
 }
 // Something runs that a picture must not hold up: a wait for A or a job's own work asked for it (job_frame), a plan,
 // the uninstall, a computer's transfer, a job or a write window (the pass has no idle pause then). Not the storage check

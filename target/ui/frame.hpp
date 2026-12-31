@@ -76,32 +76,30 @@ void label(uint16_t* fb, uint32_t i, const char* text, gfx::Color c = tone::fg, 
 // The status box above the labels (y 169 to 190). Its page shows nothing else there.
 enum Says : uint32_t { says_wrong = 0, says_info, says_busy };
 void notice(uint16_t* fb, const char* text, Says kind);
-// The pictures in dots; wrong: the chip in red with a "!"; usb: a computer and the OP-XY; wait: one dot that moves
-// along the middle; same: an equals sign.
+// The pictures in dots. Those before picture_wrong move (light). usb: a computer and the OP-XY, a click that connects
+// them; ask: the same, the computer knocks; wait: a heartbeat; wrong: the chip in red with a "!"; same: an equals sign.
 enum Picture : uint32_t {
     picture_packs = 0,
     picture_mods,
     picture_firmware,
-    picture_wrong,
     picture_usb,
+    picture_ask,
     picture_wait,
+    picture_wrong,
     picture_same
 };
 // An empty page: the picture, what is missing, and where it comes from (says, then the address; 0: nowhere). boxed: the status box
 // shows.
 void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed);
-// A message: the picture, what is so, why, and what to do next (0: nothing), an address after it (0: none). moving: its
-// row has the moving light (light draws it), so none of its dots is lit.
-void message(uint16_t* fb, Picture p, const char* title, const char* why, const char* next = 0, const char* site = 0,
-             bool moving = false);
+// A message: the picture, what is so, why, and what to do next (0: nothing), an address after it (0: none).
+void message(uint16_t* fb, Picture p, const char* title, const char* why, const char* next = 0, const char* site = 0);
 // The rule for every picture made of dots: a dot never leaves the grid nor changes its shape. What moves is the light:
 // dots fade in and out where they are.
-// The light at ms on a message drawn with moving: picture_usb, in signal_ms the click on the computer's button, its
-// way down the cable, and the OP-XY lighting up from there; picture_wait, a heartbeat, a pen
-// that draws two beats from left to right in sweep_ms, each dot fading out behind it before the pen comes round again.
-// fb holds the light of `was` (~0: none yet); only the dots whose shade changed since are drawn: the columns it returns.
-static const uint32_t signal_ms = 3800, sweep_ms = 1900;
-gfx::Span light(uint16_t* fb, Picture p, uint32_t ms, uint32_t was = ~0u);
+// Whether the page drawn last (page_start) has a picture that moves. light: that picture at ms on fb, which holds the page:
+// only the dots whose shade differs from fb's are drawn; the columns they are in. A new picture: its function and its
+// loop, in frame.cpp's list.
+bool moves();
+gfx::Span light(uint16_t* fb, uint32_t ms);
 static const char website[] = "xy-forever.trappar.com", mods_website[] = "open-xy.com";
 // A key held (the Uninstall page's m2): a red box in the status box's place that fills with the time, held ms of total.
 // h: what fb holds of it (on 0: nothing); only the columns that filled since are drawn: the ones it returns.

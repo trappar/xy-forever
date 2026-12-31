@@ -48,6 +48,12 @@ void log_progress();
 void log_key(xyf::menu::Action action);
 }
 
+namespace { // What the last frame showed: its screen (screen.hpp).
+xyf::screen::Kind drawn = xyf::screen::held;
+}
+namespace xyf { namespace ui { // (no picture is drawn here: the screens that always have one that moves)
+bool moves() { return drawn == screen::ask || drawn == screen::waiting || drawn == screen::checking; }
+}}
 namespace {
 #include "../../target/ui/key_ui_keys.ipp"
 #include "../../target/ui/key_ui_where.ipp"
@@ -151,8 +157,7 @@ struct Shown {
         return true;
     }
 };
-// What the last frame showed: its screen (screen.hpp), the USB mark and line, the About page's image line, a where code.
-xyf::screen::Kind drawn = xyf::screen::held;
+// What the last frame showed as well: the USB mark and line, the About page's image line, a where code.
 uint32_t ui_screen = 0;
 const char* ui_status = " ";
 uint32_t battery_logged = 0;

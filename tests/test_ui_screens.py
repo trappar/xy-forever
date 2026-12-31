@@ -12,6 +12,27 @@ from source_text import unit_text
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# The moving pictures' own formulas, as designed: times in seconds, light 0..1.
+def sine(turns):
+    return math.sin(2 * math.pi * turns)
+
+
+def soft(k):
+    k = max(0, min(1, k))
+    return k * k * (3 - 2 * k)
+
+
+def flash(d, up, down):
+    """Lit at d 0: in before it, out after it."""
+    return max(0, 1 + d / up if d < 0 else 1 - d / down) ** (1 if d < 0 else 2)
+
+
+def table(name):
+    """A picture table of target/ui/shapes.ipp, each dot's light."""
+    body = (ROOT / 'target/ui/shapes.ipp').read_text().split(name + '[', 1)[1].split('{', 1)[1].split('}', 1)[0]
+    return [(int(v, 16) & 63) * 65 // 16 / 256 for v in re.findall(r'0x[0-9a-f]+', body)]
+
+
 class UiScreensTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -114,11 +135,11 @@ class UiScreensTest(unittest.TestCase):
             self.assertLessEqual(to - frm, w + 1)  # half a px a frame: the two boxes overlap
             self.assertTrue(frm <= x // 2 and x // 2 + w <= to)
 
-    def dots(self):
+    def dots(self, top=42):
         """The picture's 59 x 11 dots, each one's grey (0..1, by its green): every one in its place, in its shape and one shade."""
         out = {}
         for x in range(59):
-            columns = [self.fb[(P.WIDTH - 7 - 8 * x - i) * P.STRIDE :][42:130].tolist() for i in range(8)]
+            columns = [self.fb[(P.WIDTH - 7 - 8 * x - i) * P.STRIDE :][top : top + 88].tolist() for i in range(8)]
             shades = columns[0][1::8]
             self.assertEqual(columns[0], [v for s in shades for v in (0, s, s, 0, 0, 0, 0, 0)])
             self.assertEqual(columns[1], [v for s in shades for v in (s, s, s, s, 0, 0, 0, 0)])
@@ -127,14 +148,14 @@ class UiScreensTest(unittest.TestCase):
             out.update({(x, y): (s >> 5 & 63) / 60 for y, s in enumerate(shades)})
         return out
 
-    def light(self, usb, render, times):
+    def light(self, render, times, top=42):
         """The dots at each time, one buffer going from one to the next: as a buffer drawn whole, and only the columns that
         light says changed."""
-        fresh, was = P.framebuffer(self.lib), 0
+        fresh = P.framebuffer(self.lib)
         render(self.fb, 0)
         for ms in times:
             before = self.fb[:]
-            columns = self.lib.ui_light(self.fb, usb, ms, was)
+            columns = self.lib.ui_light(self.fb, ms)
             render(fresh, ms)
             self.assertEqual(self.fb, fresh, ms)
             for x in range(59):
@@ -142,16 +163,11 @@ class UiScreensTest(unittest.TestCase):
                     at = (P.WIDTH - 10 - 8 * x) * P.STRIDE
                     before[at : at + 4 * P.STRIDE] = self.fb[at : at + 4 * P.STRIDE]
             self.assertEqual(before, self.fb)  # nothing else changed
-            was = ms
-            yield ms, self.dots()
+            yield ms, self.dots(top)
 
     def test_the_click_lights_up_the_op_xy(self):
         """ "almost there", in 3.8 s: the button brightens, dips and flashes (0.95 s); the light takes 36 ms a dot down the
         cable (1.634 s); the OP-XY lights up from there, 28.8 ms a dot, stays, and goes dark from 2.75 s on."""
-        soft = lambda u: min(1, u) ** 2 * (3 - 2 * min(1, u))
-
-        def flash(d, up, down):
-            return max(0, 1 + d / up if d < 0 else 1 - d / down) ** (1 if d < 0 else 2)
 
         def button(t):
             if t < 950:
@@ -166,7 +182,7 @@ class UiScreensTest(unittest.TestCase):
         self.lib.ui_render_waiting(self.fb, 0)
         still = self.dots()  # at 0 only the button has light of its own
         keys = {(x, y) for x in range(36, 53) for y in (4, 6) if still[x, y] > still[x, 5]}
-        for ms, dots in self.light(True, self.lib.ui_render_waiting, range(0, 7600, 233)):
+        for ms, dots in self.light(self.lib.ui_render_waiting, range(0, 7600, 233)):
             t = ms % 3800
             for (x, y), shade in dots.items():
                 want, up = still[x, y], abs(y - 5)
@@ -197,7 +213,7 @@ class UiScreensTest(unittest.TestCase):
         }
         self.lib.ui_render_checking(self.fb, 0)
         resting = {x: self.dots()[x, 10] for x in range(59)}  # a row no beat reaches
-        for ms, dots in self.light(False, self.lib.ui_render_checking, range(0, 3900, 171)):
+        for ms, dots in self.light(self.lib.ui_render_checking, range(0, 3900, 171)):
             pen = ms / 1900 * 59 % 59
             for (x, y), shade in dots.items():
                 want = rest = resting[x]
@@ -205,6 +221,92 @@ class UiScreensTest(unittest.TestCase):
                     d = (pen - when[x, y]) % 59
                     want = max(rest, d - 58 if d > 58 else (1 - d / 46) ** 2 if d < 46 else 0)
                 self.assertAlmostEqual(shade, want, delta=0.045, msg=(ms, x, y))
+
+    def moves(self, render, times, top, design):
+        """Every dot at each time as design (x, y, its rest, seconds) has it, and never under the grid's own light."""
+        render(self.fb, 0)
+        grid = [table('picture_rest')[abs(x - 29)] for x in range(59)]
+        for ms, dots in self.light(render, times, top):
+            for (x, y), shade in dots.items():
+                self.assertAlmostEqual(
+                    shade, min(1, max(grid[x], design(x, y, ms / 1000))), delta=0.045, msg=(ms, x, y)
+                )
+
+    def empty(self, picture, design, times):
+        rest = table('picture_dots')
+        for boxed in False, True:  # with the status box it stands 9 px higher
+            self.moves(
+                lambda fb, ms: self.lib.ui_render_empty(fb, picture, boxed, ms),
+                range(1900, 1901) if boxed else times,
+                33 if boxed else 42,
+                lambda x, y, t: design(
+                    abs(x - 29), abs(y - 5), x, y, t, lambda v: rest[(picture * 6 + v) * 30 + abs(x - 29)]
+                ),
+            )
+
+    def test_no_sound_packs_the_wave_plays(self):
+        """Every second column is a bar whose height follows two waves (1.3 s and 0.83 s); its end fades with the height."""
+
+        def design(u, v, x, y, t, rest):
+            if u % 2 or not rest(0):
+                return rest(v)
+            tall = max(k for k in range(6) if not k or rest(k))
+            wave = 0.5 + 0.25 * sine(t / 1.3 - x / 17) + 0.25 * sine(t / 0.83 + x / 9)
+            return rest(0) * max(0, min(1, (tall + 0.6) * (0.25 + 0.75 * wave) + 0.6 - v))
+
+        self.empty(0, design, range(100, 9000, 1289))
+
+    def test_no_firmware_light_runs_into_the_chip(self):
+        """In 3.6 s: one leg after the other (0.26 s apart from 0.75 s on) lights up towards the chip; its middle fills, and
+        empties from 2.75 s on."""
+
+        def design(u, v, x, y, t, rest):
+            t %= 3.6
+            if u <= 2 and v <= 1:
+                full = sum(soft((t - 0.75 - 0.26 * k) / 0.22) for k in range(6)) / 6
+                return 0.16 + 0.84 * full * (1 - soft((t - 2.75) / 0.65))
+            if u < 6 or not rest(v) or y not in (3, 5, 7):
+                return rest(v)
+            k = {5: 0, 7: 2, 3: 4}[y] if x < 29 else {3: 1, 5: 3, 7: 5}[y]
+            return max(rest(v) * 0.55, flash(t - 0.75 - 0.26 * k + (u - 5) * 0.034, 0.05, 0.3) * min(1, rest(v) * 3.5))
+
+        self.empty(2, design, range(350, 7200, 811))
+
+    def test_no_mods_a_tile_appears(self):
+        """In 3.2 s: the "+" glows (0.6 s), a tile's outline appears around it (0.45 s), and the light passes on to the tiles
+        beside it (0.95 s, 1.25 s)."""
+
+        def design(u, v, x, y, t, rest):
+            t %= 3.2
+            if (not v and u <= 2) or (not u and v <= 2):
+                return 0.45 + 0.55 * soft(t / 0.6) * (1 - soft((t - 1.3) / 1.3))
+            if (u == 4 and v <= 2) or (v == 3 and u <= 3):
+                return 0.9 * soft((t - 0.45) / 0.35) * (1 - soft((t - 1.35) / 1.0))
+            low = rest(v) * (0.75 if u >= 6 else 1)
+            passing = flash(t - (0.95 if u <= 13 else 1.25) - 0.2, 0.22, 1.0) if u >= 6 else 0
+            return low + (min(1, rest(v) * 1.7) - low) * passing if passing else low
+
+        self.empty(1, design, range(250, 6400, 697))
+
+    def test_the_question_knocks_twice(self):
+        """In 3 s: at 0.25 s and 0.65 s a light leaves the computer, takes 30 ms a dot down the cable and stops at the OP-XY's
+        edge, whose outline answers fainter the farther from the cable; the rest of the picture stays."""
+
+        def design(x, y, t):
+            t, a, b, up = t % 3.0, abs(x - 13), abs(x - 44), abs(y - 5)
+            if (a <= 6 and 1 <= y <= 7) or (y == 9 and a <= 8):
+                return 47 / 63 if y == 9 or (a == 6) != (y in (1, 7)) else 0
+            if y == 5 and 21 <= x <= 33:
+                return max(19 / 63, *(flash(t - k - (x - 20) * 0.03, 0.04, 0.34) for k in (0.25, 0.65)))
+            if b > 9 or up > 3:
+                return 0
+            if b == 9 or up == 3:
+                far = up if x == 35 else 3 + x - 35
+                lit = max(flash(t - k - 0.45 - far * 0.022, 0.05, 0.6) for k in (0.25, 0.65)) * max(0, 1 - far / 11)
+                return max(30 / 63, lit) if (b == 9) != (up == 3) else 0
+            return 19 / 63 if (y == 4 and (36 < x < 42 or (x > 44 and x % 2 == 0))) or (y == 6 and x % 2 == 0) else 0
+
+        self.moves(self.lib.ui_render_ask, range(250, 6000, 623), 42, design)
 
     def green(self, x, top, bottom):
         return sum(v >> 5 & 63 for v in self.fb[(P.WIDTH - 1 - x) * P.STRIDE :][top:bottom])

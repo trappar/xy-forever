@@ -136,19 +136,25 @@ void bind_screens(nb::module_ m) {
     m.def(
         "ui_render_starting", [](nb::handle fb, CStr what, CStr stays) { ui::draw_starting(Frame(fb), what, stays); },
         nb::arg(), nb::arg(), nb::arg("stays") = "");
-    // the two screens with a moving light, at ms (key_ui draw_screen); ui_light: from the one at was, the dot columns it drew.
+    // the screens with a moving picture, at ms (key_ui draw_screen); ui_light: from what fb holds, the dot columns it drew.
     m.def("ui_render_checking", [](nb::handle fb, unsigned ms) {
         ui::draw_checking(Frame(fb));
-        ui::light(Frame(fb), ui::picture_wait, ms);
+        ui::light(Frame(fb), ms);
     });
     m.def("ui_render_waiting", [](nb::handle fb, unsigned ms) {
         ui::draw_waiting(Frame(fb), &bridge_chrome);
-        ui::light(Frame(fb), ui::picture_usb, ms);
+        ui::light(Frame(fb), ms);
     });
-    m.def("ui_light", [](nb::handle fb, bool usb, unsigned ms, unsigned was) {
-        const gfx::Span s = ui::light(Frame(fb), usb ? ui::picture_usb : ui::picture_wait, ms, was);
+    m.def("ui_render_empty", [](nb::handle fb, unsigned picture, bool boxed, unsigned ms) {
+        ui::page_start(Frame(fb));
+        ui::empty_page(Frame(fb), ui::Picture(picture), "", 0, 0, boxed);
+        ui::light(Frame(fb), ms);
+    });
+    m.def("ui_light", [](nb::handle fb, unsigned ms) {
+        const gfx::Span s = ui::light(Frame(fb), ms);
         return uint64_t(s.dots[1]) << 32 | s.dots[0];
     });
+    m.def("ui_moves", [] { return ui::moves(); });
     // a circle (1/16 px); the hold's bar, each over what is there
     m.def("ui_circle", [](nb::handle fb, int x, int y, int r, unsigned color) {
         ui::circle(Frame(fb), x, y, r, gfx::Color(color));
@@ -159,10 +165,11 @@ void bind_screens(nb::module_ m) {
         const gfx::Span s = ui::hold_bar(Frame(fb), "uninstall XY Forever? keep holding", held, menu::hold_ms, h);
         return nb::make_tuple(s.from, s.to);
     });
-    m.def("ui_render_ask", [](nb::handle fb) {
+    m.def("ui_render_ask", [](nb::handle fb, unsigned ms) {
         namespace st = xyf::settings;
-        ui::draw_message(Frame(fb), "USB", ui::picture_usb, st::ask_title, st::ask_line, 0, &bridge_chrome, st::ask_no,
+        ui::draw_message(Frame(fb), "USB", ui::picture_ask, st::ask_title, st::ask_line, 0, &bridge_chrome, st::ask_no,
                          st::ask_yes);
+        ui::light(Frame(fb), ms);
     });
     m.def("ui_render_fault", [](nb::handle fb, CStr why, CStr next) {
         ui::draw_message(Frame(fb), "XY Forever", ui::picture_wrong, "can't start", why, next, 0, 0);

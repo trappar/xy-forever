@@ -4,6 +4,7 @@
 #include <cstring>
 #include "platform/hw.hpp"
 #include "ui/display_sync.hpp"
+#include "ui/frame.hpp"
 #include "ui/motion.hpp"
 #include "ui/mods_view.hpp"
 #include "ui/saver.hpp"
@@ -345,10 +346,16 @@ TEST_CASE("pace: what each moving screen gets, and what counts as work") {
     app.hold = true;
     CHECK((moving_pace() == motion::full && !operation()));
     app.hold = false;
+    ui::empty_page(buffer(0), ui::picture_packs, "", 0, 0, false); // a picture that moves
+    CHECK((moving_pace() == motion::full && !operation()));
+    transferring = true;
+    CHECK((moving_pace() == motion::dots && operation()));
+    transferring = false;
+    ui::page_start(buffer(0));
     job = true; // a write, or an interrupted job in the menu
     CHECK(operation());
     checking_for = 1; // before the menu, where the look for an interrupted job is still to come: B only waits
-    CHECK((moving_pace() == motion::full && !operation()));
+    CHECK(!operation());
     job = false;
     checking_for = 0;
     // A plan's progress: at its pace while the dot is on its way, by the clock its screen runs on.
