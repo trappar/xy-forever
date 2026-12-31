@@ -137,9 +137,7 @@ __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_r
 // The caller's full-path record is preserved (rename keeps its mode/size). Marker/inbox/root are cached only
 // within this request; no storage operation can run between its ancestry checks and its mutation.
 // A link directly to an inbox FILE: final_link_reaches_inbox (writable opens) resolves its target's parents.
-// outside: this request has shown that the folder holding path lies outside the inbox (outside_inbox): no walk.
-__attribute__((noinline)) bool reaches_protected(char* path, U32* record = marker_record[1], bool* found = 0,
-                                                 bool outside = false) {
+__attribute__((noinline)) bool reaches_protected(char* path, U32* record = marker_record[1], bool* found = 0) {
     // no /fat32 object is the marker or the inbox (yaffs objects). rename_now sends /fat32 pairs to fat_rename.
     if (file_engine::volume(path) == file_engine::volume_fat) return false;
     const bool marker = marker_exists(), inbox = inbox_exists();
@@ -147,7 +145,7 @@ __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marke
     if (found) *found = got;
     if (got && ((marker && same_record(record, marker_record[0])) || (inbox && same_record(record, marker_record[2]))))
         return true;
-    return inbox && !outside && directory_reaches_inbox(path, got ? record : nullptr);
+    return inbox && directory_reaches_inbox(path, got ? record : nullptr);
 }
 // file.rename on a, after rename_to passed decide_request (the pair's policy; the write window is
 // open): both paths in the write area again, the source must exist (ENOENT) and the target must not

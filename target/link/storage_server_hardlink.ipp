@@ -148,7 +148,8 @@ U32 create_managed(cold_storage::Stock121ReadOnlySession& storage, bool writable
     char* name = 0;
     protect_reset(); // the marker and the inbox: asked anew
     const bool outside = managed_device(device) && outside_inbox(path_copy, device, name, folder);
-    if (reaches_protected(path_copy, marker_record[1], 0, outside)) return HP::s_refused;
+    // Proven outside, only a name already there could reach them, and the exclusive open takes none.
+    if (!outside && reaches_protected(path_copy)) return HP::s_refused;
     managed_blob_out = storage.managed_blob_create(path_copy, writable);
     return managed_blob_out >= 0 ? HP::s_ok : HP::s_storage;
 }

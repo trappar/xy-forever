@@ -669,7 +669,7 @@ class FileEngineWiringTest(unittest.TestCase):
             re.findall(r'if \((.*reaches_protected\(.*)\) return HP::s_refused;', code),
             [
                 '!outside && (reaches_protected(path) || reaches_protected(blob))',
-                'reaches_protected(path_copy, marker_record[1], 0, outside)',
+                '!outside && reaches_protected(path_copy)',
             ],
         )
         self.assertEqual(code.count('reaches_protected('), 3)
