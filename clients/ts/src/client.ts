@@ -614,7 +614,7 @@ export class Client {
   }
 
   /** Stages data in the device's RAM (stage.begin, stage.data in chunks, stage.end); a `busy` at the start is waited
-   * out (waited). */
+   * out (waited), and one at the end: work that waited for the whole image may begin before stage.end. */
   async stage(data: Uint8Array, options: TransferOptions = {}): Promise<Staged> {
     const limit = this.infoNow.limits.stage;
     if (data.length === 0 || data.length > limit) {
@@ -633,7 +633,7 @@ export class Client {
       if (options.signal?.aborted) await this.call('stage.end', undefined, { timeoutMs: 2_000 }).catch(() => {});
       throw error;
     }
-    await this.call('stage.end', undefined, options);
+    await this.waited('stage.end', undefined, options);
     return staged;
   }
 
@@ -825,9 +825,10 @@ export class Client {
     return (await this.listDir(parent, call)).find((e) => e.name === name) ?? null;
   }
 
-  /** Destructive: installs the staged XY Forever build (sha256: the staged image's, again). Takes minutes. */
+  /** Destructive: installs the staged XY Forever build (sha256: the staged image's, again). Takes minutes. Sent once the
+   * device is not busy (waited: a startup pick saved after the staging, say); no job touches the staged image. */
   bootInstall(sha: Uint8Array, options: CallOptions = {}): Promise<ReplyOf<'boot.install'>> {
-    return this.call('boot.install', { sha256: sha }, options);
+    return this.waited('boot.install', { sha256: sha }, options);
   }
 
   /** Restarts the device (to the menu, or the default firmware), once it is not busy (waited), and waits up to goneMs

@@ -195,6 +195,17 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     }
   });
 
+  test('an install waits for a save that begins once its image is staged', async () => {
+    try {
+      const staged = await client.stage(new Uint8Array(512));
+      await picked('opxy-121-stock');
+      // no XY Forever build, so refused as that: `busy` here is what an update said now and then
+      await expect(held(() => client.bootInstall(staged.sha256))).rejects.toMatchObject({ code: 'image' });
+    } finally {
+      await unheld();
+    }
+  });
+
   test('reboot and reconnect, right after a startup pick (the restart after an update)', async () => {
     try {
       await picked('opxy-121');

@@ -139,6 +139,50 @@ describe('connect', () => {
     expect((await connected(new FakeDevice(() => undefined, newer))).info.outdated).toBe(false);
   });
 
+  describe("an outdated OP-XY's update", () => {
+    const old = PRODUCT_HELLO.replace(/proto=1\.[0-9]+/, 'proto=1.29');
+    const STEPS = ['stage.begin', 'stage.end', 'boot.install'] as const;
+    /** An update whose step is answered status the first times; its error or null, how often each command was sent,
+     * and how long it paused. */
+    const updated = async (step: (typeof STEPS)[number], status: number, times: number) => {
+      const dev = new FakeDevice((f, d) => {
+        if (f.type === v1.TYPE[step] && times-- > 0) d.reply(f, status, new Uint8Array(12));
+        else d.reply(f, 0, f.type === v1.TYPE['stage.data'] ? le32(512) : new Uint8Array(12));
+      }, old);
+      const client = await connected(dev);
+      let paused = 0;
+      vi.spyOn(client, 'pause').mockImplementation(async (ms) => void (paused += ms));
+      const error = await client
+        .stage(new Uint8Array(512))
+        .then(
+          ({ sha256 }) => client.bootInstall(sha256).then(() => null),
+          (e: unknown) => e,
+        )
+        .catch((e: unknown) => e);
+      const sent = (name: keyof typeof v1.TYPE) => dev.types().filter((t) => t === v1.TYPE[name]).length;
+      expect(sent('job.status')).toBe(0);
+      return { error, sent, paused };
+    };
+
+    test.each(STEPS)('%s: busy is waited out, any other error is not sent again', async (step) => {
+      const { error, sent } = await updated(step, v1.STATUS.busy, 3);
+      expect(error).toBe(null);
+      expect(STEPS.map(sent)).toEqual(STEPS.map((s) => (s === step ? 4 : 1)));
+      const other = await updated(step, v1.STATUS.link, 1);
+      expect(other.error).toMatchObject({ code: 'link', command: step });
+      expect([other.sent(step), other.paused]).toEqual([1, 0]);
+    });
+
+    test.each(STEPS)('%s: one that stays busy is said after 30 s', async (step) => {
+      const { error, sent, paused } = await updated(step, v1.STATUS.busy, Infinity);
+      expect(error).toMatchObject({ code: 'busy', command: step });
+      expect(paused).toBeGreaterThan(28_000);
+      expect(paused).toBeLessThanOrEqual(30_000);
+      expect(sent(step)).toBeLessThan(40);
+      if (step !== 'boot.install') expect(sent('boot.install')).toBe(0);
+    });
+  });
+
   test('the released 0.5.0 is managed, by its own hello', async () => {
     const released =
       'XYF1;service=usb;role=b;proto=1.48;install=stock-88a06a7e;version=0.5.0;image=4c654de4;mode=product;payload=4160;' +

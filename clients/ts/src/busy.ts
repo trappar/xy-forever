@@ -14,8 +14,11 @@ type BusyCause = 'job' | 'session' | 'closing';
 /** How long a closing write window is waited out, in all, and the first and longest pause between tries. */
 const BUSY_WAIT = { totalMs: 30_000, firstMs: 50, longestMs: 1_000 } as const;
 
-/** Asks job.status what a `busy` answer meant. */
+/** Asks job.status what a `busy` answer meant. An outdated OP-XY is not asked (it is sent only its update): its `busy`
+ * is waited out as a closing write window, whatever it is. Before 1.48 too, `busy` to the update's commands is decided
+ * before they run, and no job writes over the staged image. */
 export async function busyCause(client: Client, options: CallOptions = {}): Promise<BusyCause> {
+  if (client.info.outdated) return 'closing';
   try {
     const status = await client.call('job.status', { job: 0 }, { signal: options.signal });
     return status.phase < 8 ? 'job' : 'closing';

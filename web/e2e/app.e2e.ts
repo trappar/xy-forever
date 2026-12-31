@@ -382,11 +382,13 @@ function simRelease() {
  * Relays the page to the simulator, rewriting each HELLO reply's info (the same simulator executable handles every
  * boot, so the test says which build it reports, given the restart target the page asked for so far, if any);
  * returns that restart target. hold: after a frame from the simulator, what to wait for before the next one goes on.
+ * busy: a request answered `busy` in the simulator's place, which never sees it.
  */
 async function relayHello(
   page: Page,
   rewrite: (info: string, restart: number | undefined) => string,
   hold?: (frame: v1.Frame) => Promise<unknown> | undefined,
+  busy?: (frame: v1.Frame) => boolean,
 ): Promise<() => number | undefined> {
   let restart: number | undefined;
   await page.routeWebSocket('**/xyf-relay?*', (socket) => {
@@ -397,6 +399,12 @@ async function relayHello(
     socket.onMessage((message) => {
       for (const frame of requests.feed(Buffer.from(message))) {
         if (frame.type === v1.TYPE['device.reboot']) restart = v1.decodeDeviceRebootRequest(frame.payload).target;
+        if (busy?.(frame)) {
+          const status = Buffer.alloc(4);
+          status.writeUInt32LE(v1.STATUS.busy);
+          socket.send(Buffer.from(v1.encodeFrame(frame.type | v1.REPLY, frame.seq, status)));
+          return; // (sent on its own)
+        }
       }
       server.send(message);
     });
@@ -422,8 +430,9 @@ const relayOlderFirstBoot = (
   page: Page,
   older: (info: string) => string,
   hold?: (frame: v1.Frame) => Promise<unknown> | undefined,
+  busy?: (frame: v1.Frame) => boolean,
 ): Promise<() => number | undefined> =>
-  relayHello(page, (info, restart) => (restart === undefined ? older(info) : info), hold);
+  relayHello(page, (info, restart) => (restart === undefined ? older(info) : info), hold, busy);
 
 /**
  * image with one byte of its first data record's payload changed: another build (other bytes, another image ID)
@@ -1196,6 +1205,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
         )
         .catch(() => {}); // the page closed
     const phases = new Set<number>();
+    let installs = 0; // the first is answered busy, as while the menu saves something
     // an earlier release: an earlier version and protocol (outdated: only its update is sent)
     const restart = await relayOlderFirstBoot(
       page,
@@ -1207,6 +1217,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
         phases.add(phase);
         return barShows(phase === 2 ? 'Read back \\d+ of \\d+ sectors' : 'Written \\d+ of \\d+ sectors');
       },
+      (frame) => frame.type === v1.TYPE['boot.install'] && installs++ === 0,
     );
     await page.addInitScript(() => {
       // every text the update's bar shows, as it shows it (the device's write and read-back progress)
@@ -1242,6 +1253,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
       timeout: 30_000,
     });
     expect(restart()).toBe(2);
+    expect(installs).toBe(2);
     await expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', release.image);
     expect(await page.getByTestId('work').count()).toBe(0); // the bar gone with the update
     const bar = await page.evaluate(() => (window as unknown as { barTexts: string[] }).barTexts);
