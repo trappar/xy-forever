@@ -74,6 +74,9 @@ class ModsPage(I.PackSetup):
     def page(self, *want):
         self.until(lambda: (self.shown() or ())[: len(want)] == want, want, 100)
 
+    def lists(self, want):
+        self.until(lambda: self.shown() and self.listed == want, want, 100)
+
     def open_mods(self):
         self.until(lambda: self.lines('] mods: '), 'the mods read', 100)
         self.press(*self.home_row('mods'))
@@ -374,18 +377,18 @@ class ModsPage(I.PackSetup):
         # "on only" keeps a mod turned off there, and takes one a computer turns on
         self.press(KIND, OFF)
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off')
-        self.assertEqual(self.listed, 'on only 4')
+        self.lists('on only 4')
         self.waits()
         self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'clock']))
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'off')
-        self.assertEqual(self.listed, 'on only 5')
+        self.lists('on only 5')
         # "off only": the rest, one a computer turns on staying
         self.press(KIND)
+        self.lists('off only 5')
         self.page(9, 4)
-        self.assertEqual(self.listed, 'off only 5')
         self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'clock', 'glass']))
         self.page(9, 5)
-        self.assertEqual(self.listed, 'off only 5')
+        self.lists('off only 5')
 
     def test_before_the_first_start_what_a_computer_turned_on_is_no_change(self):
         self.open_mods()
