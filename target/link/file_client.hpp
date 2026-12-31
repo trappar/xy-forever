@@ -111,7 +111,7 @@ Reply unmount_start();
 Reply serving_start(uint32_t& expected_ack); // command_item, asynchronously: no filesystem operation
 Reply unmount_poll();
 // the client leaves at most one request out for its owner (unmount_start, mkdir_start: busy while one is
-// left). Every other request collects it first (its claim waits, bounded, for the slot) and keeps its answer
+// left). Every other request collects it first (its claim waits up to that one's bound) and keeps its answer
 // for the owner, so neither the slot's reuse nor the next answer can take it. left_poll: the left request's
 // answer, kept or as unmount_poll (wait: awaited up to its bound); left_out: one is left.
 Reply left_poll(bool wait);

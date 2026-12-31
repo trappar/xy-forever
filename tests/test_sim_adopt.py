@@ -337,6 +337,57 @@ class Onboarding(AdoptBase):
         code, _ = self.dev.once(P.ids.JOB_STATUS, struct.pack('<I', 0))
         self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_WAITING, ['']))
 
+    def copying(self):
+        """A first start until it writes the recovery copy of a file read in three parts; whether it still does."""
+        long = bytes(range(256)) * 320
+        self.enterContext(patch.dict(OFFICIAL, {'samples/long.wav': long}))
+        self.enterContext(patch.dict(os.environ, {ENV: official_env(OFFICIAL)}))
+        self.start(play=False, slow_ms=2, seed=seeder({}))
+        self.connect()
+        there = lambda: list((self.root / 'xy-forever/tmp').glob('put-%08x-*' % len(long)))
+        self.sim.until(there, 'the copy', most=1)
+        return there
+
+    @pytest.mark.gate  # a whole first start
+    def test_slow_answers_do_not_end_the_recovery_copy(self):
+        """The card can take a second for one request: the next part of a file, read ahead, is then still on its way
+        when the part before it is to be written."""
+        copying = self.copying()
+        self.sim.set('a_slow_ms', 700)
+        self.sim.until(lambda: not copying(), 'the copy done')
+        self.sim.set('a_slow_ms', 0)
+        self.set_up()
+        self.assertEqual((self.root / 'xy-forever/recovery/content.sha256').read_bytes(), official_list())
+
+    @pytest.mark.gate  # a whole first start
+    def test_a_recovery_copy_that_storage_ends_leaves_the_setup_going(self):
+        """No answer within a read's 5 s, then storage answers again."""
+        self.copying()
+        self.sim.set('a_stall_now', 5200)
+        self.sim.set('a_slow_ms', 0)
+        self.finished()
+        self.assertEqual([line for line in self.menu_log() if 'setup: step' in line], STEPS)
+        self.wait(lambda: self.lines('menu: line: ')[-1:] == UNSAVED[:1], 'the line, last')
+        self.sim.control('power play')
+        recovery = self.root / 'xy-forever/recovery/content.sha256'
+        self.sim.until(recovery.exists, 'the next start saves them')
+        self.assertEqual(recovery.read_bytes(), official_list())
+        self.sim.until(lambda: not list((self.root / 'xy-forever/tmp').iterdir()), 'no leftovers')
+
+    @pytest.mark.gate  # a whole first start and the next one
+    def test_a_setup_that_storage_stops_says_so_and_goes_on_at_the_next_start(self):
+        self.copying()
+        self.sim.set('a_stall_now', 7000)
+        self.sim.set('a_slow_ms', 0)
+        self.wait(lambda: self.lines('menu: save failed: '), 'the setup stopped')
+        self.sim.advance(5000)
+        said = [line for line in self.lines('menu: line: ') if line.strip()]
+        self.assertEqual(said[-1], "Storage doesn't answer.")
+        self.assertEqual(self.setup_record(), SETUP_RUNNING)
+        self.sim.control('power play')
+        self.finished()
+        self.assertEqual((self.root / 'xy-forever/recovery/content.sha256').read_bytes(), official_list())
+
     @pytest.mark.gate  # the setup, then a start with the check
     def test_a_setup_that_cannot_save_the_recovery_files_says_so_when_it_ends(self):
         def seed(root):

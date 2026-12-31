@@ -105,7 +105,7 @@ Reply outcome(uint32_t o) {
 }
 // the one request the client leaves out for its owner to collect (unmount_start, mkdir_start, write_start):
 // its session, when it left and its bound (left_session 0: none). Any other request's claim collects it first
-// (link_claim waits, bounded, for the slot) and keeps its answer here (left_kept) until the owner asks: the slot
+// (waiting up to its bound, as its owner would) and keeps its answer here (left_kept) until the owner asks: the slot
 // and B's copy of the last answer (xyf_boot::link_answer) are reused by the next request.
 Stock121PeerSession* volatile left_session XYF_DATA = 0;
 volatile U32 left_start XYF_DATA = 0;
@@ -116,6 +116,7 @@ volatile uint32_t left_error XYF_DATA = 0;
 volatile U32 answers XYF_DATA = 0; // answered
 volatile U32 a_rpc XYF_DATA = 0;  // A takes B's file requests (rpc_entered)
 const U32 op_command = 0x18;                                  // the partition select that carries a command item
+Reply await_answer(Stock121PeerSession& session, U32 bound, U32 start = xyf_boot::clock_ms());
 // The session with its slot free and a zeroed request object, or why not.
 U32* claim(Stock121PeerSession*& session, Reply& why, U32 op) {
     if (op != op_command && !a_rpc && serving() != xyf::usbp::s_ok) { // A back in its file requests first
@@ -123,17 +124,19 @@ U32* claim(Stock121PeerSession*& session, Reply& why, U32 op) {
         session = 0;
         return 0;
     }
-    session = xyf_boot::link_claim();                   // an outstanding request first (bounded: answer_ms)
-    if (session && !session->filing()) {
-        if (left_session && !left_kept) {               // the left one answered: kept for its owner
-            uint32_t value, error;
-            xyf_boot::link_answer(value, error);
-            left_value = value;
-            left_error = error;
-            left_kept = 1;
+    if (left_session && !left_kept) { // the left one first, with its own bound: a slow card may take a second for it
+        const Reply r = await_answer(*left_session, left_bound, left_start);
+        if (r.outcome) {
+            why = r;
+            session = 0;
+            return 0;
         }
-        count_answer();
+        left_value = uint32_t(r.value); // kept for its owner
+        left_error = r.error;
+        left_kept = 1;
     }
+    session = xyf_boot::link_claim(); // what else is out: an echo, a request past its bound (bounded: answer_ms)
+    if (session && !session->filing()) count_answer();
     U32* request = session ? session->request_slot() : 0;
     if (!request) why = outcome(xyf_boot::link_lost() ? lost : busy);
     return request;
@@ -158,7 +161,7 @@ Reply answer(Stock121PeerSession& session, U32 start, U32 bound) {
     return outcome(!xyf_boot::link_step() ? lost : xyf_boot::clock_ms() - start > bound ? link : busy);
 }
 // Wait for A's answer to the request that left at start (default: just now), at most bound ms after it.
-Reply await_answer(Stock121PeerSession& session, U32 bound, U32 start = xyf_boot::clock_ms()) {
+Reply await_answer(Stock121PeerSession& session, U32 bound, U32 start) {
     const key_ui::Where where(xyf::where::file_answer);
     for (;;) {
         const Reply r = answer(session, start, bound);
@@ -452,13 +455,16 @@ Reply adopt_blob(const char* path, const uint8_t* hash) {
 }
 Reply close_blob() {
     namespace ml = managed_blob_link;
-    return path_request("/yaffs2", file_engine::op_stat, 0x21, ml::version << 24 | ml::tag | ml::close, 0, 0,
-                        change_ms);
+    const Reply r =
+        path_request("/yaffs2", file_engine::op_stat, 0x21, ml::version << 24 | ml::tag | ml::close, 0, 0, change_ms);
+    return r;
 }
 Reply create_blob(const char* path) {
     namespace ml = managed_blob_link;
     if (!ml::scratch_path(path)) return outcome(refused);
-    return path_request(path, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::create, 0, 0, change_ms);
+    const Reply r =
+        path_request(path, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::create, 0, 0, change_ms);
+    return r;
 }
 Reply put_blob(const uint8_t* data, uint32_t count) { return write(int(managed_blob_link::put_handle), data, count); }
 Reply put_blob_start(const uint8_t* data, uint32_t count) {

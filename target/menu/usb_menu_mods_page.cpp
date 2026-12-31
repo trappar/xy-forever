@@ -334,6 +334,7 @@ uint32_t pack_job_stop() {
 const char* content_line(uint32_t& kind) {
     ContentSlot& c = cslot();
     kind = line_stays;
+    if (mods_io::converge_state() == mods_io::converge_failed) recovery_line = 0; // why it stopped says more
     static U32 offer_shown XYF_DATA = 0;
     if (!recovery_offer) offer_shown = 0;
     if (recovery_offer && offer_shown != recovery_offer && !job_running() && !closing) {

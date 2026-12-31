@@ -266,7 +266,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             j.leg = asset_begin;
             return;
         }
-        return xc::fail(j, xc::e_verify, 0, j.path);
+        return xc::fail(j, io.lost() ? xc::e_link : xc::e_verify, 0, j.path);
     }
     // The live name still has the verified original bytes. Reuse the sealed blob for it.
     if ((!j.source || a.bound ? io.unlink(a.alias) : io.publish_blob_link(a.alias, j.path)) < 0)

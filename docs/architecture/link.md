@@ -30,7 +30,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
    executors through one file engine (`target/link/file_engine.cpp`):
    every request passes `decide_request` and its path policy `decide_engine`, which B also applies
    before it sends. B's timed client (`target/link/file_client.cpp`) uses the stock builders on
-   the session's one slot, never the stock RPC; every wait bounded (5 s, 45 s for a change: then `link`;
+   the session's one slot, never the stock RPC; every wait bounded (5 s, 45 s for a change: then `link`; a request that finds an earlier one still out waits for that one's bound first;
    still out after 60 s: link lost, B stays at the menu: item 6). A request left past its bound is closed
    with op 9 before the next change, and only after A answered a fresh command item as XY Forever
    (`enter_writes`, `mtp_prepare`): A's bootloader after a lone restart never gets that op 9.

@@ -193,11 +193,11 @@ static void intent_pump(ContentSlot& c);
 // own check leaves one: a client's (boot.recovery) neither uses up the next start's try nor promises one.
 const char* recovery_line XYF_DATA = 0;
 static void recovery_mark(ContentSlot& c) {
-    if (c.io.lost()) return;
+    const bool lost = c.io.lost(); // nothing more is written: no folder, so the next start's check is due anyway
     const U32 error = c.job.error ? c.job.error : c.unreadable ? U32(xc::e_read) : 0u;
     if (!recovery_content) {
-        bool again = false;
-        if (c.menu) {
+        bool again = lost;
+        if (c.menu && !lost) {
             xyf::managed_asset::File found;
             c.io.mkdir(sr::directory);
             const bool first = error && c.io.stat_asset(sr::retry, found) == 1;

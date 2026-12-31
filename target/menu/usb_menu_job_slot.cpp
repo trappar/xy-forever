@@ -307,7 +307,7 @@ using xy_forever::usb_menu::content_holds;
 // Whether the storage is held for a request the busy rule refuses (busy_refuses): a job, the write window closing
 // after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight,
 // the Sound packs page's own change left out on A (content_holds: its write window opened, a duplicate .tfw
-// removed; A may answer it later than another request's claim waits, which would answer link). The idle collection
+// removed; another request would wait for its answer, up to its bound, and the USB with it). The idle collection
 // gives way instead. Two holders let their own requests through: a package session, those marked in_package
 // (protocol/v1.json), and the start-up check, before anything runs, the reads and (nothing written, the link idle) the
 // boots.

@@ -6,8 +6,9 @@ Setup checks local recovery sources. So does the first menu after an upgrade fro
 stock recovery: `recovery/content.sha256` is absent. If a factory file is missing or changed, that check leaves the
 folder `recovery/checked` and the menu never repeats it by itself. If one could not be read or saved, it leaves
 `recovery/retry` and the next start tries once more, then leaves `recovery/checked` too. After an
-error the menu's status line says so once, when the setup or the first menu's checks end. The menu log always says
-why. An uninstall's or a client's check leaves neither folder.
+error the menu's status line says so once, when the setup or the first menu's checks end. If storage stopped answering,
+no folder can be left and the next start's check is due anyway; a setup that storage stops altogether says "Storage
+doesn't answer." instead. The menu log always says why. An uninstall's or a client's check leaves neither folder.
 An [uninstall](uninstall.md) runs the check too, once confirmed, and a client can repeat it with
 [`boot.recovery`](../protocol/cmd-boot-write.md#0x23-bootrecovery). Normal startup skips the scan.
 The device runs the check in the content job slot and reports its progress in bytes through `job.status`.
