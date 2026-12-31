@@ -49,6 +49,7 @@ the offer skips it.
 
 - It ends by itself only for a lost storage link, storage that is gone, a change a computer has to repeat, or a boot a
   computer asked for that failed: Home says which. A stuck USB link waits until it is over.
+- The screen saver never starts while it shows, its offer and its last page included (`saver_step`).
 - "done" on its last page and "boot" on Home are the same button. So, however it ended, a press that boots counts only
   from 400 ms after Home is on the display, as an answer to the USB question does (`home_gate`). Earlier ones are dropped.
 - The USB question and an uninstall a computer started cover it and take the keys and turns. The step then comes back as

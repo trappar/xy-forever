@@ -111,8 +111,7 @@ void lesson_step(bool lost) {
         xyf::tutorial::leave(lesson);
         return lesson_changed();
     }
-    if (U::trust_prompt() || uninstall_runs() || saver.on || xy_forever::mods_io::converging() ||
-        xy_forever::mods_io::page_waits())
+    if (U::trust_prompt() || uninstall_runs() || xy_forever::mods_io::converging() || xy_forever::mods_io::page_waits())
         end_hold();
     if (xyf::tutorial::pass(lesson, ms_since(result.start_cycles))) lesson_changed();
 }
@@ -390,10 +389,10 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
 // the saver's start, frames and end; while it has the screen, nothing else redraws (one full redraw on the
 // wake shows the menu as it is then). True: its next frame.
 bool saver_step() {
-    // A screen that stays, USB work, a boot plan or a content change: it ends, idle starts again.
+    // A screen that stays, the tutorial, USB work, a boot plan or a content change: it ends, idle starts again.
     const bool build = xy_forever::usb_menu::page_busy() || xy_forever::mods_io::converging() ||
                        xy_forever::mods_io::page_waits() || // (and the first start's setup, to its last page)
-                       lesson.page == xyf::tutorial::offer;
+                       lesson_shown();
     xyf::saver::warn(saver, xyf::battery::warning() != 0);
     const uint32_t steps =
         saver.on && frame_due(xyf::motion::full, true) ? xyf::motion::ticks(cycles_div1024() - presented_at) : 0;

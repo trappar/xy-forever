@@ -103,18 +103,24 @@ class Tutorial(AdoptBase):
         self.assertEqual(self.shown()[-1], 'menu')
 
     @pytest.mark.gate
-    def test_settings_start_it_and_the_screen_saver_goes_back_to_the_step(self):
+    def test_settings_start_it_and_no_screen_saver_covers_it(self):
         self.from_settings()
-        self.turn(1, 1)
-        self.real_key(KNOB1)
-        self.assertEqual(self.at(), '2 step 2')
-        self.wait(lambda: self.lines('saver: on'), 'the screen saver', most=80)
-        for key in (KNOB1, KNOB1):  # the first wakes it, the second is the step's
-            self.assertEqual(self.at(), '2 step 2')
-            self.real_key(key)
-        self.assertEqual(self.at(), '2 step 3')
+        idle = 61_000  # past the screen saver's time
+        self.sim.advance(idle)
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 1', 'tutorial'))
+        for act in self.acts():
+            act()
+        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.sim.advance(idle)
+        self.assertEqual((self.at(), self.shown()[-1]), ('5 step 11', 'tutorial'))
+        self.sim.control('realkey %d 1' % PLAY)
+        self.wait(lambda: self.at().startswith('6 '), 'the last page')
+        self.sim.control('realkey %d 0' % PLAY)
+        self.sim.advance(idle)
+        self.assertEqual(self.lines('saver: on'), [])
         self.real_key(STOP)
         self.assertEqual(self.shown()[-1], 'menu')
+        self.wait(lambda: self.lines('saver: on'), 'the screen saver, over Home again', most=80)
 
     def steps(self, last):
         """The tutorial offered, taken, and its steps before last done."""
