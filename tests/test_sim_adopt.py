@@ -388,7 +388,7 @@ class Onboarding(AdoptBase):
     def test_a_computer_that_connects_after_the_setup_finds_the_menu(self):
         self.waits_set_up()
         self.sim.advance(61_000)
-        self.assertEqual(self.shown()[-1], 'saver')  # as on home: the screen is spared
+        self.assertEqual(self.shown()[-1], 'waiting')  # the setup's page too: no screen saver
         self.connect()
         self.wait(lambda: self.shown()[-1] == 'menu', 'home')
         note = 'OP-XY 1.2.1 is in the library and starts next.'

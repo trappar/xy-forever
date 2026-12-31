@@ -333,7 +333,8 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
 // wake shows the menu as it is then).
 void saver_step() {
     // A screen that stays, USB work, a boot plan or a content change: it ends, idle starts again.
-    const bool build = xy_forever::usb_menu::page_busy() || xy_forever::mods_io::converging();
+    const bool build = xy_forever::usb_menu::page_busy() || xy_forever::mods_io::converging() ||
+                       xy_forever::mods_io::page_waits(); // (and the first start's setup, to its last page)
     xyf::saver::warn(saver, xyf::battery::warning() != 0);
     const bool frame =
         xyf::saver::pass(saver, xyf::clock::ms(), xyf::settings::saver_ms(xy_forever::usb_menu::settings().saver),
