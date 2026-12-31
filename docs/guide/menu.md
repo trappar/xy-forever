@@ -64,7 +64,8 @@ factory files that versions share.
   On Home, knob 2 on the firmware row steps through them.
 - **m2** marks the selected firmware for deletion; the next boot deletes it and frees its space. m2 again keeps it.
   On builds with stock recovery, the installed OP-XY 1.2.1 entry stays available for recovery.
-  Pick a new startup firmware if you delete the current one. Otherwise the OP-XY opens the menu on startup.
+  If you delete the startup firmware, choose another: until then m4 starts nothing (SHIFT + m4 still applies your
+  changes), and the OP-XY opens the menu on startup.
   You can't pick a firmware marked for deletion. Deleting a version frees the content only that version used.
 
 A pick is saved at once; the OP-XY switches to it at the next boot.
