@@ -252,6 +252,7 @@ class AdoptBase(Driver, unittest.TestCase):
         self.wait(lambda: self.shown()[-1:] == ['tutorial'], 'the tutorial offered')
         self.real_key(STOP)
         self.assertEqual(self.shown()[-1], 'menu')
+        self.sim.advance(500)  # home read: a press that boots counts (key_ui_keys.ipp home_gate)
 
     def finished(self, seen=0, settings=None):
         """The setup ended (after seen ends), asking nothing: its record "done", no plan in job.status, and no
@@ -418,6 +419,7 @@ class Onboarding(AdoptBase):
         self.assertEqual(self.shown()[-1], 'tutorial')
         self.real_key(M1)  # skip
         self.assertEqual(self.shown()[-1], 'menu')
+        self.sim.advance(500)  # home read (key_ui_keys.ipp home_gate)
         self.real_key(M4)  # home's: the startup firmware
         self.wait(self.in_os, 'both in the OS')
 

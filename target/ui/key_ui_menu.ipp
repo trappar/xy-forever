@@ -105,15 +105,12 @@ void lesson_step(bool lost) {
     if (!lesson_shown()) return;
     if (lost || app.storage == xyf::menu::storage_unavailable || U::must_repeat()) {
         xyf::tutorial::leave(lesson);
-        dirty = 1;
-        return lesson_log();
+        return lesson_changed();
     }
     if (U::trust_prompt() || uninstall_runs() || saver.on || xy_forever::mods_io::converging() ||
         xy_forever::mods_io::page_waits())
         end_hold();
-    if (!xyf::tutorial::pass(lesson, ms_since(result.start_cycles))) return;
-    dirty = 1;
-    lesson_log();
+    if (xyf::tutorial::pass(lesson, ms_since(result.start_cycles))) lesson_changed();
 }
 
 // home answers every USB command; CONTINUE leaves home to boot the default. True: it left.

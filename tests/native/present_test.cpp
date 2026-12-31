@@ -122,7 +122,8 @@ void transfer(uint32_t i) {
     display.sent_at[display.sent++ % 4096] = display.now;
 }
 screen::Kind screen_kind() { return display.kind; }
-void menu_drawn() {}
+uint32_t menus; // menu pictures that count as shown
+void menu_drawn() { ++menus; }
 gfx::Span draw_screen(uint16_t* fb, screen::Kind kind, bool moving, Drawn& d);
 #include "ui/key_ui_present.ipp"
 
@@ -218,6 +219,17 @@ TEST_CASE("present: a page that only moves is the same in every picture, whateve
     present(changed);
     present(moves);
     CHECK((glass(402, 6) == 0x2222 && !display.wrong));
+}
+
+TEST_CASE("present: a menu picture counts as shown only once it was sent") {
+    start();
+    menus = 0;
+    display.refuses = true;
+    present(must);
+    CHECK(!menus);
+    display.refuses = false;
+    present(must);
+    CHECK(menus == 1);
 }
 
 TEST_CASE("present: a question is drawn at once in any work, and counts as seen only once it was sent") {

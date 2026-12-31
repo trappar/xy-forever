@@ -24,6 +24,9 @@ class Tutorial(AdoptBase):
     def from_settings(self):
         self.offered()
         self.skip_tutorial()
+        self.open_settings()
+
+    def open_settings(self):
         self.turn(1, 3)  # settings, the last row
         self.real_key(KNOB1)
         self.turn(1, 5)
@@ -46,10 +49,13 @@ class Tutorial(AdoptBase):
         """Keys in one key poll: the clock stands still while they come."""
         self.sim.set('hold_clock', 1)
         self.sim.advance(1)
+        self.tap(*keys)
+        self.sim.set('hold_clock', 0)
+
+    def tap(self, *keys):
         for key in keys:
             for down in (1, 0):
                 self.assertTrue(self.sim.control('realkey %d %d' % (key, down)).get('ok'))
-        self.sim.set('hold_clock', 0)
 
     def acts(self):
         """What each step asks for."""
@@ -137,6 +143,36 @@ class Tutorial(AdoptBase):
         self.sim.advance(3000)
         self.assertFalse(self.in_os())
         self.assertEqual(self.shown()[-1], 'menu')
+
+    @pytest.mark.gate
+    def test_a_press_that_boots_counts_once_home_was_read(self):
+        """m4 (done) pressed twice, or m4 soon after STOP, starts nothing, also not later; once Home was on the
+        display for 400 ms it starts the firmware."""
+        self.steps(10)
+        self.real_key(M4)
+        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.sim.control('realkey %d 1' % PLAY)
+        self.wait(lambda: self.at().startswith('6 '), 'the last page')
+        self.sim.control('realkey %d 0' % PLAY)
+        self.sim.advance(100)
+
+        def early(close):  # on a clock that only moves here
+            self.sim.set('hold_clock', 1)
+            self.tap(close, M4)
+            for _ in range(3):
+                self.sim.advance(100)
+                self.tap(M4)
+            self.assertEqual(self.shown()[-1], 'menu')
+            self.sim.set('hold_clock', 0)
+            self.sim.advance(2000)
+            self.assertFalse(self.in_os())
+            self.assertEqual((self.at()[0], self.shown()[-1]), ('0', 'menu'))
+
+        early(M4)
+        self.open_settings()
+        early(STOP)
+        self.press(M4)
+        self.wait(self.in_os, 'the OS')
 
 
 if __name__ == '__main__':

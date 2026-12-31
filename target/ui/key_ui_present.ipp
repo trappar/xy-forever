@@ -112,13 +112,13 @@ void present(Picture picture) {
     const uint32_t ready = cycles_div1024();
     frame_sending = 1;
     transfer(to);
-    if (kind == xyf::screen::menu) menu_drawn();
     const uint32_t sent = cycles_div1024();
     if (dma_busy()) { // it started: this buffer is the display's now
         shown = to;
         ++r.presents;
         trust_drawn = xy_forever::usb_menu::trust_prompt();
         if (kind == xyf::screen::ask) xy_forever::usb_menu::question_sent();
+        if (kind == xyf::screen::menu) menu_drawn();
     }
     // A moving screen's pictures keep the display's rhythm: a little late once, the next one is not late too.
     const uint32_t apart = sent - presented_at;
