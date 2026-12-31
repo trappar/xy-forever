@@ -156,13 +156,19 @@ class Held(OfficialSetup):
         self.boot()
         self.entry('opxy-127', newer)
 
-    def test_a_hardlinked_blob_name_is_refused(self):
-        """A blob name that is a hardlink of the live file, as no build leaves it: A links only to a blob that is a file
-        itself, so the factory files are not saved and the archive waits."""
+    def test_a_blob_that_is_a_link_to_its_file_is_used(self):
+        """Its file is the live one (an import leaves a pack's files so): A links to that file."""
         (self.base / 'blobs').mkdir(exist_ok=True)
         for name, path in {sha256(data): path for path, data in self.files.items()}.items():
             self.assertEqual(self.sim.control('hardlink content/%s xy-forever/blobs/%s' % (path, name)), {'ok': True})
             (self.root / 'content' / path).chmod(0o444)
+        self.add(archive(self.files))
+        self.entry('opxy-126', self.files)
+
+    def test_a_folder_at_a_blob_s_name_is_refused(self):
+        """The factory files are not saved and the archive waits."""
+        for data in self.files.values():
+            (self.base / 'blobs' / sha256(data)).mkdir(parents=True, exist_ok=True)
         (self.inbox / 'new.tfw').write_bytes(archive(self.files))
         self.menu_again(startup_ready=True)
         self.boot(shown=False)  # no step ran

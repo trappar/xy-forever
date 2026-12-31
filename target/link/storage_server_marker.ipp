@@ -160,17 +160,16 @@ __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marke
 const U32 yaffs_error = 0x8806f940u;                                  // 889f998c / 889f9982
 const U32 error_noent = 2, error_io = 5, error_exist = 17, error_isdir = 21, error_inval = 22;
 volatile U32 owners_mods_away XYF_DATA = 0; // (crash_moved)
-// outside: as reaches_protected's, for both names.
-U32 rename_now(char* to, bool over, bool outside = false) {
+U32 rename_now(char* to, bool over) {
     const char* from = rename_source;
     uint32_t size = 0;
     if (!valid_rename(from, to)) return error_access;
     if (file_engine::volume(to) == file_engine::volume_fat) return fat_rename(from, to); // (never over: tmp/)
     // each path stat'ed once (its record's mode and size kept), the marker and the inbox once (reaches_protected).
     bool source = false, target = false;
-    if (reaches_protected(rename_source, marker_record[1], &source, outside)) return error_access;
+    if (reaches_protected(rename_source, marker_record[1], &source)) return error_access;
     const U32 source_mode = marker_record[1][2] & 0xf000u, source_size = marker_record[1][7];
-    if (reaches_protected(to, marker_record[1], &target, outside)) return error_access;
+    if (reaches_protected(to, marker_record[1], &target)) return error_access;
     if (!source) return error_noent;
     if (over && (!file_engine::upload_size(from, size) || source_mode != 0x8000u || source_size != size))
         return error_inval;

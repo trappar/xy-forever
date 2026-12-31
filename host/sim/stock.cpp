@@ -15,6 +15,7 @@
 #include "platform/packet_engine.hpp"
 #define XYF_FAT_MKFS 1                                 // the sim's /fat32 image (stock_fat.ipp)
 #include "../../native/fat_volume.hpp"
+#include <algorithm>
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>

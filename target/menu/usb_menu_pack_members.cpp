@@ -71,8 +71,8 @@ static U32 pack_import_member(PackImportJob& j) {
     return P::s_ok;
 }
 // Publish and link the verified members only after closing the TFW reader. Each member is already a sealed file
-// (mode 0444, written by B and hashed as it went): it becomes its blob by one rename, unless the blob is there.
-// a new blob takes one request (adopt: the rename, then the link at the member's name). A blob that was there, a
+// (mode 0444, written by B and hashed as it went): its blob becomes a second name of it in one request
+// (adopt), unless the blob is there. A blob that was there, a
 // resume, or a path with no room for the hash takes the steps one by one: the rename, the link under a scratch name,
 // its rename over the member's name. The scratch name is removed first only when A refuses the link (one left by an
 // import cut short).

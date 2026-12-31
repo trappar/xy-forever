@@ -88,6 +88,7 @@ struct Shared {
     std::atomic<int32_t> rw_at_reset; // rw_open as A's last reset found it (the next start may open it again)
     std::atomic<int32_t> object_stats; // stats A answered from a blob's object (its table of blobs)
     std::atomic<int32_t> blob_loads; // files in blobs/ whose header yaffs read (once a mount each)
+    std::atomic<int32_t> blob_steps; // names in blobs/ yaffs passed looking for one
     std::atomic<int32_t> rw_mounts; // read-write mounts since the simulator started (window opens)
     // Test hook (control "swap PATH"): the next path or query executor on A finds PATH in the stock
     // path buffer, as if a second request's body had arrived between A's check and the executor.

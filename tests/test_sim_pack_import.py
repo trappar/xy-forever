@@ -283,6 +283,21 @@ class PackImport(PackSetup):
         self.assertEqual(self.boot()[0], (1, 2, 'Importing a sound pack'))
         self.assertEqual((self.live / 'samples/hand.wav').read_bytes(), rows[2][1])
 
+    def test_a_member_costs_one_search_of_the_stored_files(self):
+        """Kept: the import's speed with many files. yaffs looks a name up by walking its folder; blobs/ holds every
+        stored file, so a member may cost one walk of it (the look for its name before it is linked) and no more."""
+        count = 60
+        samples = [(PREFIX + 'dlc/fixture/samples/%03d.wav' % i, b'%d' % i) for i in range(count)]
+        (self.inbox / 'test.tfw').write_bytes(container(package(ROWS[:2] + samples)))
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        before = self.sim.status()['blob_steps']
+        self.assertEqual(self.boot()[0], (1, 2, 'Importing a sound pack'))
+        self.assertEqual((self.live / 'samples/059.wav').read_bytes(), b'59')
+        steps = self.sim.status()['blob_steps'] - before
+        walks = count * (count + 1) // 2  # one a member, along those before it
+        self.assertGreaterEqual(steps, walks)
+        self.assertLess(steps, walks * 3 // 2, steps)
+
     def test_blob_already_there_and_a_stale_link_name(self):
         """Kept: the shorter blob step falls back where it must: a member whose blob is there (the same bytes twice
         in one pack) is read back and linked; a link's scratch name left by a cut import is removed, then linked.

@@ -598,13 +598,11 @@ class ImportNow(held.Held):
         self.cut_then_start(2, 'Importing OP-XY 1.2.6')
 
     def test_factory_files_that_cannot_be_saved_leave_the_upload(self):
-        """A blob name that is a hardlink of the live file (test_sim_firmware_held.py)."""
+        """A folder at a blob's name (test_sim_firmware_held.py)."""
         self.first()
         for data in set(self.files.values()):
             self.blob(data).unlink()
-        for name, path in {held.sha256(data): path for path, data in self.files.items()}.items():
-            self.assertEqual(self.sim.control('hardlink content/%s xy-forever/blobs/%s' % (path, name)), {'ok': True})
-            (self.root / 'content' / path).chmod(0o444)
+            self.blob(data).mkdir()
         self.menu_again(startup_ready=True)
         said = []
         firmware_tfw.add_firmware(self.dev, self.queued.read_bytes(), out=said.append)

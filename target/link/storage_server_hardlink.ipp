@@ -9,6 +9,9 @@ constexpr U32 object_low = 0x8aaa0000u, object_high = 0x8b000000u;
 constexpr U32 object_low = cold_heap::arena_base, object_high = cold_heap::arena_end;
 #endif
 
+bool managed_object(U32 at, U32 device) {
+    return !(at & 3u) && at >= object_low && at <= object_high - 0x70u && word(at + yaffs_device_at) == device;
+}
 // Raw lookup of one fixed component. Do not follow an alias in the parent
 // walk or accept a name whose reported parent differs from its real parent.
 __attribute__((noinline)) bool hardlink_lookup(U32 dir, const char* name, U32 device, U32& result) {
@@ -17,8 +20,7 @@ __attribute__((noinline)) bool hardlink_lookup(U32 dir, const char* name, U32 de
     result = stock<0x889fa2beu, U32>(dir, name, 0, 0, &parent, &notdir, &loop);
     if (notdir || loop || (dir && parent != dir)) return false;
     if (!result) return dir != 0;
-    return !(result & 3u) && result >= object_low && result <= object_high - 0x70u &&
-           word(result + yaffs_device_at) == device && (!dir || word(result + object_parent) == dir);
+    return managed_object(result, device) && (!dir || word(result + object_parent) == dir);
 }
 
 __attribute__((noinline, noclone)) U32 hardlink_create_alias(U32 dir, const char* name, U32 source) {
@@ -57,6 +59,10 @@ U32 managed_objects(const char* name, const char* hash, ManagedObjects& found) {
     if (word(blobs + object_type) != type_folder || !hardlink_lookup(blobs, hash, found.device, found.source))
         return HP::s_refused;
     if (!found.source) return HP::s_not_found;
+    if (word(found.source + object_type) == yaffs_hardlink) { // a pack's file (adopt): the link's own
+        found.source = word(found.source + object_alias);
+        if (!managed_object(found.source, found.device)) return HP::s_refused;
+    }
     if (word(found.source + object_type) != yaffs_file || !hardlink_lookup(found.tmp, name, found.device, alias) ||
         alias)
         return HP::s_refused;
@@ -107,9 +113,9 @@ bool outside_inbox(char* path, U32 device, char*& name, U32& folder) {
            (!inbox || word(inbox + object_type) == type_folder);
 }
 
-// adopt: path (create's, closed) becomes the blob hash names, then a link to it. The file's object is found first and
-// stays the same one through the rename, so nothing looks for it in blobs/. A cut or an error between the two leaves
-// the blob without its member: the import's resume links it (pack_import_blob).
+// adopt: path (create's, closed) gets its second name, the blob hash names: one link, whole or not there after a cut. The
+// creator itself looks for the name in blobs/ and makes nothing when one is there. Nothing is renamed, removed or
+// written over, so the marker needs no look.
 U32 adopt_managed(char* path, const char* hash) {
     U32 device = 0;
     if (!managed_device(device)) return HP::s_storage;
@@ -124,14 +130,12 @@ U32 adopt_managed(char* path, const char* hash) {
     if (!source) return HP::s_not_found;
     if (word(source + object_type) != yaffs_file || (word(source + yaffs_mode_at) & 0777u) != 0444u)
         return HP::s_refused;
-    for (U32 i = 0; i != max_path; ++i)
-        if (!(rename_source[i] = path[i])) break;
     protect_reset(); // the marker and the inbox: asked anew, as serve_engine does
-    if (const U32 error = rename_now(blob, false, outside)) return error == error_exist ? HP::s_state : HP::s_storage;
-    if (word(source + object_parent) != blobs || word(source + object_type) != yaffs_file) return HP::s_storage;
-    const U32 created = hardlink_create_alias(folder, name, source);
-    if (!created || !hardlink_lookup(folder, name, device, alias) || alias != created ||
-        word(alias + object_type) != yaffs_hardlink || word(alias + object_alias) != source)
+    if (!outside && (reaches_protected(path) || reaches_protected(blob))) return HP::s_refused;
+    const U32 created = hardlink_create_alias(blobs, blob_name, source);
+    if (!hardlink_lookup(blobs, blob_name, device, alias)) return HP::s_storage;
+    if (!created) return alias ? HP::s_state : HP::s_storage;
+    if (alias != created || word(alias + object_type) != yaffs_hardlink || word(alias + object_alias) != source)
         return HP::s_storage;
     return HP::s_ok;
 }

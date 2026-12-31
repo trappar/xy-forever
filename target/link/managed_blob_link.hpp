@@ -7,8 +7,8 @@ namespace xy_forever { namespace managed_blob_link {
 // create, put: B writes a sealed file itself. create opens a new file (mode 0444) in XY Forever's scratch on A;
 // each put (a write-class request whose descriptor is put_handle) writes B's piece to it; close then closes it. B
 // hashes what it sends, and reads the file back where its bytes did not come from a checked source.
-// adopt: a closed file of create's becomes the blob its hash names (a rename; a blob already there is left alone:
-// s_state), and its old name a link to that blob, both in one request.
+// adopt: a closed file of create's becomes the blob its hash names: a link to it in blobs/ (a blob already there is
+// left alone: s_state).
 enum Operation : uint32_t { stage = 0, close = 2, create = 3, put = 4, adopt = 5, restore = 6, source = 7, copy = 8 };
 constexpr uint32_t piece_bytes = 4096;
 constexpr uint32_t version = 1, tag = 0x004d4200u, mask = 0x00ffff00u;

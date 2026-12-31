@@ -27,7 +27,7 @@ MEMBERS = 300  # past one progress record (usb_menu_pack_import.cpp progress_mem
 RECORDED = 256
 ENTRIES = MEMBERS + 2  # the archive's members: the samples, the manifest and the marker (partial_upgrade)
 SMALL = 20  # a pack for the phases after the extraction (no progress record needed)
-BLOB_RENAMES = SMALL + 1  # its blob phase: each member's file into its blob (its link is made in the same request)
+LINKS = SMALL + 1  # its blob phase: one link a member, its file's second name
 
 PLAN_RENAMES = 1  # before a plan's first step: its record
 
@@ -198,8 +198,8 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         self.assertFalse(self.records.exists())
         self.assertIsNone(self.saved()[1])
 
-    def cut(self, armed, at_least=1):
-        """A power cut armed by armed() once at_least members are extracted; the start after it holds PLAY (the
+    def cut(self, armed, at_least=1, then=lambda: None):
+        """A power cut armed by armed() once at_least members are extracted, then() on its disk; the start after it holds PLAY (the
         simulator's). Returns the disk at the cut (resumable names, records, retained, live; self.linked_at_cut:
         blobs_linked). Until then the clock is held and A slow, so nothing gets past its next request to A but by the
         test's advances: the restarted plan goes on by itself and would clear them if the host were slow to look."""
@@ -209,6 +209,7 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         self.until(lambda: self.sim.status()['cuts'] == cuts + 1, 'the cut')
         at_cut = self.resumable(), self.records.exists(), self.retained.exists(), self.live.exists()
         self.linked_at_cut = self.blobs_linked()
+        then()
         self.sim.set('a_slow_ms', 0)
         self.sim.set('hold_clock', 0)
         self.until(lambda: self.sim.status()['listening'], 'the restart')
@@ -302,33 +303,39 @@ class ImportStopResume(I.Driver, unittest.TestCase):
     @pytest.mark.gate  # cuts during both import and replacement, two restarts
     def test_a_cut_in_the_blob_phase_goes_on(self):
         self.enable(SMALL)
-        # the cut right after a member's file became its blob, before its link: the resume links it
+
+        def renamed():
+            """The last member as an earlier version can leave it: its file renamed into its blob, not linked back."""
+            name = [n for n, _ in self.rows if '/dlc/' in n][LINKS // 2].rsplit('/', 1)[1]
+            (file,) = (self.root / TMP).glob('pkg-r-*/**/' + name)
+            self.assertEqual(file.stat().st_nlink, 2)
+            file.unlink()
+
         (staging, *records), *_ = self.cut(
-            lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES // 2 + 1))
+            lambda: (self.sim.set('link_fault_kind', 2), self.sim.set('link_fault', LINKS // 2 + 1)), then=renamed
         )
         self.assertEqual(records, [staging + '.p0'])  # its record at the extraction's end
         self.assertEqual(self.goes_on(), 0)  # nothing extracted again
         self.cut_replacement()
 
     def test_a_cut_after_a_members_link_goes_on(self):
-        """The other half of that request: the member's link is made, its answer never comes."""
+        """The member's link is made, its answer never comes."""
         self.enable(SMALL)
-        self.cut(lambda: (self.sim.set('link_fault_kind', 2), self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)))
-        self.assertEqual(self.linked_at_cut, BLOB_RENAMES // 2 + 1)
+        self.cut(lambda: (self.sim.set('link_fault_kind', 2), self.sim.set('link_fault', LINKS // 2 + 1)))
+        self.assertEqual(self.linked_at_cut, LINKS // 2 + 1)
         self.assertEqual(self.goes_on(), 0)
 
     def test_a_refused_link_stops_the_import_and_the_next_one_works(self):
-        """A member's file is its blob already when its link is refused: the import fails, no pack; the blob is whole
-        and the next import uses it."""
+        """The import fails, no pack; the blobs before it are whole and the next import uses them."""
         self.enable(SMALL)
         self.converge()
         self.sim.set('link_fault_kind', 1)
-        self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)
+        self.sim.set('link_fault', LINKS // 2 + 1)
         reason = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'failed')['reason']
         self.assertEqual(reason, 'Importing a sound pack failed: storage error.')
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
         blobs = list((self.root / 'xy-forever/blobs').iterdir())
-        self.assertGreater(len(blobs), BLOB_RENAMES // 2)
+        self.assertEqual(len(blobs), LINKS // 2)
         for blob in blobs:
             self.assertEqual(hashlib.sha256(blob.read_bytes()).hexdigest(), blob.name)
         self.converge()
@@ -340,7 +347,7 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         pack deleted, cut between the same two."""
         self.enable(SMALL)
         _, records, retained, _ = self.cut(
-            lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 1))
+            lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', 1))
         )
         self.assertTrue(records)
         self.assertFalse(retained)
@@ -351,9 +358,7 @@ class ImportStopResume(I.Driver, unittest.TestCase):
     def test_a_cut_after_the_import_goes_on_with_the_next_step(self):
         """Between steps: the pack published, its link and the .tfw's delete not done yet."""
         self.enable(SMALL)
-        _, _, retained, live = self.cut(
-            lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 2))
-        )
+        _, _, retained, live = self.cut(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', 2)))
         self.assertTrue(retained)
         self.assertFalse(live)
         self.goes_on(tfw_left=True)

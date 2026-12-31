@@ -664,11 +664,15 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertIn('rename_now(path_copy, action == file_engine::run_rename_over);', self.server)
         links = (ROOT / 'target/link/storage_server_hardlink.ipp').read_text()
         code = re.sub(r'//.*', '', links)
-        for call, once in (
-            ('rename_now(', 'rename_now(blob, false, outside))'),
-            ('reaches_protected(', 'reaches_protected(path_copy, marker_record[1], 0, outside))'),
-        ):
-            self.assertEqual((code.count(call), code.count(once)), (1, 1), call)
+        self.assertNotIn('rename_now(', code)
+        self.assertEqual(
+            re.findall(r'if \((.*reaches_protected\(.*)\) return HP::s_refused;', code),
+            [
+                '!outside && (reaches_protected(path) || reaches_protected(blob))',
+                'reaches_protected(path_copy, marker_record[1], 0, outside)',
+            ],
+        )
+        self.assertEqual(code.count('reaches_protected('), 3)
         self.assertEqual(
             re.findall(r'\boutside = (.*);', code),
             [
@@ -676,11 +680,11 @@ class FileEngineWiringTest(unittest.TestCase):
                 'managed_device(device) && outside_inbox(path_copy, device, name, folder)',
             ],
         )
-        now = self.body(self.server, 'U32 rename_now(char* to, bool over, bool outside = false) {')
+        now = self.body(self.server, 'U32 rename_now(char* to, bool over) {')
         order = [
             'if (!valid_rename(from, to)) return error_access;',
-            'if (reaches_protected(rename_source, marker_record[1], &source, outside)) return error_access;',
-            'if (reaches_protected(to, marker_record[1], &target, outside)) return error_access;',
+            'if (reaches_protected(rename_source, marker_record[1], &source)) return error_access;',
+            'if (reaches_protected(to, marker_record[1], &target)) return error_access;',
             'if (!source) return error_noent;',
             'file_engine::upload_size(from, size)',
             'source_size != size))',

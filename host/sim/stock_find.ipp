@@ -149,6 +149,7 @@ void search_blobs(const std::string& where) {
     const uint32_t head = blob_objects.folder + 0x68, wanted = file == blob_objects.files.end() ? 0 : file->second;
     for (uint32_t at = r32(head); at != head; at = r32(at)) {
         load_blob(at - 0x20);
+        ++shared->blob_steps;
         if (at - 0x20 == wanted) return;
     }
 }
@@ -212,6 +213,7 @@ uint32_t object_at(const std::string& where) {
         if (blob != blob_objects.files.end()) {
             w32(blob->second + 0x34, st.st_mode);
             w32(blob->second + 0x64, file.empty() ? type : 4u);
+            w32(blob->second + 0x68, object_at(file)); // a link's file
             return blob->second;
         }
     }
@@ -327,19 +329,24 @@ int rename_found(const char* from, const char* to) {
 uint32_t create_managed_alias(uint32_t directory, const char* name, uint32_t source) {
     const auto directory_path = object_path(directory);
     const auto base = object_path(source);
-    std::string alias;
     namespace ml = xy_forever::managed_blob_link;
-    std::string base_dir;
-    to_host("/yaffs2/xy-forever/blobs", base_dir);
-    const std::string scratch = std::string(ml::scratch) + name;
-    const bool managed =
-        parent_of(base) == base_dir && base.size() == base_dir.size() + 65 && ml::temporary_path(scratch.c_str());
-    if (managed) to_host(scratch.c_str(), alias);
-    std::string packs_dir; // an import's own staging folder (adopt): the member's name, free since its file moved
-    to_host("/yaffs2/xy-forever/tmp/pkg-", packs_dir);
-    if (!managed && parent_of(base) == base_dir && (directory_path + "/").compare(0, packs_dir.size(), packs_dir) == 0)
-        alias = directory_path + "/" + name;
-    if (alias.empty() || directory_path != parent_of(alias)) crash("hardlink creator outside managed scratch");
+    const std::string alias = directory_path + "/" + name, blobs = blobs_path() + "/";
+    const auto in = [](const std::string& where, const std::string& folder) {
+        return where.compare(0, folder.size(), folder) == 0;
+    };
+    std::string scratch, packs;
+    to_host("/yaffs2/xy-forever/tmp", scratch);
+    to_host("/yaffs2/xy-forever/tmp/pkg-", packs); // an import's own staging folder
+    const auto names = file_names(base);
+    // stage: a scratch name for a blob, which may be a link itself (its file a pack's)
+    const bool stage = directory_path == scratch && ml::temporary_path((std::string(ml::scratch) + name).c_str()) &&
+                       (in(base, blobs) || std::any_of(names.begin(), names.end(),
+                                                       [&](const std::string& other) { return in(other, blobs); }));
+    const bool adopt = ml::valid_blob_path((std::string(ml::blob_dir) + name).c_str()) && in(alias, blobs) &&
+                       in(base, packs); // a member's blob
+    if (!stage && !adopt) crash("hardlink creator outside managed scratch");
+    search_blobs(alias);
+    if (object_type(alias)) return 0; // as stock: the name is taken
     int error = 0;
     const int32_t n = shared->link_fault; // fault hook
     const bool hit = n > 0 && (shared->link_fault = n - 1) == 0;
