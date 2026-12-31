@@ -36,7 +36,7 @@ Status open_index(const Reader& reader, const Limits& limits, Entry* entries, U3
 // list_next until index == count, then list_end. whole: as open; else the directory alone (each entry's checks, none
 // between entries, no local headers): what an archive holds (the Content page's peek), never an archive to unpack
 // whole: an entry's data is found by locate() (its local header) before extract. names: the directory, and no name
-// twice or inside another's (open_index).
+// twice or inside another's (open_index), which list_end checks.
 enum class Check { directory, names, whole };
 struct Listing {
     Reader reader;

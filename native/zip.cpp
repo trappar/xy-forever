@@ -10,10 +10,48 @@ bool read(const Reader& reader, U32 offset, Byte* output, U32 count) {
     return offset <= reader.size && count <= reader.size - offset && reader.read(reader.context, offset, output, count);
 }
 using text::lower;
-bool same_prefix(const char* a, const char* b, U32 count) {
-    for (U32 i = 0; i != count; ++i)
-        if (a[i] != b[i] && lower(a[i]) != lower(b[i])) return false;
-    return true;
+// A name's character at i as the order of names has it: its end first, then '/', so that a name is followed by itself
+// again or by what lies below it. A folder's last '/' is not part of its name.
+U32 rank(const Entry& entry, U32 i) {
+    const char c = entry.name[i];
+    return i >= entry.name_size - (entry.directory ? 1 : 0) ? 0 : c == '/' ? 1 : static_cast<U32>(lower(c));
+}
+// Below 0, 0 or above 0 as a's name sorts before, equals or sorts after b's; at: their common part.
+int compare(const Entry& a, const Entry& b, U32& at) {
+    at = 0;
+    U32 x = rank(a, 0), y = rank(b, 0);
+    while (x && x == y) {
+        ++at;
+        x = rank(a, at);
+        y = rank(b, at);
+    }
+    return static_cast<int>(x) - static_cast<int>(y);
+}
+// No name twice, none a file where another has a folder: sorted, such two are neighbours. A Shell sort of the entries'
+// numbers, entries[i].data_offset the one at place i (nothing else is in it before locate()).
+Status names_apart(Entry* entries, U32 count, Work* work) {
+    U32 at = 0, steps = 0;
+    for (U32 i = 0; i != count; ++i) entries[i].data_offset = i;
+    for (U32 gap = 2047; gap; gap >>= 1) // 2047, 1023 ... 3, 1: never more than count^1.5 steps
+        for (U32 i = gap; i < count; ++i) {
+            const U32 moved = entries[i].data_offset;
+            U32 place = i;
+            for (; place >= gap; place -= gap) {
+                if (!(++steps & 31u) && !checkpoint(work)) return Status::cancelled;
+                const U32 before = entries[place - gap].data_offset;
+                if (compare(entries[moved], entries[before], at) >= 0) break;
+                entries[place].data_offset = before;
+            }
+            entries[place].data_offset = moved;
+        }
+    Status status = Status::ok;
+    for (U32 i = 1; i < count && status == Status::ok; ++i) {
+        const Entry &before = entries[entries[i - 1].data_offset], &after = entries[entries[i].data_offset];
+        if (!compare(before, after, at)) status = Status::duplicate;
+        else if (!rank(before, at) && rank(after, at) == 1 && !before.directory) status = Status::layout;
+    }
+    for (U32 i = 0; i != count; ++i) entries[i].data_offset = 0;
+    return status;
 }
 bool ratio_exceeded(U32 expanded, U32 compressed, U32 ratio) {
     // Saturate at expanded using only word arithmetic. Variable division or
@@ -161,7 +199,6 @@ Status list_next(Listing& listing, Work* work) {
     const Reader& reader = listing.reader;
     const Limits& limits = listing.limits;
     Entry* const entries = listing.entries;
-    const bool names = listing.check != Check::directory;
     const U32 index = listing.index, offset = listing.offset;
     if (index == listing.count) return Status::argument;
     U32 cursor = listing.cursor, total = listing.total;
@@ -204,15 +241,6 @@ Status list_next(Listing& listing, Work* work) {
     const Status status = extras(reader, cursor + 46 + entry.name_size, extra_size, work);
     if (status != Status::ok) return status;
     entry.data_offset = entry.local_end = 0; // (locate's)
-    for (U32 previous = 0; names && previous != index; ++previous) {
-        if ((previous & 31u) == 31u && !checkpoint(work)) return Status::cancelled;
-        const Entry& other = entries[previous];
-        U32 a = entry.name_size - (entry.directory ? 1 : 0), b = other.name_size - (other.directory ? 1 : 0);
-        // Whether the shorter name could be the longer one's folder, before the names: most share a long folder path.
-        if (a < b && (entry.directory || other.name[a] != '/')) continue;
-        if (b < a && (other.directory || entry.name[b] != '/')) continue;
-        if (same_prefix(entry.name, other.name, a < b ? a : b)) return a == b ? Status::duplicate : Status::layout;
-    }
     cursor += 46 + variable;
     listing.cursor = cursor;
     listing.total = total;
@@ -231,6 +259,10 @@ Status list_end(const Listing& listing, Archive& archive, Work* work) {
     const U32 count = listing.count, offset = listing.offset, directory_offset = listing.directory_offset;
     const U32 cursor = listing.cursor, total = listing.total;
     U32 local_bytes = 0;
+    if (listing.check != Check::directory) {
+        const Status status = names_apart(entries, count, work);
+        if (status != Status::ok) return status;
+    }
     if (cursor != offset) return Status::layout;
     bool ascending = true; // every entry so far after the one before it: then none overlap, unchecked pairwise
     for (U32 index = 0; whole && index != count; ++index) {

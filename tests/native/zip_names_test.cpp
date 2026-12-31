@@ -1,5 +1,6 @@
-// native/zip.cpp list_next: which names clash. Every pair of an archive's names gets the verdict of the plain rule:
+// native/zip.cpp list_end: which names clash. Every pair of an archive's names gets the verdict of the plain rule:
 // the same name in any case, or a file where another name has a folder.
+#include <algorithm>
 #include <cstdint>
 #include <random>
 #include <string>
@@ -41,15 +42,19 @@ static std::vector<Byte> directory(const Names& names) {
     put(out, 0, 2);
     return out;
 }
-static z::Status opened(const Names& names) {
+static bool counted(void* steps) { return ++*static_cast<U32*>(steps) != 0; }
+static z::Status opened(const Names& names, U32* steps = nullptr) {
     std::vector<Byte> data = directory(names);
     static std::vector<z::Entry> entries(4096);
     z::Archive archive;
-    return z::open_index({&data, U32(data.size()), read_bytes}, z::Limits(), entries.data(), 4096, archive);
+    U32 none = 0;
+    xyf_core::Work work(steps ? steps : &none, counted);
+    return z::open_index({&data, U32(data.size()), read_bytes}, z::Limits(), entries.data(), 4096, archive, &work);
 }
-// The rule: the common part first, then what follows it.
-static z::Status plain(const Names& names) {
+// The rule: the common part first, then what follows it. A set with both clashes: either (both: set).
+static z::Status plain(const Names& names, bool* both = nullptr) {
     if (names.empty()) return z::Status::bounds;
+    bool duplicate = false, layout = false;
     for (size_t i = 0; i != names.size(); ++i)
         for (size_t k = 0; k != i; ++k) {
             const std::string &x = names[i], &y = names[k];
@@ -58,10 +63,11 @@ static z::Status plain(const Names& names) {
             size_t same = 0;
             while (same != common && xyf_core::text::lower(x[same]) == xyf_core::text::lower(y[same])) ++same;
             if (same != common) continue;
-            if (a == b) return z::Status::duplicate;
-            if ((a < b && !xd && y[a] == '/') || (b < a && !yd && x[b] == '/')) return z::Status::layout;
+            duplicate = duplicate || a == b;
+            layout = layout || (a < b && !xd && y[a] == '/') || (b < a && !yd && x[b] == '/');
         }
-    return z::Status::ok;
+    if (both) *both = duplicate && layout;
+    return duplicate ? z::Status::duplicate : layout ? z::Status::layout : z::Status::ok;
 }
 
 TEST_CASE("zip names: clashes in any order and case") {
@@ -108,9 +114,10 @@ TEST_CASE("zip names: the plain rule's verdict on random sets") {
             }
             if (name.size() < 255 && !below(4)) name += '/';
         }
-        const z::Status want = plain(names);
+        bool both = false;
+        const z::Status want = plain(names, &both), got = opened(names);
         seen[want == z::Status::ok ? 0 : want == z::Status::duplicate ? 1 : 2]++;
-        if (opened(names) != want) {
+        if (got != want && !(both && got == z::Status::layout)) {
             std::string all;
             for (const auto& name : names) all += name + "\n";
             FAIL(all);
@@ -128,4 +135,16 @@ TEST_CASE("zip names: a full list, and one clash at its end") {
     CHECK(opened(names) == z::Status::layout);
     names.push_back("one-more");
     CHECK(opened(names) == z::Status::bounds);
+}
+TEST_CASE("zip names: the work grows with the names, not with their pairs") {
+    std::mt19937 random(1);
+    Names names;
+    for (int i = 0; i != 4096; ++i) names.push_back("content/samples/n" + std::to_string(i));
+    for (int order = 0; order != 3; ++order) {
+        U32 steps = 0; // one every 32 comparisons
+        CHECK(opened(names, &steps) == z::Status::ok);
+        CHECK(steps < 2 * names.size());
+        if (order) std::shuffle(names.begin(), names.end(), random);
+        else std::reverse(names.begin(), names.end());
+    }
 }
