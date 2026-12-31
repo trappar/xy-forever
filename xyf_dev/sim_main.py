@@ -65,6 +65,7 @@ def main(argv=None):
         action='store_true',
         help="processor B's OTP answers nothing (default: the private keys, when present)",
     )
+    parser.add_argument('--otp', type=Path, help="processor B's OTP fields from this file (a test's own keys)")
     parser.add_argument(
         '--idle-still',
         action='store_true',
@@ -89,8 +90,11 @@ def main(argv=None):
         if args.uninstall_rehearsal
         else 'xyf-product',
     )
-    otp = None if args.no_otp else otp_fields()
-    print('OTP: %s' % ('the private keys' if otp else 'answers nothing (tfw.check: reason no_otp)'), file=sys.stderr)
+    otp = args.otp.read_bytes() if args.otp else None if args.no_otp else otp_fields()
+    print(
+        'OTP: %s' % (args.otp or 'the private keys' if otp else 'answers nothing (tfw.check: reason no_otp)'),
+        file=sys.stderr,
+    )
     sim = Simulator(
         root,
         state / 'bootpart.bin',
