@@ -79,8 +79,9 @@ void present(Picture picture) {
     }
     d.kind = kind;
     xyf::gfx::Span span = draw_screen(buffer(to), kind, moving, d);
-    const bool same = moving && xyf::gfx::empty(span) && before.page == page_now &&
-                      before.hollow == d.hollow; // the display shows just that
+    // Nothing new for this buffer is not enough: the display shows the other one.
+    const bool same = moving && xyf::gfx::empty(span) && before.page == page_now && before.hollow == d.hollow &&
+                      xyf::ui::same_light(buffer(to), buffer(to ^ 1u));
     if (copied) span = xyf::gfx::whole;
     if (span.dots[0] | span.dots[1]) { // single dots of a picture of dots
         for (int i = 0; i != 59; ++i)

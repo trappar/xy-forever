@@ -54,6 +54,7 @@ struct Display {
     bool busy, stuck, refuses, wrong; // wrong: a rule broken
     bool blank; // only its time passes, for a long run
     screen::Kind kind;
+    bool pictured; // a real page of dots (frame.hpp)
     uint32_t pace, cost, draws, whole, sent_at[4096], sent;
     uint16_t place; // where the moving part is
     int dot;
@@ -133,6 +134,12 @@ gfx::Span draw_screen(uint16_t* fb, screen::Kind kind, bool moving, Drawn& d) {
     if (display.blank) {
         d.page = page_now;
         return gfx::whole;
+    }
+    if (display.pictured) {
+        if (all) ui::empty_page(fb, ui::picture_ask, "", 0, 0, false);
+        d.page = page_now;
+        const gfx::Span span = ui::light(fb, clock_ms);
+        return all ? gfx::whole : span;
     }
     if (all) {
         ++display.whole;
@@ -237,6 +244,28 @@ TEST_CASE("present: a question is drawn at once in any work, and counts as seen 
     CHECK((!owed && display.sent == 3 && glass(0, 0) == page_now && !display.wrong));
     present(changed);
     CHECK((owed && display.sent == 3));
+}
+
+TEST_CASE("present: a buffer that is right already is still sent when the display shows the other one") {
+    start();
+    ui::empty_page(buffer(0), ui::picture_ask, "", 0, 0, false); // (it moves)
+    display.pictured = true;
+    present(changed);
+    const uint32_t lit = 850, rest = 0; // the knock's light on its way, and before it
+    for (uint32_t ms : {rest, rest, lit, rest, rest, lit, lit, rest}) {
+        clock_ms = ms;
+        present(moves);
+        static uint16_t wanted[framebuffer_bytes / 2];
+        std::memcpy(wanted, display.glass, framebuffer_bytes);
+        ui::light(wanted, ms);
+        REQUIRE((!std::memcmp(wanted, display.glass, framebuffer_bytes) && !display.wrong));
+    }
+    const uint32_t sent = display.sent;
+    present(moves); // the other buffer once more, then nothing
+    present(moves);
+    present(moves);
+    CHECK(display.sent <= sent + 1);
+    ui::page_start(buffer(0));
 }
 
 TEST_CASE("present: a moving screen's pictures come a sixtieth of a second apart") {

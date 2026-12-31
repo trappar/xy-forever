@@ -100,6 +100,8 @@ void message(uint16_t* fb, Picture p, const char* title, const char* why, const 
 // loop, in frame.cpp's list.
 bool moves();
 gfx::Span light(uint16_t* fb, uint32_t ms);
+// Whether two buffers that hold the page show that picture in the same light.
+bool same_light(const uint16_t* a, const uint16_t* b);
 // The USB and MTP marks of that page again, filled or hollow (they blink while a computer works); their columns.
 gfx::Span host_marks(uint16_t* fb, bool usb_hollow, bool mtp_hollow);
 static const char website[] = "xy-forever.trappar.com", mods_website[] = "open-xy.com";

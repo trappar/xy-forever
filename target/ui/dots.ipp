@@ -166,6 +166,7 @@ int moving_dot(Picture p, const Dot& d,
            p == picture_ask      ? knock_dot(d, in) :
                                    heart_dot(d, in);
 }
+int middle_of(int x, int y, int top) { return (width - 9 - x * 8) * column_stride + top + y * 8 + 1; }
 // The picture's dots whose shade fb does not hold yet, and their columns. whole: all as they are at rest, else the moving
 // ones at ms.
 Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
@@ -193,7 +194,7 @@ Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
                 c = Color((uint32_t(w * 30 + 128) >> 8) * 0x0841u); // a grey of the display's: a fade keeps its tone
             else c = blend_at(black, fg, uint32_t(most(a, grid)));
             const int x = 6 + d.x * 8, y = top + d.y * 8;
-            if (fb[(width - 3 - x) * column_stride + y + 1] == c) continue;
+            if (fb[middle_of(d.x, d.y, top)] == c) continue;
             fill(fb, x + 1, y, 2, 4, c);
             fill(fb, x, y + 1, 4, 2, c);
             span.dots[d.x >> 5] |= 1u << (d.x & 31);
@@ -216,4 +217,14 @@ gfx::Span light(uint16_t* fb, uint32_t ms) {
         while (ms >= loop) ms -= loop;
     }
     return draw_dots(fb, moving, moving_top, false, ms);
+}
+
+bool same_light(const uint16_t* a, const uint16_t* b) {
+    if (!moves()) return true;
+    for (int x = 0; x != across; ++x)
+        for (int y = 0; y != down; ++y) {
+            const int at = middle_of(x, y, moving_top);
+            if (a[at] != b[at]) return false;
+        }
+    return true;
 }
