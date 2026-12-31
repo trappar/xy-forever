@@ -41,4 +41,8 @@ While `onboarding.json` says `running`, A reports `doubt_onboard` again and the 
 step skips what is done (a power cut after the copy goes on at its content set), so a cut setup resumes. An OP-XY updated from an earlier XY Forever has an OS in the library and no
 `onboarding.json`: it starts as it did, and the menu log says `setup: not due: | <base> | is in the library`.
 The line the setup leaves: "<name> <version> starts next, OP-XY 1.2.1 is on Firmware." (or "no OP-XY 1.2.1
-found."), or "OP-XY 1.2.1 is in the library and starts next." with no previous OS.
+found."), or "OP-XY 1.2.1 is in the library and starts next." with no previous OS. It shows once the tutorial is over.
+
+**The tutorial** ([menu guide](../guide/menu.md#the-tutorial), `ui/tutorial.hpp`) is offered each time a setup ends well,
+with or without OP-XY 1.2.1 found, and at no other time: `setup_ended` is its only trigger. On screen it comes after "almost there". Nothing is recorded, so a power cut on
+the offer skips it.

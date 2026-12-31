@@ -11,6 +11,12 @@
 
 To have the menu at every power-on, set **Settings → menu at power-on** to **always**.
 
+## The tutorial
+
+After the first setup the OP-XY asks **learn XY Forever?** The tutorial takes about a minute: a light band says what to press or
+turn, and only that works. You practice on examples, so your own setup stays as it is, and nothing boots. **STOP** ends it
+at any time. Start it again from **Settings → tutorial**.
+
 ## Keys and knobs
 
 The four buttons under the screen do the same kind of thing on every page, and the screen labels what each one does now.
@@ -161,5 +167,6 @@ projects are shared by every firmware.
 | ask before control | **off** (default): any computer controls it at once; on: a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
 | screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |
 | workspaces | **on** (default): each firmware reopens the project you left it on; off: every firmware opens the same project |
+| tutorial | the [tutorial](#the-tutorial) |
 | about | this XY Forever's version |
 | uninstall | removes XY Forever ([troubleshooting](troubleshooting.md#uninstall)) |

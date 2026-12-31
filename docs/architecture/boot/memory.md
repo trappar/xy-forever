@@ -3,7 +3,7 @@
 Part of [boot architecture](../boot.md).
 
 Ranges and owners: [hardware/boot.md](../../hardware/boot.md#memory-map-product). The module, its stack, the dormant stage-2
-window, A's table of blobs, B's read-ahead buffer, Mods page, second framebuffer and serial ring lie in `0x8aa65bf4..0x8b000000`, above the stock allocator arena and below B's
+window, A's table of blobs, B's read-ahead buffer, Mods page, second framebuffer, serial ring and tutorial lie in `0x8aa65bf4..0x8b000000`, above the stock allocator arena and below B's
 job region; `xyf_build.py` `check_memory_map` (build and `--verify`) fails the build if the module, its stack or the stage-2 window leaves that gap or touches the boot source, job region,
 staging or framebuffer.
 
