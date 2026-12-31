@@ -1,8 +1,8 @@
 // The Install page's live checklist in the system Chrome (headless) against the device simulator, which
 // runs XY Forever's own code and command rules: after the write, XY Forever's first start opens its menu and sets
 // itself up there (it adopts the stock os.ldr as library entry opxy-121 and makes it the default, asking
-// nothing); the page follows each step over job.status and hands over to Manage's Device page once it ends, the
-// OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
+// nothing); the page follows each step over job.status, then the tutorial the OP-XY offers, and hands over to Manage's
+// Device page once that is over, the OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
 // test/fake-devices.ts; Web Serial is the fake navigator.serial of the client's Web Serial tests
 // (clients/ts/test/fake-serial.ts: Chrome's 255-byte default receive buffer, the chooser, granted ports, a device that
 // goes away and comes back), reaching the simulator through the relay. Each test starts a fresh simulator: a stock
@@ -29,9 +29,11 @@ const IMAGE = Buffer.from(Uint8Array.from({ length: 70_000 }, (_, i) => (i * 31 
 const OK_121 = 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.2.1+0';
 const FAKE_SERIAL = fileURLToPath(import.meta.resolve('xy-forever/test/fake-serial.ts'));
 const ENTRY = 'xy-forever/firmware/opxy-121';
-// The install page's timers (src/install/checklist.ts): its look every LOOK_MS after the copy, its poll of the setup.
+// The install page's timers (src/install/checklist.ts): its look every LOOK_MS after the copy, its polls of the setup
+// and of the tutorial.
 const LOOK_MS = 3000,
-  POLL_MS = 700;
+  POLL_MS = 700,
+  TUTORIAL_MS = 1000;
 
 const nav = (page: Page, name: string): Locator =>
   page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true });
@@ -212,7 +214,7 @@ const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads)
 async function handedOff(page: Page, complete: boolean): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
   expect(new URL(page.url()).pathname).toBe('/install/');
-  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '7');
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '8');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
   expect(await page.getByTestId('installed').textContent()).toContain('Next time you want the XY Forever menu');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
@@ -247,10 +249,50 @@ async function nextLookHandsOver(page: Page, pageMs: number, complete = false): 
   await page.clock.runFor(pageMs);
   await handedOff(page, complete);
 }
-/** The setup ended on the device; the page's next poll (or look: pageMs) hands over. */
-async function doneThenHandedOff(page: Page, sim: SimInfo, pageMs = POLL_MS): Promise<void> {
+/** The setup ended on the device; the page's next poll (or look: pageMs) shows the tutorial the OP-XY offers. */
+async function tutorialOffered(page: Page, sim: SimInfo, pageMs = POLL_MS): Promise<void> {
   await setupDone(sim);
-  await nextLookHandsOver(page, pageMs);
+  await page.clock.runFor(pageMs);
+  await stepIs(page, 7, 'now');
+  await expect(step(page, 7)).toContainText('is asking if you want to learn the controls');
+  await expect(page.getByTestId('installed')).toHaveCount(0);
+}
+/** Keys of the OP-XY (target/ui/menu.hpp): its own, never a computer's. */
+const M1 = 6,
+  M2 = 7,
+  M4 = 9,
+  KNOB_1 = 10,
+  PLAY = 51,
+  STOP = 52;
+async function key(sim: SimInfo, code: number): Promise<void> {
+  await control(sim.control, `realkey ${code} 1`);
+  await control(sim.control, `realkey ${code} 0`);
+  await control(sim.control, 'advance 100');
+}
+async function turn(sim: SimInfo, knob: number, rows: number): Promise<void> {
+  for (let n = 0; n < Math.abs(rows); n++) {
+    await control(sim.control, `knob ${knob} ${rows > 0 ? 2 : -2}`);
+    await control(sim.control, 'advance 300');
+  }
+}
+/** The tutorial's pages the OP-XY went through ("2 step 1": tutorial.hpp Page), from the simulator's log. */
+const lessons = (sim: SimInfo): string[] =>
+  [...readFileSync(join(sim.root, '../sim.log'), 'utf8').matchAll(/tutorial: page (.*)/g)].map((m) => m[1]!);
+/** Taken on the OP-XY, from the offer to its last page. */
+async function takeTutorial(sim: SimInfo): Promise<void> {
+  await key(sim, M4);
+  await turn(sim, 1, 2);
+  await turn(sim, 1, -2);
+  await turn(sim, 2, 1);
+  await turn(sim, 1, 1);
+  for (const code of [KNOB_1, KNOB_1, M1, M1]) await key(sim, code);
+  await turn(sim, 1, 1);
+  await key(sim, M2);
+  await key(sim, M4);
+  await until('the page about PLAY', () => lessons(sim).at(-1) === '4 step 10');
+  await control(sim.control, `realkey ${PLAY} 1`);
+  await until('the last page', () => lessons(sim).at(-1)!.startsWith('5 '));
+  await control(sim.control, `realkey ${PLAY} 0`);
 }
 
 /** XY Forever was already there: the page switched to Manage's Device page by itself, connected, no installed notice. */
@@ -643,7 +685,7 @@ test('an uninstall that would restore a custom firmware with a long name names i
   }
 });
 
-test('Mac: sent, then (never granted here) Connect; the page follows the setup step by step and hands over once it ends', async () => {
+test('Mac: sent, then (never granted here) Connect; the page follows the setup step by step; Skip ends the tutorial on the OP-XY', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch the setup's steps
@@ -673,7 +715,10 @@ test('Mac: sent, then (never granted here) Connect; the page follows the setup s
   );
   await stepIs(page, 6, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
-  await doneThenHandedOff(page, sim);
+  await tutorialOffered(page, sim);
+  await press(page, 'Skip'); // and over on the OP-XY too, before the page goes on
+  await handedOff(page, false);
+  await expect.poll(() => lessons(sim)).toEqual(['1 step 1', '0 step 1']);
   adopted(sim);
   expect(existsSync(join(sim.root, 'xy-forever/settings.json'))).toBe(false); // power-on: PLAY held, as by default
   expect(await listening(sim)).toBe(true); // still in its menu: no second power cycle
@@ -693,7 +738,7 @@ async function backToOpenXy(page: Page, home: string): Promise<void> {
   expect(await page.evaluate(() => localStorage.getItem('ports-open'))).toBe('0');
 }
 
-test('from Open-XY: installs, through a reload in the middle, and continues to Open-XY', async () => {
+test('from Open-XY: installs, does the tutorial, through a reload at each, and continues to Open-XY', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   let visible = false;
@@ -712,11 +757,18 @@ test('from Open-XY: installs, through a reload in the middle, and continues to O
   await press(page, BACK_ON);
   visible = true;
   await until('the menu', () => listening(sim));
-  await setupDone(sim); // connected late, the setup done: straight to installed
+  await setupDone(sim); // connected late, the setup done: the tutorial, still offered
   await page.locator('#serial-connect').click();
-  await page.clock.runFor(POLL_MS);
+  await stepIs(page, 7, 'now');
+  await expect(step(page, 7)).toContainText('is asking if you want to learn the controls');
+  await page.evaluate(() => localStorage.setItem('xyf.granted', '1')); // Chrome remembers the port the owner chose
+  await page.reload();
+  await stepIs(page, 7, 'now');
+  await takeTutorial(sim);
+  await page.clock.runFor(LOOK_MS);
   const dialog = page.getByTestId('installed');
   await expect(dialog).toContainText('XY Forever is installed');
+  await expect(dialog).toContainText('on and connected');
   await expect(dialog).not.toContainText('To manage it from this site');
   // this simulator has no factory files: the offer to add them comes with Continue, not before it
   await untilPage(page, 'the offer of original firmware', () => dialog.getByTestId('recovery').isVisible());
@@ -809,7 +861,7 @@ test('the chooser closed with nothing picked: the connect dialog stays, with no 
   await page.close();
 });
 
-test('Windows: copied by hand; with a grant from before, the page finds XY Forever by itself (no click) and follows the setup', async () => {
+test('Windows: copied by hand; with a grant from before, the page finds XY Forever by itself (no click), follows the setup and the tutorial until STOP', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   let visible = false;
@@ -827,29 +879,53 @@ test('Windows: copied by hand; with a grant from before, the page finds XY Forev
   await press(page, WRITTEN); // and no more: XY Forever answering ends the rest
   visible = true;
   await until('the menu', () => listening(sim));
-  await doneThenHandedOff(page, sim, LOOK_MS);
+  await tutorialOffered(page, sim, LOOK_MS);
+  await key(sim, M4);
+  await page.clock.runFor(TUTORIAL_MS);
+  await expect(step(page, 7)).toContainText('The tutorial is running');
+  await key(sim, STOP);
+  await nextLookHandsOver(page, TUTORIAL_MS);
   adopted(sim);
   await page.close();
 });
 
-test('XY Forever found mid-setup on load (a grant from before): the page goes to its setup, then hands over', async () => {
+test('XY Forever found mid-setup on load (a grant from before): the page goes to its setup; unplugged at the tutorial, it goes on', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch
   await until('the menu', () => listening(sim));
-  const page = await open(running!.relay.url, true); // no click: the page looks on load
+  let unplugged = false;
+  running!.relay.tap = () => ({ up: (_message, toPage) => (unplugged ? (toPage.close(), false) : true) });
+  const page = await open(running!.relay.url, true, { visible: () => !unplugged }); // no click: the page looks on load
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '6'); // jumped ahead from the first step
   await expect(step(page, 6).getByRole('status')).toContainText(/of 6/);
   await control(sim.control, 'set a_slow_ms 0');
-  await doneThenHandedOff(page, sim);
+  await tutorialOffered(page, sim);
+  unplugged = true;
+  await page.clock.runFor(TUTORIAL_MS);
+  const dialog = page.getByTestId('installed');
+  await expect(dialog).toContainText('You’re all set.');
+  await expect(dialog).not.toContainText('on and connected');
+  await dialog.getByRole('button', { name: 'Close' }).first().click();
+  await expect(page.locator('.home')).toBeVisible();
   adopted(sim);
   await page.close();
 });
 
-test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup is followed', async () => {
+/** The device's hello as an XY Forever without menu.tutorial says it (cmds). */
+function withoutTutorial(frame: Buffer): void {
+  const at = frame.indexOf('cmds=') + 5;
+  if (at < 5) return;
+  const cmds = BigInt(`0x${frame.toString('latin1', at, at + 32)}`) & ~(1n << BigInt(wire.TYPE['menu.tutorial']));
+  frame.write(cmds.toString(16).padStart(32, '0'), at, 'latin1');
+  frame.writeUInt32LE(wire.crc32(frame.subarray(0, -4)), frame.length - 4);
+}
+
+test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup is followed; one that says nothing of its tutorial: no such step', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   let visible = false;
+  running!.relay.tap = () => ({ down: withoutTutorial });
   const page = await open(running!.relay.url, true, { visible: () => visible }); // the looks' timers run on demand
   await page.evaluate(() => {
     // the copy holds mid-session until released
@@ -894,7 +970,11 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   expect(await fakes(page, (f) => f.serial.xyfPorts.every((p) => p.opens === 0))).toBe(true);
   expect(await page.locator('#page-install').getAttribute('data-current')).toBe('2');
   await page.evaluate(() => (window as unknown as { gate: { release: () => void } }).gate.release());
-  await doneThenHandedOff(page, sim, LOOK_MS);
+  await setupDone(sim);
+  await page.clock.runFor(LOOK_MS);
+  await expect(page.getByTestId('installed')).toBeVisible();
+  await expect(step(page, 7)).toHaveCount(0);
+  await handedOff(page, false);
   expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // read back: the copy finished first
   await page.close();
 });
@@ -908,8 +988,13 @@ async function emptyDevice() {
     page,
     'connected',
     async () =>
-      (await page.getByTestId('installed').isVisible()) || (await page.locator('[data-fact=boots]').isVisible()),
+      (await page.locator('#page-install').getAttribute('data-current')) === '7' ||
+      (await page.locator('[data-fact=boots]').isVisible()),
   );
+  if (await step(page, 7).isVisible()) {
+    await press(page, 'Skip'); // the tutorial
+    await press(page, 'Skip for now'); // the original firmware
+  }
   if (await page.getByTestId('installed').isVisible()) await press(page, 'Skip for now');
   await foundInstalled(page);
   await expect(page.locator('[data-fact=boots]')).toHaveText('XY Forever menu');

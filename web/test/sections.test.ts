@@ -74,7 +74,7 @@ function deps(): InstallDeps {
       const found = await findDevice();
       return found && { client: found, close: () => found.close() };
     },
-    handoff: (lease, done) => toManage(lease.client, done),
+    handoff: (lease, done) => toManage(lease?.client ?? null, done),
     release: { schema: 1, version: '0.1.0', image: 'abcd1234', sha256: 'a'.repeat(64), bytes: 1 },
     canary: async () => null,
   };

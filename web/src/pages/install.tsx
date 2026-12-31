@@ -74,7 +74,7 @@ function appDeps(): InstallDeps {
         return RELEASE_FILTERS.some((f) => f.usbVendorId === info.usbVendorId && f.usbProductId === info.usbProductId);
       });
     },
-    handoff: (found, installed) => toManage(found.client, installed),
+    handoff: (found, installed) => toManage(found?.client ?? null, installed),
     inUse: () => useConnection.getState().inUse,
     onPort: (listener) => nav.serial?.addEventListener?.('connect', listener),
   };
@@ -216,7 +216,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
   const installed = useConnection((s) => s.installed || s.ready !== null);
   const inUse = useConnection((s) => s.inUse);
   const flowView = useStore(f.view);
-  const v: View = installed ? { ...flowView, current: 7, work: null, problem: null } : flowView;
+  const v: View = installed ? { ...flowView, current: 8, work: null, problem: null } : flowView;
   const { deps } = f;
   // a new step comes into view (not on load: the browser keeps the place)
   const { current: stepNow } = v;
@@ -553,6 +553,33 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </p>,
           )}
         </Step>
+        {v.teaches && (
+          <Step n={7} state={stateOf(v, 7)} title="Learn XY Forever" tag="On your OP-XY">
+            {v.current === 7 && (
+              <>
+                <p role="status" className="m-0">
+                  {v.practicing ? (
+                    <>
+                      The tutorial is running on your <OpXy />. This page goes on when it ends.
+                    </>
+                  ) : (
+                    <>
+                      Your <OpXy /> is asking if you want to learn the controls. It takes about a minute.
+                    </>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  disabled={v.skipping}
+                  className="min-h-11 w-fit cursor-pointer border-0 bg-transparent p-0 text-sm text-muted-foreground underline disabled:opacity-50"
+                  onClick={f.skipTutorial}
+                >
+                  Skip
+                </button>
+              </>
+            )}
+          </Step>
+        )}
       </Steps>
     </section>
   );

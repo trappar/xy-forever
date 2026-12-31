@@ -31,6 +31,8 @@ ticks each step as it sees it happen:
 5. **Connect to your OP-XY.** Choose **Connect**, then pick the OP-XY in the browser's list: "OP-XY (XY Forever)" or
    "OP-XY Boot". A browser that connected to it before does this by itself.
 6. **XY Forever sets itself up.** The page shows how far it is.
+7. **Learn XY Forever.** Your OP-XY asks if you want to learn the controls: the [tutorial](menu.md#the-tutorial) takes
+   about a minute. The page goes on when it ends. **Skip** on the page ends it too.
 
 If a step takes a while, the page opens help for it by itself.
 
@@ -46,7 +48,7 @@ The first start opens the XY Forever menu and sets itself up there, asking nothi
 If the OP-XY says "almost there", it is setting itself up while it waits for the page: choose **Connect** there. Without a
 computer, press m4 (**skip connecting**).
 
-When setup ends, the menu stays open and the website shows “XY Forever is installed”. If Open-XY’s site sent you here,
+When the tutorial ends, the menu stays open and the website shows “XY Forever is installed”. If Open-XY’s site sent you here,
 **Configure and install Open-XY** takes you back to it. If you have no firmware yet, use [Firmware](website.md#firmware) to add one and choose it for
 startup.
 

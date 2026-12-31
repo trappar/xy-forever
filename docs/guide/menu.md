@@ -18,6 +18,8 @@ turn, and only that works. You move through Home, pick a firmware, turn on a sou
 hold PLAY to come back. You practice on examples, so your own setup stays as it is, and nothing boots. **STOP** ends it
 at any time. Start it again from **Settings → tutorial**.
 
+During an install the website waits for the tutorial, then goes on by itself.
+
 ## Keys and knobs
 
 The four buttons under the screen do the same kind of thing on every page, and the screen labels what each one does now.

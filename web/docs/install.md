@@ -3,7 +3,7 @@
 The web app's **Install** page (`src/pages/install.tsx`, `src/install/`), in full; the summary is in
 [the web app's README](../README.md#pages).
 
-It installs XY Forever on a stock OP-XY, with nothing else to install, as one live checklist (`src/install/checklist.ts`): six
+It installs XY Forever on a stock OP-XY, with nothing else to install, as one live checklist (`src/install/checklist.ts`): seven
 steps, each ticked when the page sees it happen or the owner says so, with a "Taking a while?" help that opens by itself after 20 s on the
 same step (`src/components/checklist.tsx`). Its wording, MTP FAQ and "start fresh with OS 1.2.1" path come from
 Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) code is Open-XY's `ferret.mjs` and
@@ -39,16 +39,25 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
 6. **XY Forever sets itself up.** Its first start opens its menu and runs [the setup](../../docs/storage/onboarding.md)
    there, asking nothing (the step and the installed notice say to hold PLAY for the menu). The page follows it over `job.status` (`plan_step` of
    `plan_steps`, its label, its job's `done` of `total`; one bar for all six steps, each its expected time's share, as on
-   the OP-XY's screen: `src/lib/job-bar.ts`), shows the device's allow question if it asks, and once the setup ended and
-   the default is a library entry, hands the connection to the app: the page shows every step done and an "XY Forever is installed" notice
-   (how to open the menu, and that it is connected now), whose **Manage device** leads to Manage's **Device** page, while the OP-XY stays in its menu (no second power cycle); nothing is removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
+   the OP-XY's screen: `src/lib/job-bar.ts`), shows the device's allow question if it asks, and goes on once the setup ended and
+   the default is a library entry; nothing is removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
    Forever that never starts the setup is named.
+7. **Learn XY Forever.** The OP-XY offers its [tutorial](../../docs/storage/onboarding.md) as the setup ends. The page
+   asks how far it is once a second (`menu.tutorial`) and waits, however long, until it reached its last page or was
+   skipped or stopped on the OP-XY. **Skip** ends it there too. An OP-XY that is unplugged, or gives no answer for 5 s,
+   ends the step as well. Only right after an install by this page: an XY Forever found there already goes on at
+   once, also while somebody runs the tutorial from Settings. An XY Forever without the request has no such step.
+
+Then the page hands the connection to the app: every step done and an "XY Forever is installed" notice (how to open the
+menu, and that it is connected now), whose **Manage device** leads to Manage's **Device** page, while the OP-XY stays in
+its menu (no second power cycle). With the OP-XY gone the notice only has **Close**, or the way back to the site that
+sent the visitor.
 
 The page never reads or moves the stock OS, and never touches the content itself. It looks for XY Forever on ports
 Chrome already granted (on load, when a port appears, and every few seconds after the copy), never opening the
 chooser unasked, and never while a te-boot check or the MTP copy runs; found before any copy, or older than this site,
 it switches to Manage's Device page (no notice). A visitor from Open-XY: [the way back](site.md#sent-here-by-open-xy). What the page knows (the dev menu on or seen, the copy done, the
-download, the chosen release) is kept in `sessionStorage` for a reload. **Copy it again** and a later step's **Start
+download, the chosen release, the tutorial's step) is kept in `sessionStorage` for a reload. **Copy it again** and a later step's **Start
 again** go back to step 2, which then begins with COM at power-on; an uninstall starts at step 1. The pure checks: `src/install/checks.ts`.
 
 When the site offers a canary or preview build ([release](release.md#canary-and-preview-builds)), the page shows a

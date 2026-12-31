@@ -30,11 +30,12 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
  * (installed), the Install page shows every step done and the "installed" dialog, whose Manage device leads on. A visitor
- * from another site gets the way back at once when XY Forever was there already, else its update first. */
-export function toManage(found: Client, installed: boolean): void {
-  if (useConnection.getState().client !== found) adopt(found);
+ * from another site gets the way back at once when XY Forever was there already, else its update first. found null: the
+ * OP-XY went away right after the install. */
+export function toManage(found: Client | null, installed: boolean): void {
+  if (found && useConnection.getState().client !== found) adopt(found);
   const sent = sentHere();
-  if (sent && found.info.outdated) navigatePath('/manage');
+  if (sent && found?.info.outdated) navigatePath('/manage');
   else if (installed) useConnection.setState({ installed: true });
   else if (sent) useConnection.setState({ ready: 'found' });
   else navigatePath('/manage');

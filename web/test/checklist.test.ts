@@ -4,12 +4,12 @@
 // skipped write, the dev menu step's 1.2.5 bootloader and blocked MIDI, an older image) and the hand-over. Fakes:
 // test/fake-devices.ts (te-boot MIDI, the dev menu's MTP) and a scripted XY Forever over job.status.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { XyfError } from 'xy-forever';
+import { XyfError, protocol } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { STOCK_121, STOCK_PATH, computerOf, sha256Hex } from '@/install/checks.ts';
 import { ADOPT_DETAIL, ENTRY } from '@/install/finish.ts';
 
-import { FAIL_MS, POLL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
+import { FAIL_MS, GONE_MS, POLL_MS, TUTORIAL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
 import type { InstallDeps, Lease } from '@/install/checklist.ts';
 import type { ReleasePin } from '@/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
@@ -18,6 +18,7 @@ Object.assign(STOCK_121, { bytes: 4096 }); // as install.test.ts: a small stand-
 const IMAGE = Uint8Array.from({ length: 5_000 }, (_, i) => (i * 7) & 0xff);
 const SHA = await sha256Hex(IMAGE);
 const PIN: ReleasePin = { schema: 1, version: '0.2.0', image: SHA.slice(0, 8), sha256: SHA, bytes: IMAGE.length };
+const { TYPE } = protocol;
 const kept = new Map<string, string>();
 vi.stubGlobal('sessionStorage', {
   getItem: (key: string) => kept.get(key) ?? null,
@@ -35,10 +36,25 @@ class Device {
   entry = false;
   image = PIN.image;
   connected = true;
+  /** menu.tutorial's state (null: an XY Forever without the command; 'silent': no answer) and the ends asked for. */
+  tutorial: number | 'silent' | null = null;
+  ends = 0;
   get info() {
-    return { hello: { answers: () => false }, image: this.image, version: '0.2.0' };
+    return {
+      hello: { answers: (type: number) => type === TYPE['menu.tutorial'] && this.tutorial !== null },
+      image: this.image,
+      version: '0.2.0',
+    };
   }
-  async call(): Promise<Record<string, unknown>> {
+  async call(name?: string, request?: { action: number }): Promise<Record<string, unknown>> {
+    if (name === 'menu.tutorial') {
+      if (!this.connected || this.tutorial === 'silent') throw new XyfError('timeout', 'no reply', { command: name });
+      if (request!.action) {
+        this.ends++;
+        this.tutorial = 0;
+      }
+      return { version: 1, state: this.tutorial };
+    }
     if (!this.plan) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
     const [step, steps, label] = this.plan;
     return {
@@ -77,6 +93,7 @@ function setup(more: Partial<InstallDeps> = {}) {
   const usb = new FakeUsb({ [STOCK_PATH]: new Uint8Array(STOCK_121.bytes) }, 64 * 1024 * 1024);
   const device = new Device();
   const handed: boolean[] = [];
+  const gone: boolean[] = []; // handed over without a connection
   let answering = false;
   const lease = (): Lease => ({ client: device as unknown as Client, close: async () => {} });
   const flow = installFlow({
@@ -90,14 +107,17 @@ function setup(more: Partial<InstallDeps> = {}) {
     },
     find: async () => (answering ? lease() : null),
     granted: async () => true,
-    handoff: (_lease, installed) => handed.push(installed),
+    handoff: (found, installed) => {
+      handed.push(installed);
+      gone.push(!found);
+    },
     release: PIN,
     canary: async () => null,
     ...more,
   });
   flow.setShown(true);
   const v = () => flow.view.getState();
-  return { flow, usb, device, handed, v, answer: () => (answering = true) };
+  return { flow, usb, device, handed, gone, v, answer: (on = true) => (answering = on) };
 }
 
 beforeEach(() => {
@@ -398,5 +418,103 @@ describe('the live checklist', () => {
     events.dispatchEvent(new Event('connect'));
     await vi.advanceTimersByTimeAsync(0);
     expect(again.handed).toEqual([false]);
+  });
+});
+
+describe('the tutorial after the install', () => {
+  /** Copied before (kept over a reload), the setup done, the page's first look answered. */
+  async function atStep(tutorial: Device['tutorial'], keep: object = { copied: true }) {
+    kept.set('xyf.install', JSON.stringify(keep));
+    const page = setup();
+    page.device.entry = true;
+    page.device.tutorial = tutorial;
+    page.answer();
+    await vi.advanceTimersByTimeAsync(3000);
+    return page;
+  }
+  const poll = () => vi.advanceTimersByTimeAsync(TUTORIAL_MS);
+
+  it('waits while it is offered and runs, goes on at its last page, and never waits again', async () => {
+    const { v, device, handed, gone } = await atStep(1);
+    expect(v()).toMatchObject({ current: 7, teaches: true, practicing: false });
+    device.tutorial = 2;
+    await poll();
+    expect(v()).toMatchObject({ current: 7, practicing: true });
+    await vi.advanceTimersByTimeAsync(600_000); // whoever walks away finds it there
+    expect(handed).toEqual([]);
+    device.tutorial = 3;
+    await poll();
+    expect([handed, gone, device.ends]).toEqual([[true], [false], 0]);
+    // the page reloaded while somebody runs it from Settings
+    expect((await atStep(2, JSON.parse(kept.get('xyf.install')!))).handed).toEqual([true]);
+  });
+
+  it('goes on once it is skipped on the OP-XY', async () => {
+    const { device, handed } = await atStep(1);
+    device.tutorial = 0;
+    await poll();
+    expect(handed).toEqual([true]);
+  });
+
+  it('Skip ends it on the OP-XY first', async () => {
+    const { flow, device, handed, gone } = await atStep(2);
+    flow.skipTutorial();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([device.ends, handed, gone]).toEqual([1, [true], [false]]);
+  });
+
+  it('shows no step when nothing is offered, or for an XY Forever that does not say', async () => {
+    for (const none of [0, null]) {
+      const { v, handed } = await atStep(none);
+      expect([handed, v().teaches]).toEqual([[true], false]);
+    }
+  });
+
+  it('an OP-XY that had XY Forever already: no step, whoever runs the tutorial', async () => {
+    const page = setup();
+    page.device.entry = true;
+    page.device.tutorial = 2;
+    page.answer();
+    page.flow.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([page.handed, page.v().teaches]).toEqual([[false], true]);
+  });
+
+  it('goes on without the OP-XY once it is unplugged, or gives no answer', async () => {
+    const unplugged = await atStep(1);
+    unplugged.answer(false);
+    unplugged.device.connected = false;
+    await poll();
+    expect([unplugged.handed, unplugged.gone]).toEqual([[true], [true]]);
+    const silent = await atStep(1);
+    silent.device.tutorial = 'silent';
+    await poll();
+    expect(silent.handed).toEqual([]); // one lost reply is nothing
+    await vi.advanceTimersByTimeAsync(GONE_MS);
+    expect(silent.handed).toEqual([true]);
+  });
+
+  it('a reload comes back to it: the OP-XY there still, or gone, or skipped before it is found', async () => {
+    const before = await atStep(1);
+    before.flow.setShown(false);
+    await poll();
+    const keep = JSON.parse(kept.get('xyf.install')!);
+    const again = setup();
+    expect(again.v()).toMatchObject({ current: 7, teaches: true });
+    const found = await atStep(2, keep);
+    expect([found.handed, found.v().current, found.v().practicing]).toEqual([[], 7, true]);
+    found.flow.setShown(false);
+    kept.set('xyf.install', JSON.stringify(keep));
+    const gone = setup();
+    await vi.advanceTimersByTimeAsync(GONE_MS - 2000);
+    expect(gone.handed).toEqual([]);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect([gone.handed, gone.gone]).toEqual([[true], [true]]);
+    kept.set('xyf.install', JSON.stringify(keep));
+    const skipped = setup();
+    await vi.advanceTimersByTimeAsync(0);
+    skipped.flow.skipTutorial();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(skipped.handed).toEqual([true]);
   });
 });

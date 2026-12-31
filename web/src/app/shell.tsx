@@ -234,7 +234,7 @@ function DisconnectButton() {
 }
 
 /** Once, after the Install page hands over: how to open the menu later, and how to manage it from here, or for a visitor
- * from another site the way back there (also once the OP-XY went away). */
+ * from another site the way back there. Also once the OP-XY went away. */
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
   const client = useConnection((s) => s.client);
@@ -251,7 +251,7 @@ function InstalledDialog() {
     openManage();
   };
   return (
-    <Dialog open={installed && (!!client || !!from)} onOpenChange={(open) => !open && !uploading && close()}>
+    <Dialog open={installed} onOpenChange={(open) => !open && !uploading && close()}>
       <DialogContent
         data-testid="installed"
         aria-describedby={undefined}
@@ -260,7 +260,13 @@ function InstalledDialog() {
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <div className="flex flex-col gap-3">
           <p className="m-0">
-            {from ? `Next, install ${from.name}.` : 'You’re all set.'} Leave your <OpXy /> on and connected.
+            {from ? `Next, install ${from.name}.` : 'You’re all set.'}
+            {client && (
+              <>
+                {' '}
+                Leave your <OpXy /> on and connected.
+              </>
+            )}
           </p>
           <p className="m-0 text-muted-foreground">
             Next time you want the XY Forever menu, hold <PlayKey /> while you switch it on.
@@ -274,7 +280,13 @@ function InstalledDialog() {
         ) : (
           <div className={cn('flex flex-wrap justify-end gap-2', from && 'max-sm:flex-col')}>
             <Button variant={from ? 'outline' : 'default'} onClick={close}>
-              {from ? 'Manage device with XY Forever' : check.isFetching ? 'Skip for now' : 'Manage device'}
+              {!client
+                ? 'Close'
+                : from
+                  ? 'Manage device with XY Forever'
+                  : check.isFetching
+                    ? 'Skip for now'
+                    : 'Manage device'}
             </Button>
             <LeaveButton />
           </div>
