@@ -36,7 +36,7 @@ enum SaveStage : uint32_t {
     sv_test_mods // the mods swapped for those of the build tried once, or back
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
-// record step (length bytes in io.buffer).
+// record step (length bytes in the document buffer).
 struct Save {
     uint32_t stage, job, serial, why, ops, length, adopted, looked, failed;
     // the first start's previous OS (0 not looked at, 1 its job runs, 2 added, 3 none) and what it found (0 not
@@ -82,7 +82,6 @@ Save sv XYF_DATA = {};
 m::Progress run XYF_DATA = {}; // the progress screen
 char label[48] XYF_DATA = {};
 #include "mods_packs.ipp" // the saved pack inputs
-xpk::Actual pk_actual XYF_DATA = {}; // the packs on the device (the plan's scan)
 xpk::Plan pk_plan XYF_DATA = {};
 uint32_t pk_ms[xpk::max_steps] XYF_DATA = {}; // each pack step's expected time (step_times.hpp)
 uint32_t plan_ms XYF_DATA = 0; // and the whole plan's
@@ -337,7 +336,7 @@ bool recovery_due(const char* base) {
 bool setup_due() {
     uint32_t bytes = 0;
     if (read_text(xc::setup_path, bytes) || (io.why == xyf::usbp::s_not_found && read_text(xc::setup_old, bytes)))
-        return xc::setup_running(io.buffer, bytes);
+        return xc::setup_running(buffers().document, bytes);
     return io.why == xyf::usbp::s_not_found && rec.state != xg::present && !config_startup();
 }
 // Before the first firmware import: the factory files saved as they are (factory_adopt.ipp), once OP-XY 1.2.1's content
@@ -477,6 +476,7 @@ uint32_t check() {
 bool worth(uint32_t steps, uint32_t ops) { return steps || (ops & xc::op_switch); }
 // The pack a plan step is for. A firmware's (a library row) is built in own from the catalog.
 const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
+    auto& pk_actual = buffers().pk_actual;
     if (xpk::is_inbox(s)) return pk_actual.firmware[s.pack - xpk::inbox_first];
     if (!xpk::is_firmware(s)) return pk_actual.packs[s.pack];
     own.kind = xpk::k_library;
@@ -500,6 +500,7 @@ uint32_t free_first() {
 }
 // why_import: a plan of one step, the target's upload; the second after factory_save's.
 uint32_t import_scan() {
+    auto& pk_actual = buffers().pk_actual;
     pk_plan.count = 0;
     for (uint32_t i = 0; i != pk_actual.firmware_count && !pk_plan.count; ++i)
         if (xg::same(pk_actual.firmware[i].source, sv.target)) xpk::add(pk_plan, xpk::op_import, xpk::inbox_first + i);
@@ -520,6 +521,7 @@ uint32_t import_scan() {
     return 1;
 }
 uint32_t pack_scan_step() {
+    auto& pk_actual = buffers().pk_actual;
     if (run.cancel) return stopped();
     if (usb_menu::page_claim()) return moved(false);
     // refused before any step: the packs to unpack do not fit (the Sound packs page's figure, once it knows the
@@ -574,7 +576,7 @@ uint32_t pack_scan_step() {
             pack_edit(pe_rename, p.id, p.source);
     }
     // a delete ended between its two renames: the folder is gone, the records still keep its blobs
-    each_name("deleted", [](const char* id) {
+    each_name("deleted", [&pk_actual](const char* id) {
         if (index_of(id) != ~0u || xpk::names_one(pk_actual, id)) return;
         if (pk_actual.count == xpk::max_packs || !usb_menu::pack_records_left(id)) return;
         xpk::Pack& p = pk_actual.packs[pk_actual.count++];
@@ -585,7 +587,7 @@ uint32_t pack_scan_step() {
     });
     // a name turned on or off that names no pack on the device (a .tfw removed as a duplicate before its name
     // became its pack's, a folder deleted by hand) is forgotten: the record then names only packs.
-    const auto forget = [](const char* name) {
+    const auto forget = [&pk_actual](const char* name) {
         if (!xpk::names_one(pk_actual, name)) pack_edit(pe_forget, name);
     };
     each_name("packs", forget);
@@ -734,6 +736,7 @@ uint32_t pack_scan_step() {
 // the step's label (pk_label, the screen's heading): the pack's name as the Sound packs page shows it (usb_menu
 // pack_title: a .tfw's once the page has read it), else "a sound pack" (xpk::label: also where it would be cut).
 void pack_heading(const xpk::Step& step) {
+    auto& pk_actual = buffers().pk_actual;
     char known[32];
     if (xpk::is_inbox(step)) {
         const uint32_t row = index_of(pk_actual.firmware[step.pack - xpk::inbox_first].source);
@@ -750,7 +753,7 @@ void pack_heading(const xpk::Step& step) {
 }
 // The step deletes an upload, not a pack's folder or a firmware.
 bool in_inbox(const xpk::Step& s) {
-    return xpk::is_inbox(s) || (!xpk::is_firmware(s) && pk_actual.packs[s.pack].kind == xpk::k_archive);
+    return xpk::is_inbox(s) || (!xpk::is_firmware(s) && buffers().pk_actual.packs[s.pack].kind == xpk::k_archive);
 }
 uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
@@ -865,7 +868,7 @@ uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     namespace P = xyf::usbp;
     if (step.op != xpk::op_import || !xpk::is_inbox(step) || status == P::s_cancelled || status == P::s_link)
         return ~0u;
-    const xpk::Pack& upload = pk_actual.firmware[step.pack - xpk::inbox_first];
+    const xpk::Pack& upload = buffers().pk_actual.firmware[step.pack - xpk::inbox_first];
     const uint32_t row = index_of(upload.source);
     const char* const pick = sv.why == why_import ? config_startup() : sv.target;
     const bool pending = row != ~0u && (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
@@ -1124,7 +1127,7 @@ uint32_t content_setting() {
     }
     return fail_code(v.error, "Can't save OP-XY 1.2.1's content list.");
 }
-// The record the plan writes, into io.buffer (sv.length bytes; 0: fail said why): the base, and the pack inputs.
+// The record the plan writes, into the document buffer (sv.length bytes; 0: fail said why): the base, and the pack inputs.
 uint32_t compose() {
     xg::Record r; // field by field: a struct copy is a memcpy call on Blackfin
     xg::clear(r, xg::present);
@@ -1166,7 +1169,7 @@ uint32_t packs_pick(bool now) {
     copy(r.base, startup_next[0] ? startup_next : have ? rec.base : base, sizeof(r.base));
     const uint32_t length = encode_config(r);
     if (!length) return pack_write_failed();
-    const uint32_t stored = usb_menu::config_store(reinterpret_cast<const char*>(io.buffer), length, "");
+    const uint32_t stored = usb_menu::config_store(reinterpret_cast<const char*>(buffers().document), length, "");
     if (stored == xyf::usbp::s_busy) return 1;
     if (stored != s_ok) return pack_write_failed();
     usb_menu::JobView v;
@@ -1431,7 +1434,7 @@ uint32_t converge_follow() {
             sv.stage = sv.why != why_once ? sv_mark : sv.marked ? sv_once_mark : sv_boot;
             return 1;
         }
-        if (usb_menu::config_store(reinterpret_cast<const char*>(io.buffer), sv.length, sv.target) != s_ok)
+        if (usb_menu::config_store(reinterpret_cast<const char*>(buffers().document), sv.length, sv.target) != s_ok)
             return fail("Storage is busy: try again.");
         plan_step("Saving settings", xyf::step_times::record_ms);
         run.save_stage = 2;

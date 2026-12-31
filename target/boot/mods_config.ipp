@@ -57,11 +57,11 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
     return s_ok;
 }
 
-// The record's JSON (its mod fields, from when mods were built, written empty) with the pack inputs, into io.buffer: bytes, 0
-// when it does not fit.
+// Encode the saved inputs into the document buffer. Return zero if the record does not fit.
 uint32_t encode_config(const xg::Record& record) {
-    const json::Config fields = {record.base, "",      "",        false,          false,           false,
-                                 "",          nullptr, pack_view, pack_deleted(), pack_off_list(), switches_view};
+    auto& b = buffers();
+    const json::Config fields = {record.base, "",      "",          false,          false,           false,
+                                 "",          nullptr, b.pack_view, pack_deleted(), pack_off_list(), b.switches_view};
     auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
     char* const raw = reinterpret_cast<char*>(work.raw);
     uint32_t n = 0;
@@ -69,6 +69,6 @@ uint32_t encode_config(const xg::Record& record) {
     if (json::config_document(fields, raw, sizeof(work.raw), n) != json::ok) return 0;
     if (json::config_read(json::parse(raw, n, work.json, json::config_schema), check) != json::ok) return 0;
     // Convergence keeps the prepared record here while the content job owns the shared workspace.
-    for (uint32_t i = 0; i != n; ++i) io.buffer[i] = work.raw[i];
+    for (uint32_t i = 0; i != n; ++i) b.document[i] = work.raw[i];
     return n;
 }

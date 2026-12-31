@@ -1,12 +1,12 @@
 // Part of mods_save.ipp (in mods_io.cpp's anonymous namespace): the changes list (changes.hpp).
 namespace xch = xyf::changes;
-xch::List changes_list XYF_DATA = {};
 xpk::Plan ch_plan XYF_DATA = {};
 char undo_line[64] XYF_DATA = {};
 uint32_t changes_sum XYF_DATA = 0; // the list the menu last showed (menu_state)
 // The Changes list and the boot plan use the same saved packs. The boot plan also passes the firmware
 // deletions and resumes interrupted deletes. True if the record has marks or an off list to clear afterwards.
 bool saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan, uint32_t firmware = 0, bool resume = false) {
+    auto& pack_next = buffers().pack_next;
     plan.count = 0;
     if (a.overflow) return false;
     uint32_t on_n = 0, marks_n = 0;
@@ -63,7 +63,7 @@ uint32_t pick_planned(const xc::Inputs& in, const xc::Actual& act, bool read, ui
 // (converge.hpp; a firmware pick not written yet counted as written: pick_planned), what the other changes' row
 // stands for.
 void changes_compute(const char* base, uint32_t ops) {
-    xch::List& l = changes_list;
+    xch::List& l = buffers().changes_list;
     xch::clear(l);
     const char* const* names = 0;
     const xpk::Actual* a = usb_menu::content_packs(names);

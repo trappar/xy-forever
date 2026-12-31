@@ -3,6 +3,9 @@
 #ifndef XYF_USB_MENU_SERVICE_HPP
 #define XYF_USB_MENU_SERVICE_HPP
 #include "menu/usb_menu.hpp"
+namespace xy_forever { namespace mods_io {
+struct Buffers;
+}}
 namespace xy_forever { namespace usb_menu {
 #if defined(__bfin__) || defined(XYF_SIM)
 uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOOT
@@ -128,6 +131,7 @@ bool page_held();
 bool page_finishing();
 // One turn of scratch for the menu's record reader (config.json), after page_busy() clears.
 void* mods_metadata_work();
+mods_io::Buffers& init_mods_buffers();
 static const uint32_t mods_metadata_bytes = 0x10000u;
 // No whole version is left on the flash (an install or uninstall that replaced it did not check): no restart and no OS
 // start until one checks. 0: one is there; else the status that says which to repeat, and its line, which every page

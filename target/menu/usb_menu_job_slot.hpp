@@ -103,6 +103,7 @@ struct JobSlot {
     Sweep leftovers;
     // Persistent across jobs. The Sound packs page shows one scan while the other fills.
     xpk::Actual pack_lists[2];
+    mods_io::Buffers mods; // stays separate from both scans, also while a job owns the work region
 };
 extern volatile U32 job_state;
 extern volatile U32 job_counter;

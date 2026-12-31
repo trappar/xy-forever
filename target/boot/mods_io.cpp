@@ -33,9 +33,13 @@ struct Io {
     config_io::Scan config_scan;
     const char* config_error;
     char path[240];
-    uint8_t buffer[xyf_core::json::document_bytes];
 };
 Io io XYF_DATA = {};
+Buffers& buffers() {
+    static Buffers* pages XYF_DATA = nullptr;
+    if (!pages) pages = &usb_menu::init_mods_buffers();
+    return *pages;
+}
 
 // The cycle counter in 1024-cycle units (390.625 per ms; ms only for the longest-pass record).
 using xyf::clock::cycles_div1024;
@@ -79,10 +83,11 @@ bool present(const char* path) {              // one stat; io.why set when A did
     io.why = s_ok;
     return r.value == 0;
 }
-// The whole small file into io.buffer (all of it: Open-XY 0.0.8's base services.txt is 3.3 KB).
+// The whole small file into the document buffer (all of it: Open-XY 0.0.8's base services.txt is 3.3 KB).
 bool read_text(const char* path, uint32_t& bytes) {
+    auto& document = buffers().document;
     bytes = 0;
-    io.why = fc::read_file(path, 0, false, io.buffer, sizeof(io.buffer), bytes, usb_menu::page_mount());
+    io.why = fc::read_file(path, 0, false, document, sizeof(document), bytes, usb_menu::page_mount());
     return io.why == s_ok;
 }
 #include "mods_metadata.ipp"
@@ -111,9 +116,10 @@ bool marks_wait() {
     pack_value("deleted", n);
     return n != 0;
 }
-const char* mod_switches() { return switches_view; }
+const char* mod_switches() { return buffers().switches_view; }
 bool mod_switches_known() { return switches_known; }
 bool mod_switches_save(const char* text) {
+    auto& switches_view = buffers().switches_view;
     if (xg::same(text, switches_view)) return true;
     if (!switches_known || rec.state == xg::failed) return false;
     copy(switches_view, text, sizeof(switches_view));
@@ -226,6 +232,7 @@ uint32_t longest_ms() { return io.longest; }
 
 static bool packs_unread XYF_DATA = false; // as of menu_state's last pass
 bool menu_state(xyf::menu::State& a) {
+    auto& changes_list = buffers().changes_list;
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const bool have = rec.state == xg::present;
     // The plan of the saved inputs (converge.hpp) as far as the catalog tells.
@@ -569,6 +576,7 @@ const char* base_mark(uint32_t index) {
 }
 
 uint32_t pack_save(uint32_t what, const char* name, bool found) {
+    auto& pk_actual = buffers().pk_actual;
     uint32_t n = 0;
     while (name[n] && n != 64) ++n;
     bool valid = n && n < 64 && name[n - 1] != '.' && name[n - 1] != ' ';
@@ -602,6 +610,7 @@ uint32_t pack_save(uint32_t what, const char* name, bool found) {
 }
 
 const char* undo_all(bool& done) {
+    auto& changes_list = buffers().changes_list;
     const char* why = 0;
     done = false;
     for (uint32_t i = changes_list.count; i--;) { // the startup firmware last: a delete mark on the earlier one first
@@ -615,7 +624,7 @@ const char* undo_all(bool& done) {
 }
 
 const char* undo_change(uint32_t row, bool& done, bool all) {
-    const xch::List& l = changes_list;
+    const xch::List& l = buffers().changes_list;
     done = false;
     if (row >= l.count || sv.stage != sv_idle) return 0;
     const xch::Row r = l.rows[row];
@@ -666,6 +675,7 @@ const char* undo_change(uint32_t row, bool& done, bool all) {
 }
 
 bool pack_changing(uint32_t index) {
+    auto& changes_list = buffers().changes_list;
     return xch::find(changes_list, xch::k_pack, index) || xch::find(changes_list, xch::k_delete, index);
 }
 

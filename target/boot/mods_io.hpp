@@ -4,12 +4,24 @@
 #include "ui/mods.hpp"
 #include "ui/menu.hpp"
 #include "content/pack_plan.hpp"
+#include "boot/changes.hpp"
+#include "content/open_xy_mods.hpp"
+#include "../../native/json.hpp"
 // Processor B's menu state: the saved configuration (config.hpp), the converge sequence (converge.hpp) and the
 // changes list (changes.hpp). It reads through B's timed file client (one bounded request per step) and writes
 // nothing itself: every write is a job's (the content switch, the config job's config.json).
 namespace xy_forever { namespace mods_io {
 static const uint32_t redraw_ms = 150, quiet_ms = 1000;
 #if defined(__bfin__) || defined(XYF_SIM)
+// These must survive the jobs that apply the changes. B keeps them in the persistent job slot.
+static const uint32_t pack_view_bytes = 1024;
+struct Buffers {
+    uint8_t document[xyf_core::json::document_bytes];
+    xyf::packs::Actual pk_actual;
+    xyf::changes::List changes_list;
+    char pack_view[pack_view_bytes], pack_next[pack_view_bytes], pack_marks[pack_view_bytes];
+    char switches_view[xyf::open_xy::switches_bytes];
+};
 // One slice of the work, every menu-loop pass: the converge sequence's step, the record's read, a pack change's write.
 // Nonzero: draw again (the progress screen changed; the progress screen's motion is key_ui's, at its pace).
 uint32_t pump();

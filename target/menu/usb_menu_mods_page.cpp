@@ -31,6 +31,10 @@ bool page_finishing() {
                        (false XYF_OR_MTP_BUSY);
     return page_busy() && !other && (job_state != job_busy || job_kind == 2);
 }
+mods_io::Buffers& init_mods_buffers() {
+    // SDRAM survives a warm restart. Clear once per boot, even when the first use comes from USB.
+    return *new (&slot().mods) mods_io::Buffers{};
+}
 void* mods_metadata_work() {
     stop_idle_gc(); // its scratch is the collector's index
     return XYF_PTR(void*, job_work_end - mods_metadata_bytes);
