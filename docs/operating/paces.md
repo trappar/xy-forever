@@ -27,6 +27,12 @@ What it records:
 (frames, passes, the worst bucket of each, new hitches). Reading it is a diag.status call: about 2.5 KB a read.
 On a build without it, both say so ("frame log not in this build") and paces stops before changing anything.
 
+**Moving screens without waiting for them:** injected keys no real key has (`diag.key` 0 to 5) show "almost there" (1),
+"checking storage" (2), or the screen saver after 3 s idle (3); with 4 nothing moves by itself, to time work without any
+animation, and with 5 everything moves at full pace whatever runs; 0 goes back to the menu and the product's pace. Each
+starts the longest and shortest drawing, sending and waiting times afresh. m2 held on Uninstall does nothing at its
+end in this build, so its bar can be measured.
+
 ## Paces: every operation timed
 
 `scripts/device/paces.py` drives each operation with no hands and reads the frame log around it: per operation its

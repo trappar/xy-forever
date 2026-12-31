@@ -166,19 +166,23 @@ XYF_SHARED_CONST char note_failed[] = "Settings not saved: change the value agai
 XYF_SHARED_CONST char note_link[] = "Settings not saved: storage doesn't answer.";
 
 // The question (usb_menu_entry.cpp): "Let this computer control your OP-XY?"; m4 = yes,
-// m1 = no, with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
+// m1 = no, with no time limit. No key counts until the question is on the display (gate_shown): one that comes before was
+// meant for the page still there. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
 // host can never answer for the user.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // menu.hpp Key (key_track1, key_track1 + 3)
 // the question's texts: only what the answer needs (Settings turns the question off)
 XYF_SHARED_CONST char ask_title[] = "Let this computer control your OP-XY?",
                       ask_line[] = "It can change everything in this menu until you unplug it.", ask_no[] = "refuse",
                       ask_yes[] = "allow";
-enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4 };
+enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4, unseen = 5 };
 struct Gate {
     uint32_t state;
 };
 static inline void gate_clear(Gate& g) { g.state = idle; }
-static inline void gate_open(Gate& g) { g.state = pending; }
+static inline void gate_open(Gate& g) { g.state = unseen; }
+static inline void gate_shown(Gate& g) {
+    if (g.state == unseen) g.state = pending;
+}
 static inline void gate_key(Gate& g, uint32_t key, uint32_t pressed, bool injected) {
     if (g.state != pending || injected || !pressed) return;
     if (key == key_m4) g.state = yes;

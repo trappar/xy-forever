@@ -71,10 +71,10 @@ void held_step(Result& r) {
                      app.screen != xyf::menu::Screen::uninstall || !app.can_uninstall()))
         end_hold();
     {
+        const bool begins = app.hold && !app.hold_timed;
         const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
-        if (held != xyf::menu::Action::none)
-            XYF_SIM_LOG("menu: hold %u of %u%s at %u ms", app.hold_fill, xyf::menu::hold_steps,
-                        app.hold ? "" : ", done", ms_since(r.start_cycles));
+        if (begins || held != xyf::menu::Action::none)
+            XYF_SIM_LOG("menu: hold %s at %u ms", begins ? "begins" : "done", ms_since(r.start_cycles));
         if (held == xyf::menu::Action::uninstall) app_action = uint32_t(held);
         else if (held != xyf::menu::Action::none) dirty = 1;
     }
@@ -151,7 +151,6 @@ void jobs_step(Menu& m) {
             dirty = 1;
         }
     if (xy_forever::mods_io::menu_state(app)) dirty = 1; // pending, the first row
-    if (moving_frame_due()) dirty = 1;
     XYF_LAP(lap_mods_pump);
     uint32_t kind = 0;
     if (const char* line = xy_forever::usb_menu::content_line(kind)) {
@@ -183,7 +182,7 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
             xy_forever::usb_menu::settings_now();
             return pass_next;
         }
-        present(); // the progress screen's last frame (the plan done: every dot lit) first
+        present(must); // the progress screen's last frame (the plan done: every dot lit) first
         set_leaving(true); // then nothing more (the menu log's write waits draw no frame)
         const uint32_t once = xy_forever::mods_io::converge_entry(); // a boot once
         xy_forever::mods_io::converge_done();
@@ -364,19 +363,24 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
 }
 
 // the saver's start, frames and end; while it has the screen, nothing else redraws (one full redraw on the
-// wake shows the menu as it is then).
-void saver_step() {
+// wake shows the menu as it is then). True: its next frame.
+bool saver_step() {
     // A screen that stays, USB work, a boot plan or a content change: it ends, idle starts again.
     const bool build = xy_forever::usb_menu::page_busy() || xy_forever::mods_io::converging() ||
                        xy_forever::mods_io::page_waits(); // (and the first start's setup, to its last page)
     xyf::saver::warn(saver, xyf::battery::warning() != 0);
-    const bool frame =
-        xyf::saver::pass(saver, xyf::clock::ms(), xyf::settings::saver_ms(xy_forever::usb_menu::settings().saver),
-                         xyf::saver::holds(app, xy_forever::usb_menu::trust_prompt()) || build ||
-                             xy_forever::usb_menu::host_activity() != 0 || xy_forever::usb_menu::host_requested());
+    const uint32_t steps =
+        saver.on && frame_due(xyf::motion::full, true) ? xyf::motion::ticks(cycles_div1024() - presented_at) : 0;
+    const bool frame = xyf::saver::pass(
+        saver, xyf::clock::ms(),
+        measured == 3 ? measured_saver_ms : xyf::settings::saver_ms(xy_forever::usb_menu::settings().saver),
+        xyf::saver::holds(app, xy_forever::usb_menu::trust_prompt()) || build ||
+            xy_forever::usb_menu::host_activity() != 0 || xy_forever::usb_menu::host_requested(),
+        steps);
     XYF_SIM_ONLY(saver_pass());
-    if (saver.on) dirty = frame;
+    if (saver.on) dirty = 0;
     else if (frame) dirty = 1;
+    return saver.on && frame;
 }
 
 // home's passing line (pass_line) goes passing_ms after it is first drawn, drawn once more.
@@ -445,14 +449,14 @@ bool menu_pass(Result& r, Menu& m) {
         if (const Pass p = action_step(r, m, lost, action)) return p == pass_next;
     XYF_LAP(lap_action);
     if (usb_view_changed()) dirty = 1; // the USB mark, the activity line or the About page's image changed
-    saver_step();
+    const bool saves = saver_step();
     XYF_LAP(lap_saver);
     passing_step(r, m);
     if (dirty || redraw_owed) {
         dirty = redraw_owed = 0;
         app.line_runs = m.status_runs;
         show(0, m.status);
-    }
+    } else if (saves || moving_frame_due(!xy_forever::xyf_boot::link_idle())) present(moves);
     XYF_LAP(lap_present);
     // after a failed check the menu waits for a choice (never the broken default).
     // The boot menu never times out.
@@ -475,41 +479,46 @@ void run_menu(Result& r) {
 // a menu pass's keys and frame from inside a long wait (Where::wait) or a job's own long work (the pack import's
 // checkpoint). Keys: read every wait_keys_ms, as a quick menu loop pass reads them, and applied to what the menu shows
 // as the loop applies them (the menu's state only: a pick or an action a key asks for is the loop's, after the wait).
-// Then a frame when that changed the screen, or a plan's progress screen's next one is due (frame_ms). So a key shows
+// Then a frame when that changed the screen, or a plan's progress screen's next one is due (moving_pace). So a key shows
 // at once, and a plan's bar moves, while B waits on storage or works. Only while the menu loop has the screen, never
 // from an interrupt, inside a frame, inside a key's handling or inside itself.
-const uint32_t wait_keys_ms = 16;
-volatile uint32_t wait_pass XYF_DATA = 0;
+// It looks whether there is something to do every 2 ms, so that asking costs the work nothing either.
+const uint32_t wait_keys_ms = 16, look_units = 780;
+uint32_t looked_at XYF_DATA = 0;
 }
 namespace xy_forever { namespace key_ui {
-void job_frame() {
-    if (!where_screen || presenting || key_polling || wait_pass || in_interrupt()) return;
+void job_frame(bool waits) {
+    const uint32_t t = cycles_div1024(); // (nothing else first: a tight loop calls this at every turn)
+    if (t - looked_at < look_units || !where_screen || presenting || key_polling || wait_pass || in_interrupt()) return;
+    looked_at = t;
     wait_pass = 1;
     if (menu_screen && ms_since(keys_at) >= wait_keys_ms) {
         read_keys();
         turn_knobs(ms_since(result.start_cycles));
         if (xyf::key_repeat::due(held, ms_since(result.start_cycles))) dispatch(held.key, 1);
     }
-    const bool moving = moving_frame_due();
+    const bool moving = moving_frame_due(waits);
     const bool pulsing = menu_screen && xy_forever::usb_menu::host_marks() != usb_drawn; // a host's write advances
     const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
     if (dirty) { // the loop's pass still draws its own state at its end (its status line may have changed meanwhile)
         dirty = 0;
         redraw_owed = 1;
-        present();
-    } else if (!still && (moving || pulsing)) present();
+        present(changed);
+    } else if (!still && (moving || pulsing)) present(pulsing ? changed : moves);
     wait_pass = 0;
 }
 void checking_wait(uint32_t ms) {
     if (ms < checking_ms || where_screen || !display_checked()) return;
-    const uint32_t step = 1 + ((ms - checking_ms) >> 8);
-    if (step == checking_step) return;
-    checking_step = step;
-    show(5, "");
+    if (checking_for && !frame_due(xyf::motion::full, true)) return;
+    const bool first = !checking_for;
+    checking_for = 1 + ms - checking_ms;
+    if (first) show(5, "");
+    else present(moves);
 }
+bool checking_shows() { return checking_for != 0; }
 void checking_done(bool boots) {
-    if (!checking_step) return;
-    checking_step = 0;
+    if (!checking_for) return;
+    checking_for = 0;
     if (!boots) return; // the menu's first frame, or a fault's, replaces it
     show(2, " ");
     display_finish(); // as the menu leaves the display for the OS
@@ -537,10 +546,10 @@ void refresh_catalog() {
 }
 void host_view() {
     if (saver.on) return; // the wake redraws
-    if (menu_screen && usb_view_changed()) present();
+    if (menu_screen && usb_view_changed()) present(changed);
 }
 void job_view() {
-    if (menu_screen && !saver.on) present();
+    if (menu_screen && !saver.on) present(changed);
 }
 }}
 namespace {

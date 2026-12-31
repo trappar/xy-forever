@@ -604,10 +604,10 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
         lib.mods_plan(plan, 3 if plan else 0)
         lib.mods_progress(3000)
         mods_save(name)
-    lib.mods_progress(3600)  # the dot at the position blinks: its other phase 0.5 s on
+    lib.mods_progress(3600)  # the dot at the position pulses: at its darkest
     lib.mods_draw(fb)
-    lib.mods_progress(4200)
-    lib.mods_update(fb)
+    lib.mods_progress(3600 + 256 + 512)
+    lib.mods_frame(fb)
     keep('progress-4-step-2-of-3-blink.png')
     lib.mods_reset()
     lib.mods_saving(0, 0, 0)
@@ -709,9 +709,9 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     keep('starting.png')
     lib.ui_render_starting(fb, b'OP-XY 1.2.6', b'Open-XY 0.0.9')
     keep('starting-once.png')
-    lib.ui_render_checking(fb, 52)
+    lib.ui_render_checking(fb, 52 * 256)
     keep('checking-storage.png')
-    lib.ui_render_waiting(fb, 52)
+    lib.ui_render_waiting(fb, 1800)
     keep('waiting-for-the-page.png')
     lib.ui_render_ask(fb)
     keep('ask.png')
@@ -732,7 +732,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     ):
         lib.ui_render_crash(fb, cause, at, caller, where)
         keep(f'crash{name}.png')
-    for name, frames, warns in ('1-start', 0, False), ('2-later', 450, False), ('3-powering', 450, True):
+    for name, frames, warns in ('1-start', 0, False), ('2-later', 900, False), ('3-powering', 900, True):
         lib.ui_render_saver(fb, frames, 0, warns)
         keep(f'saver-{name}.png')
     # The marks: the battery (charging, full, low), USB and MTP, SHIFT; the OP-XY charging the computer.

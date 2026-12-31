@@ -17,6 +17,7 @@
 #include "ui/battery.hpp"
 #include "ui/knob_input.hpp"
 #include "ui/saver.hpp"
+#include "ui/motion.hpp"
 #include "ui/screen.hpp"
 #include "ui/pages.hpp"
 #include "menu/usb_menu.hpp"
@@ -39,6 +40,9 @@ uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1
 uint32_t device_ms() { return uint32_t(xyf_sim::device_cycles() / 400000u); } // the log's times (advance included)
 bool in_interrupt() { return false; } // device code runs in no interrupt here
 void poll_keys();
+bool dma_runs() { return false; } // no display
+enum Picture { moves, changed, must };
+void present(Picture picture);
 void saver_key(uint32_t key);
 void log_progress();
 void log_key(xyf::menu::Action action);
@@ -154,13 +158,15 @@ const char* ui_status = " ";
 uint32_t battery_logged = 0;
 bool usb_seen = false, usb_hollow = false, mtp_hollow = false;
 const char* image_logged = 0;
-Shown status_line, bar_shown, picks_shown, shift_shown;
+Shown status_line, bar_shown, picks_shown, shift_shown, dot_pace;
 // A progress screen's frame: the plan's step, the dots lit and the count, as draw_progress takes them.
 void log_bar_frame(const xyf::mods::Progress& r) {
     char line[160];
     snprintf(line, sizeof(line), "bar shown: step=%u dots=%u done=%u total=%u title=%s", r.plan_now, plan_dots(r),
              r.job_done, r.job_total, r.title ? r.title : "");
     bar_shown.log(line);
+    xyf::motion::head_for(progress_way, plan_dots(r) << 8, r.ms, false); // as draw_progress: the dot's way there
+    if (moving_pace() == xyf::motion::work) dot_pace.log("progress: the dot moves");
 }
 // A menu frame: home's firmware, or the selected setting's value.
 void log_picks_frame() {
@@ -179,12 +185,14 @@ void log_picks_frame() {
                                        "held");
     shift_shown.log(line);
 }
-void present() {
+void present(Picture picture) {
     xyf::screen::Facts f = screen_facts();
     f.starting = ui_screen == 2;
-    f.checking = ui_screen == 5;
+    f.checking = f.checking || ui_screen == 5;
     const xyf::screen::Kind kind = xyf::screen::kind(f); // held: no frame, the screen stays as it is
     if (kind == xyf::screen::held) return;
+    if (picture == changed && !(kind == xyf::screen::ask && xy_forever::usb_menu::question_unseen()) && !change_due())
+        return owe_picture();
     presenting = 1;
     if (kind != drawn) xyf_sim::log("frame: %s at %u ms", xyf::screen::names[kind], device_ms());
     drawn = kind;
@@ -232,11 +240,13 @@ void present() {
     }
     image_drawn = U::image_label();
     trust_drawn = U::trust_prompt();
+    if (kind == xyf::screen::ask) U::question_seen();
     if (kind == xyf::screen::menu && xyf::menu::about_shown(app) && image_drawn != image_logged)
         xyf_sim::log("menu: info image: %s at %u ms", image_drawn, device_ms());
     image_logged = kind == xyf::screen::menu && xyf::menu::about_shown(app) ? image_drawn : 0;
     presented_at = cycles_div1024();
     presenting = 0;
+    picture_paid(0, false); // (nothing is drawn here: tests/native/present_test.cpp has pictures that take time)
 }
 // home's status line ("menu: line: ...") as the menu sets it: logged where a frame takes it.
 void show(uint32_t screen, const char* status) {
@@ -245,7 +255,7 @@ void show(uint32_t screen, const char* status) {
     if (screen == 0) status_line.log(line);
     ui_screen = screen;
     ui_status = status;
-    present();
+    present(screen ? must : changed);
 }
 
 // ---- the end of a pass: the menu's state, logged as it changes; the pause ---------------------------------------------
@@ -361,7 +371,7 @@ uint64_t due_cycles(uint32_t ms) {
     return units <= since ? now : ((now >> 10) + (units - since)) << 10;
 }
 // The end of a pass (key_ui_menu.ipp): its state logged, then B waits for USB data or its next timer (a held key's next
-// repeat, home's passing line, the m2 hold's next step): the clock's steps stop there (host/sim/clock.cpp).
+// repeat, home's passing line, the m2 hold's end): the clock's steps stop there (host/sim/clock.cpp).
 void pass_pause(bool) {
     log_menu();
     uint32_t due = held.key != xyf::key_repeat::none ? held.due_ms : 0;
@@ -376,7 +386,12 @@ void display_finish() {}
 }
 
 namespace xy_forever { namespace key_ui {
+uint32_t frame_shown() { return xyf_sim::r32(0x8803dc58u); } // one framebuffer here
 void crash_disarm() {} // no vector: the screen is not hosted
+#if defined(XYF_FRAME_LOG)
+void frame_lap(uint32_t) {}
+void frame_log_mark(FrameMark) {}
+#endif
 #if defined(XYF_CRASH_TRIGGER)
 bool crash_armed_now() { return where_screen != 0; } // as key_ui: armed while the menu has the screen
 void crash_fault(uint32_t kind) { // no exception vector here: B stops answering

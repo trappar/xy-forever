@@ -7,7 +7,7 @@ namespace {
 using namespace gfx;
 // The progress screen (the "E · Dots" design: one layout for every plan, the uninstall's too): the frame's
 // header (what runs, the marks at the top right as on every page), a grid of dots for the whole plan
-// (plan_bar: the dots before its position lit, the one at it orange and blinking, so a frozen screen shows), under it
+// (plan_bar: the dots before its position lit, the one at it orange and pulsing, so a frozen screen shows), under it
 // at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." or
 // "12 of ..." until its total is known), at the left "step n of N" (when the plan has more than one step), in the
 // middle the line (a note: "stopping", else the USB activity), m1 "stop".
@@ -83,19 +83,24 @@ void texts(const Progress& p, Texts& x) {
     x.line = p.note[0] ? p.note : p.cancel ? "stopping" : 0;
     x.stop = !p.cancel && !p.fixed && !p.setup;
 }
-// Dot i of the grid (row by row, 40 across), round (6 x 6 px, its corners cut), in c.
-void draw_dot(uint16_t* fb, uint32_t i, Color c) {
-    uint32_t row = 0;
-    while (i >= uint32_t(dots_across)) i -= dots_across, ++row; // (no division: B links no libgcc)
-    ui::dot(fb, dots_x + int(i) * dot_pitch, dots_y + int(row) * dot_pitch, c);
-}
-// Dot i's colour with the plan's position at at (0..dots) and the blink's phase.
-Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
-    return i < at ? ui::tone::fg : i > at ? ui::tone::unlit : blink ? ui::tone::dim_amber : ui::tone::amber;
+// The dots from..to of the grid (row by row, 40 across), round (6 x 6 px, their corners cut), with the position at place
+// (1/256 of a dot): the ones before it lit, the one at it in lamp, on its way to white as the next one lights up.
+void draw_dots(uint16_t* fb, uint32_t from, uint32_t to, uint32_t place, Color lamp) {
+    const uint32_t at = place >> 8, on = place & 255u;
+    uint32_t i = 0;
+    for (int y = dots_y; i != uint32_t(dots); y += dot_pitch)
+        for (int k = 0; k != dots_across; ++k, ++i) {
+            if (i < from || i > to) continue;
+            const Color c = i < at      ? ui::tone::fg :
+                            i == at     ? ui::mixed(lamp, ui::tone::fg, on) :
+                            i == at + 1 ? ui::mixed(ui::tone::unlit, lamp, on) :
+                                          ui::tone::unlit;
+            ui::dot(fb, dots_x + k * dot_pitch, y, c);
+        }
 }
 }
 
-bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
+gfx::Span draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Way& way, Frame& f) {
     Texts x;
     texts(p, x);
     const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u) |
@@ -105,16 +110,18 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
     const uint32_t head = sum(sum(sum(sum(usb, x.title), x.step), x.line), activity) ^ (x.stop ? 1u : 0u);
     const uint32_t detail = sum(0, x.count);
     const uint32_t at = ui::scale(uint32_t(dots), plan_bar(p), bar_full);
-    if (!f.drawn || f.job != p.job || f.title != head || f.done != at) f.moved = p.ms; // lit when it moves, then blinks
-    const uint32_t blink = p.ms > f.moved ? ((p.ms - f.moved) >> 9) & 1u : 0u; // about every 0.5 s
-    if (f.drawn && f.job == p.job && f.title == head && f.done == at && f.blink == blink && f.step == detail)
-        return false;
-    if (!f.drawn || f.job != p.job || f.title != head) {
+    motion::head_for(way, at << 8, p.ms, at == uint32_t(dots)); // (the last frame before a boot shows it all)
+    const uint32_t place = motion::place(way, p.ms), since = p.ms - way.since;
+    const Color lamp =
+        ui::mixed(ui::tone::amber, ui::tone::dim_amber,
+                  since < motion::glide_ms ? 0 : motion::pulse(since - motion::glide_ms)); // lit while it moves
+    const bool all = !f.drawn || f.job != p.job || f.title != head;
+    Span span = nothing;
+    if (all) {
         ui::page_start(fb);
         ui::head(fb, x.title, 0, false, chrome, false);
         fill(fb, 0, 27, width, 1, black); // (no divider)
         if (x.stop) ui::label(fb, 0, "stop");
-        for (uint32_t i = 0; i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
         int left = ui::font::draw(fb, line_x, count_y, x.step, ui::font::small, ui::tone::grey, black);
         if (left != line_x) left += line_gap;
         if (const char* line = x.line ? x.line : activity) { // a long one from the step on, cut before the count
@@ -128,18 +135,19 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
         f.job = p.job;
         f.title = head;
         f.step = ~detail;
-        f.done = at;
-        f.blink = blink;
+        span = whole;
     }
-    if (f.done != at) { // only the dots between the old position and the new one (both included)
-        const uint32_t from = f.done < at ? f.done : at, to = f.done < at ? at : f.done;
-        for (uint32_t i = from; i <= to && i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
-        f.done = at;
-        f.blink = blink;
-    }
-    if (f.blink != blink) { // the blink: the one dot
-        if (at != uint32_t(dots)) draw_dot(fb, at, dot_tone(at, at, blink));
-        f.blink = blink;
+    if (all || f.place != place || f.lamp != lamp) { // only the dots from the old position to the new one, and the next
+        uint32_t from = all ? 0u : (f.place < place ? f.place : place) >> 8;
+        const uint32_t to = all ? uint32_t(dots) : ((f.place < place ? place : f.place) >> 8) + 1;
+        draw_dots(fb, from, to, place, lamp);
+        while (from >= uint32_t(dots_across)) from -= dots_across; // (no division: B links no libgcc)
+        const uint32_t n = to - (all ? 0u : (f.place < place ? f.place : place) >> 8);
+        if (!all && from + n < uint32_t(dots_across)) // in one row
+            span = Span{dots_x + int(from) * dot_pitch, dots_x + int(from + n) * dot_pitch + ui::dot_px - 1, {0, 0}};
+        else if (!all) span = Span{dots_x, dots_x + dots_across * dot_pitch, {0, 0}};
+        f.place = place;
+        f.lamp = lamp;
     }
     if (f.step != detail) { // the count, over its own background: its done in white, the rest grey
         const int w = ui::font::width(x.count, ui::font::small);
@@ -152,8 +160,10 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
         x.count[split] = rest;
         ui::font::draw(fb, end, count_y, x.count + split, ui::font::small, ui::tone::grey, black);
         f.step = detail;
+        if (span.from > count_x) span.from = count_x;
+        if (span.to < right_x) span.to = right_x;
     }
-    return true;
+    return span;
 }
 
 const char* count_text(const Progress& p, char* out, uint32_t bytes) {

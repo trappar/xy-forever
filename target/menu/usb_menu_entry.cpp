@@ -337,13 +337,14 @@ U32 trust_refuses(U32 type) {
 #if defined(XYF_SIM)
         ::xyf_sim::log("trust: asks");
 #endif
+        key_ui::host_view(); // its picture at once
     }
     return P::s_waiting;
 }
 // Each pass: the question's answer (the keys came this pass).
 void trust_turn() {
     trust_check();
-    if (trust_state != trust_asking || confirm_gate.state == xs::pending) return;
+    if (trust_state != trust_asking || confirm_gate.state == xs::pending || question_unseen()) return;
     trust_state = confirm_gate.state == xs::yes ? trust_allowed : trust_refused;
     xs::gate_clear(confirm_gate);
 #if defined(XYF_SIM)

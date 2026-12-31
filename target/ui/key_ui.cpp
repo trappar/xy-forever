@@ -12,6 +12,7 @@
 #include "boot/boot.hpp"        // link hooks, library catalog and boot choice
 #include "ui/pages.hpp"  // XY Forever screens (own font/logo; no stock console)
 #include "ui/frame.hpp"    // the redesigned frame (the starting, question, message screens)
+#include "ui/display_sync.hpp" // sending in step with the display
 #include "boot/mods_io.hpp"     // the saved inputs and the boot plan
 #include "ui/mods_view.hpp"   // the progress screen
 #include "ui/key_repeat.hpp"        // - / + repeat while held
@@ -20,6 +21,7 @@
 #include "menu/usb_menu.hpp"
 #include "ui/crash_screen.hpp"      // the crash screen's lines (key_ui_crash.ipp)
 #include "ui/saver.hpp"         // the screen saver
+#include "ui/motion.hpp"        // the pace of a moving screen
 #include "ui/screen.hpp"        // which screen a frame shows
 #include "records/state_write.hpp" // id_hash
 // B's exception vector while the menu has the screen (key_ui_crash.ipp, asm).
@@ -48,8 +50,11 @@ const uint32_t smc_dma_active = 0x11905cc0u; // display DMA busy (DMA ISR or 889
 const uint32_t display_dma_stat = 0x200a3030u;
 const uint32_t dma_running = 0x700u;
 // Framebuffer: 480 rows x 512 bytes (16-bit pixels), the range the stock
-// render's cache flush 889eea0e covers. Every frame is a full repaint.
+// render's cache flush 889eea0e covers. The first is the stock one, where its pointer word stays (the stock console, an
+// OS's display start); the second is ours. key_ui_present.ipp draws them in turn.
 const uint32_t framebuffer_bytes = 0x3c000u;
+const uint32_t buffers[2] = {0x8c000000u, XYF_SECOND_FRAME_BEGIN};
+static_assert(XYF_SECOND_FRAME_END - XYF_SECOND_FRAME_BEGIN == framebuffer_bytes, "the second framebuffer's size");
 
 // Stock entry points, CRC-gated below (DDR code only; never L1 instruction).
 typedef void SetKeyCallback(uint32_t, void (*)(uint32_t, uint32_t));  // 88a245dc
@@ -109,30 +114,63 @@ __attribute__((noinline)) void set_key_callback(void (*cb)(uint32_t, uint32_t)) 
     reinterpret_cast<SetKeyCallback*>(0x88a245dcu)(psoc, cb);
 }
 __attribute__((noinline)) void wait_dma() { reinterpret_cast<WaitDma*>(0x889eed4cu)(); }
-__attribute__((noinline)) void transfer(uint32_t wait) {
-    reinterpret_cast<Transfer*>(0x889efa6au)(word(framebuffer), wait);
+__attribute__((noinline)) void transfer(uint32_t i) { // returns once its DMA started
+    reinterpret_cast<Transfer*>(0x889efa6au)(buffers[i], 0);
 }
 __attribute__((noinline)) void close_links() { reinterpret_cast<CloseLinks*>(0x88a35e82u)(1); }
 // The key poll (key_ui_keys.ipp read_keys): the stock poll calls on_key for each key that came.
 void poll_keys() { poll(); }
 // B runs an interrupt handler (IPEND): no frame, no key poll from there.
 bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }
-xyf::mods::Frame mods_frame XYF_DATA = {}; // what the framebuffer holds of the progress screen
+// Same cache maintenance as the stock render (889eea0e -> 8803d000 FLUSH loop), over bytes from..to of a buffer.
+void flush(uint32_t i, uint32_t from, uint32_t to) {
+    const uint32_t fb = buffers[i];
+    for (uint32_t a = fb + (from & ~31u); a < fb + to; a += 32) XYF_FLUSH(a);
+    XYF_SSYNC();
+}
+
+// Bounded: the stock 889eed4c spins until the DMA is idle, so check first. The DMA status is a system MMR: read
+// with the anomaly 19000058 workaround (smmr.hpp).
+bool dma_runs() { return (xyf::smmr::read32(display_dma_stat) & dma_running) != 0; }
+bool dma_idle(uint32_t limit_ms) {
+    const uint32_t start = cycles_div1024();
+    while (dma_runs())
+        if (ms_since(start) > limit_ms) return false;
+    return true;
+}
+uint16_t* buffer(uint32_t i) { return reinterpret_cast<uint16_t*>(buffers[i]); }
+bool dma_busy() { return byte(smc_dma_active) != 0; }
+void clear_busy() { *reinterpret_cast<volatile uint8_t*>(smc_dma_active) = 0; }
+#if defined(XYF_DISPLAY_SYNC)
+// The panel's refresh signal: port A, pin 7, an input since the bootloader's start (docs/hardware/display.md). A read of a
+// register the stock bootloader reads too, with the anomaly workaround.
+struct SyncPin {
+    bool high() const { return (xyf::smmr::read32(0x2004000cu) & 0x80u) != 0; }
+    uint32_t now() const { return cycles_div1024(); }
+};
+const SyncPin sync_pin = {};
+const uint32_t sync_least = 6000; // 15.4 ms: no panel refreshes sooner after the last one
+#endif
+struct Drawn;
+// What a picture is for: moves, the next one of a screen that moves by itself (nothing else on it changed; its caller
+// asked frame_due); changed, the screen as it is now (while something runs it can stay owed: change_due); must, one that
+// has to show whatever it takes (the crash, a start, the last one before a boot).
+enum Picture { moves, changed, must };
+void present(Picture picture);
+xyf::screen::Kind screen_kind();
+xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Drawn& d);
 
 #include "key_ui_keys.ipp" // the keys, the screen's facts, whether the menu is wanted (shared with the simulator)
 #include "key_ui_where.ipp" // where B waits (shared with the simulator)
 #include "key_ui_crash.ipp" // the crash screen: its record and text, before the draw
-#include "key_ui_display.ipp" // the screen model, the draw, the present
+#include "key_ui_present.ipp" // a picture drawn and sent: two framebuffers in turn
+#include "key_ui_display.ipp" // the screen model, what a picture draws
 
 // 0 unchecked, 1 display code matches its CRC, 2 refused (never draws).
 volatile uint32_t service_checked XYF_DATA = 0;
 bool display_checked() {
     if (!service_checked) service_checked = crc_at(spans[0].address, spans[0].bytes) == spans[0].crc ? 1u : 2u;
     return service_checked == 1u;
-}
-// The display DMA finished and its busy flag clear, for the OS.
-void display_finish() {
-    if (dma_idle(200)) wait_dma();
 }
 
 // ---- B's menu (xy_forever_key_ui, below): the checks before it, the heap around it; its loop: key_ui_menu.ipp
@@ -160,9 +198,13 @@ uint32_t heap_check(uint32_t& brk) {
     return uint32_t(ok) | uint32_t(result_code) << 8;
 }
 
-// The end of a menu pass (key_ui_menu.ipp): shorter while MTP traffic runs; none while a job works.
+// The end of a menu pass (key_ui_menu.ipp): shorter while MTP traffic runs or a screen moves, whose next picture
+// is due to the millisecond; none while a job works.
+const uint32_t moving_pause_us = 500;
 void pass_pause(bool plan) {
-    if (const uint32_t pause = plan ? 0u : xy_forever::usb_menu::menu_pause_us()) delay_us(pause);
+    uint32_t pause = plan ? 0u : xy_forever::usb_menu::menu_pause_us();
+    if (moving_pace() == xyf::motion::full && pause > moving_pause_us) pause = moving_pause_us;
+    if (pause) delay_us(pause);
 }
 
 #include "key_ui_menu.ipp" // the menu loop: its pass in steps (shared with the simulator)
@@ -241,6 +283,7 @@ __attribute__((noinline)) void frame_log_mark(FrameMark mark) {
 #endif
 
 namespace xy_forever { namespace key_ui {
+uint32_t frame_shown() { return buffers[shown]; }
 // before B resets, the last frame's display DMA done (present returns while it runs; on A none ever started) and
 // the stock vector back.
 void crash_disarm() {

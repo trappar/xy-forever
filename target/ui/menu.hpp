@@ -134,7 +134,7 @@ struct State {
     // pack_note (why they cannot be read), disk_text (the top bar's: the disk free after the next boot; disk_short: what
     // is missing for the packs to unpack). The keys set pack_selected,
     // pack_reload (the page opened: read it again), pack_op (what to save: PackOp; the caller does it and clears it, its
-    // line in pack_result) and the hold (hold: m2 held on the Uninstall page, hold_step fills its bar).
+    // line in pack_result) and the hold (hold: m2 held on the Uninstall page, hold_step times it).
     const char* const* pack_names;
     const uint8_t* pack_flags;
     const uint32_t* pack_kib;
@@ -142,7 +142,7 @@ struct State {
     const char* pack_result;
     const char* disk_text;
     uint32_t pack_count, pack_selected, pack_op;
-    uint32_t hold_since, hold_fill;
+    uint32_t hold_since, hold_for; // when it began, its ms so far (the bar's fill)
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
     bool pack_failed; // the packs could not be read: how many there are is not known
     bool packs_wait; // storage is there, the packs still being read: home goes on saying that storage is checked
@@ -208,8 +208,8 @@ enum PackFlag : uint8_t { pf_on = 1, pf_unavailable = 4, pf_changes = 8, pf_mark
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete, pack_op_keep };
 static const uint32_t max_packs = 24; // pack_plan.hpp's
 static const char pack_unusable[] = "Can't read this pack: delete it, then add it again."; // pf_unavailable
-// holding m2 uninstalls: hold_ms in all, its fill in hold_steps.
-static const uint32_t hold_ms = 1200, hold_steps = 12;
+// holding m2 uninstalls: hold_ms in all.
+static const uint32_t hold_ms = 1200;
 // the most bases listed: the whole library (the page scrolls).
 static const uint32_t max_bases = catalog::max_entries;
 // What a change makes of it, as Review shows it.
@@ -256,9 +256,10 @@ inline const char* mods_fixed_line(const open_xy::Table& t) {
                                             "Open-XY's settings can't be read.";
 }
 inline bool pack_deletable(const State& s) { return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags; }
-// A pass while m2 is held (hold): the bar's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
-// (the bar gone) the uninstall (uninstall). redraw when the fill changed. A rescan keeps the hold.
-// hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.
+// A pass while m2 is held (hold): its time from the pass after the press (hold_for), at hold_ms (the bar gone) the
+// uninstall (uninstall; a measuring build: nothing). A rescan keeps the hold. hold_time: the time alone, for a picture.
+// hold_due: when it ends (ms; the simulator's clock steps to it), 0 with no hold.
+void hold_time(State& state, uint32_t now_ms);
 Action hold_step(State& state, uint32_t now_ms);
 uint32_t hold_due(const State& state);
 // a line that is only for information goes passing_ms after it is first drawn; a confirmation of what the user

@@ -21,6 +21,9 @@
 // B's Mods page (menu/usb_menu_open_xy.cpp): the mods it read and the text it works on, above it; nothing on A.
 #define XYF_MODS_LIST_BEGIN 0x8ac20000u
 #define XYF_MODS_LIST_END 0x8ac40000u
+// B's second framebuffer (ui/key_ui_present.ipp), above it; nothing on A.
+#define XYF_SECOND_FRAME_BEGIN 0x8ac40000u
+#define XYF_SECOND_FRAME_END 0x8ac7c000u
 // The serial's bytes from the computer until B reads them (usb/mtp_usb.cpp; the USB interrupt writes them), with
 // nothing beside it; nothing on A.
 #define XYF_SERIAL_RING_BEGIN 0x8ac80000u

@@ -2,8 +2,9 @@
 // menu opens, with no hardware. Each includes it in place (in its anonymous namespace) and provides the hardware:
 //  - poll_keys(): the key link's poll, which calls on_key for each key that came (the device: the stock PSoC poll; the
 //    simulator: the PSoC frames and keys its control queued);
-//  - present(), show(screen, status): a frame (the device: the display; the simulator: its log of what the frame
-//    shows); each sets presenting while it runs and presented_at when it sent the frame;
+//  - present(picture), show(screen, status): a frame (the device: the display; the simulator: its log of what the frame
+//    shows), moves when only what moves by itself does; each sets
+//    presenting while it runs and presented_at when it sent the frame;
 //  - in_interrupt(): B runs an interrupt handler now; pass_pause(plan): the end of a menu pass (key_ui_menu.ipp);
 //  - result (key_ui.hpp), ms_since (on xyf::clock), byte (a device address's byte, XYF_PTR).
 // XYF_SIM_LOG / XYF_SIM_ONLY (hw.hpp): the simulator's log, which its tests read; nothing on the device.
@@ -14,6 +15,22 @@ const uint32_t play_key = 51;
 // Callback state (written from the stock poll, in this thread).
 volatile uint32_t play_released XYF_DATA = 0;
 volatile uint32_t dirty XYF_DATA = 0;
+#if defined(XYF_FRAME_LOG)
+// The measuring build shows a moving screen on request, by injected keys no real key has (docs/operating/paces.md): 1
+// "almost there", 2 "checking storage", 3 the saver after measured_saver_ms idle. How they all move: 4 not at all, 5 at
+// full pace whatever runs. 0: the menu again, moving as in the product.
+volatile uint32_t measured XYF_DATA = 0, measured_pace XYF_DATA = 0;
+const uint32_t measure_keys = 6, measured_saver_ms = 3000;
+void measure_key(uint32_t key) {
+    dirty = 1;
+    if (key < 4) measured = key;
+    if (key > 3 || !key) measured_pace = key;
+    frames.draw_min = frames.draw_max = frames.transfer_min = frames.transfer_max = 0; // their times from here on
+    frames.present_min = frames.present_max = frames.wait_max = 0;
+}
+#else
+const uint32_t measured = 0, measured_pace = 0, measured_saver_ms = 0;
+#endif
 uint32_t packs_from XYF_DATA = 0; // since when home waits for the packs (0: it does not)
 volatile uint32_t redraw_owed XYF_DATA = 0; // a wait drew for a key (job_frame)
 volatile uint32_t link_ms XYF_DATA = 0;
@@ -45,7 +62,8 @@ volatile uint32_t menu_screen XYF_DATA = 0;
 volatile uint32_t trust_drawn XYF_DATA = 0; // the question on screen
 volatile uint32_t battery_drawn XYF_DATA = 0; // the battery's mark and warning on screen (battery.hpp view)
 bool usb_view_changed() {
-    if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0)) return true;
+    if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0) || xy_forever::usb_menu::question_unseen())
+        return true;
     if (xyf::battery::view() != battery_drawn) return true;
     return xy_forever::usb_menu::host_marks() != usb_drawn || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
            (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
@@ -71,13 +89,14 @@ xyf::screen::Facts screen_facts() {
     f.ask = xy_forever::usb_menu::trust_prompt();
     f.uninstall = xy_forever::usb_menu::uninstall_message() != 0;
     f.saver = saver.on != 0;
-    f.waiting = xy_forever::mods_io::page_waits();
+    f.waiting = xy_forever::mods_io::page_waits() || measured == 1;
+    f.checking = measured == 2;
     f.converging = xy_forever::mods_io::converging();
     f.progress = xy_forever::mods_io::progress_shown();
     return f;
 }
-// the storage check's screen (screen 5): its dots' step, from 1 (0: not shown)
-volatile uint32_t checking_step XYF_DATA = 0;
+// the storage check's screen (screen 5): how long it has shown (ms, from 1; 0: not shown)
+volatile uint32_t checking_for XYF_DATA = 0;
 // the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default), and the
 // startup firmware that stays when that is another one.
 uint32_t boot_entry XYF_DATA = ~0u;
@@ -91,19 +110,15 @@ void starting_name() {
     const xyf::catalog::Item* const startup = boot_entry != ~0u ? xyf::menu::next_startup(app) : 0;
     if (startup && startup != &c->items[i]) xyf::menu::firmware_name(starting_stays, sizeof(starting_stays), *startup);
 }
-// when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
-uint32_t presented_at XYF_DATA = 0;
+// a present is running (a wait inside it draws nothing).
 volatile uint32_t presenting XYF_DATA = 0;
-// a plan's progress screen: a frame every frame_ms, about 25 a second, each about 3 ms of B's time (the draw and
-// the transfer's start; the display DMA then runs on its own). Host work draws no progress (its frames cost the
-// transfer's pace): the USB mark's turns say it advances (usb_pulse.hpp), at most four frames a second.
-const uint32_t frame_ms = 40;
-bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
-// a frame of a screen that moves by itself is due: a plan's or the uninstall's progress, or the waiting screen's dots
-// (each a whole redraw, so only as often as they step: the setup works meanwhile).
-bool moving_frame_due() {
-    if (xy_forever::mods_io::page_waits()) return frame_due(xyf::ui::waiting_ms);
-    return (xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms);
+xyf::motion::Glide progress_way XYF_DATA = {}; // the progress screen's dot
+void owe_picture() { dirty = 1; }
+#include "key_ui_pace.ipp" // the pace of what moves, and when a picture may be drawn
+// a frame of a screen that moves by itself is due (the saver's are the loop's: saver_step). waits: frame_due.
+bool moving_frame_due(bool waits) {
+    const uint32_t pace = saver.on ? uint32_t(xyf::motion::still) : moving_pace();
+    return pace != xyf::motion::still && frame_due(pace, waits);
 }
 // A lost link ends the menu only when nothing can answer: with USB on, B never resets itself; the
 // live menu stays (its status line says so, commands that need A answer link) until a power cycle.
@@ -120,6 +135,9 @@ void end_hold() {
     XYF_SIM_LOG("menu: hold ended");
 }
 void on_key(uint32_t key, uint32_t pressed) {
+#if defined(XYF_FRAME_LOG)
+    if (key_injected && key < measure_keys) return pressed ? measure_key(key) : void();
+#endif
     Result& r = result;
     const uint32_t ms = ms_since(r.start_cycles);
     const uint32_t entry = (key & 0xffu) | ((pressed & 1u) << 8) | ((ms > 0xffffu ? 0xffffu : ms) << 16);

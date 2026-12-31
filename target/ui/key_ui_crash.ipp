@@ -63,7 +63,6 @@ __asm__(".text\n"
         "    JUMP 3b;\n"
         ".size xyf_crash_run, .-xyf_crash_run\n");
 
-void present();
 // From xyf_crash_run: the crash screen through the menu's present (a frame still going out: up to ten
 // tries of 100 ms each). Returns to the IDLE loop either way.
 void crash_show() __asm__("xyf_crash_show");
@@ -73,7 +72,7 @@ __attribute__((used, noinline)) void crash_show() {
     crash_shown = 1;
     for (uint32_t i = 0; i != 10; ++i) {
         const uint32_t sent = result.presents;
-        present();
+        present(must);
         if (result.presents != sent) return;
     }
 }

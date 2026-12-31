@@ -11,7 +11,7 @@ namespace xy_forever { namespace mods_io {
 static const uint32_t redraw_ms = 150, quiet_ms = 1000;
 #if defined(__bfin__) || defined(XYF_SIM)
 // One slice of the work, every menu-loop pass: the converge sequence's step, the record's read, a pack change's write.
-// Nonzero: draw again (the progress screen changed; the progress screen's motion is key_ui's, every frame_ms).
+// Nonzero: draw again (the progress screen changed; the progress screen's motion is key_ui's, at its pace).
 uint32_t pump();
 // The longest pump pass this boot (ms).
 uint32_t longest_ms();
@@ -103,7 +103,7 @@ bool version_mismatch(); // firmware.version is not the default's (one small rea
 // it changed.
 bool workspace_view(xyf::menu::State& app);
 const xyf::mods::Progress& progress();
-// the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
+// the progress screen's frame: the bar and the motion as of now (key_ui draws it at its pace while a plan runs).
 const xyf::mods::Progress& progress_now();
 xyf::mods::Effect progress_key(uint32_t key, bool pressed);
 uint32_t converge_state();

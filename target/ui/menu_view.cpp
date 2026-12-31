@@ -552,7 +552,11 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         ui::shape(fb, ui::shape_x, 249, y - 13, tone::red);
         font::draw(fb, 273, y, loses[i], body, tone::fg);
     }
-    if (s.hold) ui::hold_bar(fb, "uninstall XY Forever? keep holding", s.hold_fill, hold_steps);
+    if (s.hold) {
+        ui::Hold h;
+        h.on = 0;
+        draw_hold(fb, s, h);
+    }
     if (!s.shift_held) ui::label(fb, 0, "back");
     if (s.can_uninstall() && !s.shift_held) ui::label(fb, 1, "uninstall", tone::red);
 }
@@ -561,6 +565,9 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 const char* uninstall_restores(char* out, uint32_t bytes, const State& s) { return restores_text(out, bytes, s); }
 const char* status_line(const State& s, const char* status, const ui::Chrome* chrome, char* room) {
     return said(s, status, chrome, room).text;
+}
+gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
+    return ui::hold_bar(fb, "uninstall XY Forever? keep holding", s.hold_for, hold_ms, h);
 }
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     char room[open_xy::problem_bytes];

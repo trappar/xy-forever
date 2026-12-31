@@ -580,6 +580,7 @@ JOB_REGION = (0x8B000000, 0x8B800000)  # B's job region (cold_layout.hpp); offli
 BLOB_TABLE = (0x8AC00000, 0x8AC08000)  # A's table of blobs (cold_layout.hpp)
 READ_BUFFER = (0x8AC10000, 0x8AC20000)  # B's read-ahead buffer (cold_layout.hpp)
 MODS_LIST = (0x8AC20000, 0x8AC40000)  # B's Mods page (cold_layout.hpp)
+SECOND_FRAME = (0x8AC40000, 0x8AC7C000)  # B's second framebuffer (cold_layout.hpp)
 SERIAL_RING = (0x8AC80000, 0x8AC82000)  # the serial's receive ring on B (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
@@ -618,8 +619,8 @@ def check_memory_map():
         '{%#xu, XYF_STACK_END}' % MODULE in target_source('cold_policy.inc'),
         'Wide module + stack not protected from the OS',
     )
-    # B's job region, A's table of blobs, B's read-ahead buffer, its Mods page's memory and
-    # its serial's ring, as the firmware's layout header states them, claimed by nothing else.
+    # B's job region, A's table of blobs, B's read-ahead buffer, its Mods page's memory, its
+    # second framebuffer and its serial's ring, as the firmware's layout header states them, claimed by nothing else.
     header = target_source('cold_layout.hpp')
 
     def declared(name):
@@ -633,11 +634,12 @@ def check_memory_map():
         'cold_layout.hpp stack end differs from the memory map',
     )
     require(declared('JOB_REGION') == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
-    placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER, MODS_LIST, SERIAL_RING)
+    placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER, MODS_LIST, SECOND_FRAME, SERIAL_RING)
     for name, own in (
         ('BLOB_TABLE', BLOB_TABLE),
         ('READ_BUFFER', READ_BUFFER),
         ('MODS_LIST', MODS_LIST),
+        ('SECOND_FRAME', SECOND_FRAME),
         ('SERIAL_RING', SERIAL_RING),
     ):
         require(
@@ -665,6 +667,7 @@ def check_boot_reservations(boot):
             BLOB_TABLE,
             READ_BUFFER,
             MODS_LIST,
+            SECOND_FRAME,
             SERIAL_RING,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,

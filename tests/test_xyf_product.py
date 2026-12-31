@@ -47,9 +47,20 @@ class FrameLogSwitchTest(unittest.TestCase):
     def test_the_frame_log_is_never_in_the_product(self):
         self.assertEqual(builder.FRAMES_DEFINES, ('-DXYF_FRAME_LOG=1',))
         self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE,))
-        self.assertIn(builder.FRAMES_MODE, builder.MODES)
-        for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_menu_home.cpp'):
+        self.assertNotIn('xyf-product', builder.FRAMES_IN)
+        self.assertLess(set(builder.FRAMES_IN), set(builder.MODES))
+        for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_present.ipp', 'menu.cpp', 'usb_menu_home.cpp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
+
+    def test_no_build_reads_the_refresh_signal(self):
+        """The pin's register is read under XYF_DISPLAY_SYNC alone, and no mode defines it."""
+        source = Path(builder.__file__).read_text()
+        self.assertNotIn('XYF_DISPLAY_SYNC', source)
+        text = builder.target_source('key_ui.cpp')
+        before = text[: text.index('0x2004000cu')]
+        self.assertGreater(before.rfind('#if defined(XYF_DISPLAY_SYNC)'), before.rfind('#endif'))
+        for name in ('key_ui_display.ipp', 'key_ui_present.ipp', 'key_ui_menu.ipp', 'key_ui_keys.ipp'):
+            self.assertNotIn('0x200400', builder.target_source(name), name)
 
 
 class HostInstallTest(unittest.TestCase):

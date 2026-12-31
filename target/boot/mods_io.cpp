@@ -30,7 +30,6 @@ using xyf::usbp::s_ok;
 struct Io {
     uint32_t why;          // the status of a failed request
     uint32_t longest;      // the longest pump pass (ms)
-    uint32_t job_units;    // the sequence's start
     config_io::Scan config_scan;
     const char* config_error;
     char path[240];
@@ -353,7 +352,6 @@ void converge_begin(uint32_t why, uint32_t doubt) {
                                     "Applying changes";
     r.head = r.title;
     r.note[0] = 0;
-    io.job_units = cycles_div1024();
     usb_menu::save_log_begin(); // the save-time log starts at the key
 }
 
@@ -406,7 +404,7 @@ void page_wait_end(const char* why) {
 }
 bool booting() { return converging() && !stays(); }
 const m::Progress& progress_now() {
-    if (converging()) m::progress(run, xyf::clock::ms_from_units(cycles_div1024() - io.job_units));
+    if (converging()) m::progress(run, xyf::clock::ms());
     return run;
 }
 

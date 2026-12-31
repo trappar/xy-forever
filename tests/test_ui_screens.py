@@ -1,6 +1,7 @@
 """XY Forever screens: host-rendered with the device C++ (no device execution)."""
 
 import functools
+import math
 import re
 import unittest
 from pathlib import Path
@@ -15,7 +16,7 @@ class UiScreensTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lib = P.build()
-        cls.fb = P.framebuffer(cls.lib)
+        cls.fb, cls.black = P.framebuffer(cls.lib), P.framebuffer(cls.lib)
 
     def visible(self):
         """(x, y) of every non-black pixel, plus any write in the hidden rows 216..255."""
@@ -67,11 +68,13 @@ class UiScreensTest(unittest.TestCase):
         """The saver's frame is black but the infinity mark, inside its box, in shades of one colour; frames
         later the mark is elsewhere, still whole on screen, nothing in the hidden rows."""
         boxes = []
-        for frames in (0, 111, 450):
+        for frames in (0, 222, 900):
             x, y, w, h, color, _, _ = self.lib.ui_render_saver(self.fb, frames, 0)
             lit, hidden = self.visible()
             self.assertEqual(hidden, 0)
-            self.assertEqual(self.lit_box(0, P.WIDTH, 0, P.HEIGHT), (x, x + w - 1, y, y + h - 1))
+            self.assertEqual(
+                self.lit_box(0, P.WIDTH, 0, P.HEIGHT), (x // 2, x // 2 + w, y // 2, y // 2 + h)
+            )  # and the pixel it is partly in
             shades = {self.fb[(P.WIDTH - 1 - px) * P.STRIDE + py] for px, py in lit}  # anti-aliased against black
             self.assertIn(color, shades)
             for v in shades:
@@ -79,6 +82,19 @@ class UiScreensTest(unittest.TestCase):
             self.assertLess(len(lit), w * h // 2)  # two rings: most of the screen, and of the box, stays dark
             boxes.append((x, y))
         self.assertEqual(len(set(boxes)), 3)
+
+    def test_screen_saver_moves_half_a_pixel_a_picture_equally_soft(self):
+        """Each picture has its mark a quarter or three quarters of a pixel on, so the same light and as many soft pixels
+        as the last: no flicker as it moves."""
+        before = None
+        for frames in range(6):
+            x, y, w, h, *_ = self.lib.ui_render_saver(self.fb, frames, 0)
+            sums = {px: self.green(px, y // 2, y // 2 + h + 1) for px in range(x // 2, x // 2 + w + 1)}
+            light, middle = sum(sums.values()), sum(px * n for px, n in sums.items()) / sum(sums.values())
+            if before:
+                self.assertAlmostEqual(light / before[0], 1, delta=0.01)
+                self.assertAlmostEqual(middle - before[1], (x - before[2]) / 2, delta=0.05)
+            before = light, middle, x
 
     def test_screen_saver_frames_redraw_only_the_marks_boxes(self):
         """After its first frame a saver frame clears the mark's old box and draws the new one: the same pixels
@@ -95,8 +111,126 @@ class UiScreensTest(unittest.TestCase):
             *_, frm, to = self.lib.ui_render_saver(self.fb, frames, then, warns)
             x, y, w, *_ = self.lib.ui_render_saver(whole, frames + then, 0, warns)
             self.assertEqual(self.fb, whole)
-            self.assertLessEqual(to - frm, w)  # one px a frame: the two boxes overlap
-            self.assertTrue(frm <= x and x + w - 1 <= to)
+            self.assertLessEqual(to - frm, w + 1)  # half a px a frame: the two boxes overlap
+            self.assertTrue(frm <= x // 2 and x // 2 + w <= to)
+
+    def dots(self):
+        """The picture's 59 x 11 dots, each one's grey (0..1, by its green): every one in its place, in its shape and one shade."""
+        out = {}
+        for x in range(59):
+            columns = [self.fb[(P.WIDTH - 7 - 8 * x - i) * P.STRIDE :][42:130].tolist() for i in range(8)]
+            shades = columns[0][1::8]
+            self.assertEqual(columns[0], [v for s in shades for v in (0, s, s, 0, 0, 0, 0, 0)])
+            self.assertEqual(columns[1], [v for s in shades for v in (s, s, s, s, 0, 0, 0, 0)])
+            self.assertEqual(columns[1:4], [columns[1], columns[1], columns[0]])
+            self.assertFalse(any(map(any, columns[4:])) if x != 58 else False)
+            out.update({(x, y): (s >> 5 & 63) / 60 for y, s in enumerate(shades)})
+        return out
+
+    def light(self, usb, render, times):
+        """The dots at each time, one buffer going from one to the next: as a buffer drawn whole, and only the columns that
+        light says changed."""
+        fresh, was = P.framebuffer(self.lib), 0
+        render(self.fb, 0)
+        for ms in times:
+            before = self.fb[:]
+            columns = self.lib.ui_light(self.fb, usb, ms, was)
+            render(fresh, ms)
+            self.assertEqual(self.fb, fresh, ms)
+            for x in range(59):
+                if columns >> x & 1:
+                    at = (P.WIDTH - 10 - 8 * x) * P.STRIDE
+                    before[at : at + 4 * P.STRIDE] = self.fb[at : at + 4 * P.STRIDE]
+            self.assertEqual(before, self.fb)  # nothing else changed
+            was = ms
+            yield ms, self.dots()
+
+    def test_the_click_lights_up_the_op_xy(self):
+        """ "almost there", in 3.8 s: the button brightens, dips and flashes (0.95 s); the light takes 36 ms a dot down the
+        cable (1.634 s); the OP-XY lights up from there, 28.8 ms a dot, stays, and goes dark from 2.75 s on."""
+        soft = lambda u: min(1, u) ** 2 * (3 - 2 * min(1, u))
+
+        def flash(d, up, down):
+            return max(0, 1 + d / up if d < 0 else 1 - d / down) ** (1 if d < 0 else 2)
+
+        def button(t):
+            if t < 950:
+                return 0.32 + soft(t / 550) / 2 if t < 750 else 0.82 - math.sin((t - 750) / 400 * math.pi) / 2
+            return max(0.32, flash(t - 950, 1, 900))
+
+        def op_xy(t, at, low, full):
+            v = low + (full * 0.85 - low) * min(1, max(0, (t - at) / 80 + 1))
+            v = max(v, flash(t - at, 50, 500) if t > at - 80 else 0)
+            return v + (low - v) * soft(max(0, t - 2750) / 700)
+
+        self.lib.ui_render_waiting(self.fb, 0)
+        still = self.dots()  # at 0 only the button has light of its own
+        keys = {(x, y) for x in range(36, 53) for y in (4, 6) if still[x, y] > still[x, 5]}
+        for ms, dots in self.light(True, self.lib.ui_render_waiting, range(0, 7600, 233)):
+            t = ms % 3800
+            for (x, y), shade in dots.items():
+                want, up = still[x, y], abs(y - 5)
+                if y == 5 and 16 <= x <= 34:
+                    want = max(want, flash(t - 950 - (x - 16) * 36, 43.2, 700))
+                elif abs(y - 4) <= 1 and abs(x - 13) <= 3 - abs(y - 4):
+                    want = button(t)
+                elif (x in (35, 53) and up < 3) or (36 <= x <= 52 and up == 3):
+                    far = up if x == 35 else 23 - up if x == 53 else x - 33
+                    want = op_xy(t, 1634 + far * 28.8, 30 / 63, 1)
+                elif (x, y) in keys:
+                    want = op_xy(t, 1634 + (x - 33) * 28.8, 19 / 63, 0.8)
+                self.assertAlmostEqual(shade, want, delta=0.045, msg=(ms, x, y))
+
+    def test_the_heartbeat_is_the_design(self):
+        """ "checking storage": a pen draws two beats of 29 columns from left to right in 1.9 s. A dot fades in over the
+        column before the pen reaches it, then out over 46 columns with the square of what is left."""
+        flat = [5]
+        beat = (
+            [flat] * 5
+            + [[4], [4], flat]
+            + [flat] * 2
+            + [[6], [5, 4, 3], [2, 1, 0], [1, 2, 3, 4, 5], [6, 7, 8], [9], [8, 7], [6]]
+        )
+        beat += [flat] * 2 + [[4], [3], [3], [4]] + [flat] * 5
+        when = {
+            (x, y): x + k / len(rows) for x in range(59) for rows in [beat[(x + 28) % 29]] for k, y in enumerate(rows)
+        }
+        self.lib.ui_render_checking(self.fb, 0)
+        resting = {x: self.dots()[x, 10] for x in range(59)}  # a row no beat reaches
+        for ms, dots in self.light(False, self.lib.ui_render_checking, range(0, 3900, 171)):
+            pen = ms / 1900 * 59 % 59
+            for (x, y), shade in dots.items():
+                want = rest = resting[x]
+                if (x, y) in when:
+                    d = (pen - when[x, y]) % 59
+                    want = max(rest, d - 58 if d > 58 else (1 - d / 46) ** 2 if d < 46 else 0)
+                self.assertAlmostEqual(shade, want, delta=0.045, msg=(ms, x, y))
+
+    def green(self, x, top, bottom):
+        return sum(v >> 5 & 63 for v in self.fb[(P.WIDTH - 1 - x) * P.STRIDE :][top:bottom])
+
+    def test_the_hold_bar_fills_with_the_time(self):
+        """The bar over what the buffer held of it is the bar on a black page, and only the columns it names changed; it
+        fills by parts of a pixel, never less than before, and is full at the end."""
+        fresh, light = P.framebuffer(self.lib), []
+        for ms in range(0, 1201, 48):
+            fresh[:] = self.black
+            self.lib.ui_hold(fresh, ms, True)
+            want = fresh[:]
+            self.fb[:] = self.black
+            self.lib.ui_hold(self.fb, max(0, ms - 24), True)
+            before = self.fb[:]
+            frm, to = self.lib.ui_hold(self.fb, ms, False)
+            self.assertEqual(self.fb, want, ms)
+            at = slice((P.WIDTH - 1 - to) * P.STRIDE, (P.WIDTH - frm) * P.STRIDE)
+            before[at] = self.fb[at]
+            self.assertEqual(before, self.fb)  # nothing else changed
+            light.append(
+                sum(self.fb[(P.WIDTH - 1 - x) * P.STRIDE + 172] >> 11 for x in range(4, 476))
+            )  # above the text
+        self.assertEqual(light, sorted(light))
+        self.assertEqual(light[-1], 472 * 31)
+        self.assertEqual(len(set(light)), len(light))
 
     def test_the_status_box_keeps_clear_of_a_long_list(self):
         """A line in the status box: the list above ends before it, its rail and the selected row too."""
@@ -125,7 +259,11 @@ class UiScreensTest(unittest.TestCase):
     def test_device_strings_fit_the_screen(self):
         # 6 px per character per scale unit; message lines use scale 1.
         text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # draw_screen is in its part key_ui_display.ipp
-        body = text[text.index('void draw_screen(') : text.index('void flush_framebuffer(')]
+        body = text[
+            text.index('Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Drawn& d) {') : text.index(
+                "// ---- B's menu"
+            )
+        ]
         literals = re.findall(r'"((?:[^"\\\n]|\\.)*)"', body)
         self.assertIn('USB control: allow this computer? (asked)', literals)
         for line in literals:

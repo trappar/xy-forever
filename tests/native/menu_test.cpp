@@ -286,7 +286,8 @@ TEST_CASE("Uninstall: only m2 held to the end of its bar uninstalls") {
     REQUIRE(!s.hold);
     REQUIRE((menu::key(s, m2, true) == Action::redraw && s.hold));
     menu::hold_step(s, 5000);
-    REQUIRE((menu::hold_step(s, 5000 + menu::hold_ms / 2) == Action::redraw && menu::hold_due(s)));
+    REQUIRE((menu::hold_step(s, 5000 + menu::hold_ms / 2) == Action::none && s.hold_for == menu::hold_ms / 2));
+    REQUIRE(menu::hold_due(s) == 5000 + menu::hold_ms);
     REQUIRE((menu::key(s, m1, true) == Action::none && s.screen == Screen::uninstall)); // the bar has the keys
     REQUIRE((menu::key(s, m2, false) == Action::redraw && !s.hold && menu::page_note(s) == menu::note_hold &&
              menu::informs(menu::page_note(s)))); // let go early: how to do it

@@ -11,6 +11,14 @@ static const int width = 480, height = 216, column_stride = 256;
 static const uint32_t framebuffer_halfwords = 480u * 256u;
 // RGB565 (channel order on the panel unconfirmed; greys are order-independent).
 static const Color black = 0x0000, white = 0xffff, grey = 0x8410, dark = 0x2104, accent = 0xfd20;
+// The columns something drew, from..to (inclusive; from > to: none), for the cache flush: a run of the framebuffer.
+// dots: when not 0, only these columns of a picture made of dots (frame.hpp: 59, 8 px apart) instead.
+struct Span {
+    int from, to;
+    uint32_t dots[2];
+};
+static const Span whole = {0, width - 1, {0, 0}}, nothing = {width, -1, {0, 0}};
+static inline bool empty(const Span& s) { return s.from > s.to && !(s.dots[0] | s.dots[1]); }
 inline Color rgb(uint32_t r, uint32_t g, uint32_t b) { return Color((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)); }
 
 void clear(uint16_t* fb, Color color);

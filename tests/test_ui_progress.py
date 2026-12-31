@@ -9,7 +9,7 @@ import ui_preview as P
 
 M1 = 6  # STOP on the progress screen
 REDRAW = 1  # mods::Effect
-AMBER, FG, GREY, UNLIT, CHIP = 0xFDA6, 0xF79E, 0x9CF3, 0x2945, 0xB596  # frame.hpp tone
+AMBER, DIM, FG, GREY, UNLIT, CHIP = 0xFDA6, 0x8AC2, 0xF79E, 0x9CF3, 0x2945, 0xB596  # frame.hpp tone
 
 
 def press(lib, key):
@@ -31,8 +31,8 @@ class Progress(unittest.TestCase):
 
     def test_a_frame_draws_only_the_dots_that_change(self):
         """The "E - Dots" design: the grid is drawn once; a frame whose count moved redraws only the dots between
-        the old position and the new one and the count; the dot at the position blinks (orange when it moves, then
-        about every 0.5 s: only that dot drawn); a frame with nothing new draws nothing; m1 is labelled "stop" until it was pressed."""
+        the old position and the new one and the count; the dot at the position pulses (orange when it moves, then
+        darkest every second or so: only that dot drawn); a frame with nothing new draws nothing; m1 is labelled "stop" until it was pressed."""
         lib, fb = self.lib, self.fb
 
         def dot(i):
@@ -53,16 +53,16 @@ class Progress(unittest.TestCase):
         lib.mods_draw(fb)
         first = list(fb)
         self.assertEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), AMBER)  # dot 100: the position
-        lib.mods_progress(1200)  # the same blink phase
+        lib.mods_progress(1300)  # the pulse has not begun
         self.assertFalse(lib.mods_update(fb))
         self.assertEqual(first, list(fb))  # nothing new: nothing drawn
-        lib.mods_progress(1700)  # the other phase: only the dot at the position
-        self.assertTrue(lib.mods_update(fb))
+        lib.mods_progress(1100 + 256 + 512)  # its darkest: only the dot at the position
+        self.assertEqual(lib.mods_frame(fb), (23 + 20 * 11, 23 + 21 * 11 + 5))  # (and the next one, unlit)
         self.assertEqual(moved(first), {p for p in dot(100) if self.pixel(*p) != 0})
-        self.assertNotEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), AMBER)
+        self.assertEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), DIM)
         blinked = list(fb)
         lib.mods_saving(1, 200, 400)
-        lib.mods_progress(1800)
+        lib.mods_progress(2000)
         self.assertTrue(lib.mods_update(fb))
         self.assertEqual(self.pixel(23 + 2, 44 + 5 * 11 + 2), AMBER)  # dot 200: lit when it moves
         count = lambda x, y: x >= 320 and 165 <= y <= 185
@@ -76,6 +76,44 @@ class Progress(unittest.TestCase):
         self.assertEqual(press(lib, M1), REDRAW)
         lib.mods_update(fb)
         self.assertNotIn(FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])
+
+    def test_the_position_glides_never_past_what_is_done(self):
+        """A new position is reached in about a quarter of a second: dot by dot, the light as a whole only growing, never
+        more than what is done, never back when the count moves on meanwhile; at the plan's end every dot is lit at once."""
+        lib, fb = self.lib, self.fb
+        lib.mods_reset()
+        lib.mods_saving(1, 40, 400)
+        lib.mods_progress(1000)
+        lib.mods_draw(fb)
+
+        def lit():
+            greens = [self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) for i in range(400)]
+            return sum(v == FG for v in greens), sum((v >> 5 & 63) - (UNLIT >> 5 & 63) for v in greens)
+
+        def grid():  # which pixels are lit at all: every dot in its place, in its shape
+            return [[v > 0 for v in self.fb[(P.WIDTH - 1 - x) * P.STRIDE :][40:160]] for x in range(P.WIDTH)]
+
+        steps, still = [lit()], grid()
+        for ms in range(1010, 1700, 10):
+            done = 44 if ms < 1100 else 60 if ms < 1200 else 61
+            lib.mods_saving(1, done, 400)
+            lib.mods_progress(ms)
+            lib.mods_frame(fb)
+            if ms % 20:
+                continue
+            steps.append(lit())
+            if ms % 60 == 0:
+                self.assertEqual(grid(), still)
+            self.assertLessEqual(steps[-1][0], done)
+            if ms < 1456:  # (then the pulse)
+                self.assertGreaterEqual(steps[-1][1], steps[-2][1] - 12, ms)  # amber's green is below white's
+            self.assertGreaterEqual(steps[-1][0], steps[-2][0], ms)
+        self.assertEqual(steps[-1][0], 61)
+        self.assertGreater(len({n for n, _ in steps}), 8)
+        lib.mods_saving(1, 400, 400)
+        lib.mods_progress(1710)
+        lib.mods_frame(fb)
+        self.assertEqual(lit()[0], 400)
 
     def test_plan_steps_draw_their_label_and_count(self):
         """A boot plan's pack step (a save without a build) has the screen: its label, a new title under
@@ -128,7 +166,7 @@ class Progress(unittest.TestCase):
         lib.mods_draw(fb)
         for done in range(26):
             lib.mods_plan_step(1, 2, done, 25)
-            lib.mods_progress(1000 + done)  # the same blink phase: the orange one lit
+            lib.mods_progress(1000 + done)  # the orange one lit
             lib.mods_update(fb)
             self.assertEqual(lib.mods_count_text(), b'%d of 25' % done)
             want = 'W' * (8 * done) + 'O' + '.' * (399 - 8 * done)

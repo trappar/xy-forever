@@ -54,15 +54,16 @@ struct Result {
 static_assert(sizeof(Result) == 0xc0, "Result layout");
 extern Result result;
 // how long the menu's frames take, for the host (diag.status block FRM1). Times are in units of 1024 CPU
-// cycles (2.56 us at 400 MHz); a min is 0 until its first sample. present() waits for the last frame's DMA if it still
-// runs, repaints all 480x216 RGB565 pixels, then the stock transfer (889efa6a with 0) starts the frame's display
-// DMA and returns; the DMA runs on (about 15 ms) while B goes on.
+// cycles (2.56 us at 400 MHz); a min is 0 until its first sample. present() draws what changed into the framebuffer that
+// is not on its way to the display, waits for the last frame's DMA if it still runs (and a moving screen's next moment),
+// then the stock transfer (889efa6a with 0) starts the frame's display DMA and returns; the DMA runs on (about 15 ms)
+// while B goes on.
 struct Frames {
     uint32_t magic, version, presents;                     // presents: frames measured (skipped ones are not)
     uint32_t draw_last, draw_min, draw_max;                // the repaint: draw_screen, cache flush
     uint32_t transfer_last, transfer_min, transfer_max;   // the stock transfer: until the frame's DMA started
-    uint32_t present_last, present_min, present_max;      // the whole present(): wait + draw + transfer
-    uint32_t wait_last, wait_max;                          // of that: the wait for the last frame's DMA
+    uint32_t present_last, present_min, present_max;      // the whole present(): draw + wait + transfer
+    uint32_t wait_last, wait_max;                          // of that: the wait for the last frame's DMA and the pace
 #if defined(XYF_FRAME_LOG)
     xyf::frame_log::Log log;                               // version 3: frame and input intervals, hitches
 #endif
@@ -122,6 +123,8 @@ static const uint32_t frames_version = 2;
 #define XYF_LAP_AT(tag, n) ((void)0)
 #endif
 extern Frames frames;
+// The framebuffer the display shows: the last picture sent (the USB screenshot).
+uint32_t frame_shown();
 // The exception vector the stock code left, back in place if the menu had put the crash screen's there
 // (key_ui_crash.ipp); a no-op otherwise (and on A). usb_menu::reset_self calls it before B resets.
 void crash_disarm();
@@ -134,19 +137,22 @@ void where_leave(uint32_t before, uint32_t since);
 // a menu pass's keys and frame from inside a wait (Where::wait) or a job's own long work (the pack import's
 // checkpoint): the keys read and shown (their actions run in the menu loop), the moving screen's next frame when due.
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
-void job_frame();
+// waits: B only waits for A meanwhile, so a picture costs the least there.
+void job_frame(bool waits = false);
 // A start's wait for A's first answer, before the menu (file_boot b_ask), ms so far. Past checking_ms A scans the whole
 // volume, as it has no checkpoint: with one the longest answer took 0.64 s, without 9.5-22 s. The screen says so and
-// moves. checking_done: the answer is there; boots: no menu follows, so the starting screen takes its place.
+// moves. A does the check, on a memory of its own: B only asks for the answer, so the pictures cost it nothing but
+// the one that is being drawn when the answer comes. checking_shows: it is on. checking_done: the answer is there; boots: no menu follows, so the starting screen takes its place.
 static const uint32_t checking_ms = 1000;
 void checking_wait(uint32_t ms);
+bool checking_shows();
 void checking_done(bool boots);
 // Inlined: an out-of-line destructor was called through a register (unresolved in the call audit).
 class Where {
 public:
     __attribute__((always_inline)) explicit Where(uint32_t code) : before_(where_enter(code)), since_(where_clock()) {}
     __attribute__((always_inline)) ~Where() { where_leave(before_, since_); }
-    __attribute__((always_inline)) void wait() const { job_frame(); }
+    __attribute__((always_inline)) void wait() const { job_frame(true); }
 
 private:
     Where(const Where&);

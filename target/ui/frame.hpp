@@ -12,7 +12,7 @@ namespace xyf { namespace ui {
 namespace tone {
 static const gfx::Color fg = 0xf79e, grey = 0x9cf3, dim = 0x5aeb, line = 0x39e8, fill = 0x4228, amber = 0xfda6,
                         red = 0xfb0c, chip = 0xb596, info = 0x73ae, unlit = 0x2945,
-                        dim_amber = 0x8ac2; // the progress screen's blinking dot, its other phase
+                        dim_amber = 0x8ac2; // the progress screen's pulsing dot at its darkest
 }
 namespace font {
 enum Face : uint32_t { body = 0, small = 1, tiny = 2 };   // 18, 13 and 11 px
@@ -45,6 +45,8 @@ void page_start(uint16_t* fb);
 // A box w x h px with round corners (r 2 or 3) over what is there; outline: its edge only, black inside.
 void round(uint16_t* fb, int x, int y, int w, int h, gfx::Color c, int r = 3);
 void outline(uint16_t* fb, int x, int y, int w, int h, gfx::Color c, int r = 3);
+// fg over bg at w of 256.
+gfx::Color mixed(gfx::Color bg, gfx::Color fg, uint32_t w);
 // The small shapes (shapes.ipp, in its order), blended over what is there.
 enum Shape : uint32_t {
     shape_logo = 0, // 50 x 28: Home's
@@ -88,27 +90,38 @@ enum Picture : uint32_t {
 // An empty page: the picture, what is missing, and where it comes from (says, then the address; 0: nowhere). boxed: the status box
 // shows.
 void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed);
-// A message: the picture, what is so, why, and what to do next (0: nothing), an address after it (0: none). step: the
-// moving dot's place, or no_step.
-static const uint32_t no_step = ~0u;
+// A message: the picture, what is so, why, and what to do next (0: nothing), an address after it (0: none). moving: its
+// row has the moving light (light draws it), so none of its dots is lit.
 void message(uint16_t* fb, Picture p, const char* title, const char* why, const char* next = 0, const char* site = 0,
-             uint32_t step = no_step);
+             bool moving = false);
+// The rule for every picture made of dots: a dot never leaves the grid nor changes its shape. What moves is the light:
+// dots fade in and out where they are.
+// The light at ms on a message drawn with moving: picture_usb, in signal_ms the click on the computer's button, its
+// way down the cable, and the OP-XY lighting up from there; picture_wait, a heartbeat, a pen
+// that draws two beats from left to right in sweep_ms, each dot fading out behind it before the pen comes round again.
+// fb holds the light of `was` (~0: none yet); only the dots whose shade changed since are drawn: the columns it returns.
+static const uint32_t signal_ms = 3800, sweep_ms = 1900;
+gfx::Span light(uint16_t* fb, Picture p, uint32_t ms, uint32_t was = ~0u);
 static const char website[] = "xy-forever.trappar.com", mods_website[] = "open-xy.com";
-// The Uninstall page's m2 held: a red box in the status box's place that fills (done of steps).
-void hold_bar(uint16_t* fb, const char* text, uint32_t done, uint32_t steps);
+// A key held (the Uninstall page's m2): a red box in the status box's place that fills with the time, held ms of total.
+// h: what fb holds of it (on 0: nothing); only the columns that filled since are drawn: the ones it returns.
+struct Hold {
+    uint16_t on, full, part;  // full: columns filled; part: how much of the next one is, of 16
+    uint16_t under[18];       // that column without it
+};
+gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h);
 // A message as a page of its own: its title in the top bar, back and yes: m1's and m4's labels (0: none).
 void draw_message(uint16_t* fb, const char* heading, Picture p, const char* title, const char* why, const char* next,
                   const Chrome* chrome, const char* back, const char* yes = 0);
 // B's crash screen: the title, the line (what to do), then `count` (at most 5) codes in grey, one a row.
 void draw_crash(uint16_t* fb, const char* title, const char* line, const char* const* codes, uint32_t count,
                 const Chrome* chrome);
-// a start's long storage check, whose length nobody knows: a dot that moves on with each step.
-void draw_checking(uint16_t* fb, uint32_t step);
+// a start's long storage check, whose length nobody knows: a light that moves on (light, picture_wait).
+void draw_checking(uint16_t* fb);
 static const char checking_line[] = "This can take a moment after a power cut or file transfer.";
-// a first start whose install page has not connected yet: what to do, the same moving dot (a step every waiting_ms, a
-// power of two), m4's way on without a computer. The page's button has that name (web/src/pages/install.tsx CONNECT).
-void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome);
-static const uint32_t waiting_ms = 256;
+// a first start whose install page has not connected yet: what to do, a moving light (light, picture_usb), m4's way on
+// without a computer. The page's button has that name (web/src/pages/install.tsx CONNECT).
+void draw_waiting(uint16_t* fb, const Chrome* chrome);
 static const char setup_title[] = "setting up XY Forever";
 static const char waiting_line[] = "Go back to the install page and click Connect.", waiting_skip[] = "skip connecting";
 // the screen B leaves for the OS: the logo, "starting <what>" centred under it.

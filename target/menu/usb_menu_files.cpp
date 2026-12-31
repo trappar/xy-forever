@@ -52,7 +52,7 @@ void say(const char* a, const char* b, const char* c, const char* d) {
 // SCREEN: reply u32 status, u32 framebuffer address, then up to
 // read_range_max bytes of the framebuffer at offset. Reads memory only.
 void screen(uint8_t seq, const uint8_t* payload, U32 length) {
-    const U32 fb = word(screen_pointer);
+    const U32 fb = key_ui::frame_shown();
     const U32 offset = length == 4 ? P::get32(payload) : screen_bytes;
     if (fb < 0x80000000u || fb > 0x90000000u - screen_bytes || (fb & 1u) || offset >= screen_bytes) {
         uint8_t p[8];

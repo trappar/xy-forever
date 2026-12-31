@@ -83,6 +83,8 @@ bool mtp_seen();
 // mark hollow, bit 3 the MTP mark hollow while a transfer runs (the same pulse rule) (usb_pulse.hpp: it turns while
 // a host's write advances, and stays hollow when one is stuck).
 uint32_t host_marks();
+static const uint32_t idle_pause_us = 5000; // menu_pause_us when nothing runs
+bool files_moving(); // a computer sends or reads files now, over serial or MTP (what moves on the screen waits)
 // from the boot's key to the OS start, nothing new over USB. boot_claim: the menu left for a boot (on), or opened
 // again (off: a choice that could not boot); boot_running: that, or a plan that ends in a boot runs (mods_io booting).
 // Meanwhile every serial request answers booting (busy before) but those that read RAM only, from a computer
@@ -379,6 +381,9 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
 // place of the page). confirm_on: Ask before USB control as settings.json holds it (settings_load first; 1 until it
 // is read): HELLO confirm=. trust_word: HELLO trust= (none, asking, allowed, refused).
 bool trust_prompt();
+// Its picture is not on the display yet: every key is taken and none answers, until key_ui says it was sent.
+bool question_unseen();
+void question_seen();
 // The USB bus resets so far (0 on the stock serial fallback, which tells none): a new count is a new connection.
 uint32_t usb_resets();
 uint32_t confirm_on();

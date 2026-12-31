@@ -73,7 +73,7 @@ uint32_t menu_pause_us() {
     if (hash_active) return 0u; // a file.hash's slices too
     if (pack_job_running() || pack_import_active) return 0u; // (the Sound packs page's peek too)
     if (cleanup_works()) return serial_pause_us;
-    return 5000u;
+    return idle_pause_us;
 }
 bool host_greeted() { return home_greeted != 0; }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
@@ -111,6 +111,12 @@ bool boot_refuses(U32 type, bool answers) {
     trust_check();
     if (confirm_on() && trust_state != trust_allowed) return true; // no question over the progress screen
     return !answers;
+}
+bool files_moving() {
+#if defined(XYF_MTP_USB)
+    if (mtp_traffic()) return true;
+#endif
+    return serial_traffic() || package_active || stream_ending || uploading();
 }
 uint32_t host_marks() {
     uint32_t marks = host_seen() ? 1u : 0u;

@@ -172,6 +172,14 @@ class UninstallBase(AdoptBase):
         for pressed in (1, 0):
             self.assertTrue(self.sim.control(f'realkey {key} {pressed}').get('ok'))
 
+    def files(self):
+        """Every file outside XY Forever's folder: its bytes and which one it is."""
+        return {
+            p.relative_to(self.root).as_posix(): (p.stat().st_ino, p.read_bytes())
+            for p in self.root.rglob('*')
+            if p.is_file() and 'xy-forever' not in p.relative_to(self.root).parts
+        }
+
     def until_more(self, marker, act):
         """act (the OP-XY's own keys or knobs), then until the log has one more `marker` line."""
         seen = len(self.lines(marker))
@@ -190,15 +198,15 @@ class UninstallBase(AdoptBase):
             self.until_more(marker, act)
 
     def hold_m2(self, full=True):
-        """m2 held on the Uninstall page: to the band's end (full), or let go after its first step."""
+        """m2 held on the Uninstall page: to the band's end (full), or let go as soon as it shows."""
         self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'verified stock')
-        done = len(self.lines(', done at '))
+        done = len(self.lines('menu: hold done at '))
         self.assertTrue(self.sim.control(f'realkey {M2} 1').get('ok'))
         if full:  # the uninstall's own screen has the keys from there
-            self.wait(lambda: len(self.lines(', done at ')) > done, 'the band filled')
+            self.wait(lambda: len(self.lines('menu: hold done at ')) > done, 'the band filled')
             self.assertTrue(self.sim.control(f'realkey {M2} 0').get('ok'))
             return
-        self.wait(lambda: self.lines('menu: hold 1 of '), 'the band started')
+        self.wait(lambda: self.lines('menu: hold begins at '), 'the band started')
         self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.sim.control(f'realkey {M2} 0'))
 
 
@@ -620,14 +628,6 @@ class Look(UninstallBase):
         data = (self.root / path).read_bytes()
         self.damage(path, bytes([data[0] ^ 1]) + data[1:])
 
-    def files(self):
-        """Every file outside XY Forever's folder: its bytes and which one it is."""
-        return {
-            p.relative_to(self.root).as_posix(): (p.stat().st_ino, p.read_bytes())
-            for p in self.root.rglob('*')
-            if p.is_file() and 'xy-forever' not in p.relative_to(self.root).parts
-        }
-
     def restores(self):
         return [line.split()[0] for line in self.lines('menu: uninstall restores: ')]
 
@@ -718,6 +718,30 @@ class Look(UninstallBase):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class Measured(UninstallBase):
+    """The measuring build (xyf_build.py FRAMES_MODE), whose bar is timed on a real OP-XY."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.binary = sim.build(mode='xyf-frames')
+
+    @pytest.mark.gate
+    def test_the_holds_end_does_nothing_and_keys_show_the_moving_screens(self):
+        before = self.files()
+        self.uninstall_page()
+        self.hold_m2()
+        self.sim.advance(3000)
+        self.assertEqual(self.lines('menu: uninstall: '), [])
+        self.assertEqual(self.files(), before)
+        for key, screen in (1, 'waiting'), (2, 'checking'), (0, 'menu'):
+            self.until_more(f'frame: {screen} at ', lambda key=key: self.dev.call(ids.KEY, struct.pack('<II', key, 1)))
+        self.dev.call(ids.KEY, struct.pack('<II', 3, 1))
+        self.sim.advance(6000)
+        self.assertTrue(self.lines('saver: on at '))
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class DeviceUninstall(UninstallBase):
     @pytest.mark.gate
     def test_settings_blocks_an_unavailable_target(self):
@@ -733,7 +757,7 @@ class DeviceUninstall(UninstallBase):
         self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1))
         self.wait(lambda: self.lines('menu: uninstall restores: 4'), 'unavailable')
         self.press(M2)
-        self.assertFalse(self.lines('menu: hold 2 of '))
+        self.assertEqual(len(self.lines('menu: hold begins at ')), 1)
         self.assertTrue((self.root / 'xy-forever').exists())
 
     @pytest.mark.gate
@@ -787,7 +811,7 @@ class DeviceUninstall(UninstallBase):
         said = r'^Not enough space: free \d+\.\d MiB\. \| Open this page again to check again\.$'
         self.assertRegex(self.lines('menu: uninstall check: ')[-1], said)
         self.press(M2)
-        self.assertFalse(self.lines('menu: hold 1 of '))
+        self.assertFalse(self.lines('menu: hold begins at '))
         self.assertEqual(state.read_bytes() if state.exists() else None, before)
 
     @pytest.mark.gate
@@ -850,7 +874,7 @@ class DeviceUninstall(UninstallBase):
         self.uninstall_page()
         self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'verified stock')
         self.assertTrue(self.sim.control(f'realkey {M2} 1').get('ok'))
-        self.wait(lambda: self.lines('menu: hold 1 of '), 'the bar started')
+        self.wait(lambda: self.lines('menu: hold begins at '), 'the bar started')
         code, _ = self.dev.once(ids.JOB_STATUS, struct.pack('<I', 0))
         self.assertEqual((code, self.lines('trust: asks')), (ids.S_WAITING, ['']))
         self.assertTrue(self.sim.control(f'realkey {M2} 0').get('ok'))

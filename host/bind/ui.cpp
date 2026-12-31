@@ -56,6 +56,7 @@ std::string flow_note;
 // The progress screen.
 mods::Progress run;
 mods::Frame frame;
+mods::Way way;
 std::string progress_title;
 
 void bind_screens(nb::module_ m) {
@@ -134,8 +135,26 @@ void bind_screens(nb::module_ m) {
     m.def(
         "ui_render_starting", [](nb::handle fb, CStr what, CStr stays) { ui::draw_starting(Frame(fb), what, stays); },
         nb::arg(), nb::arg(), nb::arg("stays") = "");
-    m.def("ui_render_checking", [](nb::handle fb, unsigned step) { ui::draw_checking(Frame(fb), step); });
-    m.def("ui_render_waiting", [](nb::handle fb, unsigned step) { ui::draw_waiting(Frame(fb), step, &bridge_chrome); });
+    // the two screens with a moving light, at ms (key_ui draw_screen); ui_light: from the one at was, the dot columns it drew.
+    m.def("ui_render_checking", [](nb::handle fb, unsigned ms) {
+        ui::draw_checking(Frame(fb));
+        ui::light(Frame(fb), ui::picture_wait, ms);
+    });
+    m.def("ui_render_waiting", [](nb::handle fb, unsigned ms) {
+        ui::draw_waiting(Frame(fb), &bridge_chrome);
+        ui::light(Frame(fb), ui::picture_usb, ms);
+    });
+    m.def("ui_light", [](nb::handle fb, bool usb, unsigned ms, unsigned was) {
+        const gfx::Span s = ui::light(Frame(fb), usb ? ui::picture_usb : ui::picture_wait, ms, was);
+        return uint64_t(s.dots[1]) << 32 | s.dots[0];
+    });
+    // the hold's bar, over what is there
+    m.def("ui_hold", [](nb::handle fb, unsigned held, bool fresh) {
+        static ui::Hold h;
+        if (fresh) h.on = 0;
+        const gfx::Span s = ui::hold_bar(Frame(fb), "uninstall XY Forever? keep holding", held, menu::hold_ms, h);
+        return nb::make_tuple(s.from, s.to);
+    });
     m.def("ui_render_ask", [](nb::handle fb) {
         namespace st = xyf::settings;
         ui::draw_message(Frame(fb), "USB", ui::picture_usb, st::ask_title, st::ask_line, 0, &bridge_chrome, st::ask_no,
@@ -154,21 +173,21 @@ void bind_screens(nb::module_ m) {
         gfx::text(f, x, y, s, gfx::white, scale);
     });
     // the screen saver's frame after `frames` frames from its start (key_ui draw_screen); its box (warns: with the power warning under the mark).
-    // then: more frames after that one, each drawn as key_ui does (only the mark's old and new boxes), the last
+    // its place is in half pixels. then: more frames after that one, each drawn as key_ui does (only the mark's old and new boxes), the last
     // frame's touched columns returned too.
     m.def(
         "ui_render_saver",
         [](nb::handle fb, unsigned frames, unsigned then, bool warns) {
             saver::State s;
+            saver::Drawn drawn = {};
             saver::start(s, 0);
             saver::warn(s, warns);
-            saver::pass(s, 60000, 60000, false);
-            uint32_t now = 60000;
-            for (unsigned i = 0; i != frames; ++i) saver::pass(s, now += saver::frame_ms, 60000, false);
-            saver::Span span = saver::draw(Frame(fb), s);
+            saver::pass(s, 60000, 60000, false, 0);
+            for (unsigned i = 0; i != frames; ++i) saver::pass(s, 60000, 60000, false, 1);
+            gfx::Span span = saver::draw(Frame(fb), s, drawn);
             for (unsigned i = 0; i != then; ++i) {
-                saver::pass(s, now += saver::frame_ms, 60000, false);
-                span = saver::draw(Frame(fb), s);
+                saver::pass(s, 60000, 60000, false, 1);
+                span = saver::draw(Frame(fb), s, drawn);
             }
             return nb::make_tuple(int(s.x), int(s.y), saver::box_w(s), saver::box_h(s),
                                   unsigned(saver::colors[s.color]), span.from, span.to);
@@ -421,9 +440,9 @@ void bind_flow(nb::module_ m) {
         return nb::make_tuple(unsigned(flow_state.mods_selected), on, bool(flow_state.mods_edited),
                               text_or_empty(flow_state.mods_line));
     });
-    // a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill.
+    // a pass of key_ui's loop at ms, its answer; the hold's time.
     m.def("flow_hold_step", [](unsigned ms) { return unsigned(menu::hold_step(flow_state, ms)); });
-    m.def("flow_hold_fill", [] { return unsigned(flow_state.hold_fill); });
+    m.def("flow_hold_for", [] { return unsigned(flow_state.hold_for); });
     m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
     // Review as mods_io menu_state leaves it: rows (changes::Kind, on, the name), what the last boot started (a catalog
     // index, or -1); then the selection, the last undo_change's entry and the hold.
@@ -617,11 +636,25 @@ void bind_mods(nb::module_ m) {
             run.counted = 1; // installing content its files, saving its record
         }
     });
-    // A full repaint (as after any other screen), or an incremental update of what the framebuffer holds.
-    m.def("mods_update", [](nb::handle fb) { return mods::draw_progress(Frame(fb), run, &bridge_chrome, frame); });
+    // A full repaint (as after any other screen); an update of what the framebuffer holds, the dot at rest where it goes;
+    // a frame on its way there (at mods_progress' ms). The last two: whether they drew anything.
+    m.def("mods_update", [](nb::handle fb) {
+        gfx::Span span = mods::draw_progress(Frame(fb), run, &bridge_chrome, way, frame);
+        const bool drew = span.to >= span.from;
+        const unsigned ms = run.ms;
+        run.ms = way.since + motion::glide_ms;
+        span = mods::draw_progress(Frame(fb), run, &bridge_chrome, way, frame);
+        way.from = way.to;
+        run.ms = ms;
+        return drew || span.to >= span.from;
+    });
+    m.def("mods_frame", [](nb::handle fb) {
+        const gfx::Span span = mods::draw_progress(Frame(fb), run, &bridge_chrome, way, frame);
+        return nb::make_tuple(span.from, span.to);
+    });
     m.def("mods_draw", [](nb::handle fb) {
-        frame.drawn = 0;
-        mods::draw_progress(Frame(fb), run, &bridge_chrome, frame);
+        frame.drawn = way.on = 0;
+        mods::draw_progress(Frame(fb), run, &bridge_chrome, way, frame);
     });
     m.def("mods_progress", [](unsigned ms) { return unsigned(mods::progress(run, ms)); });
 }

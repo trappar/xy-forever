@@ -244,6 +244,8 @@ void outline(uint16_t* fb, int x, int y, int w, int h, Color c, int r) {
     else fill(fb, x + 1, y + 1, w - 2, h - 2, black);
 }
 
+Color mixed(Color bg, Color fg, uint32_t w) { return blend_at(bg, fg, w); }
+
 void shape(uint16_t* fb, Shape s, int x, int y, Color c) {
     const uint16_t* const t = shape_table[s];
     const int w = t[0], h = t[1];
@@ -356,18 +358,34 @@ void notice(uint16_t* fb, const char* text, Says kind) {
 #endif
 }
 
-void hold_bar(uint16_t* fb, const char* text, uint32_t done, uint32_t steps) {
-    outline(fb, 2, 169, 476, 22, tone::red);
-    font::draw(fb, 12, 186, text, font::body, tone::fg);
-    int w = int(scale(472, done, steps));
-    if (w < 6) w = 6;
-    for (int x = 4; x != 4 + w; ++x) // filled: red, the text on it black
-        for (int y = 171; y != 189; ++y) {
-            uint16_t& p = fb[(width - 1 - x) * column_stride + y];
-            const uint32_t a = (p >> 5 & 63u) * 273u >> 6; // the text's coverage, of 256
-            p = 0;
-            over(fb, x, y, tone::red, a > 256u ? 0u : 256u - a);
+gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h) {
+    uint32_t w = scale(472 * 16, held, total); // in 1/16 px
+    if (w < 6 * 16) w = 6 * 16;
+    const uint32_t full = w >> 4, part = w & 15u;
+    gfx::Span span = {4 + int(h.full), 4 + int(full), {0, 0}};
+    if (!h.on || full < h.full) {
+        fill(fb, 2, 169, 476, 22, black); // (its last picture)
+        outline(fb, 2, 169, 476, 22, tone::red);
+        font::draw(fb, 12, 186, text, font::body, tone::fg);
+        h.on = 1;
+        h.full = h.part = 0;
+        span = gfx::whole;
+    }
+    for (uint32_t x = h.full; x <= full && x != 472;
+         ++x) { // red, the text on it black; the last column as far as it is
+        uint16_t* const column = fb + (width - 5 - int(x)) * column_stride + 171;
+        for (int y = 0; y != 18; ++y) {
+            if (h.part && x == h.full) column[y] = h.under[y];
+            const Color now = column[y];
+            const uint32_t a = (now >> 5 & 63u) * 273u >> 6; // the text's coverage, of 256
+            const Color red = blend_at(black, tone::red, a > 256u ? 0u : 256u - a);
+            if (x == full) h.under[y] = now;
+            column[y] = x == full ? blend_at(now, red, part << 4) : red;
         }
+    }
+    h.full = uint16_t(full);
+    h.part = uint16_t(part);
+    return span;
 }
 
 // ---- the pages that only say something --------------------------------------------------------------------------------
@@ -380,7 +398,7 @@ void dot(uint16_t* fb, int x, int y, Color c) {
 namespace {
 const int across = 59, down = 11;
 // The brightness of the dot at x, y (0..63).
-uint32_t usb_dot(int x, int y, uint32_t step) { // a computer, its cable, the OP-XY
+uint32_t usb_dot(int x, int y, bool moving) { // a computer, its cable, the OP-XY
     const int a = x < 13 ? 13 - x : x - 13, b = x < 44 ? 44 - x : x - 44;
     if (a <= 6 && y >= 1 && y <= 7) { // its screen
         const bool side = a == 6, edge = y == 1 || y == 7;
@@ -388,25 +406,29 @@ uint32_t usb_dot(int x, int y, uint32_t step) { // a computer, its cable, the OP
     }
     if (y == 9 && a <= 8) return 47;
     if (b <= 9 && y >= 2 && y <= 8) {
-        const bool side = b == 9, edge = y == 2 || y == 8;
-        if (side || edge) return side != edge ? 47u : 0u;
+        const bool side = b == 9, edge = y == 2 || y == 8; // (dimmer where the light comes to it: light)
+        if (side || edge) return side != edge ? (moving ? 30u : 47u) : 0u;
         const bool odd = x & 1;
-        return (y == 4 && ((x > 36 && x < 42) || (x > 44 && !odd))) || (y == 6 && !odd) ? 28u : 0u;
+        return (y == 4 && ((x > 36 && x < 42) || (x > 44 && !odd))) || (y == 6 && !odd) ? (moving ? 19u : 28u) : 0u;
     }
     if (y != 5 || x <= 20 || x >= 34) return 0;
-    return (step == no_step ? (x & 1) != 0 : uint32_t(x - 21) == step) ? 63u : 19u;
+    return !moving && x & 1 ? 63u : 19u;
 }
-void picture(uint16_t* fb, Picture p, int top, uint32_t step) {
-    const uint32_t steps = p == picture_usb ? 13u : uint32_t(across);
-    while (step != no_step && step >= steps) step -= steps; // (no division: B links no libgcc)
+const int picture_top = 42;
+Color shade(Color c, uint32_t a) { return blend_at(black, c, a * 65u >> 4); } // a of 63
+void picture_dot(uint16_t* fb, int x, int y, Color c) { // the dot of column x whose top is at y
+    fill(fb, 7 + x * 8, y, 2, 4, c);
+    fill(fb, 6 + x * 8, y + 1, 4, 2, c);
+}
+void picture(uint16_t* fb, Picture p, int top, bool moving) {
     for (int y = 0; y != down; ++y)
         for (int x = 0; x != across; ++x) {
             const int u = x < 29 ? 29 - x : x - 29, v = y < 5 ? 5 - y : y - 5;
             const uint32_t rest = picture_rest[u] & 63u;
             Color c = tone::fg;
             uint32_t a = 0;
-            if (p == picture_usb) a = usb_dot(x, y, step);
-            else if (p == picture_wait) a = y == 5 ? (uint32_t(x) == step ? 63u : 19u) : 0u;
+            if (p == picture_usb) a = usb_dot(x, y, moving);
+            else if (p == picture_wait) a = 0; // (its light: the trace)
             else if (p == picture_same) a = v == 2 && u <= 6 ? 63u : 0u;
             else if (p == picture_wrong && u <= 5 && v <= 4) {
                 const bool edge = (u == 5) != (v == 4), sign = !u && y > 2 && y < 8 && y != 6;
@@ -418,9 +440,7 @@ void picture(uint16_t* fb, Picture p, int top, uint32_t step) {
                 if (p == picture_wrong) a = a * 39u >> 6;
             }
             if (a < rest) a = rest;
-            const Color shade = blend_at(black, c, a * 65u >> 4); // of 256: 63 is 255
-            fill(fb, 7 + x * 8, top + y * 8, 2, 4, shade);
-            fill(fb, 6 + x * 8, top + 1 + y * 8, 4, 2, shade);
+            picture_dot(fb, x, top + y * 8, shade(c, a));
         }
 }
 // What to do, then the address: centred together.
@@ -432,19 +452,116 @@ void pair(uint16_t* fb, int y, const char* says, const char* site) {
 }
 
 void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed) {
-    picture(fb, p, boxed ? 33 : 42, no_step);
+    picture(fb, p, boxed ? 33 : picture_top, false);
     font::middle(fb, 240, boxed ? 141 : 153, title, font::body, tone::fg);
     if (says) pair(fb, boxed ? 163 : 177, says, site);
 }
 
 void message(uint16_t* fb, Picture p, const char* title, const char* why, const char* next, const char* site,
-             uint32_t step) {
+             bool moving) {
     const bool more = next && *next;
-    picture(fb, p, more ? 34 : 42, step);
+    picture(fb, p, more ? 34 : picture_top, moving);
     font::middle(fb, 240, more ? 143 : 153, title, font::body, tone::fg, black, 464);
     font::middle(fb, 240, more ? 163 : 174, why, font::small, tone::grey, black, 464);
     if (site) pair(fb, 185, next, site);
     else if (more) font::middle(fb, 240, 182, next, font::small, tone::fg, black, 464);
+}
+
+namespace {
+// ms within a way of so many ms (no division: B links no libgcc).
+uint32_t within(uint32_t ms, uint32_t way) {
+    while (ms >= way * 1024) ms -= way * 1024;
+    while (ms >= way) ms -= way;
+    return ms;
+}
+// A light of w (of 256) in the display's steps of grey, whose three colours are the same: a fade keeps its tone.
+Color lit(uint32_t w) { return Color(((w * 30u + 128u) >> 8) * 0x0841u); }
+// The light at t of something lit at `at`: it fades in over the time before, then out with the square of what is left
+// (in, out: 65536 * 256 / the ms each takes).
+uint32_t flash(int t, int at, int in, int out) {
+    const int d = t - at, left = 256 - (d < 0 ? -d * in : d * out) / 65536;
+    return left <= 0 ? 0u : uint32_t(d < 0 ? left : left * left >> 8);
+}
+uint32_t soft(int k) { return uint32_t(k * k * (768 - 2 * k) >> 16); } // 0..256: slow at both ends
+// "almost there": the button on the computer's screen brightens, dips as it is clicked and flashes; the light runs from it
+// down the cable; the OP-XY lights up from the cable's end, its outline both ways round, and goes dark again. ms in it:
+const int clicked = 750, sent = 950, arrived = 1634, darkens = 2750;
+bool signal_dot(int x, int y, int t, Color& c) { // false: this dot never changes
+    const bool way = y == 5 && x >= 16 && x <= 34;
+    const int up = y < 5 ? 5 - y : y - 5;
+    const uint32_t own = usb_dot(x, y, true), grid = uint32_t(picture_rest[x < 29 ? 29 - x : x - 29]) & 63u;
+    const uint32_t rest = own > grid ? own : grid, low = rest * 65u >> 4;
+    uint32_t w;
+    if (way) w = flash(t, sent + (x - 16) * 36, 390168, 23967);
+    else if (x >= 10 && x <= 16 && y >= 3 && y <= 5 && (y == 4 || (x != 10 && x != 16))) { // the button
+        if (t < clicked) w = 82u + (soft(t < 550 ? t * 477 >> 10 : 256) >> 1);
+        else if (t < sent) { // (u (3 - u u) / 2: a sine's first quarter)
+            const int u = (t - clicked) * 1311 >> 10;
+            w = 210u - uint32_t(u * (196608 - u * u) >> 18);
+        } else {
+            w = flash(t, sent, 0, 18641);
+            if (w < 82u) w = 82;
+        }
+    } else if (x >= 35 && own) {
+        const bool outline = x == 35 || x == 53 || y == 2 || y == 8;
+        const int far = !outline ? x - 33 : x == 35 ? up : x == 53 ? 23 - up : x - 33;
+        const int at = arrived + (far * 461 >> 4), full = outline ? 218 : 174;
+        w = low;
+        if (t > at - 80) {
+            const int on = t < at ? (t - at + 80) * 205 >> 6 : 256;
+            const uint32_t passing = flash(t, at, 335544, 33554);
+            w += uint32_t((full - int(low)) * on >> 8);
+            if (w < passing) w = passing;
+        }
+        if (t > darkens) w -= (w - low) * soft(t < darkens + 700 ? (t - darkens) * 375 >> 10 : 256) >> 8;
+    } else return false;
+    c = w > low ? lit(w) : shade(tone::fg, rest);
+    return true;
+}
+// One beat of the heart: of each column the first row the pen passes, how many (<< 4), and whether it goes up (128).
+// Row 5 is the middle.
+const uint8_t beat[29] = {0x15, 0x15, 0x15, 0x15, 0x15, 0x14, 0x14, 0x15, 0x15, 0x15, 0x16, 0xb5, 0xb2, 0x51, 0x36,
+                          0x19, 0xa8, 0x16, 0x15, 0x15, 0x14, 0x13, 0x13, 0x14, 0x15, 0x15, 0x15, 0x15, 0x15};
+const uint8_t part_of[6] = {0, 0, 128, 85, 64, 51}; // of 256: a column's time for each of its rows
+// The light, of 256, of what the pen passed at `at` when it is at pen (both in 1/256 column): it fades in over the column
+// before, then out over 46 columns with the square of what is left.
+uint32_t trace(uint32_t at, uint32_t pen) {
+    const uint32_t round = uint32_t(across) * 256u, d = pen >= at ? pen - at : pen + round - at;
+    if (d > round - 256u) return d - (round - 256u);
+    if (d >= 46u * 256u) return 0;
+    const uint32_t left = 256u - (d * 1425u >> 16); // (d / 46)
+    return left * left >> 8;
+}
+uint32_t pen_at(uint32_t ms) { return within(ms, sweep_ms) * 8140u >> 10; } // 59 columns in sweep_ms
+Color heart_dot(int x, uint32_t at, uint32_t ms) {
+    const uint32_t rest = uint32_t(picture_rest[x < 29 ? 29 - x : x - 29]) & 63u, w = trace(at, pen_at(ms));
+    return w > rest * 65u >> 4 ? lit(w) : shade(tone::fg, rest);
+}
+}
+
+gfx::Span light(uint16_t* fb, Picture p, uint32_t ms, uint32_t was) {
+    gfx::Span span = gfx::nothing;
+    const bool usb = p == picture_usb;
+    const int now_t = usb ? int(within(ms, signal_ms)) : 0, was_t = usb && was != ~0u ? int(within(was, signal_ms)) : 0;
+    for (int x = 0; x != across; ++x) {
+        const uint32_t b = usb ? 0x72u : beat[x < 1 ? 28 : x < 30 ? x - 1 : x - 30], rows = b >> 4 & 7u;
+        int y = int(b & 15u);
+        for (uint32_t k = 0; k != rows; ++k, y += b & 128u ? -1 : 1) {
+            const uint32_t at = uint32_t(x) * 256u + k * part_of[usb ? 0 : rows];
+            Color now, before = 0;
+            if (usb) {
+                if (!signal_dot(x, y, now_t, now)) continue;
+                if (was != ~0u) signal_dot(x, y, was_t, before);
+            } else {
+                now = heart_dot(x, at, ms);
+                if (was != ~0u) before = heart_dot(x, at, was);
+            }
+            if (was != ~0u && now == before) continue;
+            picture_dot(fb, x, picture_top + y * 8, now);
+            span.dots[x >> 5] |= 1u << (x & 31);
+        }
+    }
+    return span;
 }
 
 const char* plain(char* out, uint32_t bytes, const char* s) {
@@ -478,16 +595,16 @@ void draw_crash(uint16_t* fb, const char* title, const char* line, const char* c
                    font::width(codes[i], font::body) <= 462 ? font::body : font::small, tone::grey, black, 462);
 }
 
-void draw_checking(uint16_t* fb, uint32_t step) {
+void draw_checking(uint16_t* fb) {
     page_start(fb);
     head(fb, "XY Forever", 0, false, 0, false);
-    message(fb, picture_wait, "checking storage", checking_line, 0, 0, step);
+    message(fb, picture_wait, "checking storage", checking_line, 0, 0, true);
 }
 
-void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome) {
+void draw_waiting(uint16_t* fb, const Chrome* chrome) {
     page_start(fb);
     head(fb, setup_title, 0, false, chrome, false);
-    message(fb, picture_usb, "almost there", waiting_line, 0, 0, step);
+    message(fb, picture_usb, "almost there", waiting_line, 0, 0, true);
     label(fb, 3, waiting_skip);
 }
 

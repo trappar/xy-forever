@@ -56,6 +56,8 @@ def product_defines(version=None, mode='xyf-product'):
         flags += xyf_build.CRASH_TRIGGER_DEFINES
     if mode == xyf_build.REHEARSAL_MODE:  # the uninstall rehearsal
         flags += xyf_build.REHEARSAL_DEFINES
+    if mode == xyf_build.FRAMES_MODE:  # the measuring build (its hold on Uninstall does nothing); no frame is timed
+        flags += xyf_build.FRAMES_DEFINES
     return flags
 
 
@@ -107,6 +109,7 @@ def available():
 VARIANTS = {
     'default': {},
     'uninstall-rehearsal': {'mode': 'xyf-uninstall-rehearsal'},
+    'frames': {'mode': 'xyf-frames'},
 }
 
 

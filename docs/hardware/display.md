@@ -1,0 +1,89 @@
+# The display (B)
+
+Part of [hardware and stock-code facts](../HARDWARE.md). Stock 1.2.1 addresses. The code: `target/ui/key_ui_present.ipp`.
+
+## Framebuffers
+
+- 480 columns, stored right to left, of 256 RGB565 pixels each (216 visible): `0x3c000` bytes.
+- **Two, drawn in turn:** the stock one at `0x8c000000` and ours at `0x8ac40000` (`cold_layout.hpp`). A transfer sends
+  the buffer it is given, so the stock pointer word `0x8803dc58` stays on the stock one (the stock text console
+  `889eeab2` draws there).
+- Nothing draws into a buffer while its transfer runs, and every line drawn is flushed from the cache before the next
+  picture. Each buffer has its own record of what it holds, so a picture draws only what changed in it.
+- **An OS finds the last picture in `0x8c000000`:** its display start sends that buffer before it draws anything.
+  `display_finish` copies it there, flushed, with the DMA done and the busy flag clear.
+- The crash and fault screens wait for the running transfer, then use `0x8c000000`.
+- `screen.read` returns the buffer sent last.
+
+## Sending a picture
+
+Like stock `88a1de7c`, but without waiting for the picture's own DMA:
+
+1. draw into the other buffer, flush it
+2. bounded DMA-idle check (`0x200a3030 & 0x700`): the last picture is out
+3. `889eed4c`, then clear the stale busy flag (`smc_dma_active` `0x11905cc0`)
+4. `889efa6a(fb, 0)`: starts the DMA and returns (1: also waits for it, loop `889efc12`); with the busy flag set it
+   sends nothing, so the buffers swap only once the flag says that it started
+
+**Times** (`uv run xyf-host frames`, `key_ui.hpp` `Frames`): a transfer takes 15.1 ms, a full redraw with its flush
+2.2 to 2.5 ms (build `efb07ddc`). The transfer runs beside B's loop.
+
+## Moving screens
+
+The uninstall's hold, the progress, the light of "almost there" and "checking storage", the screen saver
+(`target/ui/motion.hpp`). Each picture shows where things are at its own time: the hold and the saver between pixels,
+with soft edges.
+
+- **A picture made of dots keeps its grid** (`frame.hpp` `light`: the click that runs to the OP-XY, the heartbeat): no
+  dot moves or changes its shape, dots only fade in and out.
+- **Pace** (`key_ui_keys.ipp` `moving_pace`): a picture each 1/60 s where nothing else runs; at most every 20 ms while
+  a plan's progress moves and 40 ms while only its lamp pulses.
+- **Only what changed** is drawn and flushed, and a picture with nothing new isn't sent.
+- **Nothing moves smoothly while a computer sends or reads files** (`files_moving`): the transfer's speed comes first.
+  A progress or a held key's bar then takes a step every 100 ms.
+
+### What runs under a moving screen
+
+The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
+
+- **All pictures together get 2 percent of its time**, plus 5 ms saved up before it: drawing, flushing, sending, and
+  0.2 ms a picture for the memory the transfer reads. The next one waits until that is earned, so the pace falls by
+  itself. A changed screen (a key, the next step) may go 10 ms into debt, which the moving pictures then wait for.
+- **Nothing in it waits for the display.** While a picture is being sent the next one is left out. Exceptions: the
+  crash and fault screens, a start's screens and the last picture before a boot.
+- **Waits come first:** in the middle of B's own work a picture comes up to 20 ms later, so that B's next wait for A
+  takes it. A loop that asks for pictures (`job_frame`) looks only every 2 ms.
+
+| Screen | What can run | Where the pictures come from |
+|---|---|---|
+| progress | a plan's steps: pack import (B unpacks, A writes), copies, deletes, checks, content switch, records; a first start's setup; the uninstall | the menu loop's passes, B's waits for A, the import's and copy's checkpoints |
+| "checking storage" | A's mount with its full scan, then its check of the startup firmware | B's two waits for A's answer (`file_boot_b_link.ipp`, `file_boot_b_menu.ipp`); B has nothing else to do, so at full pace: the answer waits for one picture at most |
+| "almost there" | what the first start's setup still does; a computer connecting | the menu loop |
+| the hold on Uninstall | reading the packs, a save of settings, the menu log's write | the menu loop, B's waits for A |
+| screen saver | the same; a job, a plan or a computer's request ends it | the menu loop only |
+
+A works on a memory of its own, so a picture slows it only where it waits for B.
+
+Measured on the OP-XY (means of 5 or 6; an 8 MiB pack, a 16 MiB file under "almost there"), against nothing moving:
+
+| Work | With the limit | At full pace without it |
+|---|---|---|
+| the import step of a pack | +0.3 %, 23 pictures a second | +1.0 %, 56 a second |
+| a file to the OP-XY, serial / MTP | -1.2 % / -0.3 % speed, 6 a second | -3.1 % / -3.0 %, 41 a second |
+| a file from it, serial / MTP | -0.1 % / -0.3 % | -0.9 % / -2.9 % |
+
+A picture of dots takes 0.2 to 0.5 ms to draw and flush, a whole screen up to 4.2 ms. With nothing else running: the
+heartbeat 54 to 60 pictures a second, the screen saver about 53, "almost there" 41 (none while nothing in it changes:
+0.49 s at the end of its loop). Not measured: "checking storage" during a full scan.
+
+## The refresh signal
+
+- The panel refreshes at about 60 Hz (its defaults: 60.06) and holds port A pin 7 high between two refreshes: the
+  bootloader's panel start `889ef580` turns that on (command `0x35`).
+- The stock callback on it (`889efc3a`) never runs on a normal boot because it is never registered: `889ef580` does
+  that only with argument 1, and a normal boot passes 0. The same block installs the DMA-done handler, so
+  `smc_dma_active` stays 1. The held dev menu passes 1.
+- **In step with the display** (`XYF_DISPLAY_SYNC`, `display_sync.hpp`): a transfer started while the pin is high stays
+  ahead of the refresh, so no picture tears. The pin is polled (`0x2004000c` bit 7, through `smmr.hpp`), nothing is
+  written, a wait ends after 20 ms, and four misses in a row end the waiting until the next start. Off in every
+  build.

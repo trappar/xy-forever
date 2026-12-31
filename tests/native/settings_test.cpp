@@ -91,6 +91,9 @@ TEST_CASE("record, page and gate") {
     gate_clear(g);
     CHECK(g.state == idle);
     gate_open(g);
+    gate_key(g, key_m4, 1, false); // meant for the page still on the display
+    CHECK(g.state == unseen);
+    gate_shown(g);
     gate_key(g, key_m4, 1, true); // injected: ignored
     CHECK(g.state == pending);
     gate_key(g, key_m4, 0, false); // a release: ignored
@@ -100,10 +103,12 @@ TEST_CASE("record, page and gate") {
     gate_key(g, key_m1, 1, false);
     CHECK(g.state == yes); // answered: kept
     gate_open(g);
+    gate_shown(g);
     gate_key(g, key_m1, 1, true);
     gate_key(g, key_m1, 1, false);
     CHECK(g.state == no);
     gate_clear(g);
     gate_key(g, key_m4, 1, false);
+    gate_shown(g);
     CHECK(g.state == idle); // nothing asked
 }

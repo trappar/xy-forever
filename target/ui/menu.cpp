@@ -224,7 +224,7 @@ Action uninstall_key(State& s, uint32_t k) {
     if (k != m2 || s.shift_held || !s.can_uninstall()) return Action::none;
     s.hold = true;
     s.hold_timed = false;
-    s.hold_fill = 0;
+    s.hold_for = 0;
     return Action::redraw;
 }
 // Review: m2 undoes the selected row, m3 every one (rows that can't be undone here stay: m2 says why).
@@ -461,8 +461,10 @@ const char* passing_step(State& s, uint32_t now_ms) {
     return gone;
 }
 uint32_t passing_due(const State& s) { return s.passing && s.passing_timed ? s.passing_since + passing_ms : 0; }
-namespace {
-const uint32_t hold_step_ms = hold_ms / hold_steps;
+void hold_time(State& s, uint32_t now_ms) {
+    if (!s.hold || !s.hold_timed) return;
+    const uint32_t held = now_ms - s.hold_since;
+    s.hold_for = held < hold_ms ? held : hold_ms;
 }
 Action hold_step(State& s, uint32_t now_ms) {
     if (!s.hold) return Action::none;
@@ -471,19 +473,14 @@ Action hold_step(State& s, uint32_t now_ms) {
         s.hold_since = now_ms;
         return Action::none;
     }
-    const uint32_t held = now_ms - s.hold_since;
-    if (held >= hold_ms) {
-        s.hold = false;
-        return s.screen == Screen::uninstall ? Action::uninstall : Action::redraw; // the caller starts it
-    }
-    uint32_t fill = 0;
-    while ((fill + 1) * hold_step_ms <= held) ++fill;
-    if (fill == s.hold_fill) return Action::none;
-    s.hold_fill = fill;
+    hold_time(s, now_ms);
+    if (s.hold_for != hold_ms) return Action::none;
+    s.hold = false;
+#if defined(XYF_FRAME_LOG) // the bar is measured on a real OP-XY: its end must do nothing
     return Action::redraw;
+#else
+    return s.screen == Screen::uninstall ? Action::uninstall : Action::redraw; // the caller starts it
+#endif
 }
-uint32_t hold_due(const State& s) {
-    if (!s.hold || !s.hold_timed) return 0;
-    return s.hold_since + (s.hold_fill + 1) * hold_step_ms;
-}
+uint32_t hold_due(const State& s) { return s.hold && s.hold_timed ? s.hold_since + hold_ms : 0; }
 }}

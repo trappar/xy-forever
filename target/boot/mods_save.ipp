@@ -245,9 +245,9 @@ void setup_step(uint32_t i, const char* label) {
     step_log("setup: step", i, setup_steps, label);
 }
 // The progress screen's bar as of now, and a redraw (1) on a stage or phase change (the dots' moves between
-// changes are key_ui's frame every frame_ms, the blink's too).
+// changes are key_ui's frames, at its pace, the lamp's pulse too).
 uint32_t moved(bool phase) {
-    m::progress(run, xyf::clock::ms_from_units(cycles_div1024() - io.job_units));
+    m::progress(run, xyf::clock::ms());
     return phase ? 1u : 0u;
 }
 // The job just started is the sequence's: stage waits for it (job_poll).

@@ -9,7 +9,8 @@ raw listing: Ghidra's decompiler C is unreliable for parallel instructions and i
 ## Contents
 
 - [Boot and memory](hardware/boot.md): versions and identities, boot and processors, the memory map (product)
-- [Keys, display, storage](hardware/devices.md): keys (B, through the PSoC), the display (B), storage (A, yaffs)
+- [Keys, storage](hardware/devices.md): keys (B, through the PSoC), storage (A, yaffs)
+- [Display](hardware/display.md): framebuffers, sending a picture, moving screens, the refresh signal
 - [Battery, USB-C power, side LED](hardware/battery.md): the PSoC's messages for them, which way the power goes
 - [Boot partition](hardware/boot-partition.md): the stock writer, its encryption, what it checks, the install check
 - [Boot partition and USB](hardware/usb.md): USB (B), forbidden targets, the stock USB function-driver API and ownership rules

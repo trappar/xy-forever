@@ -22,7 +22,7 @@ struct Progress {
     // the sequence ("Applying changes", "First start"), its plan's step plan_now of plan_steps (0: no plan), and
     // the ms progress() last had: the screen's motion (one step about every 200 ms)
     const char* head;
-    uint32_t plan_now, plan_steps, ms;
+    uint32_t plan_now, plan_steps, ms; // ms: clock::ms(), which the dot's pace is told by too (key_ui_pace.ipp)
     // mb, the count in MiB (job_done of job_total bytes: one large file); fixed, a job that cannot stop (the
     // uninstall's): no "stop"; bar_of: the plan step the bar belongs to (a new step's bar starts at 0); passes, the
     // job's byte passes by phase (bit n: phase n; an OS adoption: its hash, copy and read back over the same file),

@@ -40,10 +40,10 @@ static const uint32_t rx_frame = 0x8b800000u, tx_frame = 0x8b802000u, file_buffe
 // a 4 KiB READ_FILE reply hung b (the 1.6 KB STATUS reply never
 // has); ranged reads return at most 1 KiB until that is understood.
 static const uint32_t read_range_max = 1024;
-// SCREEN: read-only view of b's display framebuffer (pointer at the
-// stock word 0x8803dc58, as key_ui; layout in gfx.hpp: 480 columns stored
+// SCREEN: read-only view of b's display framebuffer (the last
+// picture sent: key_ui frame_shown; layout in gfx.hpp: 480 columns stored
 // right-to-left, 256 RGB565 pixels each). Only inside [fb, fb + screen_bytes).
-static const uint32_t screen_pointer = 0x8803dc58u, screen_bytes = 0x3c000u;
+static const uint32_t screen_bytes = 0x3c000u;
 // PSoC power status (stock 88a1c8fc reads it; 88a1cc38 stores it): 0x16 = USB power.
 // Recorded only: it read 0x10 on charging-path boots and fast power cycles alike,
 // so it cannot detect USB.

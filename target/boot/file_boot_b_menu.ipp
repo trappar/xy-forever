@@ -74,7 +74,10 @@ U32 b_check(Stock121PeerSession& session, U32 item) {
     }
     const key_ui::Where where(xyf::where::check_blob);
     const U32 start = now();
-    while (!session.blob_done() && now() - start < xyf_boot::check_ms && b_step(session)) where.wait();
+    while (!session.blob_done() && now() - start < xyf_boot::check_ms && b_step(session)) {
+        where.wait();
+        if (key_ui::checking_shows()) key_ui::checking_wait(now() - check_start); // the storage check's screen goes on
+    }
     if (!session.blob_done()) {
         b_lost = 1;
         return reason_storage;
@@ -189,18 +192,18 @@ bool b_fetch_step(Stock121PeerSession& session) {
 // b (role 1). Returns the commit decision; bytes is the received image size.
 bool role1_menu_boot(U32& bytes) {
     Result& r = result;
-    const U32 frame = 0x8807ce7eu;                     // stock key status reply
+    const U32 frame = 0x8807ce7eu; // stock key status reply
     r.menu.play = byte(frame + 2) == 0x42 && byte(frame + 3) == 0x0a && (byte(frame + 4 + 51 / 8) >> (51 % 8) & 1u);
-    const char* why = r.menu.play ? "PLAY held at power-on" : 0;   // the boot decision's reason, logged
-    if (usb_menu::menu_requested()) {    // the host asked for the menu
+    const char* why = r.menu.play ? "PLAY held at power-on" : 0; // the boot decision's reason, logged
+    if (usb_menu::menu_requested()) { // the host asked for the menu
         r.menu.play = 1;
         why = "the host asked for it";
     }
-    if (usb_menu::home_begin()) {    // our REBOOT / dry-run return: home; the OS's greet
+    if (usb_menu::home_begin()) { // our REBOOT / dry-run return: home; the OS's greet
         r.menu.play = 1;
         why = usb_menu::home_why();
     }
-    usb_menu::menu_log_begin();                    // this boot's lines start here
+    usb_menu::menu_log_begin(); // this boot's lines start here
     if (why) usb_menu::menu_log_event("boot: the menu:", why);
     else if (const char* marker = usb_menu::home_why()) usb_menu::menu_log_event("boot:", marker);
     Stock121PeerSession session(r.diagnostic);
