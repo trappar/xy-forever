@@ -11,19 +11,28 @@ struct Dot {
     int own; // the picture's light there at rest (0: only the grid's)
 };
 int share(uint32_t entry) { return int((entry & 63u) * 65u >> 4); } // of a table's 63 steps
-int usb_dot(const Dot& d) { // a computer, its cable, the OP-XY; dimmer where the light comes to it
-    const int x = d.x, y = d.y, a = x < 13 ? 13 - x : x - 13, b = x < 44 ? 44 - x : x - 44;
-    if (a <= 6 && y >= 1 && y <= 7) return (a == 6) != (y == 1 || y == 7) ? 47 : 0; // its screen
-    if (y == 9 && a <= 8) return 47;
-    if (b <= 9 && y >= 2 && y <= 8) {
-        const bool side = b == 9, edge = y == 2 || y == 8, odd = x & 1;
-        if (side || edge) return side != edge ? 30 : 0;
-        return (y == 4 && ((x > 36 && x < 42) || (x > 44 && !odd))) || (y == 6 && !odd) ? 19 : 0;
+// A computer (its light: computer), its wire, the OP-XY: its screen, four knobs, two rows of keys. Dimmer where the light
+// comes to it.
+const int plug = 19, socket = 31; // the columns the wire runs between
+int usb_dot(const Dot& d, int computer) {
+    const int x = d.x, y = d.y, a = x < 13 ? 13 - x : x - 13, b = x < 42 ? 42 - x : x - 42;
+    if (a <= 6 && y >= 1 && y <= 7) return (a == 6) != (y == 1 || y == 7) ? computer : 0; // its screen
+    if (y == 9 && a <= 8) return computer;
+    if (b <= 11 && d.v <= 4) {
+        if (b == 11 || d.v == 4) return (b == 11) != (d.v == 4) ? 30 : 0;
+        const bool odd = x & 1;
+        return ((y == 3 || y == 4) && x >= 33 && x <= 39) || (y == 3 && x > 44 && odd) ||
+                       (d.v && d.v <= 2 && y > 5 && odd) ?
+                   19 :
+                   0;
     }
-    return y == 5 && x > 20 && x < 34 ? 19 : 0;
+    return !d.v && x > plug && x < socket ? 19 : 0;
 }
+// Where the light is on the OP-XY's outline, in dots from its socket, both ways round.
+bool on_outline(const Dot& d) { return d.x == socket || d.x == 53 || d.v == 4; }
+int along(const Dot& d) { return d.x == socket ? d.v : d.x == 53 ? 29 - d.v : d.x - 28; }
 int still_dot(Picture p, const Dot& d) {
-    if (p == picture_usb || p == picture_ask) return share(uint32_t(usb_dot(d)));
+    if (p == picture_usb || p == picture_ask) return share(uint32_t(usb_dot(d, p == picture_usb ? 36 : 47)));
     if (p == picture_wait) return 0; // (its light: the trace)
     if (p == picture_same) return d.v == 2 && d.u <= 6 ? share(63) : 0;
     if (p == picture_wrong) p = picture_firmware; // (dimmer, its middle red: draw_dots)
@@ -47,37 +56,45 @@ int sine(uint32_t turn) { // -256..256; a turn is 1024 (a parabola, bent to the 
     return turn & 512u ? -s : s;
 }
 
-// "almost there": the button on the computer's screen brightens, dips as it is clicked and flashes; the light runs from it
-// down the cable; the OP-XY lights up from the cable's end, its outline both ways round, and goes dark again. ms in it:
-const int clicked = 750, sent = 950, arrived = 1634, darkens = 2750;
+// The light that runs over a device, as it passes a dot at `at`: on, brighter for a moment, dark again from `dark` on
+// (speed: rise's).
+int shine(int t, int at, int own, int high, int dark, int speed) {
+    if (t <= at - 80) return own;
+    const int w = most(own + ((high - own) * least((t - at + 80) * 205 >> 6, 256) >> 8), flash(t, at, 335544, 33554));
+    return w - ((w - own) * rise(t, dark, speed) >> 8);
+}
+// "almost there": the button on the computer's screen brightens and dips as it is clicked. The light gathers over the whole
+// computer to where the wire is plugged in, 30 ms a dot, and leaves down the wire; the OP-XY lights up from the wire's
+// end, its outline both ways round, and goes dark again. ms in it:
+const int clicked = 750, sent = 950, gathered = 1490, arrived = 1922, darkens = 3200;
 int signal_dot(const Dot& d, int t) {
     const int x = d.x, y = d.y, own = d.own;
-    if (!d.v && x >= 16 && x <= 34) return flash(t, sent + (x - 16) * 36, 390168, 23967);
-    if (x >= 10 && x <= 16 && y >= 3 && y <= 5 && (y == 4 || (x != 10 && x != 16))) { // the button
+    if (x <= plug || (y == 9 && x < 22)) {
+        const bool button = x >= 10 && x <= 16 && y >= 3 && y <= 5 && (y == 4 || (x != 10 && x != 16));
+        if (!button && !own) return still;
+        const int far = (x < plug ? plug - x : x - plug) + d.v, low = button ? 82 : own;
+        const int w = shine(t, gathered - far * 30, low, 218, gathered + 100 - far * 12, 437);
+        if (!button || t >= sent) return w;
         if (t < clicked) return 82 + (rise(t, 0, 477) >> 1);
-        if (t >= sent) return most(flash(t, sent, 0, 18641), 82);
         const int u = (t - clicked) * 1311 >> 10; // (u (3 - u u) / 2: a sine's first quarter)
-        return 210 - (u * (196608 - u * u) >> 18);
+        return most(w, 210 - (u * (196608 - u * u) >> 18));
     }
-    if (x < 35 || !own) return still;
-    const bool outline = x == 35 || x == 53 || y == 2 || y == 8;
-    const int far = x == 35 ? d.v : x == 53 ? 23 - d.v : x - 33, at = arrived + (far * 461 >> 4);
-    int w = own;
-    if (t > at - 80)
-        w = most(own + (((outline ? 218 : 174) - own) * least((t - at + 80) * 205 >> 6, 256) >> 8),
-                 flash(t, at, 335544, 33554));
-    return w - ((w - own) * rise(t, darkens, 375) >> 8);
+    if (x < socket) return d.v ? still : most(own, flash(t, gathered + (x - plug) * 36, 390168, 27962));
+    if (!own) return still;
+    const bool outline = on_outline(d), screen = x <= 39 && (y == 3 || y == 4);
+    const int far = outline ? along(d) : x - 29;
+    return shine(t, arrived + (far * 461 >> 4), own, outline || screen ? 218 : 174, darkens, 375);
 }
 // The USB question: the computer knocks. Twice the light runs to the OP-XY and stops at its edge: it waits for the answer.
 int knock_dot(const Dot& d, int t) {
-    const int x = d.x, y = d.y;
-    const bool cable = !d.v && x > 20 && x < 34;
-    if (!cable && !(d.own && x > 34 && (x == 35 || x == 53 || y == 2 || y == 8))) return still;
-    const int far = x == 35 ? d.v : x - 32, near = most(256 - (far * 1489 >> 6), 0);
+    const int x = d.x;
+    const bool cable = !d.v && x > plug && x < socket;
+    if (!cable && !(d.own && x >= socket && on_outline(d))) return still;
+    const int far = along(d), near = most(256 - (far * 1489 >> 6), 0);
     int w = d.own;
     for (int k = 250; k <= 650; k += 400)
         w = most(w, cable ? flash(t, k + (x - 20) * 30, 419430, 49345) :
-                            flash(t, k + 450 + far * 22, 335544, 27962) * near >> 8);
+                            flash(t, k + 330 + far * 22, 335544, 27962) * near >> 8);
     return w;
 }
 // No sound packs: the wave plays. Every second column is a bar, its height two slow waves of different lengths (1.3 s and
@@ -95,6 +112,7 @@ int wave_dot(const Dot& d, uint32_t t) {
 // No firmware: light runs down the chip's legs into it, one leg after the other; its middle fills and empties again.
 int chip_dot(const Dot& d, int t) {
     const int first = 750, next = 260;
+    if (t > 3500) t -= 3600; // (the first light is on its way as the loop starts)
     if (d.u <= 2 && d.v <= 1) {
         int full = 0;
         for (int k = 0; k != 6; ++k) full += rise(t, first + next * k, 1192);
@@ -137,7 +155,7 @@ int heart_dot(const Dot& dot, int t) {
     return int(left * left >> 8);
 }
 
-const uint16_t loop_ms[picture_wrong] = {0, 3200, 3600, 3800, 3000, 1900}; // (0: none, its waves run on)
+const uint16_t loop_ms[picture_wrong] = {0, 3200, 3600, 4200, 3000, 1900}; // (0: none, its waves run on)
 int moving_dot(Picture p, const Dot& d,
                uint32_t t) { // (calls, not pointers: the build refuses a call through a register)
     const int in = int(t);

@@ -60,6 +60,7 @@ mods::Frame frame;
 mods::Way way;
 std::string progress_title;
 
+const unsigned at_rest = ~0u; // as the page is drawn, before its light moves
 void bind_screens(nb::module_ m) {
     m.def(
         "ui_chrome",
@@ -139,16 +140,16 @@ void bind_screens(nb::module_ m) {
     // the screens with a moving picture, at ms (key_ui draw_screen); ui_light: from what fb holds, the dot columns it drew.
     m.def("ui_render_checking", [](nb::handle fb, unsigned ms) {
         ui::draw_checking(Frame(fb));
-        ui::light(Frame(fb), ms);
+        if (ms != at_rest) ui::light(Frame(fb), ms);
     });
     m.def("ui_render_waiting", [](nb::handle fb, unsigned ms) {
         ui::draw_waiting(Frame(fb), &bridge_chrome);
-        ui::light(Frame(fb), ms);
+        if (ms != at_rest) ui::light(Frame(fb), ms);
     });
     m.def("ui_render_empty", [](nb::handle fb, unsigned picture, bool boxed, unsigned ms) {
         ui::page_start(Frame(fb));
         ui::empty_page(Frame(fb), ui::Picture(picture), "", 0, 0, boxed);
-        ui::light(Frame(fb), ms);
+        if (ms != at_rest) ui::light(Frame(fb), ms);
     });
     m.def("ui_host_marks", [](nb::handle fb, unsigned hollow) {
         const gfx::Span span = ui::host_marks(Frame(fb), hollow & 1u, hollow & 2u);
@@ -173,7 +174,7 @@ void bind_screens(nb::module_ m) {
         namespace st = xyf::settings;
         ui::draw_message(Frame(fb), "USB", ui::picture_ask, st::ask_title, st::ask_line, 0, &bridge_chrome, st::ask_no,
                          st::ask_yes);
-        ui::light(Frame(fb), ms);
+        if (ms != at_rest) ui::light(Frame(fb), ms);
     });
     m.def("ui_render_fault", [](nb::handle fb, CStr why, CStr next) {
         ui::draw_message(Frame(fb), "XY Forever", ui::picture_wrong, "can't start", why, next, 0, 0);

@@ -27,6 +27,16 @@ def flash(d, up, down):
     return max(0, 1 + d / up if d < 0 else 1 - d / down) ** (1 if d < 0 else 2)
 
 
+def op_xy(x, y):
+    """The part of the OP-XY in the pictures' 59 x 11 dots that is at x, y."""
+    if 31 <= x <= 53 and 1 <= y <= 9 and (x in (31, 53)) != (y in (1, 9)):
+        return 'outline'
+    if y in (3, 4) and 33 <= x <= 39:
+        return 'screen'
+    keys = (y == 3 and x in (45, 47, 49, 51)) or (y in (6, 7) and x in range(33, 52, 2))
+    return 'keys' if keys else None
+
+
 def table(name):
     """A picture table of target/ui/shapes.ipp, each dot's light."""
     body = (ROOT / 'target/ui/shapes.ipp').read_text().split(name + '[', 1)[1].split('{', 1)[1].split('}', 1)[0]
@@ -166,36 +176,72 @@ class UiScreensTest(unittest.TestCase):
             yield ms, self.dots(top)
 
     def test_the_click_lights_up_the_op_xy(self):
-        """ "almost there", in 3.8 s: the button brightens, dips and flashes (0.95 s); the light takes 36 ms a dot down the
-        cable (1.634 s); the OP-XY lights up from there, 28.8 ms a dot, stays, and goes dark from 2.75 s on."""
+        """ "almost there", in 4.2 s: the button brightens and dips (0.95 s); a shimmer gathers over the computer to the
+        wire's plug, 30 ms a dot, the farthest first; the light takes 36 ms a dot down the wire, which touches both; the
+        OP-XY shimmers from there, 28.8 ms a dot, and goes dark from 3.2 s on."""
 
-        def button(t):
-            if t < 950:
-                return 0.32 + soft(t / 550) / 2 if t < 750 else 0.82 - math.sin((t - 750) / 400 * math.pi) / 2
-            return max(0.32, flash(t - 950, 1, 900))
+        def shine(t, at, low, full, dark, fade):
+            if t < at - 80:
+                return low
+            v = max(low + (full * 0.85 - low) * min(1, (t - at + 80) / 80), flash(t - at, 50, 500))
+            return v + (low - v) * soft(max(0, t - dark) / fade)
 
-        def op_xy(t, at, low, full):
-            v = low + (full * 0.85 - low) * min(1, max(0, (t - at) / 80 + 1))
-            v = max(v, flash(t - at, 50, 500) if t > at - 80 else 0)
-            return v + (low - v) * soft(max(0, t - 2750) / 700)
+        def design(x, y, t):
+            t, up = t * 1000 % 4200, abs(y - 5)
+            if x <= 21 and (y == 9 or (1 <= y <= 7 and (abs(x - 13) == 6) != (y in (1, 7)) and abs(x - 13) <= 6)):
+                far = 19 - x + up if x < 20 else x - 19 + up
+                return shine(t, 1490 - far * 30, 36 / 63, 1, 1590 - far * 12, 600)
+            if up == 0 and 20 <= x <= 30:
+                return max(19 / 63, flash(t - 1490 - (x - 19) * 36, 43.2, 600))
+            if abs(y - 4) <= 1 and abs(x - 13) <= 3 - abs(y - 4):
+                button = 0.32 + soft(t / 550) / 2 if t < 750 else 0.82 - math.sin((t - 750) / 400 * math.pi) / 2
+                far = 19 - x + up
+                return max(button if t < 950 else 0, shine(t, 1490 - far * 30, 0.32, 1, 1590 - far * 12, 600))
+            if part := op_xy(x, y):
+                far = x - 29 if part != 'outline' else up if x == 31 else 29 - up if x == 53 else x - 28
+                low, full = (30 if part == 'outline' else 19) / 63, 0.8 if part == 'keys' else 1
+                return shine(t, 1922 + far * 28.8, low, full, 3200, 700)
+            return 0
 
-        self.lib.ui_render_waiting(self.fb, 0)
-        still = self.dots()  # at 0 only the button has light of its own
-        keys = {(x, y) for x in range(36, 53) for y in (4, 6) if still[x, y] > still[x, 5]}
-        for ms, dots in self.light(self.lib.ui_render_waiting, range(0, 7600, 233)):
-            t = ms % 3800
-            for (x, y), shade in dots.items():
-                want, up = still[x, y], abs(y - 5)
-                if y == 5 and 16 <= x <= 34:
-                    want = max(want, flash(t - 950 - (x - 16) * 36, 43.2, 700))
-                elif abs(y - 4) <= 1 and abs(x - 13) <= 3 - abs(y - 4):
-                    want = button(t)
-                elif (x in (35, 53) and up < 3) or (36 <= x <= 52 and up == 3):
-                    far = up if x == 35 else 23 - up if x == 53 else x - 33
-                    want = op_xy(t, 1634 + far * 28.8, 30 / 63, 1)
-                elif (x, y) in keys:
-                    want = op_xy(t, 1634 + (x - 33) * 28.8, 19 / 63, 0.8)
-                self.assertAlmostEqual(shade, want, delta=0.045, msg=(ms, x, y))
+        def base(x, y, t):  # y 9 is lit from x 5 to 21 only
+            return 0 if y == 9 and x < 5 else design(x, y, t)
+
+        self.moves(self.lib.ui_render_waiting, range(0, 8400, 233), 42, base)
+
+    def test_no_dot_goes_dark_and_a_loop_ends_as_it_starts(self):
+        """No dot is ever darker than its darkest shade in the design, a share of its light at rest (so no hole where a light
+        has passed), and the next loop starts without a jump. The wave has no loop: its middle row keeps its light."""
+        pictures = (
+            ('almost there', self.lib.ui_render_waiting, 4200, lambda x, y: 1),
+            ('question', self.lib.ui_render_ask, 3000, lambda x, y: 1),
+            ('mods', self.renders(1), 3200, lambda x, y: 0.45 if 27 <= x <= 31 else 0.75),
+            ('firmware', self.renders(2), 3600, lambda x, y: 0.15 if 27 <= x <= 31 and 4 <= y <= 6 else 0.55),
+            ('packs', self.renders(0), 6000, lambda x, y: 0.7 if y == 5 else 0),
+        )
+
+        def shades():  # one pixel of each dot (dots() looks at their shape)
+            return {
+                (x, y): (self.fb[(P.WIDTH - 8 - 8 * x) * P.STRIDE + 43 + 8 * y] >> 5 & 63) / 60
+                for x in range(59)
+                for y in range(11)
+            }
+
+        for name, render, loop, least in pictures:
+            render(self.fb, 0xFFFFFFFF)
+            rest = shades()
+            for ms in range(0, loop, 230):
+                self.lib.ui_light(self.fb, ms)
+                dark = [at for at, v in shades().items() if v < rest[at] * least(*at) - 0.04]
+                self.assertEqual(dark, [], (name, ms))
+            if name != 'packs':
+                self.lib.ui_light(self.fb, 0)
+                start = shades()
+                self.lib.ui_light(self.fb, loop - 1)
+                for at, v in shades().items():
+                    self.assertAlmostEqual(v, start[at], delta=0.04, msg=(name, at))
+
+    def renders(self, picture):
+        return lambda fb, ms: self.lib.ui_render_empty(fb, picture, False, ms)
 
     def test_the_heartbeat_is_the_design(self):
         """ "checking storage": a pen draws two beats of 29 columns from left to right in 1.9 s. A dot fades in over the
@@ -261,7 +307,7 @@ class UiScreensTest(unittest.TestCase):
         empties from 2.75 s on."""
 
         def design(u, v, x, y, t, rest):
-            t %= 3.6
+            t = (t + 0.1) % 3.6 - 0.1  # (the first light is on its way as the loop starts)
             if u <= 2 and v <= 1:
                 full = sum(soft((t - 0.75 - 0.26 * k) / 0.22) for k in range(6)) / 6
                 return 0.16 + 0.84 * full * (1 - soft((t - 2.75) / 0.65))
@@ -293,18 +339,17 @@ class UiScreensTest(unittest.TestCase):
         edge, whose outline answers fainter the farther from the cable; the rest of the picture stays."""
 
         def design(x, y, t):
-            t, a, b, up = t % 3.0, abs(x - 13), abs(x - 44), abs(y - 5)
+            t, a, up = t % 3.0, abs(x - 13), abs(y - 5)
             if (a <= 6 and 1 <= y <= 7) or (y == 9 and a <= 8):
                 return 47 / 63 if y == 9 or (a == 6) != (y in (1, 7)) else 0
-            if y == 5 and 21 <= x <= 33:
+            if y == 5 and 20 <= x <= 30:
                 return max(19 / 63, *(flash(t - k - (x - 20) * 0.03, 0.04, 0.34) for k in (0.25, 0.65)))
-            if b > 9 or up > 3:
-                return 0
-            if b == 9 or up == 3:
-                far = up if x == 35 else 3 + x - 35
-                lit = max(flash(t - k - 0.45 - far * 0.022, 0.05, 0.6) for k in (0.25, 0.65)) * max(0, 1 - far / 11)
-                return max(30 / 63, lit) if (b == 9) != (up == 3) else 0
-            return 19 / 63 if (y == 4 and (36 < x < 42 or (x > 44 and x % 2 == 0))) or (y == 6 and x % 2 == 0) else 0
+            part = op_xy(x, y)
+            if part != 'outline':
+                return 19 / 63 if part else 0
+            far = up if x == 31 else x - 28
+            lit = max(flash(t - k - 0.33 - far * 0.022, 0.05, 0.6) for k in (0.25, 0.65)) * max(0, 1 - far / 11)
+            return max(30 / 63, lit)
 
         self.moves(self.lib.ui_render_ask, range(250, 6000, 623), 42, design)
 
