@@ -79,7 +79,7 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8ab88000..0x8ab8c000` | XY Forever stack (16 KiB; entry sets SP `0x8ab8c000`) | entry audit (P0.H/P0.L) |
 | `0x8ab90000..0x8ac00000` | stage-2 window (dormant loader, B only) | `check_stage2_image` |
 | `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`); unused on B | `cold_layout.hpp`, `check_memory_map` |
-| `0x8ac10000..0x8ac20000` | B's read-ahead buffer (`link/file_client.hpp`); unused on A | the same |
+| `0x8ac10000..0x8ac20000` | B's read-ahead buffer. A and B each use 16 KiB for stock copies | the same |
 | `0x8ac20000..0x8ac40000` | B's Mods page: Open-XY's mods as read, their switches, and settings.json's text (`menu/usb_menu_open_xy.cpp`); unused on A | the same |
 | `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md); unused on A | the same |
 | `0x8ac80000..0x8ac82000` | serial receive ring (B) | the same |

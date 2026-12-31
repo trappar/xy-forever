@@ -253,14 +253,18 @@ uint32_t replace(const char* from, const char* to, uint32_t& error, volatile uin
 // /yaffs2/, open "wb" (fd); write_more = piece_max writes (written counts on); close_write; read_crc = open
 // read-only, read to EOF (past size: total says so) with CRC-32, close. mounted as write_file.
 Reply stage_blob_link(const char* temporary, const uint8_t* hash);
-// a new sealed file below the scratch folder that B writes itself (put_blob, then close_blob: error 1, closed);
+// a new scratch file, sealed except for restore (put_blob or copy_source, then close_blob: error 1, closed);
 // a put's answer (put_blob_start's left out: left_poll): value a status, error the bytes A wrote.
 Reply adopt_blob(const char* path, const uint8_t* hash); // create's closed file: its blob, and the link back, at once
-Reply create_blob(const char* path);
+Reply create_blob(const char* path, bool writable = false);
+// Between create and close: A copies the source to the new file as B reads and hashes it.
+// copy_piece: positive if more, 0 at EOF, negative on error (s_not_found: source unreadable).
+Reply copy_source(const char* path);
+Reply copy_piece(xyf_core::hash::Sha256& sha);
 Reply put_blob(const uint8_t* data, uint32_t count);
 Reply put_blob_start(const uint8_t* data, uint32_t count);
 Reply close_blob();
-bool blob_open(); // create's file is open: A refuses every request but its writes, its close, reads and op 9
+bool blob_open(); // the scratch file is open: defer unrelated writes
 uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted);
 uint32_t make_folders(const char* path, volatile uint32_t& mounted); // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);

@@ -77,7 +77,7 @@ class StockRecovery(OfficialSetup):
         self.assertGreater(device_jobs.job_status(self.dev)[1]['steps'], size // READ)  # a waiting host sees it work
         data = self.files['samples/long.wav']
         blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
-        # A missing blob is copied from the live file in 8 KiB reads and 4 KiB writes (at 1 KiB: 33 requests more).
+        # A missing blob is copied locally, then read back.
         blob.unlink()
         self.assertEqual(self.check(), (1, 1))
         self.assertLess(self.sim.status()['to_a'] - before - 2 * checked, 105)
@@ -249,10 +249,31 @@ class LargeReads(OfficialSetup):
     files = {
         **adopt.OFFICIAL,
         LONG: pieces(2 * READ + BODY + 1),
-        **{'sizes/%06d' % size: pieces(size) for edge in (BODY, READ, 2 * READ) for size in (edge - 1, edge, edge + 1)},
+        **{
+            'sizes/%06d' % size: pieces(size)
+            for edge in (BODY, 4 * BODY, READ, 2 * READ)
+            for size in (edge - 1, edge, edge + 1)
+        },
         'sizes/0': b'',
         'sizes/1': b'x',
     }
+
+    @pytest.mark.gate  # compare the requests for a stored file and a copy on the same mount
+    def test_copy_needs_one_request_per_16_kib_beside_the_readback(self):
+        self.assertEqual(self.check(), (1, 1))
+        data = self.files[self.LONG]
+        blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+
+        def requests():
+            before = self.sim.status()['to_a']
+            self.assertEqual(self.check(), (1, 1))
+            return self.sim.status()['to_a'] - before
+
+        held = requests()
+        blob.unlink()
+        # The copy's read-back takes the place of the missing blob's check. Allow the file operations too.
+        self.assertLessEqual(requests() - held, len(data) // 16384 + 1 + 24)
+        self.assertEqual(blob.read_bytes(), data)
 
     def faults(self):
         return self.sim.log.read_text(errors='replace').count('fault: read failed')

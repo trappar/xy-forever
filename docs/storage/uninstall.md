@@ -31,8 +31,8 @@ is gone. It checks the free space for a second copy of every factory file, the r
 metadata reserve. It refuses a linked parent folder or an unfinished content journal. Each of
 the 839 factory files, including the catalog, replaces the live name. This discards changes at
 those paths. A private copy must match the expected hash on both read and read-back before
-rename. Files go through the same create flags as regular storage writes, with no link to the
-sealed blob. The device makes no attempt to recreate timestamps, inode numbers or a historical
+rename. A uses the [stock copy](stock-recovery.md) with a new writable scratch file
+(exclusive create, mode 0644), with no link to the sealed blob. The device makes no attempt to recreate timestamps, inode numbers or a historical
 permission mask.
 
 The content state says `switching` until every file has been published. After a power loss,

@@ -57,6 +57,8 @@ static inline bool matches(Copy& c) {
     for (uint32_t i = 0; i != 32; ++i) diff |= d.bytes[i] ^ c.expected[i];
     return !diff;
 }
+// A stock copy that has already checked its source and closed both files joins here.
+static const uint32_t open_readback = 6;
 // 0 more, 2 ready to publish, -1 failed. A failed/cut copy leaves only scratch bytes.
 template<class Io> static int advance(Copy& c, Io& io) {
     int n;
@@ -101,9 +103,9 @@ template<class Io> static int advance(Copy& c, Io& io) {
         n = io.close(c.output);
         c.output = -1;
         if (n) return -1;
-        c.stage = 6;
+        c.stage = open_readback;
         return 0;
-    case 6:
+    case open_readback:
         c.input = io.open(c.temporary, false);
         if (c.input < 0) return -1;
         c.hash.reset();

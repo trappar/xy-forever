@@ -91,6 +91,37 @@ class FinalLinks(unittest.TestCase):
         path = '/yaffs2/xy-forever/tmp/' + name
         return self.a_request(S.PATH_CLASS, 0x21, LINK_REQUEST | op, path=path + ('\x01' + digest if digest else ''))[0]
 
+    @pytest.mark.sim
+    def test_a_local_copy_writes_only_new_scratch_and_always_answers(self):
+        """Kept: A must return the whole page even on refusal. An interrupted copy closes both files."""
+        root = self.seed()
+        tmp = root / 'xy-forever/tmp'
+        tmp.mkdir(exist_ok=True)
+        source = tmp / 'source'
+        data = bytes(range(256)) * 65
+        source.write_bytes(data)
+
+        def page(handle=LINK_REQUEST | 8):
+            tag = self.sim.inject(S.SECTOR_CLASS, 0x2F, handle, 0x434F5059)
+            reply = self.sim.until(lambda: self.sim.injected(tag)['done'] and self.sim.injected(tag), 'copy answer')
+            self.assertEqual(reply['body'], 16384)
+            return reply['result'], reply['error']
+
+        self.assertEqual(page(), (-1, S.ids.S_BUSY))
+        self.assertNotEqual(self.managed(6, 'source'), 0)  # exclusive, even for ordinary files
+        (tmp / 'bad').symlink_to(root / 'upgrade/sub')
+        self.assertEqual(self.managed(6, 'bad/a'), S.ids.S_REFUSED)
+        self.assertEqual(self.managed(6, 'copy'), 0)
+        self.assertNotEqual(self.managed(7, '../source'), 0)
+        self.assertEqual(self.managed(7, 'source'), 0)
+        self.assertEqual(page(LINK_REQUEST | 8 | (2 << 24)), (-1, S.ids.S_UNSUPPORTED))
+        self.assertEqual(page(), (16384, 0))
+        self.assertEqual(self.a_request(S.PARTITION_CLASS, 9)[0], 3)
+        self.assertEqual((tmp / 'copy').read_bytes(), data[:16384])
+        self.assertEqual(source.read_bytes(), data)
+        self.assertFalse((root / 'upgrade/sub/a').exists())
+        self.assertEqual(page(), (-1, S.ids.S_BUSY))
+
     def imports_files_stay_outside(self, root):
         """A pack's file is not created in the inbox, or moved into blobs/, through a folder link on either side: ours
         into the inbox, or the inbox into ours."""

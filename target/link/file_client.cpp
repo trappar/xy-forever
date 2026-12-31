@@ -463,31 +463,48 @@ Reply close_blob() {
     return r;
 }
 bool blob_open() { return sealed_open != 0; }
-Reply create_blob(const char* path) {
+Reply create_blob(const char* path, bool writable) {
     namespace ml = managed_blob_link;
     if (!ml::scratch_path(path)) return outcome(refused);
-    const Reply r =
-        path_request(path, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::create, 0, 0, change_ms);
+    const Reply r = path_request(path, file_engine::op_write, 0x21,
+                                 ml::version << 24 | ml::tag | (writable ? ml::restore : ml::create), 0, 0, change_ms);
     if (!r.outcome && r.value == xyf::usbp::s_ok) sealed_open = 1;
+    return r;
+}
+Reply copy_source(const char* path) {
+    namespace ml = managed_blob_link;
+    return path_request(path, file_engine::op_read, 0x21, ml::version << 24 | ml::tag | ml::source);
+}
+// Sector 0x2f: a readdir (one entry or a page), or a stock copy. Every answer has the requested size.
+static Reply page_request(uint32_t handle, U32 asked, U32 bytes, U32 buffer = data_buffer) {
+    Stock121PeerSession* session;
+    Reply why;
+    U32* request = claim(session, why, 0x2fu);
+    if (!request) return why;
+    stock<0x889f88acu, void>(request, 0x2fu, handle, asked, XYF_PTR(uint8_t*, buffer),
+                             bytes);      // sector class (invalidates)
+    const Reply r = send(*session, 0x2f, bound_ms(0x2f, 0));
+    if (r.outcome == done) cache_lines(buffer, bytes, true);
+    return r;
+}
+Reply copy_piece(xyf_core::hash::Sha256& sha) {
+    namespace ml = managed_blob_link;
+    // Only between source and read-back, with no other user of the stream buffer.
+    static_assert(ml::copy_bytes <= stream_capacity, "copy reply fits");
+    Reply r = page_request(ml::copy_handle, ml::copy_page, ml::copy_bytes, stream_buffer);
+    if (!r.outcome && r.value >= 0) {
+        if (U32(r.value) > ml::copy_bytes || !sha.update(XYF_PTR(const uint8_t*, stream_buffer), U32(r.value)))
+            return outcome(refused);
+        if (U32(r.value) < ml::copy_bytes) r.value = 0; // short only at EOF
+    }
     return r;
 }
 Reply put_blob(const uint8_t* data, uint32_t count) { return write(int(managed_blob_link::put_handle), data, count); }
 Reply put_blob_start(const uint8_t* data, uint32_t count) {
     return write_start(int(managed_blob_link::put_handle), data, count);
 }
-// A readdir request (asked: 0 stock's one entry, else a page: file_engine::list_page) answered into data_buffer.
-static Reply folder_request(uint32_t folder, U32 asked, U32 bytes) {
-    Stock121PeerSession* session;
-    Reply why;
-    U32* request = claim(session, why, 0x2fu);
-    if (!request) return why;
-    stock<0x889f88acu, void>(request, 0x2fu, folder, asked, data(), bytes);      // sector class (invalidates)
-    const Reply r = send(*session, 0x2f, bound_ms(0x2f, 0));
-    if (r.outcome == done) cache_lines(data_buffer, bytes, true);
-    return r;
-}
 Reply readdir(uint32_t folder, uint8_t* entry) {
-    const Reply r = folder_request(folder, 0, entry_bytes);
+    const Reply r = page_request(folder, 0, entry_bytes);
     if (r.outcome == done) xyf::bytes::copy(entry, data(), entry_bytes);
     return r;
 }
@@ -601,7 +618,7 @@ uint32_t folder_page(uint32_t folder, const char* path, uint32_t skip, bool last
     namespace fe = file_engine;
     if (room > fe::list_bytes) room = fe::list_bytes;
     count = bytes = 0;
-    const Reply r = folder_request(
+    const Reply r = page_request(
         folder, fe::list_page | (last ? fe::list_last : 0) | room << fe::list_room_shift | skip, fe::list_bytes);
     if (r.outcome) return stale_if_link(r, mounted);
     const U32 value = U32(r.value), n = value & 0xfffu, entries = value >> fe::list_count_shift & 0xfffu;

@@ -136,8 +136,8 @@ U32 adopt_managed(char* path, const char* hash) {
     return HP::s_ok;
 }
 
-// create's file (a sealed file B writes itself): open without a source.
-U32 create_managed(cold_storage::Stock121ReadOnlySession& storage) {
+// Create a new scratch file. Only restore requests a writable one.
+U32 create_managed(cold_storage::Stock121ReadOnlySession& storage, bool writable) {
     if (!write_root(path_copy) || file_engine::decide_engine(file_engine::op_write, path_copy) != file_engine::allow)
         return HP::s_refused;
     U32 device = 0, folder = 0;
@@ -145,7 +145,7 @@ U32 create_managed(cold_storage::Stock121ReadOnlySession& storage) {
     protect_reset(); // the marker and the inbox: asked anew
     const bool outside = managed_device(device) && outside_inbox(path_copy, device, name, folder);
     if (reaches_protected(path_copy, marker_record[1], 0, outside)) return HP::s_refused;
-    managed_blob_out = storage.managed_blob_create(path_copy);
+    managed_blob_out = storage.managed_blob_create(path_copy, writable);
     return managed_blob_out >= 0 ? HP::s_ok : HP::s_storage;
 }
 
@@ -166,24 +166,49 @@ U32 put_managed(cold_storage::Stock121ReadOnlySession& storage, U32 request, U32
     return HP::s_ok;
 }
 
+// A has separate SDRAM at B's read-ahead addresses. One request at a time: B takes this
+// body before another request can reuse it. Only the fresh scratch file is ever written.
+U32 copy_page(cold_storage::Stock121ReadOnlySession& storage, U32& bytes) {
+    auto* data = XYF_PTR(uint8_t*, XYF_READ_BUFFER_BEGIN);
+    while (bytes < ml::copy_bytes) {
+        const int n = storage.copy_read(copy_input, data + bytes, ml::piece_bytes);
+        if (n < 0 || U32(n) > ml::piece_bytes) return HP::s_not_found;
+        if (n && storage.managed_blob_write(managed_blob_out, data + bytes, U32(n)) != cold_storage::Result::ok)
+            return HP::s_storage;
+        bytes += U32(n);
+        if (U32(n) < ml::piece_bytes) break;
+    }
+    return HP::s_ok;
+}
+void copy_reply(U32 request, Stock121PeerSession& session, U32 bytes, U32 code) {
+    const U32 buffer = XYF_READ_BUFFER_BEGIN;
+    static_assert(ml::copy_bytes <= XYF_READ_BUFFER_END - buffer, "one copy page");
+    for (U32 i = code ? 0u : bytes; i < ml::copy_bytes; ++i) byte(buffer + i) = 0;
+    stock<0x889f4f10u, void>(buffer, ml::copy_bytes);
+    word(request + 0x20) = buffer;
+    word(request + 0x24) = ml::copy_bytes;
+    session.reply(request, code ? ~0u : bytes, code);
+}
+
 bool managed_link_query(void* context, U32 request, Stock121PeerSession& session) {
     const U32 arg = word(request + 8), op = arg & 0xffu;
     const bool put = word(request) == file_engine::write_class && byte(request + 5) == 0x2bu;
-    if ((!put && (word(request) != path_class || byte(request + 5) != 0x21u)) || (arg & ml::mask) != ml::tag)
-        return false;
+    const bool copy =
+        word(request) == sector_class && byte(request + 5) == 0x2fu && word(request + 0x18) == ml::copy_page;
+    const bool path = word(request) == path_class && byte(request + 5) == 0x21u;
+    if (!copy && ((!put && !path) || (arg & ml::mask) != ml::tag)) return false;
     rename_armed = 0;
     drop_blobs();
     const char* hash = 0;
     U32 code = HP::s_ok, detail = 0;
     if (arg >> 24 != ml::version) code = HP::s_unsupported;
-    else if (put ? op != ml::put :
-                   (op != ml::stage && op != ml::close && op != ml::create && op != ml::adopt) ||
-                       word(request + 0x18) != path_buffer)
-        code = HP::s_bad_request;
-    else if (op == ml::create) {
+    else if (copy || put) {
+        if (arg != (copy ? ml::copy_handle : ml::put_handle)) code = HP::s_bad_request;
+    } else if (word(request + 0x18) != path_buffer) code = HP::s_bad_request;
+    else if (op == ml::create || op == ml::restore || op == ml::source) {
         U32 n = 0;
         while (n != max_path && (path_copy[n] = char(byte(path_buffer + n)))) ++n;
-        if (n == max_path || !ml::scratch_path(path_copy)) code = HP::s_bad_request;
+        if (n == max_path || (op != ml::source && !ml::scratch_path(path_copy))) code = HP::s_bad_request;
     } else if (op == ml::stage) {
         for (U32 i = 0; i != ml::frame_bytes; ++i) path_copy[i] = char(byte(path_buffer + i));
         if (!ml::decode(path_copy, hash)) code = HP::s_bad_request;
@@ -192,11 +217,14 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
         if (!ml::decode_adopt(path_copy, hash) ||
             file_engine::decide_engine(file_engine::op_write, path_copy) != file_engine::allow)
             code = HP::s_bad_request;
-    }
+    } else if (op != ml::close) code = HP::s_bad_request;
     if (!code) {
         latch(session);
         // B's own files (its source) may stay open while it writes create's file; a link needs none.
-        const bool state = (op == ml::put || op == ml::close) == managed_blob_active();
+        const bool state = op == ml::close         ? managed_blob_active() :
+                           copy                    ? managed_blob_out >= 0 && copy_input >= 0 :
+                           put || op == ml::source ? managed_blob_out >= 0 && copy_input < 0 :
+                                                     !managed_blob_active();
         if (boot_selected() || ((op == ml::stage || op == ml::adopt) && held_files()) || !window_open ||
             engine != entry_write || !state || window_result != U32(cold_storage::Result::ok))
             code = HP::s_busy;
@@ -205,7 +233,11 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
             auto& storage = *static_cast<cold_storage::Stock121ReadOnlySession*>(context);
             window_touched = 1;
             if (op == ml::put) code = put_managed(storage, request, detail);
-            else if (op == ml::create) code = create_managed(storage);
+            else if (op == ml::create || op == ml::restore) code = create_managed(storage, op == ml::restore);
+            else if (op == ml::source) {
+                copy_input = storage.copy_open(path_copy);
+                if (copy_input < 0) code = HP::s_not_found;
+            } else if (copy) code = copy_page(storage, detail);
             else if (op == ml::close) {
                 if (!close_managed_blob(storage)) code = HP::s_storage;
                 else detail = 1;                                          // closed: B's hash names it
@@ -218,6 +250,7 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
             }
         }
     }
-    session.reply(request, code, detail);
+    if (copy) copy_reply(request, session, detail, code);
+    else session.reply(request, code, detail);
     return true;
 }

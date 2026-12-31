@@ -9,12 +9,17 @@ namespace xy_forever { namespace managed_blob_link {
 // hashes what it sends, and reads the file back where its bytes did not come from a checked source.
 // adopt: a closed file of create's becomes the blob its hash names (a rename; a blob already there is left alone:
 // s_state), and its old name a link to that blob, both in one request.
-enum Operation : uint32_t { stage = 0, close = 2, create = 3, put = 4, adopt = 5 };
+enum Operation : uint32_t { stage = 0, close = 2, create = 3, put = 4, adopt = 5, restore = 6, source = 7, copy = 8 };
 constexpr uint32_t piece_bytes = 4096;
 constexpr uint32_t version = 1, tag = 0x004d4200u, mask = 0x00ffff00u;
 XYF_SHARED_CONST char scratch[] = "/yaffs2/xy-forever/tmp/";
 XYF_SHARED_CONST char tail[] = "-b10b1a5e", seal_tail[] = "-b10b5ea1";
 XYF_SHARED_CONST char blob_dir[] = "/yaffs2/xy-forever/blobs/";
+// A scratch copy: create (sealed) or restore (writable), source, then copy_handle reads, then close for both.
+// Sector 0x2f with copy_page instead of a folder page: A writes up to four pieces locally,
+// then returns one fixed-size body for B to hash (even on error, as the master waits for it).
+constexpr uint32_t copy_page = 0x434f5059u, copy_bytes = 4 * piece_bytes;
+constexpr uint32_t copy_handle = version << 24 | tag | copy;
 constexpr uint32_t put_handle = version << 24 | tag | put;
 static_assert(sizeof(tail) == sizeof(seal_tail), "same encoding for both scratch names");
 constexpr uint32_t name_bytes = 4 + 8 + sizeof(tail) - 1;

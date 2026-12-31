@@ -12,7 +12,7 @@ data body, and B waits for it without a timeout**, so a refusal must have the sa
 | partition `0x11907694` (`889f76ca`) | 8 mount, 9 unmount, `0x2c` lseek, `0x2d` close, `0x30` closedir, `0x34` fsync, `0x36` truncate (by descriptor); 4 / `0x14` / `0x18` = raw partition layer | none |
 | path `0x119076b4` (`889f6fea`) | `0x21` access, `0x25` unlink, `0x26` mkdir, `0x27` rmdir, `0x28` yaffs sync, `0x29` open (flags at +8), `0x2e` opendir, `0x35` set times | none |
 | query `0x11907388` (`889f72e4`) | `0x22` stat, `0x23` statfs, `0x31` free space (64-bit) | always: `0x34`, `0x0c`, 8 bytes |
-| sector `0x11907348` (`889f6b7c`) | `0x2f` readdir (result: A's dirent address, 0 at the end, `889f6c02`; never 1); `0x11` / `0x12` boot-partition sector reads | always: `0x10c` (also at end of folder); `0x200`·n |
+| sector `0x11907348` (`889f6b7c`) | `0x2f` readdir (result: A's dirent address, 0 at the end, `889f6c02`; never 1); `0x11` / `0x12` boot-partition sector reads | always: `0x10c` (page: 1 KiB, copy: 16 KiB); `0x200`·n |
 | read `0x11907368` (`889f6cd6`) | `0x2a` read | streamed |
 | write `0x11907710` (`889f6dca`) | `0x2b` write; `0x15` / `0x16` boot-partition sector writes | none |
 
@@ -22,6 +22,10 @@ for up to 1 KiB of ready entries (name, kind, size) instead of one readdir and o
 of the next entry is at `+0x214`, its type at `+0x64`, a file's length or a hardlink's file at `+0x68`. The read itself
 loads lazily mounted details (`88a0142e` -> `88a00f26`), and a delete moves an open folder on (`889fb350`). It works on
 the read-only mount and with the write window open.
+
+**Stock copies** use `0x2f` with `managed_blob_link::copy_page` at +0x18 and `copy_handle` at +8.
+A returns 16 KiB even on refusal. The result is the valid byte count or −1. A short page ends the file.
+See [stock recovery](../storage/stock-recovery.md).
 
 **Many files in one folder**, `blobs/`: [stored files](stored-files.md).
 

@@ -126,6 +126,45 @@ static U32 recovery_list(xc::Job& j, ContentIo& io) {
     return xc::x_more;
 }
 
+// Only for the two stock jobs. A copies to a new scratch file while B hashes the source.
+// Both jobs then use their ordinary read-back and publication steps. On a lost link op 9
+// or the end of A's session closes both files.
+namespace ma = xyf::managed_asset;
+static ma::Result stock_copy(xyf::blob::Copy& c, ContentIo& io, const char* scratch, bool ordinary) {
+    enum : U32 { create, open, transfer };
+    if (c.stage == create) {
+        if (io.create_blob(scratch, ordinary)) return ma::storage;
+        c.hash.reset();
+        c.stage = open;
+        return ma::more;
+    }
+    if (io.lost()) return ma::storage;
+    const bool opening = c.stage == open;
+    const auto r = opening ? file_client::copy_source(c.source) : file_client::copy_piece(c.hash);
+    if (r.outcome) io.fail(r);
+    else if (opening ? r.value == P::s_ok : r.value > 0) {
+        c.stage = transfer;
+        return ma::more;
+    }
+    if (io.lost() || io.close_blob() || r.outcome) return ma::storage;
+    if (opening || r.value < 0) {
+        if ((opening ? U32(r.value) : r.error) != P::s_not_found) return ma::storage;
+        cslot().unreadable = true;
+        return ma::source;
+    }
+    return xyf::blob::matches(c) ? ma::ready : ma::source;
+}
+
+static ma::Result recovery_save(ma::Asset& a, ContentIo& io) {
+    if (a.stage != ma::open_source) return ma::step(a, io);
+    const auto result = stock_copy(a.copy, io, a.seal, false);
+    a.writing = result == ma::more;
+    if (result != ma::ready) return result;
+    a.sealing = true;
+    a.stage = ma::open_check;
+    return ma::more;
+}
+
 static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_begin, asset_save, pin_check, pin_save, list_save };
     if (uninstall_check_closed() &&
@@ -253,13 +292,11 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     auto& a = j.asset;
-    const auto result = xyf::managed_asset::step(a, io);
+    const auto result = recovery_save(a, io);
     if (result == xyf::managed_asset::more) return;
     if (result != xyf::managed_asset::ready) {
         // A source that is missing, cannot be read or has other bytes: the next one. Nothing but scratch was written.
         const bool next = result == xyf::managed_asset::source || a.stage == xyf::managed_asset::stat_kept;
-        if (a.stage == xyf::managed_asset::open_source || a.stage == xyf::managed_asset::copy_read)
-            cslot().unreadable = true; // the retry's reason (recovery_mark), if no other source has it
         xyf::managed_asset::abandon(a, io);
         if (next && !io.lost()) {
             ++j.source;

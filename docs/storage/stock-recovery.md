@@ -28,8 +28,10 @@ tried. A lost storage link or an error saving a file ends the check.
   list under `pack-records/.stock-recovery/` also keeps them reachable for older collectors.
   It has no sound pack manifest or library entry.
 
-A missing blob is written once: B hashes the source while it writes a sealed scratch file, reads that file back,
-hashes it again and only then gives it the blob's name. A link to the blob then replaces the live file in one
+A missing blob is written once. With the write window open, A creates a new sealed scratch file, opens the
+source read-only and copies up to four 4 KiB pieces per [request](../hardware/storage-server.md). A sends the
+source bytes to B for hashing. B never sends them back. Close or op 9 closes both files. B reads the scratch
+file back, hashes it again and only then gives it the blob's name. A link to the blob then replaces the live file in one
 rename over it, so the live name is never missing.
 A blob that reads with the wrong size or bytes is made again the same way, here, when the first
 import saves the factory files, and when a switch installs a mod set's own files. Only a verified copy replaces one.

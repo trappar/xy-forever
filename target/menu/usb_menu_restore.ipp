@@ -115,6 +115,16 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     }
     auto& c = j.asset.copy;
     if (j.leg == copy) {
+        if (c.stage < xyf::blob::open_readback) {
+            const auto copied = stock_copy(c, io, c.temporary, true);
+            if (copied == ma::more) return;
+            if (copied != ma::ready) {
+                io.unlink(c.temporary);
+                return xc::fail(j, xc::e_verify, 0, j.path);
+            }
+            c.stage = xyf::blob::open_readback;
+            return;
+        }
         const int result = xyf::blob::advance(c, io);
         if (!result) return;
         if (result != 2 || io.publish_blob_link(c.temporary, c.target) < 0) {
