@@ -57,7 +57,8 @@ class ModsPage(I.PackSetup):
         else:
             self.settings.write_bytes(mod_settings(STARTED, options={'heap': [1, 2.50]}, later=None))
         for title, mod, kind in mods:
-            (self.root / FOLDER / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind))
+            told = 'About %s.' % title if 'description' in name and mod != 'tide' else None
+            (self.root / FOLDER / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind, about=told))
         if 'many' not in name and 'first_start' not in name:
             (self.root / 'open-xy/logs/status-audio.json').write_bytes(mod_status(STARTED))
         self.state = self.root / 'open-xy/state.json'
@@ -154,6 +155,37 @@ class ModsPage(I.PackSetup):
         self.os_runs()
         self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse(any(' plan_now=1 ' in line for line in self.log()))
+
+    def about(self, want):
+        """The selected mod's description as the page has it: "ID: text", "-" for none."""
+        self.until(lambda: (self.lines('] mods about: ') or [''])[-1] == want, want, 100)
+
+    def test_the_description_comes_once_the_selection_rests(self):
+        self.open_mods()
+        self.about('glass: About Glass Bell.')
+        self.press(NEXT)
+        self.about('bus: About Night Bus.')
+        self.press(NEXT)  # one without a description
+        self.page(9, 3, 'tide')
+        self.sim.settle()
+        self.about('tide: -')
+        seen = len(self.lines('] mods about: '))
+        self.press(*[NEXT] * 4)
+        self.about('quiet: About Quiet Room.')
+        for line in self.lines('] mods about: ')[seen:]:  # never another mod's
+            mod, text = line.split(': ', 1)
+            title = next(title for title, id, _ in MODS if id == mod)
+            self.assertIn(text, ('-', 'About %s.' % title))
+        # replaced while it shows: the new file's; then one that says too much, and one that is cut
+        path = '/yaffs2/' + FOLDER + '/quiet.xymod'
+        self.put(path, mod_package('Quiet Room', 'quiet', 'effect', about='Another text.'))
+        self.about('quiet: Another text.')
+        far = mod_package('Quiet Room', 'quiet', 'effect', about='x' * 9000)  # (its manifest is past the first piece)
+        self.put(path, far)
+        self.about('quiet: ' + 'x' * 255)
+        self.put(path, far[:5000])
+        self.about('quiet: -')
+        self.page(9, 3, 'quiet', 'quiet', '', 'on', 'The file is damaged.')
 
     def test_shift_m4_switches_them_and_stays(self):
         before = json.loads(self.settings.read_bytes())

@@ -54,6 +54,30 @@ class UiModsTest(unittest.TestCase):
         lib.flow_hold(SHIFT, 0)
         self.assertEqual((lib.flow_key(M1), lib.flow_screen()), (REDRAW, 0))
 
+    def test_description(self):
+        lib = self.lib
+        mods_example(lib)
+        lib.flow_turn(2, 4)
+        plain = self.drawn()
+        self.assertEqual(P.about(lib, None), b'')
+        self.assertEqual(self.drawn(), plain)
+        P.about(lib, P.ABOUT)
+        self.assertNotEqual(self.drawn(), plain)
+        lib.flow_turn(2, 1)  # the next mod: never with the last one's text
+        moved = self.drawn()
+        P.about(lib, '')
+        self.assertEqual(self.drawn(), moved)
+        # as long as it can be, one word, or both: inside the column, the page's buttons as they were
+        for text in (P.LONG_ABOUT, 'W' * 400, 'i ' * 200, ' '.join(['Wwwwwwwwwwwwwwwwwwwwwww'] * 20)):
+            shown = P.about(lib, text)
+            self.assertLessEqual(len(shown), 255)
+            drawn = self.drawn()
+            halves = range(lib.ui_framebuffer_halfwords())
+            outside = [i for i in halves if drawn[2 * i : 2 * i + 2] != moved[2 * i : 2 * i + 2]]
+            columns = [479 - i // P.STRIDE for i in outside]
+            lines = [i % P.STRIDE for i in outside]
+            self.assertTrue(min(columns) >= 314 and max(columns) <= 473 and max(lines) < 194, text[:20])
+
     def test_kinds(self):
         lib = self.lib
         mods_example(lib)

@@ -392,6 +392,7 @@ void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrom
     const bool two = font::width(whole.add(size).text, tiny) > 158;
     font::draw(fb, 315, 43, two ? facts.text : whole.text, tiny, tone::grey, gfx::black, 158);
     if (two) font::draw(fb, 315, 57, size, tiny, tone::grey);
+    font::paragraph(fb, 315, two ? 76 : 62, selected_about(s), 157, (boxed ? 7u : 9u) - (two ? 1u : 0u), tone::fg);
     const AllMods all = all_mods(s);
     switch_labels(fb, s, false, open_xy::on(*mod), !open_xy::fixed(*t) && (open_xy::on(*mod) || !mod->problem), false,
                   all == AllMods::on  ? "all on" :

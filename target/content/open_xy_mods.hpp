@@ -80,6 +80,10 @@ void list_end(Table& t);
 bool head(Row& r, const uint8_t* data, uint32_t n, uint32_t& at, uint32_t& bytes);
 void manifest(Row& r, const char* text, uint32_t n);
 void unread(Row& r); // the file can't be read
+// A manifest's description, for the page, into out (room bytes, cut): its spaces and line breaks one space each, what the
+// font lacks left out; "" when it has none.
+static const uint32_t about_bytes = 256; // (Open-XY's site takes 160 characters)
+void about(const char* text, uint32_t n, char* out, uint32_t room);
 // settings.json's text (n 0: missing). Switches not made in it yet stay, but in a newer one. settings_unread: it can't be
 // read (every switch goes).
 void read_settings(Table& t, const char* text, uint32_t n);

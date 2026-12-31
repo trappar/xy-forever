@@ -104,11 +104,14 @@ MODS = (
 MOD_CRC = 0x51AB0C12
 
 
-def mod_package(name, mod, kind, version='1.2.0', crc=MOD_CRC, size=0):
-    manifest = json.dumps(
-        {'schema': 'open-xy.module', 'schema_version': 1, 'id': mod, 'name': name, 'kind': kind, 'version': version}
-        | {'imports': {'open-xy': '0.5'}}
-    ).encode()
+def mod_manifest(name, mod, kind, version='1.2.0', about=None):
+    fields = {'schema': 'open-xy.module', 'schema_version': 1, 'id': mod, 'name': name, 'kind': kind}
+    fields |= {'version': version, 'imports': {'open-xy': '0.5'}}
+    return json.dumps(fields | ({} if about is None else {'description': about})).encode()
+
+
+def mod_package(name, mod, kind, version='1.2.0', crc=MOD_CRC, size=0, about=None):
+    manifest = mod_manifest(name, mod, kind, version, about)
     size = max(size, 32 + len(manifest))
     head = struct.pack('<4sHHIIIII', b'XYMD', 4, 0, size, crc, 0, 32, len(manifest))
     return (head.ljust(32, b'\0') + manifest).ljust(size, b'\0')
@@ -138,6 +141,16 @@ def mods_example(lib, settings=None, held=False):
     lib.flow_mods(settings if settings is not None else mod_settings(on), files, mod_status(ran), b'', held=held)
 
 
+def about(lib, text):
+    """The selected mod's description."""
+    return lib.flow_mods_about(mod_manifest('', 'a', 'synth', about=text))
+
+
+ABOUT = 'A tape stop and stutter for drum tracks. Turn the crush up slowly.'
+LONG_ABOUT = (
+    'A stereo tape delay that splits the input into grains. Freeze the buffer, scrub through it, and let two '
+    'feedback paths drift apart as the flutter goes up.'
+)
 PACKS = [
     (b'snaps', PF_ON, 32 << 10),
     (b'Douglas Carr', PF_ON | PF_CHANGES, 34 << 10),
@@ -369,9 +382,12 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     mods_example(lib)
     lib.flow_turn(2, 4)
     lib.flow_key(M3)
+    save('mods-no-description.png')
+    about(lib, ABOUT)
     save('mods.png')
     with_shift('mods-shift.png')
     lib.flow_turn(2, 1)
+    about(lib, LONG_ABOUT)
     save('mods-not-loaded.png')
     lib.flow_turn(2, 9)
     save('mods-bad-file.png')
@@ -407,7 +423,11 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_mods_note(b'')
     long = mod_package('Retrospective Capture Extended', 'long', 'extension', '10.20.30-beta.4', size=12_900_000)
     lib.flow_mods(b'', [(b'long', long)], b'', b'')
+    about(lib, LONG_ABOUT)
     save('mods-long.png')
+    lib.flow_mods_note(b"Can't save the change.")
+    save('mods-long-boxed.png')
+    lib.flow_mods_note(b'')
     lib.flow_key(M1)
     for name, held in ('home-mods', False), ('home-mods-kept-off', True):
         mods_example(lib, held=held)

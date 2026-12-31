@@ -390,6 +390,14 @@ void bind_flow(nb::module_ m) {
         return nb::make_tuple(nb::bytes(open_xy::filter_names[t.filter], std::strlen(open_xy::filter_names[t.filter])),
                               ids);
     });
+    // the selected mod's description, as its manifest (the whole text) has it
+    m.def("flow_mods_about", [](nb::bytes manifest) {
+        static char text[open_xy::about_bytes];
+        open_xy::about(manifest.c_str(), uint32_t(manifest.size()), text, sizeof(text));
+        flow_state.mods_about = text;
+        flow_state.mods_about_row = flow_state.mods->list[flow_state.mods_selected] + 1u;
+        return nb::bytes(text, std::strlen(text));
+    });
     m.def("flow_mods_state", [] {
         nb::list on;
         for (uint32_t i = 0; flow_state.mods && i != flow_state.mods->files; ++i) {

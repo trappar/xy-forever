@@ -171,6 +171,36 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color b
     return x;
 }
 
+void paragraph(uint16_t* fb, int x, int y, const char* s, int max, uint32_t k, Color fg) {
+    const FaceData d = face_data(small);
+    for (; s && *s && k; --k, y += 16) {
+        char line[text_bytes];
+        uint32_t n = 0, end = 0; // end: the last word that fits
+        for (int w = 0; s[n] && n + 2 < text_bytes; ++n) {
+            w += advance(glyph(d, uint8_t(s[n])));
+            if (s[n] == ' ') end = n;
+            if (w > max) break;
+        }
+        if (!s[n] || !end) end = n ? n : 1;
+        add(line, 0, text_bytes, s, end);
+        while (s[end] == ' ') ++end;
+        s += end;
+        if (k == 1 && *s) {
+#if !defined(__bfin__)
+            ++cuts;
+#endif
+            for (n = length(line);; line[--n] = 0) {
+                add(line, n, text_bytes, ellipsis_text, 1);
+                if (!n || width(line, small) <= max) break;
+                line[n] = 0;
+            }
+            while (n && (gap_char(line[n - 1]) || line[n - 1] == ',' || line[n - 1] == ';')) --n;
+            add(line, n, text_bytes, ellipsis_text, 1);
+        }
+        draw(fb, x, y, line, small, fg);
+    }
+}
+
 int right(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color bg, int max) {
     char room[text_bytes];
     if (max > 0) s = fit(room, s, face, max);

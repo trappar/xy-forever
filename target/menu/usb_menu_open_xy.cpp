@@ -24,15 +24,18 @@ const char* const starting_gui_path = "/yaffs2/open-xy/logs/starting-gui.json";
 const char* const crash_path = "/yaffs2/open-xy/crash.json";
 const char note_failed[] = "Can't save the change.";
 const char note_many[] = "Too many mods on: turn others off first.";
-// The memory (cold_layout.hpp): the table, the switches' text, then one text: a file as read, or for a
+// The memory (cold_layout.hpp): the table, the switches' text, a mod's description, then one text: a file as read, or for a
 // save settings.json as it is in the first half and as it will be in the second.
 const U32 switches_at = (sizeof(ox::Table) + 63u) & ~63u;
-const U32 text_at = (switches_at + ox::switches_bytes + 63u) & ~63u;
+const U32 about_at = switches_at + ox::switches_bytes;
+const U32 text_at = (about_at + ox::about_bytes + 63u) & ~63u;
 const U32 text_bytes = XYF_MODS_LIST_END - XYF_MODS_LIST_BEGIN - text_at, half = (text_bytes / 2) & ~63u;
 static_assert(half > ox::max_settings + 1024, "room for settings.json and one more entry");
-const U32 load_piece = 0x4000, head_piece = file_client::piece_max, slice_ms = 12, again_ms = 500, tries = 3;
+const U32 load_piece = 0x4000, head_piece = file_client::piece_max, slice_ms = 12, again_ms = 500, tries = 3,
+          rest_ms = 100;
 ox::Table& table() { return *XYF_PTR(ox::Table*, XYF_MODS_LIST_BEGIN); }
 char* text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + text_at); }
+char* about_text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + about_at); }
 char* switches_text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + switches_at); }
 
 enum Stage : U32 {
@@ -57,6 +60,8 @@ struct Page {
     U32 asked; // a computer's switch waits for the reading, on any page
     U32 due, since; // a mod was turned: whether Open-XY can read them all on is checked once it is quiet
     U32 fails; // the plan's reads that failed in a row
+    U32 picked, rest; // the selected mod's row + 1 (0: none), since when
+    U32 about; // the row + 1 that about_text is of (0: none)
 };
 Page page XYF_DATA = {};
 
@@ -88,17 +93,26 @@ bool list_page(bool& again) {
     ox::list_end(table());
     return true;
 }
-// One file's header and manifest: nearly always its first piece holds both. False: again later.
-bool read_head(ox::Row& r) {
+// One file's header and manifest: nearly always its first piece holds both. False: again later. about: its description
+// too, into about_bytes (none for a file whose manifest can't be read).
+bool read_head(ox::Row& r, char* about = 0) {
     char path[file_engine::max_path], name[sizeof(r.id) + 8];
     uint8_t* const p = reinterpret_cast<uint8_t*>(text());
     uint32_t got = 0, at = 0, bytes = 0;
     if (!join(name, r.id, ".xymod", "") || !join(path, folder, "/", name)) return ox::unread(r), true;
     U32 code = file_client::read_file(path, 0, true, p, head_piece, got, mounted);
     if (code == P::s_ok) {
-        if (ox::head(r, p, got, at, bytes)) return true;
-        code = file_client::read_file(path, at, true, p, bytes, got, mounted);
-        if (code == P::s_ok) return ox::manifest(r, reinterpret_cast<const char*>(p), got), true;
+        const bool done = ox::head(r, p, got, at, bytes);
+        if (!done) {
+            code = file_client::read_file(path, at, true, p, bytes, got, mounted);
+            if (code == P::s_ok) ox::manifest(r, reinterpret_cast<const char*>(p), bytes = got);
+            at = 0;
+        }
+        if (code == P::s_ok) {
+            const bool whole = bytes && (r.problem == ox::p_none || r.problem == ox::p_misnamed);
+            if (about && whole) ox::about(reinterpret_cast<const char*>(p) + at, bytes, about, ox::about_bytes);
+            return true;
+        }
     }
     if (code == P::s_link || code == P::s_busy) return false;
     ox::unread(r);
@@ -113,6 +127,7 @@ void publish(xmenu::State& s) {
     while (at != t.shown && t.list[at] != was) ++at;
     s.mods_selected = at != t.shown ? at : 0;
     page.ready = 1;
+    page.about = 0; // (its file may be another now)
     menu_log_event("mods: read");
 #if defined(XYF_SIM)
     ::xyf_sim::log("mods: %u read", unsigned(t.files));
@@ -230,6 +245,24 @@ static void turned() {
     page.due = 1;
     page.since = now();
 }
+// The selected mod's description, read once the selection rests: a knob that turns never waits for storage. True: there
+// is one to draw.
+static bool about_step(const xmenu::State& s) {
+    const ox::Table& t = table();
+    const bool any = xmenu::on_mods(s.screen) && page.stage == rd_done && s.mods_selected < t.shown;
+    const U32 row = any ? t.list[s.mods_selected] + 1u : 0u;
+    if (row != page.picked) {
+        page.picked = row;
+        page.rest = now();
+    }
+    if (!row || page.about == row || now() - page.rest < rest_ms || mods_io::converging() || !storage_free())
+        return false;
+    page.about = 0;
+    about_text()[0] = 0;
+    if (!read_head(table().rows[row - 1], about_text())) return page.rest = now(), false; // later
+    page.about = row;
+    return *about_text() != 0;
+}
 bool open_xy_step(xmenu::State& s, const char*& line) {
     begin();
     const bool on_page = xmenu::on_mods(s.screen);
@@ -273,6 +306,9 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
         changed = changed || page.stage == rd_done;
     }
     s.mods = page.ready ? &table() : 0;
+    if (about_step(s)) changed = true;
+    s.mods_about = page.about ? about_text() : 0;
+    s.mods_about_row = page.about;
     return changed;
 }
 const ox::Table* open_xy_mods() { return page.ready ? &table() : 0; }

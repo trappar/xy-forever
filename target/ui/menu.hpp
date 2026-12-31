@@ -153,6 +153,9 @@ struct State {
     uint32_t mods_selected;
     uint16_t mods_rows[open_xy::filters];
     bool mods_edited;
+    // the caller's too: the description of the mod in row mods_about_row - 1 of the table (0: none read)
+    const char* mods_about;
+    uint32_t mods_about_row;
     // what the Uninstall page restores, as the look at its files found it (names and sizes; the whole check runs once
     // the owner has confirmed), or as an uninstall that found damaged files offers it instead (the caller's, every pass:
     // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
@@ -209,6 +212,11 @@ inline bool on_mods(Screen screen) { return screen == Screen::mods; }
 // The selected mod (0: none, or not read yet).
 inline open_xy::Row* selected_mod(const State& s) {
     return s.mods && s.mods_selected < s.mods->shown ? &s.mods->rows[s.mods->list[s.mods_selected]] : 0;
+}
+// Its description, once read: never another mod's (0: none).
+inline const char* selected_about(const State& s) {
+    const bool own = selected_mod(s) && s.mods_about_row == s.mods->list[s.mods_selected] + 1u;
+    return own ? s.mods_about : 0;
 }
 // What SHIFT + m3 does on the Mods page to the mods listed: on, those whose file is not bad; off, once all of them are.
 enum class AllMods : uint32_t { none, on, off };

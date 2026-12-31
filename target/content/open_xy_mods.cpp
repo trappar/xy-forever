@@ -366,6 +366,31 @@ void manifest(Row& r, const char* text, uint32_t n) {
     }
 }
 
+void about(const char* text, uint32_t n, char* out, uint32_t room) {
+    Json j(text, 0, n);
+    Span root, v;
+    uint32_t version = 0, o = 0;
+    out[0] = 0;
+    if (!record(text, n, "\"open-xy.module\"", j, root, version) || !field(j, root, "description", v) ||
+        text[v.at] != '"')
+        return;
+    for (uint32_t i = v.at + 1; i + 1 < v.end && o + 1 < room; ++i) { // (an escape is whole: string() has checked it)
+        uint32_t c = uint8_t(text[i]);
+        if (c == '\\') {
+            c = uint8_t(text[++i]);
+            if (c == 'u') {
+                c = 0;
+                for (uint32_t k = 0; k != 4; ++k) c = c << 4 | xt::hex_digit(xt::lower(text[++i]));
+            } else if (c != '"' && c != '\\' && c != '/') c = ' '; // \n, \t and the like
+        }
+        if (c == '\n' || c == '\t' || c == '\r') c = ' ';
+        if (c < ' ' || c > '~' || (c == ' ' && (!o || out[o - 1] == ' '))) continue;
+        out[o++] = char(c);
+    }
+    if (o && out[o - 1] == ' ') --o;
+    out[o] = 0;
+}
+
 void read_settings(Table& t, const char* text, uint32_t n) {
     for (uint32_t i = 0; i != t.count; ++i) { // bit f_seen: a change not saved yet (it stays)
         Row& r = t.rows[i];

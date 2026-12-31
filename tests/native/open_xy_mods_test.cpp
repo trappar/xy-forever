@@ -417,3 +417,26 @@ TEST_CASE("state.json after a test build: as it was, with the numbers of the mod
     CHECK(back(numbers("\"n\": \"\", \"o\": \"\""), numbers(many)) == ""); // more mods than Open-XY reads
     CHECK(back(numbers(bat), numbers("\"m\": \"" + std::string(max_settings - 100, 'x') + "\"")) == "");
 }
+
+namespace {
+std::string about_of(const std::string& text, uint32_t room = about_bytes) {
+    std::string out(room + 1, '?');
+    about(text.data(), uint32_t(text.size()), &out[0], room);
+    CHECK(out[room] == '?');
+    return out.c_str();
+}
+}
+TEST_CASE("a description: what the font has, one space between words, never past its room") {
+    const auto of = [](const std::string& v) { return about_of(manifest("halo", ",\"description\":" + v)); };
+    CHECK(of("\"A warm pad.\"") == "A warm pad.");
+    CHECK(about_of(manifest("halo")) == "");
+    for (const char* none : {"\"\"", "\" \\n \"", "null", "7", "{\"a\":\"b\"}", "[\"b\"]"}) CHECK(of(none) == "");
+    CHECK(of("\"  Two\\n\\tlines \\u0041\\/\\\"b\\\"\\\\ \"") == "Two lines A/\"b\"\\");
+    CHECK(of("\"m\\u00b2 \xe2\x80\x93 caf\xc3\xa9 \\ud83d\\ude00 \x7f\xfe\xff\\u007f\\u0000end\"") == "m caf end");
+    CHECK(of("\"" + std::string(9000, 'x') + "\"") == std::string(about_bytes - 1, 'x'));
+    CHECK(about_of(manifest("halo", ",\"description\":\"abcdef\""), 4) == "abc");
+    // cut anywhere, or not a manifest: nothing
+    const std::string whole = manifest("halo", ",\"description\":\"a\\u0041b\"");
+    for (size_t n = 0; n != whole.size(); ++n) CHECK(about_of(whole.substr(0, n)) == "");
+    CHECK(about_of("{\"description\":\"x\"}") == "");
+}

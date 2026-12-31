@@ -102,7 +102,7 @@ kind: **all**, **on only**, **off only**, **synths**, **drums**, **samplers**, *
 settings stay as they are meanwhile. For a build added before XY Forever noted that, the row shows once you have mods.
 
 - **Knob 1** picks what is listed. The page opens again on the one you left.
-- **Knob 2** moves through the mods. The right side shows the selected mod: its name, kind, version and size.
+- **Knob 2** moves through the mods. The right side shows the selected mod: its kind, version, size and description.
 - **m3**, or a push on knob 2, turns the selected mod on or off.
 - **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.
 
