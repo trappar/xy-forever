@@ -89,7 +89,7 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; reason[i] && i != 80; ++i) p[at++] = uint8_t(reason[i]);
     send(P::t_config_set, seq, p, at);
 }
-// CONFIG_STARTUP: version, prepare, library entry id NUL. The Firmware page's knob 2 over USB
+// CONFIG_STARTUP: version, prepare, library entry id NUL. The Firmware page's m3 over USB
 // (mods_io::startup): the startup firmware, saved at a quiet moment; the next boot does the rest. With prepare, that
 // rest now, still at the menu (prepare_now: its content, then the default). Reply: u32 status, version (ok only).
 

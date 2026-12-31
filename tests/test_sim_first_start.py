@@ -688,14 +688,14 @@ class FirstStart(A.AdoptBase):
         """Kept: how an owner who had Open-XY goes back to OS 1.2.1, and to Open-XY again."""
         found = self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))
         self.assertEqual(self.default(), PREVIOUS)
-        knob1, knob2, knob1_back, m1, m4 = 10, 11, 56, 6, 9
+        knob1, knob1_back, m1, m3, m4 = 10, 56, 6, 8, 9
         for row_key, entry in ((knob1_back, STOCK), (A.KNOB1_FORWARD, PREVIOUS)):
             with self.subTest(entry=entry):
                 for _ in range(5):
                     self.key(knob1_back)  # home: up to its first row, firmware
                 self.key(knob1)  # Firmware opens, the startup base selected
                 self.key(row_key)  # the other one
-                self.key(knob2)  # picked: saved as the base
+                self.key(m3)  # picked: saved as the base
                 self.wait(lambda: self.saved_base() == entry, 'the pick saved')
                 self.sim.settle()  # read back: the next boot changes the base
                 self.key(m1)  # home

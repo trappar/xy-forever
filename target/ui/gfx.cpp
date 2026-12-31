@@ -68,8 +68,12 @@ void clear(uint16_t* fb, Color color) {
 }
 
 void fill(uint16_t* fb, int x, int y, int w, int h, Color color) {
-    for (int i = 0; i < w; ++i)
-        for (int j = 0; j < h; ++j) put(fb, x + i, y + j, color);
+    const int right = x + w < width ? x + w : width, bottom = y + h < height ? y + h : height;
+    if (y < 0) y = 0;
+    for (int i = x < 0 ? 0 : x; i < right; ++i) { // a column is one run of the framebuffer
+        uint16_t* const column = fb + (width - 1 - i) * column_stride;
+        for (int j = y; j < bottom; ++j) column[j] = color;
+    }
 }
 
 int text_width(const char* s, int scale) {

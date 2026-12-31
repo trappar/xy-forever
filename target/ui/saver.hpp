@@ -128,7 +128,7 @@ inline bool pass(State& s, uint32_t now, uint32_t timeout_ms, bool busy) {
     move(s);
     return true;
 }
-// The screens that stay (an error or a question): the trust question (asked), m4 held on Changes or Uninstall (the hold band), storage
+// The screens that stay (an error or a question): the trust question (asked), m2 held on Uninstall, storage
 // unavailable (the main menu says how out).
 inline bool holds(const menu::State& m, bool asked) {
     if (m.hold) return true;
@@ -150,7 +150,7 @@ inline Span draw(uint16_t* fb, State& s) {
     for (int i = 0; s.warns && i != 2; ++i) {
         namespace font = ui::font;
         font::draw(fb, s.x + ((w - font::width(warning_lines[i], font::body)) >> 1), s.y + mark_h + 22 + i * 21,
-                   warning_lines[i], font::body, ui::tone::accent, gfx::black);
+                   warning_lines[i], font::body, gfx::accent, gfx::black);
     }
     s.drawn = 1;
     s.drawn_x = s.x;

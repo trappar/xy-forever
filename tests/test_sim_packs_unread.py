@@ -40,7 +40,7 @@ class PacksUnread(Driver, unittest.TestCase):
 
     def content(self):
         """What home's content row said, in turn ("-": blank)."""
-        return self.lines('] menu: home content: ')
+        return self.lines('] menu: home packs: ')
 
     def known(self, want='3 on'):
         self.until(lambda: self.content()[-1:] == [want], want, 100)
@@ -70,7 +70,7 @@ class PacksUnread(Driver, unittest.TestCase):
         self.start(rw_mount_ms=8000)
         self.known()
         self.until(lambda: self.lines('menu log: written'), 'the write', 100)
-        self.order('home content: 3 on', 'menu log: written')
+        self.order('home packs: 3 on', 'menu log: written')
 
     def test_storage_that_answers_late_is_no_count_of_none(self):
         """A stands still for longer than a request waits, in the middle of the reading: the packs are read again."""
@@ -92,7 +92,7 @@ class PacksUnread(Driver, unittest.TestCase):
         self.assertIn(self.lines('menu: packs wait ')[-1:], ([], ['0']))
         self.dev = self.connect()
         self.press(*row(1))
-        self.until(lambda: self.lines('] pack page: ')[-1:] == ["Can't read the content packs."], 'the line', 100)
+        self.until(lambda: self.lines('] pack page: ')[-1:] == ["Can't read the sound packs."], 'the line', 100)
         self.sim.set('fail_dlc_list', 0)
         self.press(KEYS['m1'], *row(1))
         self.until(lambda: self.lines('] pack page: ')[-1].startswith('3 rows'), 'the packs', 100)

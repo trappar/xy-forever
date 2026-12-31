@@ -27,7 +27,7 @@ from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
 from xyf_dev.build import xyf_build
 
-M1, M4, KNOB1, KNOB2, KNOB3 = 6, 9, 10, 11, 12  # menu Key: m1, m4, knobs 1 to 3's push
+M1, M2, M4, KNOB1, KNOB2 = 6, 7, 9, 10, 11  # menu Key: m1, m2, m4, knobs 1 and 2's push
 UNINSTALL_PAGE = 10  # menu Screen::uninstall
 # Shaped as OS 1.2.1's catalog: only lists, each `]` on a line of its own, indented with spaces or a tab.
 STOCK = (
@@ -181,24 +181,25 @@ class UninstallBase(AdoptBase):
     def uninstall_page(self):
         """home's last row (knob 1), Settings (its push), uninstall (knob 1, its push): the Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
         for marker, act in (
-            ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10')),
+            ('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10')),
             ('menu: screen 3 ', lambda: self.press(KNOB1)),
-            ('menu: screen 3 row 4 setting 8', lambda: self.sim.control('knob 1 3 10')),
+            ('menu: screen 3 row 3 setting 4', lambda: self.sim.control('knob 1 3 4')),  # (four rows at most a pass)
+            ('menu: screen 3 row 3 setting 6', lambda: self.sim.control('knob 1 3 4')),
             (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1)),
         ):
             self.until_more(marker, act)
 
-    def hold_m4(self, full=True):
-        """m4 held on the Uninstall page: to the band's end (full), or let go after its first step."""
+    def hold_m2(self, full=True):
+        """m2 held on the Uninstall page: to the band's end (full), or let go after its first step."""
         self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'verified stock')
         done = len(self.lines(', done at '))
-        self.assertTrue(self.sim.control(f'realkey {M4} 1').get('ok'))
+        self.assertTrue(self.sim.control(f'realkey {M2} 1').get('ok'))
         if full:  # the uninstall's own screen has the keys from there
             self.wait(lambda: len(self.lines(', done at ')) > done, 'the band filled')
-            self.assertTrue(self.sim.control(f'realkey {M4} 0').get('ok'))
+            self.assertTrue(self.sim.control(f'realkey {M2} 0').get('ok'))
             return
         self.wait(lambda: self.lines('menu: hold 1 of '), 'the band started')
-        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.sim.control(f'realkey {M4} 0'))
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.sim.control(f'realkey {M2} 0'))
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -644,7 +645,7 @@ class Look(UninstallBase):
         self.assertLess(self.sim.status()['clock_ms'] - opened, 1000)
         self.assertEqual((self.reads(), self.sim.status()['storage_ops']), (before, written))
         self.assertLess(self.sim.status()['to_a'] - asked, 200)
-        self.hold_m4()
+        self.hold_m2()
         self.wait(lambda: self.lines('menu: usb line: Verifying OP-XY 1.2.1'), 'the content restored')
         blob, image = (now - then for now, then in zip(self.reads(), before, strict=True))
         self.assertEqual((blob, image), (2, 2))  # checked once, then used once: copied live, staged for the boot write
@@ -677,7 +678,7 @@ class Look(UninstallBase):
         self.damaged()
         before = self.files()
         self.uninstall_page()
-        self.hold_m4()
+        self.hold_m2()
         self.wait(lambda: self.restores()[-1:] == ['3'], 'the page again, with the previous OS')
         self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'Damaged files found, nothing changed.')
         self.sim.settle()
@@ -696,11 +697,11 @@ class Look(UninstallBase):
     def test_the_offer_after_damage_can_be_confirmed(self):
         self.damaged()
         self.uninstall_page()
-        self.hold_m4()
+        self.hold_m2()
         self.wait(lambda: self.restores()[-1:] == ['3'], 'the previous OS')
-        self.assertTrue(self.sim.control(f'realkey {M4} 1').get('ok'))
+        self.assertTrue(self.sim.control(f'realkey {M2} 1').get('ok'))
         self.wait(lambda: self.lines('menu: usb line: Restarting into '), "the uninstall's end")
-        self.assertTrue(self.sim.control(f'realkey {M4} 0').get('ok'))
+        self.assertTrue(self.sim.control(f'realkey {M2} 0').get('ok'))
         self.assertNotIn('1.2.1', self.lines('menu: usb line: Restarting into ')[-1])
         self.assertFalse((self.root / 'xy-forever').exists())
 
@@ -721,7 +722,7 @@ class DeviceUninstall(UninstallBase):
     @pytest.mark.gate
     def test_settings_blocks_an_unavailable_target(self):
         self.uninstall_page()
-        self.hold_m4(full=False)
+        self.hold_m2(full=False)
         self.until_more('menu: screen 3 ', lambda: self.press(M1))
         for path in (sim.STOCK_UPGRADE, 'xy-forever/firmware/opxy-121/os.ldr', 'xy-forever/recovery/os.ldr'):
             (self.root / path).write_bytes(b'wrong')
@@ -730,7 +731,7 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, struct.pack('<II', 1, 0))[0], ids.S_REFUSED)
         self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1))
         self.wait(lambda: self.lines('menu: uninstall restores: 4'), 'unavailable')
-        self.press(M4)
+        self.press(M2)
         self.assertFalse(self.lines('menu: hold 2 of '))
         self.assertTrue((self.root / 'xy-forever').exists())
 
@@ -784,7 +785,7 @@ class DeviceUninstall(UninstallBase):
         self.wait(lambda: self.lines('menu: uninstall restores: 7'), 'the page refuses')
         said = r'^Not enough space: free \d+\.\d MiB\. \| Open this page again to check again\.$'
         self.assertRegex(self.lines('menu: uninstall check: ')[-1], said)
-        self.press(M4)
+        self.press(M2)
         self.assertFalse(self.lines('menu: hold 1 of '))
         self.assertEqual(state.read_bytes() if state.exists() else None, before)
 
@@ -814,10 +815,10 @@ class DeviceUninstall(UninstallBase):
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
 
     def boot_in_a_save(self):
-        """Settings' first page: its value changed (knob 3's push), m1 home, m4 while the change is written."""
+        """Settings' first page: its value changed (knob 2's push), m1 home, m4 while the change is written."""
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
         self.sim.set('a_slow_ms', 300)  # the save long enough to press m4, then knob 1, in it
-        self.press(KNOB3)
+        self.press(KNOB2)
         self.press(M1)
         self.wait(lambda: self.sim.status()['rw_open'], 'the save')
         self.until_more('menu: boot waits for a save', lambda: self.press(M4))
@@ -825,8 +826,8 @@ class DeviceUninstall(UninstallBase):
     @pytest.mark.gate
     def test_a_boot_waiting_for_a_save_goes_only_from_home(self):
         """m4 on home during a save boots once it is written, but not once home is left: it booted
-        from any page, the Uninstall page with m4 held there too."""
-        self.until_more('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10'))
+        from any page, the Uninstall page too."""
+        self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10'))
         self.boot_in_a_save()
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
         self.sim.set('a_slow_ms', 0)
@@ -849,7 +850,7 @@ class DeviceUninstall(UninstallBase):
         self.sim.wait_listening(10)
         self.quiet()
         self.uninstall_page()
-        self.hold_m4()
+        self.hold_m2()
         self.wait(lambda: self.lines('menu: usb line: Checking OP-XY 1.2.1'), 'local stock read')
         previous = self.sim.status()['stage2_opens']
         self.connect()  # first HELLO this boot, while Settings owns staging
@@ -1047,7 +1048,7 @@ class UninstallRehearsal(UninstallBase):
         entry = self.entry()
         (self.root / 'os.ldr').write_bytes(b'installer')
         self.uninstall_page()
-        self.hold_m4()  # from the menu: the USB start is the same job
+        self.hold_m2()  # from the menu: the USB start is the same job
         self.wait(lambda: self.lines('uninstall: rehearsal: the stock boot write skipped'), 'the write skipped')
         self.wait(lambda: len(self.lines('setup: ended')) == 2, 'the first start again')
         media = self.dir / 'bootpart.bin'  # the boot partition never written (the uninstall writes stock 1.2.1 there)

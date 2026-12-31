@@ -358,7 +358,7 @@ void content_status(uint8_t seq, U32 want) {
 // Save replaces config.json (records/replace.hpp, not read back) and closes A's window. It then sets the default
 // (default_commit) unless it is that entry already. A failure or cut leaves the old record and the old default. One
 // file request per step, as the content switch.
-// Not while the Content page's change is left out on A (content_holds): its end closes A's write window
+// Not while the Sound packs page's change is left out on A (content_holds): its end closes A's write window
 // (settle_begin), which would end the job's writes midway (e_write, status storage).
 
 static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below the save-log workspace");

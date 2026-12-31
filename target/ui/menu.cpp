@@ -2,9 +2,8 @@
 #include "records/settings.hpp"
 #include "records/store.hpp"
 namespace xyf { namespace menu {
-namespace {
-bool storage_down(const State& s) { return s.storage != storage_unknown && s.storage != storage_ready; }
-}
+const char note_hold[] = "Hold m2 to uninstall.", note_import[] = "To cancel, delete it under firmware.",
+           note_marked[] = "Deleted at the next boot: m2 undoes it.", note_kept[] = "OP-XY 1.2.1 is kept for recovery.";
 
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
     uint32_t at = 0;
@@ -19,8 +18,6 @@ const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
     return out;
 }
 
-bool needs_storage(const State& s, uint32_t item) { return storage_down(s) && item != item_settings; }
-
 void start(State& s, const catalog::Catalog* catalog) {
     for (uint32_t i = 0; i != sizeof(s); ++i)
         reinterpret_cast<char*>(&s)[i] = 0; // Screen::main, storage unknown (the caller sets it)
@@ -32,7 +29,7 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.firmware = 0; // it points into the catalog: the caller's menu_state sets it again
     s.note = 0;
     // read again (a rescan can follow any change on the device), the last reading shown meanwhile
-    if (s.screen == Screen::content || s.screen == Screen::pack) s.pack_reload = true;
+    if (s.screen == Screen::content) s.pack_reload = true;
 }
 
 const char* boot_label(const State& s) {
@@ -47,7 +44,7 @@ const char* boot_label(const State& s) {
 }
 
 const char* main_label(const State&, uint32_t item) {
-    static const char* const names[main_items] = {"firmware", "content", "mods", "changes", "settings"};
+    static const char* const names[main_items] = {"firmware", "sound packs", "mods", "settings"};
     return item < main_items ? names[item] : "";
 }
 
@@ -56,13 +53,12 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     rows[n++] = item_firmware;
     rows[n++] = item_content;
     if (loads_mods(next_startup(s), s.mods)) rows[n++] = item_mods; // only while what starts next can load them
-    if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
     rows[n++] = item_settings;
     return n;
 }
 
 uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
-    uint32_t at = 0; // a row gone (changes, its last change undone; mods, another firmware picked): the one before it
+    uint32_t at = 0; // a row gone (mods, another firmware picked): the one before it
     for (uint32_t i = 0; i != n; ++i)
         if (rows[i] <= s.main_selected) at = i;
     return at;
@@ -75,10 +71,29 @@ uint32_t bases(const State& s, uint32_t* rows) { // every firmware that boots al
     return n;
 }
 
-const char* main_note(const State& s) { // a refused key's line; the saved selection's while it stands
-    if (s.note) return s.note;
-    if (storage_down(s)) return 0;
-    return s.continue_note ? s.continue_note : s.refusal_disk;
+bool base_marked(const State& s, uint32_t entry) { return entry < 32 && (s.base_marks >> entry & 1u); }
+
+const char* cannot_boot(const State& s) {
+    if (storage_down(s) || !s.catalog) return 0; // (Home says what storage does)
+    if (!next_startup(s)) {
+        uint32_t rows[max_bases];
+        return bases(s, rows) ? "Choose a startup firmware." : "Nothing to boot yet: add a firmware.";
+    }
+    return s.refusal_disk;
+}
+
+const char* page_note(const State& s) {
+    switch (s.screen) {
+    case Screen::content: return s.note ? s.note : s.pack_result;
+    case Screen::mods: return s.note ? s.note : s.mods_line ? s.mods_line : s.mods_note;
+    case Screen::changes: return s.note ? s.note : s.changes_note;
+    case Screen::firmware: return s.note ? s.note : s.base_note;
+    case Screen::main: return s.note;
+    default: return s.note ? s.note : s.settings_note;
+    }
+}
+bool informs(const char* note) {
+    return note == note_hold || note == note_import || note == note_marked || note == note_kept;
 }
 
 AllMods all_mods(const State& s) {
@@ -103,91 +118,59 @@ void show_mods(State& s, uint32_t filter) {
 uint32_t setting_value(const State& s, uint32_t row) { return row < settings::rows ? s.setting_value[row] : ~0u; }
 
 namespace {
-// m4 pressed where holding it undoes or uninstalls: the band from the next pass (hold_step).
-Action hold_begin(State& s) {
+const uint32_t m1 = key_track1, m2 = m1 + 1, m3 = m1 + 2, m4 = m1 + 3;
+// A knob's turn: which one (1..4, 0: no turn), and how far a list goes: a row, six with SHIFT.
+uint32_t turned(uint32_t k) { return k & key_turn ? turn_knob(k) : 0u; }
+bool forward(uint32_t k) { return (k & ~(key_turn | knob_bits)) == key_plus; }
+// at moved among count, clamped.
+uint32_t moved(uint32_t at, uint32_t count, bool down, uint32_t step) {
+    if (!count) return 0;
+    return down ? (at + step < count ? at + step : count - 1) : at > step ? at - step : 0u;
+}
+Action browse(const State& s, uint32_t& at, uint32_t count, uint32_t k) {
+    const uint32_t to = moved(at, count, forward(k), s.shift_held ? 6u : 1u);
+    if (to == at) return Action::none;
+    at = to;
+    return Action::redraw;
+}
+
+// Settings: knob 1 the row, knob 2 its value (clamped); m3 or either knob's push the next value (wrapping), or opens
+// About or Uninstall.
+Action settings_key(State& s, uint32_t k) {
+    uint32_t& at = s.settings_selected;
+    const uint32_t knob = turned(k);
+    if (knob == 1) return browse(s, at, settings::page_rows, k);
+    if (knob ? knob != 2 : (k != m3 || s.shift_held) && k != key_knob1 && k != key_knob1 + 1) return Action::none;
+    if (at >= settings::rows) {
+        if (knob) return Action::none;
+        s.screen = at == settings::row_about ? Screen::about : Screen::uninstall;
+        return Action::redraw;
+    }
+    const uint32_t count = settings::option_counts[at], now = setting_value(s, at);
+    const uint32_t to = now >= count ? 0 : knob ? moved(now, count, forward(k), 1) : now + 1 == count ? 0 : now + 1;
+    if (to == now) return Action::none;
+    s.setting_value[at] = uint8_t(to);
+    s.settings_picked |= 1u << at;
+    return Action::set_setting;
+}
+// Uninstall: m2 held to the end of its bar (hold_step).
+Action uninstall_key(State& s, uint32_t k) {
+    if (k != m2 || s.shift_held || !s.can_uninstall()) return Action::none;
     s.hold = true;
     s.hold_timed = false;
     s.hold_fill = 0;
     return Action::redraw;
 }
-// the Settings pages. Their columns: the section (Settings only), the setting, its value; knob n turns column n
-// from the page's first. A list's knob moves its selection (clamped) and its click goes into the selected item; a
-// value's knob sets the value at once (a turn: the next or previous, clamped; a click: the next, wrapping). m1 back;
-// -, +, PLAY and STOP do nothing. The Uninstall page (Settings' last row, knob 1's push on it): holding m4 to the end of its band uninstalls (hold_step); m1 back.
-Action settings_key(State& s, uint32_t k) {
-    if (k == key_track1) { // m1: back
-        s.settings_note = 0;
-        s.screen = s.screen == Screen::settings ? Screen::main :
-                   s.screen == Screen::section  ? Screen::settings :
-                                                  s.setting_back; // a setting's page, Uninstall's
-        return Action::redraw;
-    }
-    if (s.screen == Screen::uninstall) {
-        if (k != key_track1 + 3 || s.shift_held || !s.can_uninstall()) return Action::none;
-        s.settings_note = 0;
-        return hold_begin(s);
-    }
-    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
-    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
-    if (!turn && k - key_knob1 >= knobs) return Action::none;
-    const uint32_t column = knob - 1 + (s.screen == Screen::settings ? 0u : s.screen == Screen::section ? 1u : 2u);
-    const uint32_t section = s.settings_section, n = settings::section_rows(section);
-    uint8_t& at = s.settings_rows[section];
-    const uint32_t row = settings::section_row(section, at);
-    if (column == 0 || column == 1) {
-        if (turn) {
-            const uint32_t from = column ? uint32_t(at) : section, last = column ? n - 1 : settings::sections - 1;
-            const uint32_t to = forward ? (from < last ? from + 1 : last) : (from ? from - 1 : 0);
-            if (to == from) return Action::none;
-            if (column) at = uint8_t(to);
-            else s.settings_section = to;
-            s.settings_note = 0;
-            return Action::redraw;
-        }
-        if (column == 1 && row >= settings::rows) return Action::none; // About's facts, uninstall: nothing inside
-        s.setting_back = s.screen;
-        s.screen = column ? Screen::setting : row == settings::row_uninstall ? Screen::uninstall : Screen::section;
-        s.settings_note = 0;
-        return Action::redraw;
-    }
-    if (column != 2 || row >= settings::rows) return Action::none;
-    const uint32_t count = settings::option_counts[row], now = setting_value(s, row);
-    uint32_t to = now >= count ? 0 : now;
-    if (!turn) to = now >= count || now + 1 == count ? 0 : now + 1;
-    else if (now < count) to = forward ? (now + 1 < count ? now + 1 : now) : (now ? now - 1 : 0);
-    if (to == now) return Action::none;
-    s.setting_value[row] = uint8_t(to);
-    s.settings_picked |= 1u << row;
-    s.settings_note = 0;
-    return Action::set_setting;
-}
-// A list's knob 1 turn (clamped): at moved, last its last row; redraw when it moved.
-Action clamp_turn(uint32_t& at, uint32_t last, uint32_t k) {
-    const bool forward = (k & ~(key_turn | knob_bits)) == key_plus;
-    const uint32_t to = forward ? (at < last ? at + 1 : last) : (at ? at - 1 : 0);
-    if (to == at) return Action::none;
-    at = to;
-    return Action::redraw;
-}
-bool knob1_turn(uint32_t k) { return (k & key_turn) && turn_knob(k) == 1; }
-// Changes (change . new value): knob 1 turns the list (clamped); m4 undoes the selected row (a press, as on
-// Content; a row that can't be undone here: m4's press says why); m1 back. Rows have no page: -, +, PLAY, STOP and the
-// other knobs do nothing.
+// Review: m2 undoes the selected row, m3 every one (rows that can't be undone here stay: m2 says why).
 Action changes_key(State& s, uint32_t k) {
-    if (k == key_track1) {
-        s.screen = Screen::main;
-        s.changes_note = 0;
-        return Action::redraw;
-    }
-    const uint32_t at = s.changes_selected;
-    if (k == key_track1 + 3 && !s.shift_held && at < s.changes_shown) {
-        s.changes_note = 0;
-        s.entry = at;
-        return Action::undo_change;
-    }
-    if (!knob1_turn(k) || !s.changes_shown) return Action::none;
-    s.changes_note = 0;
-    return clamp_turn(s.changes_selected, s.changes_shown - 1, k);
+    const uint32_t count = s.changes ? s.changes->count : 0;
+    if (turned(k) == 1) return browse(s, s.changes_selected, count, k);
+    if (s.shift_held || !count || (k != m2 && k != m3)) return Action::none;
+    s.entry = s.changes_selected;
+    return k == m2 ? Action::undo_change : Action::undo_all;
+}
+bool startable(const State& s, uint32_t entry) {
+    return (s.catalog->items[entry].flags & (catalog::flag_usable | catalog::flag_content_missing)) != 0;
 }
 // Library entry i is the startup base from this click on (State's picks).
 Action pick(State& s, uint32_t i) {
@@ -195,114 +178,52 @@ Action pick(State& s, uint32_t i) {
     for (uint32_t k = 0; k != sizeof(s.picked); ++k) s.picked[k] = s.firmware->id[k];
     return Action::pick_startup;
 }
-// Firmware (the bases, a check mark beside the startup one): knob 1 turns the list (clamped). Knob 1's push, or knob 2
-// (turned or pushed), on a row that can boot picks it as the startup base (pick_startup; m4 then boots it, its
-// content put
-// back). m4 marks the selected firmware for deletion, or takes the mark away (mark_base: the caller saves it, as a
-// pack's on Content; a firmware that stays says why). A marked firmware is not picked. m1 back; -, +, PLAY, STOP and
-// the other knobs do nothing.
+// Firmware: m3 or knob 1's push makes the selected one the startup base (m4 then boots it, its content put back); m2
+// marks it for deletion, or takes the mark away (mark_base: the caller saves it; a firmware that stays says why). A
+// marked firmware is not picked.
 Action firmware_key(State& s, uint32_t k) {
-    if (k == key_track1) {
-        s.screen = Screen::main;
-        return Action::redraw;
-    }
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
-    if (s.base_selected < n && k == key_track1 + 3 && !s.shift_held) {
-        s.entry = rows[s.base_selected];
+    if (turned(k) == 1) return browse(s, s.base_selected, n, k);
+    if (s.base_selected >= n) return Action::none;
+    const uint32_t entry = rows[s.base_selected];
+    if (k == m2 && !s.shift_held) {
+        s.entry = entry;
         return Action::mark_base;
     }
-    if (s.base_selected < n && (k == key_knob1 || k == key_knob1 + 1 || ((k & key_turn) && turn_knob(k) == 2)) &&
-        (s.catalog->items[rows[s.base_selected]].flags & (catalog::flag_usable | catalog::flag_content_missing))) {
-        if (s.base_marks >> rows[s.base_selected] & 1u) {
-            s.base_note = "Deleted at the next boot: m4 undoes it.";
-            return Action::redraw;
-        }
-        return pick(s, rows[s.base_selected]);
+    if (((k != m3 || s.shift_held) && k != key_knob1) || !startable(s, entry)) return Action::none;
+    if (base_marked(s, entry)) {
+        s.base_note = note_marked;
+        return Action::redraw;
     }
-    if (!knob1_turn(k)) return Action::none;
-    return n ? clamp_turn(s.base_selected, n - 1, k) : Action::none;
+    return next_startup(s) == &s.catalog->items[entry] ? Action::none : pick(s, entry);
 }
-// a pack's on/off (knob 2) saved by the caller, or why not.
-Action pack_toggle(State& s) {
-    const uint8_t f = s.pack_flags[s.pack_selected];
-    if (f & pf_marked) s.pack_result = "Deleted at the next boot: m4 undoes it.";
-    else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = pack_unusable;
-    else {
-        s.pack_op = pack_op_toggle;
-        s.pack_result = 0;
-    }
-    return Action::redraw;
-}
-// the Content page (pack . on/off) and a pack's own page (fact . value): knob 1 turns the list
-// (clamped), its push opens the pack's page (from the list); knob 2 sets the on/off (clockwise on), its push steps it
-// (on a pack's page only while on/off is the selected fact). m1 back; SHIFT + m3 every pack on, or off when all are on;
-// m4 on the list marks the selected pack for deletion (as every change, the next boot does it), or takes the mark
-// away again. -, +, PLAY and STOP do nothing.
+// The sound packs: m3 or knob 1's push turns the selected one on or off; SHIFT + m3 every one on, or off when all are
+// on; m2 marks it for deletion (as every change, the next boot does it), or takes the mark away.
 Action content_key(State& s, uint32_t k) {
-    const uint32_t m3 = key_track1 + 2, m4 = key_track1 + 3;
-    const bool list = s.screen == Screen::content;
-    if (k == key_track1) {
-        s.screen = list ? Screen::main : Screen::content;
-        s.pack_result = 0;
-        return Action::redraw;
-    }
-    if (s.pack_op || !s.pack_ready || !s.pack_count) return Action::none; // the last one not saved yet
-    if (list && k == m3 && s.shift_held) {
-        s.pack_op = pack_op_all;
-        s.pack_result = 0;
-        return Action::redraw;
-    }
-    if (list && k == m4 && !s.shift_held && pack_deletable(s)) {
-        s.pack_op = s.pack_flags[s.pack_selected] & pf_marked ? pack_op_keep : pack_op_delete;
-        s.pack_result = 0;
-        return Action::redraw;
-    }
-    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
-    if (!turn && k - key_knob1 >= knobs) return Action::none;
-    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
-    if (knob == 1 && turn) {
-        const Action a = list ? clamp_turn(s.pack_selected, s.pack_count - 1, k) :
-                                clamp_turn(s.pack_fact, pack_facts_count, k); // a pack's page: on/off, then its facts
-        if (a != Action::none) s.pack_result = 0;
-        return a;
-    }
-    if (knob == 1) { // into the pack's page
-        if (!list) return Action::none;
-        s.screen = Screen::pack;
-        s.pack_fact = 0;
-        s.pack_result = 0;
-        return Action::redraw;
-    }
-    if (knob != 2 || (!list && s.pack_fact)) return Action::none;
+    if (s.pack_op || !s.pack_ready || !s.pack_count || !s.pack_flags) return Action::none; // the last one not saved yet
+    if (turned(k) == 1) return browse(s, s.pack_selected, s.pack_count, k);
     const uint8_t f = s.pack_flags[s.pack_selected];
-    if (turn && !(f & pf_marked) && forward == ((f & pf_on) != 0)) return Action::none; // already so
-    return pack_toggle(s);
-}
-// The selected mod turned on or off, or why not. Its file's own problem stops turning it on only.
-Action mod_turn(State& s, open_xy::Row& r, bool to) {
-    s.mods_line = 0;
-    if (open_xy::fixed(*s.mods)) s.mods_line = mods_fixed_line(*s.mods);
-    else if (to && r.problem)
-        s.mods_line = open_xy::problem(*s.mods, s.mods->list[s.mods_selected], false, s.mods_text);
-    else {
-        open_xy::turn(r, to);
-        s.mods_edited = true;
-    }
+    if (k == m3 && s.shift_held) s.pack_op = pack_op_all;
+    else if (k == m2 && !s.shift_held) s.pack_op = f & pf_marked ? pack_op_keep : pack_op_delete;
+    else if (k != m3 && k != key_knob1) return Action::none;
+    else if (f & pf_marked) s.pack_result = note_marked;
+    else if (!(f & pf_on) && (f & pf_unavailable)) return Action::none; // (the status box says why)
+    else s.pack_op = pack_op_toggle;
     return Action::redraw;
 }
-// Mods (kind . name . on/off), a kind's own page (name . on/off) and a mod's (fact . value), each knob its column, as on
-// Settings: a list's turn moves it, its push goes in; the on/off's sets it (clockwise on), its push steps it. SHIFT + m3
-// turns every mod listed on, or off when all are on, as on Content. m1 back. Nothing deletes a mod here.
+// Mods: knob 1 the filter, knob 2 the mod; m3 or knob 2's push turns it on or off, or says why not (its file's own
+// problem stops turning it on only); SHIFT + m3 every mod listed on, or off when all are on.
 Action mods_key(State& s, uint32_t k) {
-    const bool page = s.screen == Screen::mod;
-    if (k == key_track1) {
-        s.screen = page ? s.mods_back : s.screen == Screen::mod_kind ? Screen::mods : Screen::main;
-        s.mods_note = 0;
+    if (!s.mods || !s.mods->files) return Action::none;
+    if (turned(k) == 1) {
+        const uint32_t to = moved(s.mods->filter, open_xy::filters, forward(k), 1);
+        if (to == s.mods->filter) return Action::none;
+        show_mods(s, to);
         return Action::redraw;
     }
-    if (!s.mods || !s.mods->files) return Action::none;
-    if (k == key_track1 + 2 && s.shift_held && !page) {
+    if (turned(k) == 2) return browse(s, s.mods_selected, s.mods->shown, k);
+    if (k == m3 && s.shift_held) {
         const AllMods all = all_mods(s);
         if (all == AllMods::none) return Action::none;
         for (uint32_t i = 0; i != s.mods->shown; ++i) {
@@ -312,45 +233,33 @@ Action mods_key(State& s, uint32_t k) {
         s.mods_edited = true;
         return Action::redraw;
     }
-    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
-    if (!turn && k - key_knob1 >= knobs) return Action::none;
-    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
-    if (page && knob == 1) return turn ? clamp_turn(s.mod_fact, mod_rows(s) - 1, k) : Action::none;
-    const uint32_t column = knob - (s.screen == Screen::mods ? 1u : 0u); // 0 the kind, 1 the mod, 2 its on/off
-    if (column == 0) {
-        uint32_t filter = s.mods->filter;
-        if (!turn) s.screen = Screen::mod_kind;
-        else if (clamp_turn(filter, open_xy::filters - 1, k) == Action::none) return Action::none;
-        else show_mods(s, filter);
-        return Action::redraw;
-    }
     open_xy::Row* const r = selected_mod(s);
-    if (!r) return Action::none;
-    if (column == 1) {
-        if (turn) return clamp_turn(s.mods_selected, s.mods->shown - 1, k);
-        s.mods_back = s.screen;
-        s.screen = Screen::mod;
-        s.mod_fact = 0;
+    if (!r || (k != m3 && k != key_knob1 + 1)) return Action::none;
+    const bool to = !open_xy::on(*r);
+    if (open_xy::fixed(*s.mods)) s.mods_line = mods_fixed_line(*s.mods);
+    else if (to && r->problem)
+        s.mods_line = open_xy::problem(*s.mods, s.mods->list[s.mods_selected], false, s.mods_text);
+    else {
+        open_xy::turn(*r, to);
+        s.mods_edited = true;
+    }
+    return Action::redraw;
+}
+// m4 on every page: converge to what is saved, then boot; with SHIFT held only the first, when there is something to do.
+// A boot that can't happen says why.
+Action boot(State& s) {
+    if (storage_down(s) || (s.shift_held && !applies(s))) return Action::none;
+    if (s.undo_offer) { // Home's line offers to undo a change that can't end: that first
+        s.screen = Screen::main;
         return Action::redraw;
     }
-    if (column != 2 || (page && s.mod_fact)) return Action::none;
-    const bool to = turn ? forward : !open_xy::on(*r);
-    return to == open_xy::on(*r) ? Action::none : mod_turn(s, *r, to);
-}
-}
-
-namespace {
-// The first row's PLAY before the redesign, m4 since: converge to what is saved, then boot; with SHIFT held only the
-// first, when there is something to do.
-Action boot(State& s) {
-    if (s.shift_held && !applies(s)) return Action::none;
-    if (s.undo_offer) return Action::undo; // the status line's offer comes first
-    if (!s.shift_held && !s.pending && !s.unchosen && !s.mods_edited) return Action::continue_boot;
-    s.note = s.refusal_disk; // refused up front, nothing starts
+    if (!s.shift_held && !s.pending && !s.unchosen && !s.mods_edited && !s.pack_op && (next_startup(s) || !s.catalog))
+        return Action::continue_boot;
+    s.note = cannot_boot(s); // refused up front, nothing starts
     return s.note ? Action::redraw : s.shift_held ? Action::apply_stay : Action::apply;
 }
 // knob 2 turned on home's firmware row: the next (or previous) base that can boot and isn't marked for deletion,
-// clamped, picked as the Firmware page's knob 2 picks one (pick_startup).
+// clamped, picked as Firmware's m3 picks one (pick_startup).
 Action startup_step(State& s, bool down) {
     uint32_t rows[max_bases];
     const int n = int(bases(s, rows)), step = down ? 1 : -1;
@@ -358,73 +267,62 @@ Action startup_step(State& s, bool down) {
     for (int i = 0; i != n; ++i)
         if (s.firmware == &s.catalog->items[rows[i]]) at = i;
     for (int i = at + step; i >= 0 && i < n; i += step)
-        if ((s.catalog->items[rows[i]].flags & (catalog::flag_usable | catalog::flag_content_missing)) &&
-            !(s.base_marks >> rows[i] & 1u))
-            return pick(s, rows[i]);
+        if (startable(s, rows[i]) && !base_marked(s, rows[i])) return pick(s, rows[i]);
     return Action::none;
 }
-// Home: knob 1 turns the rows, its click goes into the selected one; m4 boots, SHIFT + m4 applies and
-// stays (boot). Values are read-only here but the firmware row's (knob 2 turns it, startup_step); PLAY, STOP, - / + and
-// the other knobs do nothing.
+// Home: knob 1 turns the rows, its push opens the selected one; knob 2 turns the firmware row's value. Nothing while
+// storage is not there.
 Action home_key(State& s, uint32_t k) {
     uint32_t rows[main_items];
-    const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
-    if (k & key_turn) {
-        const bool down = (k & ~(key_turn | knob_bits)) == key_plus;
-        if (turn_knob(k) == 2 && rows[at] == item_firmware && !storage_down(s)) return startup_step(s, down);
-        if (turn_knob(k) != 1) return Action::none;
-        const uint32_t to = down ? (at + 1 < n ? at + 1 : at) : (at ? at - 1 : 0);
-        if (rows[to] == s.main_selected) return Action::none;
-        s.main_selected = rows[to];
-        s.note = 0;
-        return Action::redraw;
+    const uint32_t n = home_rows(s, rows);
+    uint32_t at = home_index(s, rows, n);
+    if (storage_down(s)) return Action::none;
+    if (turned(k) == 2 && rows[at] == item_firmware) return startup_step(s, forward(k));
+    if (turned(k) == 1) {
+        const Action a = browse(s, at, n, k);
+        s.main_selected = rows[at];
+        return a;
     }
-    if (k == key_track1 + 3) { // m4
-        if (storage_down(s)) return Action::none; // no label either: the header says why
-        s.note = 0;
-        return boot(s);
-    }
+    if (k == m2 && s.undo_offer && !s.shift_held) return Action::undo;
     if (k != key_knob1) return Action::none;
-    const uint32_t row = rows[at];
-    s.main_selected = row;
-    if (needs_storage(s, row)) return Action::none; // dim: the header says why (Settings still opens)
-    s.note = 0;
-    switch (row) {
+    s.main_selected = rows[at];
+    switch (rows[at]) {
     case item_content: // read again on every opening
         s.screen = Screen::content;
         s.pack_reload = true;
         s.pack_ready = s.hold = false;
         s.pack_selected = s.pack_count = 0;
         s.pack_op = pack_op_none;
-        s.pack_result = 0;
-        return Action::redraw;
+        break;
     case item_mods: // (read in the background since the menu started)
         s.screen = Screen::mods;
         s.mods_selected = 0;
         for (uint32_t i = 0; i != open_xy::filters; ++i) s.mods_rows[i] = 0;
-        if (s.mods) show_mods(s, s.mods->filter); // the kind stays as left, as Settings' section
-        s.mods_note = 0;
-        return Action::redraw;
-    case item_changes:
+        if (s.mods) show_mods(s, s.mods->filter); // the filter stays as left
+        break;
+    case item_firmware: { // the startup one selected
+        uint32_t entries[max_bases];
+        const uint32_t count = bases(s, entries);
+        s.base_selected = 0;
+        for (uint32_t i = 0; i != count; ++i)
+            if (next_startup(s) == &s.catalog->items[entries[i]]) s.base_selected = i;
+        s.screen = Screen::firmware;
+        break;
+    }
+    default: s.screen = Screen::settings; break;
+    }
+    return Action::redraw;
+}
+// m1: Review from Home, while the next boot changes something; else back.
+Action back(State& s) {
+    if (s.screen == Screen::main) {
+        if (storage_down(s) || s.shift_held || !s.changes || !changes::total(*s.changes)) return Action::none;
         s.screen = Screen::changes;
         s.changes_selected = 0;
-        s.changes_note = 0;
-        return Action::redraw;
-    case item_firmware: { // the bases, the startup one selected
-        uint32_t rows[max_bases];
-        const uint32_t n = bases(s, rows);
-        s.base_selected = 0;
-        for (uint32_t i = 0; i != n; ++i)
-            if (s.firmware == &s.catalog->items[rows[i]]) s.base_selected = i;
-        s.screen = Screen::firmware;
         return Action::redraw;
     }
-    case item_settings:
-        s.screen = Screen::settings;
-        s.settings_note = 0;
-        return Action::redraw;
-    default: return Action::none;
-    }
+    s.screen = s.screen == Screen::about || s.screen == Screen::uninstall ? Screen::settings : Screen::main;
+    return Action::redraw;
 }
 }
 
@@ -435,22 +333,27 @@ Action key(State& s, uint32_t k, bool pressed) {
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
     }
-    if (s.hold) { // the band has the keys: only m4's release counts (let go before the end: nothing happens)
-        if (k != key_track1 + 3 || pressed) return Action::none;
+    if (s.hold) { // the bar has the keys: only m2's release counts (let go before the end: how to do it)
+        if (k != m2 || pressed) return Action::none;
         s.hold = false;
+        s.settings_note = note_hold;
         return Action::redraw;
     }
     if (!pressed) return Action::none;
     s.pressed = true; // a failure's line stays until a key: the caller's home line, the pages' own here
-    s.settings_note = 0;
-    s.pack_result = s.changes_note = s.base_note = s.mods_line = 0;
-    if (s.screen == Screen::main) return home_key(s, k);
-    if (in_settings(s.screen)) return settings_key(s, k);
-    if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
-    if (on_mods(s.screen)) return mods_key(s, k);
-    if (s.screen == Screen::changes) return changes_key(s, k);
-    if (s.screen == Screen::firmware) return firmware_key(s, k);
-    return Action::none;
+    const bool said = page_note(s) != 0;
+    s.note = s.settings_note = s.pack_result = s.changes_note = s.base_note = s.mods_line = s.mods_note = 0;
+    const Action a = k == m1                                  ? back(s) :
+                     k == m4 && s.screen != Screen::uninstall ? boot(s) :
+                     s.screen == Screen::main                 ? home_key(s, k) :
+                     s.screen == Screen::settings             ? settings_key(s, k) :
+                     s.screen == Screen::uninstall            ? uninstall_key(s, k) :
+                     s.screen == Screen::content              ? content_key(s, k) :
+                     s.screen == Screen::mods                 ? mods_key(s, k) :
+                     s.screen == Screen::changes              ? changes_key(s, k) :
+                     s.screen == Screen::firmware             ? firmware_key(s, k) :
+                                                                Action::none;
+    return a == Action::none && said ? Action::redraw : a; // its line goes
 }
 void pass_line(State& s, const char* line) {
     s.passing = line;
@@ -474,7 +377,7 @@ const uint32_t hold_step_ms = hold_ms / hold_steps;
 }
 Action hold_step(State& s, uint32_t now_ms) {
     if (!s.hold) return Action::none;
-    if (!s.hold_timed) { // the band is on screen from this pass
+    if (!s.hold_timed) { // the bar is on screen from this pass
         s.hold_timed = true;
         s.hold_since = now_ms;
         return Action::none;

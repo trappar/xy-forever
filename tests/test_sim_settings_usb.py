@@ -227,7 +227,7 @@ class SettingsOverUsb(T.Driver, unittest.TestCase):
     @pytest.mark.sim
     def test_usb_is_refused_until_the_settings_are_read_after_a_storage_repair(self):
         """Kept: while a start repairs storage, settings.json is not read yet: every request but hello is refused
-        as not ready, with no "Allow this computer?" (the seed's Ask before control is off); once the repair ends and
+        as not ready, with no "Let this computer control your OP-XY?" (the seed's Ask before control is off); once the repair ends and
         the settings are read, the same request is answered, still without a question."""
         dev = self.connect()  # hello: answered during the repair
         self.wait(lambda s: s['rw_open'] == 1, what='the repair mounted read-write')

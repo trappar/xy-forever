@@ -69,7 +69,7 @@ bool home_usb();
 // First of all, while replies cannot be written (Result reply_out_ms): "USB: replies are not getting out. Reconnect the cable.", so a USB link that stopped answering while the menu runs is never silent.
 // version_label: "v" and the release version HELLO reports (XYF_VERSION), the home page's corner.
 // image_label: "image " and the image HELLO reports (8 hex digits; "..." until known; "unknown"); another
-// pointer once the hash settles (image_step, about 0.5 s after the menu starts), so a drawn Info page can tell.
+// pointer once the hash settles (image_step, about 0.5 s after the menu starts), so a drawn About page can tell.
 // host_greeted: a client said hello since this start (a cable alone, or a damaged frame, does not count).
 bool host_greeted();
 static const uint32_t host_seen_ms = 5000, host_activity_ms = 2000;
@@ -94,6 +94,7 @@ uint32_t host_marks();
 void boot_claim(bool on);
 bool boot_running();
 const char* host_activity();
+bool host_alarm(const char* activity); // that line is one not to miss: before everything else on every page
 // b: what the menu's first screen says of this start, once (key_ui: home's line), or null. passes: only for
 // information (menu.hpp pass_line). install_note: an install or uninstall just failed, the version before intact (once).
 const char* start_note(bool& passes);
@@ -116,7 +117,7 @@ uint32_t page_serving();
 volatile uint32_t& page_mount();
 bool page_busy();
 bool page_claim();
-// page_held: the Content page's own change is out on A (content_holds): A serves XY Forever, and answers another
+// page_held: the Sound packs page's own change is out on A (content_holds): A serves XY Forever, and answers another
 // request only once that change is done, maybe after a claim's bound. Work saved later needs no answer from A then.
 bool page_held();
 // page_busy only for work that ends by itself, which a boot can wait for: a record write (the config job: a
@@ -257,7 +258,7 @@ struct PackJobView {
     uint32_t state, id, error, status, done, total, members; // members: an import's, extracted this run
     const char* folder;
 };
-// pack p's name as the Content page shows it into out (room bytes): an imported pack's manifest name, a .tfw's
+// pack p's name as the Sound packs page shows it into out (room bytes): an imported pack's manifest name, a .tfw's
 // from its kept peek (inbox-packs.json). False: not known (out "").
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room);
 // a .tfw pack's size in bytes (its import's expected time), 0 when not known (or not a .tfw).
@@ -287,7 +288,7 @@ uint32_t firmware_set_aside(const char* name);
 // tree removal or a collection ends now (the step's status s_cancelled): s_ok. s_state: a one-request step, which ends
 // at its next pass; s_not_found: no step runs.
 uint32_t pack_job_stop();
-// the Content page's reading (usb_menu_pack_list.cpp), off the page too: the packs on the device (0 until read;
+// the Sound packs page's reading (usb_menu_pack_list.cpp), off the page too: the packs on the device (0 until read;
 // names: each one's name as the page shows it, by its index) and why the next boot's imports do not fit (0: they fit,
 // or the sizes are not known yet).
 const xyf::packs::Actual* content_packs(const char* const*& names);
@@ -368,7 +369,7 @@ bool mtp_off();
 // A key event (key_ui on_key; injected: the host's KEY command). While the trust question is open it takes every key
 // (true: not for the menu); only a real PLAY / STOP answers it (settings.hpp gate_key).
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
-// (usb_menu_entry.cpp): the device asks "Allow this computer to control your OP-XY?" (key_ui draws it in
+// (usb_menu_entry.cpp): the device asks "Let this computer control your OP-XY?" (key_ui draws it in
 // place of the page). confirm_on: Ask before USB control as settings.json holds it (settings_load first; 1 until it
 // is read): HELLO confirm=. trust_word: HELLO trust= (none, asking, allowed, refused).
 bool trust_prompt();

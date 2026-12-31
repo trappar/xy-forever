@@ -53,7 +53,7 @@ STEPS = [  # the menu log's lines (the parts joined with " | ")
     'setup: step | 2/6 | Adding firmware to the library',
     'setup: step | 3/6 | Reading content',
     'setup: step | 4/6 | Saving stock recovery files',
-    'setup: step | 5/6 | Reading content packs',
+    'setup: step | 5/6 | Reading sound packs',
     'setup: step | 6/6 | Saving settings',
 ]
 OFFICIAL = {  # the simulator's official content (XYF_SIM_OFFICIAL_CONTENT: test_sim_content_set)
@@ -308,7 +308,7 @@ class Onboarding(AdoptBase):
     @pytest.mark.gate  # setup now runs a second, full stock verification job
     def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
         """Kept: every fresh install starts this way, PLAY held or not. With Ask before USB control on (a settings.json
-        that says so), the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
+        that says so), the computer connected at the first start finishes it without "Let this computer control your OP-XY?"; once its cable is out,
         the next connection is asked as before. The screen's bar never goes back, and the stock recovery copy moves it
         by its bytes, within its own step."""
         large = {'samples/%d.wav' % i: bytes([i]) * 0x80000 for i in range(4)}
@@ -416,6 +416,11 @@ class Onboarding(AdoptBase):
         for pressed in (1, 0):
             self.sim.control('realkey %d %d' % (M4, pressed))
         self.wait(lambda: self.shown()[-1] == 'progress', 'the progress', most=5)
+        for key in (M1, STOP):  # nothing cancels it
+            for pressed in (1, 0):
+                self.sim.control('realkey %d %d' % (key, pressed))
+        self.wait(lambda: self.lines('progress: key %d pressed: ' % STOP) == ['nothing'], 'the keys taken', most=5)
+        self.assertEqual(self.lines('progress: key %d pressed: ' % M1), ['nothing'])
         self.sim.set('a_slow_ms', 0)
         self.set_up()
 

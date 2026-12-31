@@ -116,7 +116,7 @@ uint32_t storage_view() {
 // (menu_view storage_detail).
 const char* status() {
     if (b_lost) return "Turn the OP-XY off and on."; // the menu (USB) stays
-    if (storage_view() == xyf::menu::storage_unavailable) return "Turn the OP-XY off and on, or hold COM at power-on.";
+    if (storage_view() == xyf::menu::storage_unavailable) return "Turn it off and on, or hold COM at power-on.";
     if (const char* off = usb_menu::usb_notice()) return off;    // 097: the menu came up without USB
     if (b_notice[0]) { // why the menu opened (the firmware by name once the catalog is read)
         b_note_write();

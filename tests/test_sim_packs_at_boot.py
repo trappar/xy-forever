@@ -12,7 +12,7 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
-from test_sim_pack_import import KNOB1, row
+from test_sim_pack_import import row
 
 from xy_forever import menu_log, native_json
 from xy_forever import usb_proto as P
@@ -22,7 +22,7 @@ from xyf_dev.host import xyf_host
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
-M1, M4, CLICK2 = (xyf_host.KEYS[k] for k in ('m1', 'm4', 'click2'))
+M1, M2, M3, M4 = (xyf_host.KEYS[k] for k in ('m1', 'm2', 'm3', 'm4'))
 MANIFEST = b'{"folder":"fixture","name":"Fixture Pack","version":"1.2.3","author":"Tester"}'
 
 
@@ -31,7 +31,9 @@ def kib(n):
 
 
 def size(k):
-    """As the Content page shows a size (pack_plan.hpp size_text): KiB below 1 MiB, MiB to one decimal below 100."""
+    """As the menu shows a size (pack_plan.hpp size_text): KiB below 1 MiB, MiB (to one decimal below 100), GiB from 1024."""
+    if k >= 1 << 20:
+        return f'{(k >> 10) * 10 // 1024 / 10} GiB'
     return f'{k >> 10:,} MiB' if k >= 100 << 10 else f'{(k * 10 >> 10) / 10} MiB' if k >= 1024 else f'{k:,} KiB'
 
 
@@ -63,7 +65,7 @@ class PacksAtBoot(I.PackSetup):
         # on: saved by its .tfw name; nothing imported yet
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.assertFalse(self.retained.exists() or self.live.exists())
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
         self.assertFalse((self.inbox / 'test.tfw').exists())
         record = native_json.parse((self.records / 'xyf-pack.json').read_bytes(), native_json.PACK_SCHEMA)
@@ -72,8 +74,8 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.saved(), ('fixture', None))  # one identity: the folder from now on
         self.assertEqual(self.listed('fixture')[0]['state'], 'active')
         lines = self.plan_lines()
-        self.assertIn('plan: step | 1/2 | Importing a content pack', lines)
-        self.assertIn('plan: done | Importing a content pack | 2', lines)  # the members it extracted
+        self.assertIn('plan: step | 1/2 | Importing a sound pack', lines)
+        self.assertIn('plan: done | Importing a sound pack | 2', lines)  # the members it extracted
         # off: unlinked at the next boot, its files kept
         self.save('disable', 'fixture', ('', None))
         self.assertEqual(self.boot(), [(1, 1, 'Turning off fixture')])
@@ -120,13 +122,13 @@ class PacksAtBoot(I.PackSetup):
         """The pack marked for deletion, then its .tfw put in the inbox again and turned on (the web app's upload): the
         next start deletes the old copy and imports the new one, in one start."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.save('delete', 'fixture', ('fixture', 'fixture'))
         (self.inbox / 'test.tfw').write_bytes(self.data)
         self.save('enable', 'test.tfw', ('fixture,test.tfw', 'fixture'))
         self.assertEqual(
             [label for _, _, label in self.boot()],
-            ['Deleting fixture', 'Freeing space', 'Importing a content pack', 'Saving settings'],
+            ['Deleting fixture', 'Freeing space', 'Importing a sound pack', 'Saving settings'],
         )
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
@@ -181,7 +183,7 @@ class PacksAtBoot(I.PackSetup):
         """A pack marked for deletion on Content, then SHIFT + m4 on home: the menu stays, and home's count and the
         Content page, opened again, no longer have it."""
         changes = lambda want: self.until(lambda: self.lines('] menu: changes ')[-1:] == [want], want, 100)
-        home_content = lambda want: self.until(lambda: self.lines('] menu: home content: ')[-1:] == [want], want, 100)
+        home_packs = lambda want: self.until(lambda: self.lines('] menu: home packs: ')[-1:] == [want], want, 100)
         page = lambda: [line for line in self.lines('] pack ') if line.startswith(('row:', 'page:'))]
 
         def apply():
@@ -193,29 +195,28 @@ class PacksAtBoot(I.PackSetup):
         changes('Changes: 1: test.tfw=on')
         apply()
         self.assertTrue(self.live.exists())
-        home_content('1 on')
-        self.press(*self.home_row('content'))
+        home_packs('1 on')
+        self.press(*self.home_row('sound packs'))
         self.until(lambda: page()[-1].startswith('page: 1 rows'), 'the pack listed', 100)
-        self.press(M4, M1)
+        self.press(M2, M1)
         changes('Changes: 1: fixture=delete')
         apply()
         self.assertFalse(self.live.exists() or self.records.exists())
-        home_content('0 on')
+        home_packs('0 on')
         seen = len(page())
-        self.press(*self.home_row('content'))
+        self.press(*self.home_row('sound packs'))
         self.until(lambda: len(page()) > seen and page()[-1].startswith('page: 0 rows'), 'no pack listed', 100)
         self.assertFalse([line for line in page()[seen:] if line.startswith('row:')])
 
     @pytest.mark.gate  # the menu driven key by key
     def test_the_content_page_reads_toggles_and_deletes(self):
-        """The Content page, beside Mods: a .tfw shows its pack's name, size, version and author a moment after
-        the page opens (read from its ZIP directory and manifest, nothing written), and the disk free after the next
-        boot in the header; knob 2's push saves it on (the figure counts its import, less the .tfw the import
-        deletes), knob 1's push opens its page. A rescan (the save's write ends in one) keeps the page, its rows and its
-        result. Home's Changes row lists the pack turned on, holding m4 there undoes it; with too little disk to
-        unpack it, m4 on home is refused, nothing started. m4 on Content saves the delete mark at once, the
-        pack listed as marked with its on kept; m4 again, or holding m4 on its Changes row, takes the mark away (the pack
-        on, as it was); marked again, the next boot's plan removes it."""
+        """The Sound packs page, beside Mods: a .tfw shows its pack's name and size a moment after the page opens (read
+        from its ZIP directory and manifest, nothing written), and the disk free after the next boot in the header; m3
+        saves it on (the figure counts its import, less the .tfw the import deletes). A rescan (the save's write ends in
+        one) keeps the page, its rows and its result. Review lists the pack turned on, m2 there undoes it; with too little
+        disk to unpack it, m4 is refused, nothing started. m2 on the page saves the delete mark at once, the pack listed
+        as marked with its on kept; m2 again, or on its row in Review, takes the mark away (the pack on, as it was); marked
+        again, the next boot's plan removes it."""
         rows = [
             (I.PREFIX + 'partial_upgrade', b''),
             (I.PREFIX + 'dlc/fixture/manifest.json', MANIFEST),
@@ -247,8 +248,8 @@ class PacksAtBoot(I.PackSetup):
         # home's content value, before the page was ever opened (it once stayed blank until then)
         changes = lambda want: self.until(lambda: self.lines('] menu: changes ')[-1:] == [want], want, 100)
         saved = lambda want: self.until(lambda: self.saved() == want, want, 100)
-        home_content = lambda: self.lines('] menu: home content: ')[-1:]
-        self.until(lambda: home_content() == ['0 on'], '0 on', 100)
+        home_packs = lambda: self.lines('] menu: home packs: ')[-1:]
+        self.until(lambda: home_packs() == ['0 on'], '0 on', 100)
         # a file write: its end reads the library again, which starts the menu's state afresh; then the next passes
         reads = count('] menu: the library read again')
         self.assertEqual(self.dev.stage(b'x'), 0)
@@ -256,92 +257,81 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.dev.file_write(path, digest, 10.0)[0], 0)
         self.until(lambda: count('] menu: the library read again') > reads, 'the library read', 100)
         self.sim.advance(100)
-        self.assertEqual(home_content(), ['0 on'])
-        press(*self.home_row('content'))
+        self.assertEqual(home_packs(), ['0 on'])
+        press(*self.home_row('sound packs'))
         page(
             [
-                'pack row: Fixture Pack | 0 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
-                'pack page: 1 rows, %s free, the list' % size(free),
+                'pack row: Fixture Pack | 0 | %u KiB | selected' % kib(unpacked),
+                'pack page: 1 rows, %s free' % size(free),
             ]
         )
         self.assertIn('content: read | test.tfw', '\n'.join(menu_log.live(self.dev)[3]))
         reading = count('] pack page: reading')
         reads = count('] menu: the library read again')
-        press(CLICK2)  # on: saved by its .tfw name, imported at the next boot
+        press(M3)  # on: saved by its .tfw name, imported at the next boot
         on_after = free - kib(unpacked) + kib(len(data))
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
-                'pack page: 1 rows, %s free, the list' % size(on_after),
+                'pack row: Fixture Pack | 9 | %u KiB | selected' % kib(unpacked),
+                'pack page: 1 rows, %s free' % size(on_after),
             ]
         )
         saved(('test.tfw', None))
         self.until(lambda: count('] menu: the library read again') > reads, 'the library read', 100)
         self.sim.advance(500)  # the packs read again after the save's write: the rows stay meanwhile
         self.assertEqual(count('] pack page: reading'), reading)
-        press(KNOB1)
-        page(
-            [
-                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
-                "pack page: 1 rows, %s free, a pack's page" % size(on_after),
-            ]
-        )
-        press(M1)
 
-        # The Changes row (after Content) counts the pack turned on; m4's press on its row undoes it (no
-        # hold, as on Content)
+        # Review counts the pack turned on; m2 on its row undoes it
         press(M1)
         changes('Changes: 1: Fixture Pack=on')
-        press(*self.home_row('changes'))
-        press(M4)  # its first row undone
+        press(M1, M2)  # Review, its first row undone
         changes('No changes:')
         saved(('', None))
         self.assertIn('] menu: undo change 0: Fixture Pack stays off.', '\n'.join(log()))
         # B7: too little disk to unpack it: m4 says why, nothing starts
         self.sim.set('statfs_free_blocks', 1)
-        press(M1, *self.home_row('content'), CLICK2)  # home, Content (read again), on again
+        press(M1, *self.home_row('sound packs'), M3)  # home, Content (read again), on again
         saved(('test.tfw', None))
         changes('Changes: 1: Fixture Pack=on')
         started = count('] progress: ')
         press(M1, M4)  # m4: boot
         short = kib(unpacked) - 2
         short = size(short + (102 if short >= 1024 else 0))  # never less than what is missing
-        self.until(lambda: count('menu: line: Not enough space for the packs: free %s.' % short), 'refused', 100)
+        self.until(lambda: count('menu: line: Not enough space: free %s more.' % short), 'refused', 100)
         self.sim.settle()
         self.assertEqual(count('] progress: '), started)  # nothing started
         self.sim.set('statfs_free_blocks', 1000000)
-        press(*self.home_row('content'))  # read again
+        press(*self.home_row('sound packs'))  # read again
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
-                'pack page: 1 rows, %s free, the list' % size(on_after),
+                'pack row: Fixture Pack | 9 | %u KiB | selected' % kib(unpacked),
+                'pack page: 1 rows, %s free' % size(on_after),
             ]
         )
-        listed = 'pack row: Fixture Pack | %%d | %s | 1.2.3 | Tester' % size(kib(unpacked))
+        listed = 'pack row: Fixture Pack | %%d | %u KiB | selected' % kib(unpacked)
         marked = [  # no line saying so: the row and the free space after the next boot show it
             listed % 24,  # still listed, marked (and its change), no longer on
-            'pack page: 1 rows, %s free, the list' % size(free + kib(len(data))),
+            'pack page: 1 rows, %s free' % size(free + kib(len(data))),
         ]
-        press(M4)  # marked at once, no hold
+        press(M2)  # marked at once, no hold
         page(marked)
         saved(('test.tfw', 'test.tfw'))  # its on kept
-        press(M4)  # undone on Content: on, as it was
-        page([listed % 9, 'pack page: 1 rows, %s free, the list' % size(on_after)])
+        press(M2)  # undone on the page: on, as it was
+        page([listed % 9, 'pack page: 1 rows, %s free' % size(on_after)])
         saved(('test.tfw', None))
-        press(M4)
+        press(M2)
         page(marked)
         saved(('test.tfw', 'test.tfw'))
         # The delete's row; its undo keeps the pack (on, as it was before the mark)
         press(M1)
         changes('Changes: 1: Fixture Pack=delete')
-        press(*self.home_row('changes'))
-        press(M4)  # its first row undone: the mark goes, its on comes back
+        press(M1, M2)  # Review, its first row undone: the mark goes, its on comes back
         changes('Changes: 1: Fixture Pack=on')
         saved(('test.tfw', None))
         # marked again: the next boot removes it (the plan's step), the mark and its on go with it
-        press(M1, *self.home_row('content'))
-        page([listed % 9, 'pack page: 1 rows, %s free, the list' % size(on_after)])
-        press(M4)
+        press(M1, *self.home_row('sound packs'))
+        page([listed % 9, 'pack page: 1 rows, %s free' % size(on_after)])
+        press(M2)
         saved(('test.tfw', 'test.tfw'))
         self.assertEqual(self.boot(), [(1, 2, 'Removing Fixture Pack'), (2, 2, 'Saving settings')])
         self.assertFalse((self.inbox / 'test.tfw').exists())
@@ -353,7 +343,7 @@ class PacksAtBoot(I.PackSetup):
         once, on the other base and back. The packs are one choice for every base: turned off on the other base,
         it stays off back on the first (no base turns it on again)."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
 
         def installed():
             self.assertTrue((self.live / 'manifest.json').exists() and (self.records / 'xyf-pack.json').exists())
@@ -390,13 +380,16 @@ class PacksAtBoot(I.PackSetup):
         press(*row(0)[:-1], xyf_host.KEYS['knob2+'])  # home's firmware row: knob 2 picks the next base
         until(saved, ('opxy-121-stock', 1, 0))
         until(changes, 'Changes: 1: firmware=OP-XY 1.2.1 (stock copy) 1.2.1')
-        press(*self.home_row('changes'), M4)  # its one row undone at once
+        press(M1, M2)  # its one row undone at once
         until(changes, 'No changes:')
         until(saved, (BASE, 1, 0))
         after = '\n'.join(self.log()).split('] menu: undo change 0: ', 1)[1]
         drawn = [line.split('] menu: changes ', 1)[1] for line in after.splitlines() if '] menu: changes ' in line]
         self.assertEqual(drawn, ['No changes:'])  # straight there: no "other changes" while the pick is saved
-        self.assertEqual(self.boot(shown=False), [])  # the base the last boot started: nothing to do
+        press(M4)  # on Review: the base the last boot started, nothing to do
+        self.os_runs()
+        self.assertEqual(self.lines('menu: boots the default '), [BASE])
+        self.assertEqual(self.lines('frame: progress'), [])
 
     def test_a_pack_teenage_engineering_installed_counts_as_installed(self):
         """A pack folder in content/dlc without our records (teenage engineering's updater put it there) is installed
@@ -405,15 +398,15 @@ class PacksAtBoot(I.PackSetup):
         theirs.parent.mkdir(parents=True)
         theirs.write_bytes(b'theirs')
         self.save('enable', 'test.tfw', ('fixture,test.tfw', None))  # the first save: the packs on stay on
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.assertEqual(
             [p.relative_to(self.live).as_posix() for p in self.live.rglob('*')], ['samples', 'samples/theirs.wav']
         )
         self.assertFalse(self.retained.exists() or self.records.exists())
         self.assertEqual(self.saved(), ('fixture', None))  # the name saved on is the pack's, never its file's
-        self.press(*row(1))  # home's Content row: the pack, on and not ours
-        shown = self.until(lambda: self.lines('] pack row: '), 'the Content page', 100)
+        self.press(*row(1))  # home's Sound packs row: the pack, on and not ours
+        shown = self.until(lambda: self.lines('] pack row: '), 'the Sound packs page', 100)
         self.assertEqual(shown[-1].split(' | ')[:2], ['fixture', '1'])
 
     def test_the_developers_three_packs_copied_into_the_inbox_show_once_each(self):
@@ -424,7 +417,7 @@ class PacksAtBoot(I.PackSetup):
         second boot plans nothing, each pack is still one row, and no .tfw is read again (inbox-packs.json). The
         new one turned on, its import step has its pack's name."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])  # fixture: on
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])  # fixture: on
         theirs = self.root / 'content/dlc/theirs'
         (theirs / 'samples').mkdir(parents=True)
         (theirs / 'manifest.json').write_bytes(b'{"folder":"theirs","name":"Theirs"}')
@@ -443,8 +436,8 @@ class PacksAtBoot(I.PackSetup):
         (self.inbox / 'new.tfw').write_bytes(tfw('newpack', b'New'))
 
         def rows_are(want):
-            """The Content page opened, until its rows (as it last logged them, sorted) are want."""
-            self.press(*row(1))  # home's Content row
+            """The Sound packs page opened, until its rows (as it last logged them, sorted) are want."""
+            self.press(*row(1))  # home's Sound packs row
 
             def shown():
                 lines = [x.split('] ', 1)[1] for x in self.log()]
@@ -482,13 +475,13 @@ class PacksAtBoot(I.PackSetup):
         removes the .tfw as a duplicate and the name saved on becomes the pack's, so the next start turns it on.
         A name that names no pack (one left by an older build) is forgotten at that start."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.assertEqual(self.change('disable', 'fixture'), ids.S_OK)
         self.assertEqual([label for _, _, label in self.boot(shown=False)], ['Turning off fixture'])
         self.save('enable', 'gone.tfw', ('gone.tfw', None))
         (self.inbox / 'copy.tfw').write_bytes(self.data)
         self.assertEqual(self.change('enable', 'copy.tfw'), ids.S_OK)
-        self.press(*row(1))  # the Content page reads the packs: copy.tfw is fixture's
+        self.press(*row(1))  # the Sound packs page reads the packs: copy.tfw is fixture's
         renamed = lambda: not (self.inbox / 'copy.tfw').exists() and self.saved() == ('gone.tfw,fixture', None)
         self.until(renamed, "the pack's name saved on", 100)
         self.press(*[xyf_host.KEYS['m1']] * 2)  # back home
@@ -573,14 +566,14 @@ class PacksAtBoot(I.PackSetup):
         advance_until(lambda: saving() == 0)
 
     def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
-        """A pack turned on on the Content page, then m4 on home while its save is still written (the config
+        """A pack turned on on the Sound packs page, then m4 on home while its save is still written (the config
         job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
         imports the pack and boots, with no other key. Its progress screen is the last frame before the OS."""
 
         log, press = self.log, self.press
-        press(*row(1))  # home's Content row: the page, its .tfw row read
-        self.until(lambda: self.lines('] pack row: '), 'the Content page', 100)
-        press(CLICK2, M1)  # on: saved at the quiet moment; home
+        press(*row(1))  # home's Sound packs row: the page, its .tfw row read
+        self.until(lambda: self.lines('] pack row: '), 'the Sound packs page', 100)
+        press(M3, M1)  # on: saved at the quiet moment; home
         self.sim.set('a_slow_ms', 150)  # the save's write takes a while
 
         def writing():
@@ -602,7 +595,7 @@ class PacksAtBoot(I.PackSetup):
         )
         self.menu_again()
         self.assertEqual(
-            self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a content pack']
+            self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a sound pack']
         )
 
     def test_three_quick_pack_saves_then_boot_at_once_boot_with_all_three(self):
@@ -641,7 +634,7 @@ class PacksAtBoot(I.PackSetup):
         self.assertTrue(self.live.exists())
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.menu_again()
-        self.assertIn('plan: step | 1/2 | Importing a content pack', self.plan_lines())
+        self.assertIn('plan: step | 1/2 | Importing a sound pack', self.plan_lines())
         self.assertEqual(self.saved(), ('fixture', None))
 
     def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):
@@ -661,7 +654,7 @@ class PacksAtBoot(I.PackSetup):
         unmarked()
         self.save('delete', 'test.tfw', (None, 'test.tfw'))
         (self.inbox / 'test.tfw').unlink()
-        self.press(*row(1))  # the Content page reads the packs
+        self.press(*row(1))  # the Sound packs page reads the packs
         unmarked()
 
     def space(self):

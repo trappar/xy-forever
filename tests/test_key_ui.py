@@ -140,8 +140,12 @@ class KeyUiTest(unittest.TestCase):
         the actions that boot (`boots`), and SHIFT + m4's apply_stay, which runs the same plan."""
         text = unit_text(ROOT / 'target/ui/key_ui.cpp')
         at = text.index('menu_busy()')
-        head = text[text.rindex('const bool boots =', 0, at) : at]
-        self.assertEqual(set(re.findall(r'Action::(\w+)', head)), {'continue_boot', 'apply', 'apply_stay'})
+        self.assertIn('menu::boots(Action(action))', text[text.rindex('const bool boots =', 0, at) : at])
+        menu = (ROOT / 'target/ui/menu.hpp').read_text()
+        body = menu[menu.index('inline bool boots(Action a)') :]
+        self.assertEqual(
+            set(re.findall(r'Action::(\w+)', body[: body.index('}')])), {'continue_boot', 'apply', 'apply_stay'}
+        )
 
     def test_the_menu_loop_only_asks_page_busy_and_never_stops_the_idle_collector(self):
         """The loop polls page_busy every frame (the screen saver's check), so it must not stop the idle blob

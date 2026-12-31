@@ -317,7 +317,7 @@ function reasonText(row: StatusRow, file: ModFile, offers: string, nameOf: (id: 
     case 26:
       return 'Open-XY had no number for it.';
     case 28:
-      return 'There was not enough memory beside the other mods.';
+      return 'The other mods left it too little memory.';
     case 29:
       return `It can't run together with ${nameOf(row.why.slice(row.why.indexOf(':') + 1)) || 'another mod'}.`;
     case 30:

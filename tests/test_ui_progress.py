@@ -9,12 +9,7 @@ import ui_preview as P
 
 M1 = 6  # STOP on the progress screen
 REDRAW = 1  # mods::Effect
-ACCENT, TONE_ACCENT, TONE_FG, TONE_LABEL = (
-    0xFD20,
-    0xFCC3,
-    0xF79E,
-    0x7BEF,
-)  # the progress screen's accent; the frame's (frame tone)
+AMBER, FG, GREY, UNLIT, CHIP = 0xFDA6, 0xF79E, 0x9CF3, 0x2945, 0xB596  # frame.hpp tone
 
 
 def press(lib, key):
@@ -57,19 +52,19 @@ class Progress(unittest.TestCase):
         lib.mods_progress(1100)
         lib.mods_draw(fb)
         first = list(fb)
-        self.assertEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), TONE_ACCENT)  # dot 100: the position
+        self.assertEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), AMBER)  # dot 100: the position
         lib.mods_progress(1200)  # the same blink phase
         self.assertFalse(lib.mods_update(fb))
         self.assertEqual(first, list(fb))  # nothing new: nothing drawn
         lib.mods_progress(1700)  # the other phase: only the dot at the position
         self.assertTrue(lib.mods_update(fb))
         self.assertEqual(moved(first), {p for p in dot(100) if self.pixel(*p) != 0})
-        self.assertNotEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), TONE_ACCENT)
+        self.assertNotEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), AMBER)
         blinked = list(fb)
         lib.mods_saving(1, 200, 400)
         lib.mods_progress(1800)
         self.assertTrue(lib.mods_update(fb))
-        self.assertEqual(self.pixel(23 + 2, 44 + 5 * 11 + 2), TONE_ACCENT)  # dot 200: lit when it moves
+        self.assertEqual(self.pixel(23 + 2, 44 + 5 * 11 + 2), AMBER)  # dot 200: lit when it moves
         count = lambda x, y: x >= 320 and 165 <= y <= 185
         changed = set().union(*(dot(i) for i in range(100, 201)))
         self.assertTrue(all(p in changed or count(*p) for p in moved(blinked)), moved(blinked))
@@ -77,10 +72,10 @@ class Progress(unittest.TestCase):
         lib.mods_draw(fb)
         self.assertEqual(updated, list(fb))  # as a full repaint draws it
         stop = [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)]
-        self.assertIn(TONE_FG, stop)  # "stop", lit
+        self.assertIn(FG, stop)  # "stop", lit
         self.assertEqual(press(lib, M1), REDRAW)
         lib.mods_update(fb)
-        self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])
+        self.assertNotIn(FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])
 
     def test_plan_steps_draw_their_label_and_count(self):
         """A boot plan's pack step (a save without a build) has the screen: its label, a new title under
@@ -116,11 +111,11 @@ class Progress(unittest.TestCase):
         def dots():
             return ''.join(
                 'W'
-                if (v := self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3)) == TONE_FG
+                if (v := self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3)) == FG
                 else 'O'
-                if v == TONE_ACCENT
+                if v == AMBER
                 else '.'
-                if v == 0x39C7
+                if v == UNLIT
                 else '?'
                 for i in range(400)
             )
@@ -156,7 +151,7 @@ class Progress(unittest.TestCase):
             lib.mods_plan_weights(sum(times[: step - 1]), times[step - 1], sum(times))
             lib.mods_progress(1000 * len(lit))
             lib.mods_draw(fb)
-            shown.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400)))
+            shown.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == FG for i in range(400)))
             lit.append(400 * (sum(times[: step - 1]) + times[step - 1] * done // total) // sum(times))
         self.assertEqual(shown, lit)
         self.assertEqual(shown[:3], [0, 199, 399])  # dc's import: nearly the whole grid
@@ -175,9 +170,7 @@ class Progress(unittest.TestCase):
                 lib.mods_plan_weights(0, unit, total * unit)
                 lib.mods_progress(1000)
                 lib.mods_draw(fb)
-                shown.append(
-                    sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400))
-                )
+                shown.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == FG for i in range(400)))
             self.assertEqual(shown, [400 * done // (839 * total) for done in (0, 170, 420, 838, 839)])
 
     def test_a_steps_share_is_its_work_not_its_packs_size(self):
@@ -217,7 +210,7 @@ class Progress(unittest.TestCase):
                 lib.mods_count(done, 100, 0, 0)
                 lib.mods_progress(1000 * step)
                 lib.mods_draw(fb)
-                lit = sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400))
+                lit = sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == FG for i in range(400))
                 starts.append(lit)
         self.assertEqual(starts, sorted(starts))
         content, half, recovery, packs, saving = starts[6], starts[10], starts[9], starts[12], starts[15]
@@ -246,7 +239,7 @@ class Progress(unittest.TestCase):
         updated = list(fb)
         lib.mods_draw(fb)
         self.assertEqual(updated, list(fb))
-        self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])  # no stop
+        self.assertNotIn(FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])  # no stop
 
     def test_the_uninstall_bar_goes_by_each_stages_expected_time(self):
         """The whole bar over the uninstall's 11 stages: it never goes back, and two long ones, the recovery files'
@@ -352,16 +345,16 @@ class Progress(unittest.TestCase):
                 lib.ui_chrome(b'build 186', usb, line)
                 lib.mods_update(fb)
                 header = [self.pixel(x, y) for x in range(400, P.WIDTH) for y in range(26)]
-                self.assertEqual(ACCENT in header, bool(usb))
+                self.assertEqual(CHIP in header, bool(usb))
                 self.assertFalse(any(self.pixel(x, y) for x in range(328, P.WIDTH) for y in range(188, P.HEIGHT)))
                 left = [self.pixel(x, y) for x in range(23, 80) for y in range(167, 185)]
-                self.assertIn(TONE_LABEL, left)  # "step 2 of 3", grey
-                self.assertNotIn(TONE_ACCENT, left)
+                self.assertIn(GREY, left)  # "step 2 of 3", grey
+                self.assertNotIn(FG, left)
                 self.assertEqual(
-                    any(self.pixel(x, y) == TONE_ACCENT for x in range(80, 328) for y in range(167, 185)), bool(line)
+                    any(self.pixel(x, y) == FG for x in range(95, 328) for y in range(167, 185)), bool(line)
                 )
                 updated = list(fb)
-                lib.ui_render_lines(fb, b'a page', b'', b'', b'', b'')
+                lib.ui_render_end(fb, b'a page', b'', b'')
                 self.assertEqual(header, [self.pixel(x, y) for x in range(400, P.WIDTH) for y in range(26)])
                 lib.mods_draw(fb)
                 self.assertEqual(updated, list(fb), (usb, line))
@@ -376,9 +369,9 @@ class Progress(unittest.TestCase):
         def spans():  # the step's, the note's and the count's columns
             lib.mods_draw(fb)
             tones = [{self.pixel(x, y) for y in range(167, 185)} - {0} for x in range(P.WIDTH)]
-            note = [x for x in range(P.WIDTH) if TONE_ACCENT in tones[x]]
-            step = [x for x in range(note[0]) if TONE_LABEL in tones[x]]
-            return step, note, [x for x in range(note[-1], P.WIDTH) if TONE_FG in tones[x]]
+            note = [x for x in range(110, 360) if FG in tones[x]]
+            step = [x for x in range(note[0]) if GREY in tones[x]]
+            return step, note, [x for x in range(note[-1] + 1, P.WIDTH) if FG in tones[x]]
 
         def start(stage, plan, line=b''):
             lib.mods_reset()
@@ -405,6 +398,26 @@ class Progress(unittest.TestCase):
         finally:
             lib.ui_chrome(b'v0.1.0', 0, b'')
 
+    def test_nothing_stops_the_first_start(self):
+        """Setting up: no "stop", m1 does nothing, and the title stays while the line under the dots names the step."""
+        lib, fb = self.lib, self.fb
+        shown = []
+        for step, title in (1, b'Checking the OS'), (3, b'Reading content'):
+            lib.mods_reset()
+            lib.mods_setup(True)
+            lib.mods_saving(0, 0, 0)
+            lib.mods_progress_title(title)
+            lib.mods_plan(step, 6)
+            lib.mods_progress(1000)
+            self.assertNotEqual(press(lib, M1), REDRAW)
+            lib.mods_draw(fb)
+            self.assertFalse(any(self.pixel(x, y) for x in range(P.WIDTH) for y in range(188, P.HEIGHT)))
+            head, line = (range(26), range(167, 185))
+            shown.append([[self.pixel(x, y) for x in range(320) for y in rows] for rows in (head, line)])
+        self.assertEqual(shown[0][0], shown[1][0])
+        self.assertNotEqual(shown[0][1], shown[1][1])
+        lib.mods_reset()
+
     def test_the_count_groups_thousands_with_a_comma(self):
         """A count over 999 has commas, and all of what is done is white: "1,234" of "1,234 of 1,816"."""
         lib, fb = self.lib, self.fb
@@ -417,7 +430,7 @@ class Progress(unittest.TestCase):
         def columns(tone):
             return [x for x in range(328, 458) if any(self.pixel(x, y) == tone for y in range(167, 185))]
 
-        white, grey = columns(TONE_FG), columns(TONE_LABEL)
+        white, grey = columns(FG), columns(GREY)
         self.assertGreater(max(white) - min(white), 20)  # five characters, not the "1" alone
         self.assertLess(max(white), min(grey))
 

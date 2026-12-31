@@ -37,62 +37,6 @@ class UiScreensTest(unittest.TestCase):
         self.assertEqual(sorted(lit), [(2, 5), (2, 6), (3, 5), (3, 6)])
         self.assertEqual(self.fb[(P.WIDTH - 1 - 2) * P.STRIDE + 5], 0xFFFF)  # stock 889ee89a mapping
 
-    def test_selection_outline_clears_the_text(self):
-        """Knob 1's outline is the whole 23 px row, with a black line above it (a neighbouring row's descenders, or
-        the header rule's gap) and equal gaps, 4 px, between it and the tallest letters above and the baseline below; a
-        knob 2 fill spans the same rows."""
-        OUTLINE, DARK = 0xDEDB, 0x39C7
-        ROW = 23
-
-        def columns():  # the screen's pixels as [x][y]: whole columns read at once
-            return [list(self.fb[c * P.STRIDE : c * P.STRIDE + P.HEIGHT]) for c in reversed(range(P.WIDTH))]
-
-        def start():
-            self.lib.flow_start(1)
-            self.lib.flow_home(b'OP-XY 1.2.1', 0, 0)
-            self.lib.flow_settings(b'')
-            self.lib.flow_settings_rows(1, 0, 0)
-
-        def home_row(index, push=False):  # home's row, knob 1 from the top; push: into its page
-            start()
-            self.lib.flow_turn(1, -9)
-            self.lib.flow_turn(1, index)
-            if push:
-                self.lib.flow_key(P.KNOB1)
-            self.lib.flow_draw(self.fb, b'')
-
-        shown = 0
-        for index in range(5):
-            for push in (False, True):  # the home rows, then each row's page (its first row under the header rule)
-                home_row(index, push)
-                px = columns()
-                xs = [x for x, column in enumerate(px) if OUTLINE in column]
-                if not xs:
-                    continue
-                shown += 1
-                left, right = min(xs), max(xs)
-                top = px[left].index(OUTLINE)
-                bottom = top + ROW - 1
-                self.assertEqual(px[left][top : bottom + 1], [OUTLINE] * ROW)
-                self.assertEqual(px[left][bottom + 1], 0)
-                self.assertTrue(all(column[top] == column[bottom] == OUTLINE for column in px[left : right + 1]))
-                self.assertEqual([column[top - 1] for column in px[left : right + 1]], [0] * (right - left + 1))
-                if push:  # a page's first row: the header rule is above that black line
-                    self.assertNotEqual(px[left][top - 2], 0)
-                ink = [y for y in range(top + 1, bottom) if any(column[y] for column in px[left + 1 : right])]
-                self.assertEqual(min(ink) - top - 1, 4)  # the tallest letters: 4 px under the top edge
-                if not push and index < 2:  # (changes, settings have a g: their tail reaches the bottom edge)
-                    self.assertEqual(bottom - max(ink) - 1, 4)  # the baseline: the same 4 px above the bottom edge
-        self.assertGreaterEqual(shown, 4)
-        start()  # knob 2's fill: Settings' first value, the same rows as the outline
-        self.lib.flow_turn(1, -9)
-        self.lib.flow_turn(1, 4)
-        self.lib.flow_key(P.KNOB1)
-        self.lib.flow_draw(self.fb, b'')
-        ys = sorted({y for column in columns() if DARK in column for y, pixel in enumerate(column) if pixel == DARK})
-        self.assertTrue(ys)
-        self.assertEqual(ys[-1] - ys[0] + 1, ROW)
-
     def lit_box(self, x0, x1, y0, y1, color=None):
         """(left, right, top, bottom) of the lit pixels (of color, if given) in [x0, x1) x [y0, y1), or None."""
         pts = [
@@ -154,43 +98,29 @@ class UiScreensTest(unittest.TestCase):
             self.assertLessEqual(to - frm, w)  # one px a frame: the two boxes overlap
             self.assertTrue(frm <= x and x + w - 1 <= to)
 
-    def test_a_note_keeps_clear_of_a_long_list(self):
-        """A page's note, or the power warning (its bottom line), under a list that scrolls: the list ends above it, its scroll rail and
-        the selected row too (the Firmware page's note ran across the rail, and covered the last row selected)."""
-        OUTLINE, RAIL, THUMB, NOTE_TOP = 0xDEDB, 0x39C7, 0xF79E, 167
-
-        def drawn(note):
-            self.lib.flow_start(1)
-            self.lib.flow_home(b'OP-XY 1.2.1', 0, 0)
-            self.lib.flow_turn(1, -9)
-            self.lib.flow_turn(1, 1)
-            self.lib.flow_key(P.KNOB1)  # Content
-            packs = [(b'Pack %02d' % i, P.PF_OURS | P.PF_ON) for i in range(12)]
-            self.lib.flow_packs(packs, [b'1.0 MiB', b'1.0.0', b'TE'], b'1,856 MiB free', note)
-            self.lib.flow_turn(1, len(packs))  # the last row
-            self.lib.flow_draw(self.fb, b'')
-            return {
-                (x, y): self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
-                for x in range(P.WIDTH)
-                for y in range(P.HEIGHT)
-                if self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
-            }
-
-        self.addCleanup(self.lib.ui_battery, -1, False)
-        self.lib.ui_battery(61, False)
-        plain = drawn(b'')
-        rail = [x for x in range(P.WIDTH) if sum(plain.get((x, y)) in (RAIL, THUMB) for y in range(P.HEIGHT)) > 150]
-        self.assertEqual(len(rail), 1, rail)  # the list scrolls: its rail (and thumb), a line down the rows
-        noted = drawn(b'Packs unreadable: storage busy')
-        self.lib.ui_battery(61, True)
-        self.assertEqual(drawn(b'Packs unreadable: storage busy'), noted)  # the page's note comes first
-        warned = drawn(b'')
-        self.assertNotEqual(warned, noted)
-        rail_x = rail[0]
-        for page in (noted, warned):
-            self.assertEqual(max(y for (x, y), v in page.items() if x == rail_x and v in (RAIL, THUMB)), NOTE_TOP - 2)
-            self.assertLess(max(y for (_, y), v in page.items() if v == OUTLINE), NOTE_TOP)  # the selected row shows
-            self.assertTrue(any(v == OUTLINE for v in page.values()))
+    def test_the_status_box_keeps_clear_of_a_long_list(self):
+        """A line in the status box: the list above ends before it, its rail and the selected row too."""
+        FG, LINE, THUMB, BOX = 0xF79E, 0x39E8, 0x9CF3, 169
+        lib = self.lib
+        packs = [(b'Pack %02d' % i, P.PF_ON, 1024) for i in range(12)]
+        for note in b'', b"Can't save the pack change.":
+            lib.flow_start(1)
+            lib.flow_home(b'OP-XY 1.2.1', 0)
+            lib.flow_turn(1, 1)
+            lib.flow_key(P.KNOB1)
+            lib.flow_packs(packs, b'1.8 GiB free', b'')
+            lib.flow_turn(1, len(packs))  # the last row
+            lib.flow_pack_result(note)
+            lib.flow_draw(self.fb, b'')
+            column = lambda x: [self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] for y in range(P.HEIGHT)]
+            end = BOX if note else 192
+            outline = [y for y, v in enumerate(column(3)) if v == FG and y > 28]
+            self.assertTrue(outline)
+            self.assertLess(max(outline), end)
+            rail = [y for y, v in enumerate(column(477)) if v in (LINE, THUMB) and y > 28]
+            self.assertGreater(len(rail), 100)
+            self.assertLess(max(rail), end)
+        lib.flow_pack_result(b'')
 
     def test_device_strings_fit_the_screen(self):
         # 6 px per character per scale unit; message lines use scale 1.
@@ -231,7 +161,7 @@ def screen_texts():
 
 
 # Names and figures a message is put together with, and what joins the parts.
-NAMES = re.compile(r'(Open-XY|OP-XY) \d[\d.]*|Douglas Carr|snaps|[\d,.]+ MiB|[ :.,]+')
+NAMES = re.compile(r'(Open-XY|OP-XY) \d[\d.]*|Douglas Carr|snaps|[\d,.]+ MiB( more\.)?|[ :.,]+')
 
 
 def from_source(said, texts):
@@ -249,8 +179,8 @@ def from_source(said, texts):
 class Recorder:
     """The host bindings, keeping each message a preview hands them (which argument it is)."""
 
-    MESSAGE = {'flow_draw': (1,), 'flow_packs': (3,), 'flow_settings': (0,), 'ui_chrome': (2,), 'mods_uninstall': (0,)}
-    MESSAGE |= {'ui_render_end': (2, 3, 4), 'ui_render_lines': (1, 2, 3), 'flow_uninstall_says': (0, 1)}
+    MESSAGE = {'flow_draw': (1,), 'flow_packs': (2,), 'flow_settings': (0,), 'ui_chrome': (2,), 'mods_uninstall': (0,)}
+    MESSAGE |= {'ui_render_end': (2, 3), 'ui_render_fault': (1, 2), 'flow_uninstall_says': (0, 1)}
     MESSAGE |= {f'flow_{name}': (0,) for name in ('base_note', 'uninstall_note', 'refusal', 'changes_note')}
     MESSAGE |= {'flow_mods_note': (0,), 'flow_pack_result': (0,), 'mods_progress_title': (0,)}
 
@@ -270,14 +200,20 @@ class Recorder:
 
 
 class FitTest(unittest.TestCase):
-    """Every screen of the product build fits, in the real font: no text the frame had to cut (but a file name not
-    read yet, and long mod names beside "didn't load"), none past the screen's edge, and one style: no trailing
-    period, no capital first word on any line."""
+    """Every screen of the product build fits, in the real font: no text the frame had to cut (but the longest names),
+    none past the screen's edge, and one style."""
 
-    LONG_MODS = {'mods-121.png', 'mods-121-effects.png'}
-    CUT_ON_PURPOSE = LONG_MODS | {  # opxy_content_x_1_0_0.tfw
-        f'content{state}.png' for state in ('', '-shift', '-marked', '-unusable-refused', '-no-space', '-not-saved')
+    CUT_ON_PURPOSE = {'mods-121.png': 7, 'mods-long.png': 1}  # a name in the middle column
+    CUT_ON_PURPOSE |= {
+        f'all-{page}{shift}.png': cuts
+        for page, cuts in (('home', 1), ('mods', 6), ('review', 2))
+        for shift in ('', '-shift')
     }
+    # The lines under a message's title, in the small face.
+    MESSAGES = (
+        'It can change everything in this menu until you unplug it.',
+        'This can take a moment after a power cut or file transfer.',
+    )
 
     # Texts for a computer, the menu log or a page's title: never a line of the screen.
     NOT_A_LINE = re.compile(
@@ -286,32 +222,33 @@ class FitTest(unittest.TestCase):
     )
 
     def test_every_screen_fits(self):
-        """Nothing is cut, no fixed message falls to the small face, and every message is the firmware's own."""
-        lib, said, small = P.build(), [], {}
-        cuts = P.product_previews(Recorder(lib, said), P.framebuffer(lib), small=small)
+        """Nothing is cut or touches its neighbour, everything on at once and the longest names included; no fixed message
+        falls to the small face, and every message is the firmware's own."""
+        lib, said, small, touches = P.build(), [], {}, {}
+        cuts = P.product_previews(Recorder(lib, said), P.framebuffer(lib), small=small, touches=touches)
         self.assertGreater(len(cuts), 40)
         self.assertEqual([n for n, lines in small.items() if lines], [])
+        self.assertEqual([n for n, count in touches.items() if count and not n.startswith('saver')], [])
         texts = screen_texts()
         self.assertEqual([s for s in dict.fromkeys(said) if not from_source(s, texts)], [])
         for said in ('OP-XY 1.2.1 stays: uninstall needs it.', 'OS differs from OP-XY 1.2.1'):  # no text of its
             self.assertFalse(from_source(said, texts))
-        self.assertEqual({n: c for n, c in cuts.items() if c and n not in self.CUT_ON_PURPOSE}, {})
-        self.assertTrue(all(cuts[n] for n in self.CUT_ON_PURPOSE))
-        self.assertEqual([cuts[n] for n in self.LONG_MODS], [7, 7])  # each row's name, nothing after it
+        self.assertEqual({n: c for n, c in cuts.items() if c}, self.CUT_ON_PURPOSE)
 
     def test_messages_keep_one_style(self):
         """Every text of the firmware's that can reach the screen: "can't" (never cannot, could not, unable), no "!", no
         FAILED, "failed: why" in small letters, no second sentence, "firmware" (never "firmwares" or "OSes"), MiB; and a
-        whole message fits the bottom line in the body face."""
+        whole message fits the status box in the body face."""
         wrong = re.compile(
             r'\b(cannot|could not|unable|FAILED|firmwares|OSes|MB)\b|!$|[a-z)]\. [A-Z]|failed: [A-Z][a-z]|Failed: '
-            r'|^A (?!lost)'  # the processor's name to ui::plain: its capital stays
+            r'|^A (?!lost|computer)'  # the processor's name to ui::plain: its capital stays
         )
         width = P.build().ui_width
         lines = [s for s in screen_texts() if not self.NOT_A_LINE.search(s)]
         self.assertGreater(len(lines), 200)
         self.assertEqual([s for s in lines if wrong.search(s)], [])
-        self.assertEqual([s for s in lines if width(s.encode()) > 466], [])  # frame.cpp: x1 - 12
+        long = [s for s in lines if width(s.encode()) > 434 and s not in self.MESSAGES]  # frame.cpp notice
+        self.assertEqual(long, [])
 
     def test_lines_take_one_case_rule(self):
         plain = P.build().ui_plain

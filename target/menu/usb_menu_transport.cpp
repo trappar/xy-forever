@@ -316,7 +316,7 @@ void status(uint8_t seq) {
 // after a lone restart, would serve the request with no path policy)? One bounded link round trip
 // per command (file_client::serving).
 bool a_serving() { return (read_enabled = file_client::serving() == P::s_ok) != 0; }
-// ---- Build identity: hello version= and image=, the menu's corner and Info page ----------------
+// ---- Build identity: hello version= and image=, the menu's corner and About page ----------------
 // version: the release version (XYF_VERSION; xyf_dev/build/release.py). image: the first 8 hex digits of
 // the SHA-256 of the os.ldr this boot runs, which name its build (builds/<image>/). B hashes the
 // image the stock bootloader read from the boot partition into the RAM-boot source 0x8a000000
@@ -331,7 +331,7 @@ static U32 image_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA
 static xyf_core::hash::Sha256& image_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(image_hash_storage); }
 static volatile U32 image_bytes XYF_DATA = 0;
 static volatile U32 image_done XYF_DATA = 0;
-char image_text[16] XYF_DATA = "image ..."; // the Info page's line, once settled
+char image_text[16] XYF_DATA = "image ..."; // the About page's line, once settled
 
 static void image_label_set(const char* tail) {
     for (U32 i = 0; i != sizeof(image_text) - 6; ++i) {

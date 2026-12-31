@@ -71,7 +71,7 @@ uint32_t menu_pause_us() {
     // and the frames are the pass (the pause was a fifth of a 20 ms slice's time).
     if (job_running_not_gc()) return 0u;
     if (hash_active) return 0u; // a file.hash's slices too
-    if (pack_job_running() || pack_import_active) return 0u; // (the Content page's peek too)
+    if (pack_job_running() || pack_import_active) return 0u; // (the Sound packs page's peek too)
     if (cleanup_works()) return serial_pause_us;
     return 5000u;
 }
@@ -119,13 +119,14 @@ uint32_t host_marks() {
 #endif
     return host_hollow() ? marks | 4u : marks;
 }
+static const char usb_stuck[] = "USB is stuck: reconnect the cable.";
 const char* host_activity() {
     if (const char* message = uninstall_message()) return message;
     const bool changing = host_change && now() - host_change_ms < host_activity_ms;
     if (must_repeat() && !host_installs &&
         !(changing && (host_change == line_install || host_change == line_uninstall)))
         return again_text(); // (while a host repeats it: that)
-    if (result.reply_out_ms) return "USB is stuck: reconnect the cable."; // never silent
+    if (result.reply_out_ms) return usb_stuck; // never silent
     if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
     if (install_line) return host_line(line_install);
     if (job_state == job_busy && job_usb)
@@ -135,8 +136,9 @@ const char* host_activity() {
                                          line_work);
     return changing ? host_line(host_change) : nullptr;
 }
+bool host_alarm(const char* activity) { return activity && (activity == again_text() || activity == usb_stuck); }
 const char* version_label() { return "v" XYF_VERSION; }
-// A separate text until the hash settles: the pointer changes when it does, and the Info page redraws.
+// A separate text until the hash settles: the pointer changes when it does, and the About page redraws.
 const char* image_label() {
     return result.image_state == image_known || result.image_state == image_unknown ? image_text : "image ...";
 }

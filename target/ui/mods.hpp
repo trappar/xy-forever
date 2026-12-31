@@ -31,12 +31,13 @@ struct Progress {
     // the plan's steps by their expected time (step_times.hpp, ms): the steps before this one, this one's,
     // the whole plan's (0: every step an equal share)
     uint32_t plan_before, plan_weight, plan_total;
+    bool setup; // the first start's: its head stays the title, the step beside its number; nothing stops it
     char note[64];
 };
 static const uint32_t save_on = 1;
 enum Effect : uint32_t { effect_none = 0, effect_redraw };
 // A key on the progress screen: only STOP (or m1) acts (once), stopping the running step at once, or, in a step
-// that goes on to the end, saying so (stop_later). effect_redraw when it changed anything.
+// that goes on to the end, saying so (stop_later); none in the first start's setup. effect_redraw when it changed anything.
 Effect progress_key(Progress& progress, uint32_t key, bool pressed);
 // STOP while the sequence installs content or while it saves (stage 1, 2): these go on to the plan's end, then
 // the menu, no boot. Said (progress.note, on the progress screen); progress.cancel set.

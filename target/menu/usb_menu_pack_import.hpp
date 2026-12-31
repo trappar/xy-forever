@@ -119,10 +119,10 @@ U32 pack_import_status(zip::Status status);
 U32 firmware_set_aside(const char* name);
 bool pack_import_name(const char* name);
 int pack_kind(ContentIo& io, const char* parent, const char* wanted);
-// a .tfw's facts for the Content page, read by the import's admission alone (pack_peek_start: the header, the
+// a .tfw's facts for the Sound packs page, read by the import's admission alone (pack_peek_start: the header, the
 // encrypted name, the ZIP directory at the tail, which CBC lets decrypt on its own, and the manifest member): its
 // pack's name, version and author (its manifest.json), its folder (the pack's identity), its unpacked size (the
-// members'), the status it ended with. A peek is the Content page's own reading: never shown as an import.
+// members'), the status it ended with. A peek is the Sound packs page's own reading: never shown as an import.
 struct PackPeek {
     char tfw[file_client::max_name + 1];
     char name[32], version[12], author[24], folder[xyf::packs::name_bytes];

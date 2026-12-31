@@ -29,8 +29,8 @@ struct ContentPage {
     U32 shown[xmenu::max_packs]; // the menu's row i: actual.packs[shown[i]] (no duplicate)
     const char* names[xmenu::max_packs];
     uint8_t flags[xmenu::max_packs];
-    const char* facts[xmenu::pack_facts_count];
-    char size[16], disk[40], refusal[56];
+    uint32_t kib[xmenu::max_packs]; // the rows' sizes (0: not known yet)
+    char disk[40], refusal[56];
     const char* by_pack[xpk::max_packs]; // rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, short_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;

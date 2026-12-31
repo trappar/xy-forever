@@ -99,7 +99,7 @@ class Untouched(Tree):
     @pytest.mark.gate
     def test_from_the_menu(self):
         self.uninstall_page()
-        self.hold_m4()
+        self.hold_m2()
         self.wait(lambda: self.lines('menu: usb line: Removing XY Forever files'), 'the clean-up')
         self.sim.set('a_slow_ms', 10)  # so the screen shows each file go
         self.as_untouched()

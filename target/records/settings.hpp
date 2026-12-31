@@ -104,14 +104,12 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
     return w.end();
 }
 
-// The Settings pages: section . setting . value (menu Screen::settings; knob n turns column n), a
-// section's own page (setting . value) and a setting's own page (every value, and one line on what the selected one
-// does). A value's knob sets it at once: B's copy, saved on its own at a quiet moment, quiet_ms after the last
-// change (quick changes: one write), or at once when the pages are left (usb_menu settings_view: the config job, so
-// settings.json always holds a whole record). A power cut before that loses only that change.
+// The Settings page: one list, knob 1 the row, knob 2 its value; the line under it says what the value does. A value is
+// set at once: B's copy, saved on its own at a quiet moment, quiet_ms after the last change (quick changes: one write),
+// or at once when the page is left (usb_menu settings_view: the config job, so settings.json always holds a whole
+// record). A power cut before that loses only that change.
 // settings.set (usb_menu_settings.cpp) takes the same path as a knob (usb_menu settings_set).
-// A setting (its value: setting_value in menu State), then About's facts (read-only), then Uninstall: no value,
-// alone in Settings' last section, which opens its own page (menu Screen::uninstall; a held m4 confirms).
+// The page's rows: the settings (their value: setting_value in menu State), then the pages About and Uninstall.
 enum Row : uint32_t {
     row_power_on = 0,
     row_usb,
@@ -119,28 +117,12 @@ enum Row : uint32_t {
     row_saver,
     row_workspaces,
     rows,
-    info_version = rows,
-    info_image,
-    info_firmware,
+    row_about = rows,
     row_uninstall,
-    infos
+    page_rows
 };
-enum Section : uint32_t {
-    section_startup = 0,
-    section_usb,
-    section_screen,
-    section_about,
-    section_uninstall,
-    sections
-};
-static const char* const section_names[sections] = {"start-up", "USB", "screen", "about", "uninstall"};
-// Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
-XYF_SHARED_CONST uint8_t order[infos] = {row_power_on, row_workspaces, row_usb,       row_confirm,  row_saver,
-                                         info_version, info_image,     info_firmware, row_uninstall};
-XYF_SHARED_CONST uint8_t section_first[sections + 1] = {0, 2, 4, 5, 8, infos};
-static const char* const row_names[infos] = {
-    "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
-    "XY Forever",       "image",    "firmware",           "uninstall"};
+static const char* const row_names[page_rows] = {"menu at power-on", "USB mode", "ask before control", "screen saver",
+                                                 "workspaces",       "about",    "uninstall"};
 // A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and the line
 // on what each does.
 static const char* const power_on_options[] = {"play held", "always"};
@@ -152,13 +134,15 @@ static const char* const* const options[rows] = {power_on_options, usb_options, 
                                                  workspaces_options};
 XYF_SHARED_CONST uint8_t option_counts[rows] = {2, usb_modes, 2, saver_modes, 2};
 static const char* const effects[rows][saver_modes] = {
-    {"the OS starts; hold PLAY at power-on for this menu.", "this menu opens at every power-on."},
-    {"files and control over USB.", "files only: no web app or host tools.", "control only: no file transfers."},
-    {"a computer takes control without asking.", "the OP-XY asks before a computer takes control."},
-    {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
-     "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
-     "no screen saver: the screen stays on."},
-    {"every firmware shares one workspace.", "each firmware keeps its own workspace."}};
+    {"Hold PLAY at power-on to open this menu.", "This menu opens at every power-on."},
+    {"A computer can copy files and take control.", "A computer can only copy files.",
+     "A computer can only take control."},
+    {"A computer takes control without asking.", "A computer takes control only if you allow it."},
+    {"Starts after 1 minute.", "Starts after 2 minutes.", "Starts after 5 minutes.", "Starts after 10 minutes.",
+     "The screen stays on."},
+    {"Every firmware shares one workspace.", "Each firmware keeps its own workspace."}};
+// Whether it is a switch: two values, off and on.
+static inline bool is_switch(uint32_t row) { return row == row_confirm || row == row_workspaces; }
 // settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its
 // Row, or rows when there is none or value is not one of its values.
 static const uint32_t usb_settings = rows - row_power_on;
@@ -166,9 +150,6 @@ static inline uint32_t usb_row(uint32_t setting, uint32_t value) {
     const uint32_t row = setting < usb_settings ? row_power_on + setting : uint32_t(rows);
     return row < rows && value < option_counts[row] ? row : uint32_t(rows);
 }
-static inline uint32_t section_rows(uint32_t s) { return s < sections ? section_first[s + 1] - section_first[s] : 0; }
-// Row i of section s (a Row or an info_ value).
-static inline uint32_t section_row(uint32_t s, uint32_t i) { return order[section_first[s] + i]; }
 static inline const char* option_text(uint32_t row, uint32_t value) {
     return row < rows && value < option_counts[row] ? options[row][value] : "";
 }
@@ -184,13 +165,13 @@ XYF_SHARED_CONST char note_saved[] = "Settings saved."; // the save's end, never
 XYF_SHARED_CONST char note_failed[] = "Settings not saved: change the value again.";
 XYF_SHARED_CONST char note_link[] = "Settings not saved: storage doesn't answer.";
 
-// The question (usb_menu_entry.cpp): "Allow this computer to control your OP-XY?"; its band, m4 = yes,
+// The question (usb_menu_entry.cpp): "Let this computer control your OP-XY?"; m4 = yes,
 // m1 = no, with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
 // host can never answer for the user.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // menu.hpp Key (key_track1, key_track1 + 3)
-// the question band's texts: only what the answer needs (Settings > USB turns the question off)
-XYF_SHARED_CONST char ask_title[] = "allow this computer?",
-                      ask_line[] = "it can control your OP-XY until you unplug it", ask_no[] = "don't allow",
+// the question's texts: only what the answer needs (Settings turns the question off)
+XYF_SHARED_CONST char ask_title[] = "Let this computer control your OP-XY?",
+                      ask_line[] = "It can change everything in this menu until you unplug it.", ask_no[] = "refuse",
                       ask_yes[] = "allow";
 enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4 };
 struct Gate {

@@ -3,112 +3,112 @@
 #include <stdint.h>
 #include "ui/gfx.hpp"
 #include "ui/pages.hpp"
-// The redesigned menu's frame: the OP-XY's own look. A header (home: the logo; a page: its title), a divider,
-// a right-aligned detail (a budget, or why the menu cannot boot), the page as columns of rows (each as wide as its
-// longest entry, a list with room for its dots; knob n moves column n and its selection takes that knob's shade), one
-// line at the bottom, and the m1-m4 labels under it. Text is Inter (third_party/inter), rasterised at three sizes by scripts/gen/font_tables.py.
-// Same rules as gfx: full repaint, integers only, no stock calls, no divide or memset.
+// What the menu's pages are drawn with: text, rounded boxes, the small shapes, the top bar, the status box, the labels
+// over m1 to m4, and the pages that only say something (a picture in dots over centred text). Text is Inter
+// (third_party/inter), rasterised at three sizes by scripts/gen/font_tables.py; the shapes and pictures are
+// scripts/gen/menu_shapes.py's. Same rules as gfx: full repaint, integers only, no stock calls, no divide or memset.
 namespace xyf { namespace ui {
+// amber: the next boot changes it. red: it deletes something, or something is wrong. Nothing else has a colour.
+namespace tone {
+static const gfx::Color fg = 0xf79e, grey = 0x9cf3, dim = 0x5aeb, line = 0x39e8, fill = 0x4228, amber = 0xfda6,
+                        red = 0xfb0c, chip = 0xb596, info = 0x73ae, unlit = 0x2945,
+                        dim_amber = 0x8ac2; // the progress screen's blinking dot, its other phase
+}
 namespace font {
 enum Face : uint32_t { body = 0, small = 1, tiny = 2 };   // 18, 13 and 11 px
 // Pixel width of s in face (0: none).
 int width(const char* s, Face face);
+// s, or into out (text_bytes) when it is wider than max: cut in the middle ("Open-XY 0.0...ld 14"), so that a version
+// or a number at the end stays.
+static const uint32_t text_bytes = 96;
+const char* fit(char* out, const char* s, Face face, int max);
 // s with its baseline at y from x, in fg over bg (the pixels under the text must be bg: the edges blend into it).
-// max > 0: cut to fit max px, with an ellipsis. Returns the end x.
-int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg, int max = 0);
+// max > 0: fit to max px. Returns the end x.
+int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black, int max = 0);
+// The same with its right end at x (returns its left end), or its middle.
+int right(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black, int max = 0);
+void middle(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black,
+            int max = 0);
 #if !defined(__bfin__)
-// (host only) for the previews' fit check: the texts draw() cut to fit; the lines too long for the body face
-extern uint32_t cuts, small_lines;
+// (host only) for the previews' checks: the texts cut to fit or past the screen's edge; the status texts too long for
+// the body face; the texts that touch another one since the last clear (page_start).
+extern uint32_t cuts, small_lines, touches;
 #endif
 }
-// The prototype's colours (RGB565).
-namespace tone {
-static const gfx::Color fg = 0xf79e, dim = 0x8c51, label = 0x7bef, ro = 0xad55, accent = 0xfcc3, outline = 0xdedb,
-                        dark = 0x39c7, mid = 0x5aec, light = 0xef5d, divider = 0x39e8, rail = 0x39c7, track = 0x2945,
-                        band = 0x2104, band_fill = 0x4a49,
-                        dim_accent = 0x7a61; // the blinking dot's other phase (accent at half)
-}
-// The check mark (✓) in a text: a byte UTF-8 never has, drawn as the font's check mark (scripts/gen/font_tables.py).
-static const char check_mark[] = "\xff";
-// A cell: a row's name in a list column, or its value in a value column.
-enum CellFlag : uint32_t {
-    cell_dot = 1,      // an orange dot after it: the next boot changes it (or something under it)
-    cell_accent = 2,   // its text in accent
-    cell_dim = 4,      // its text grey: it can't be used now
-    cell_turnable = 8, // a value its column's knob turns: lit on the selected row
-    cell_count = 16    // a value: the orange count pill of `count`, not text
+// A dot between two facts ("synth . 1.2.0"), and the ellipsis, in a text: bytes UTF-8 never has, or the font's own.
+static const char middle_dot[] = "\xfe", ellipsis_text[] = "\x7f";
+// The screen black (what every page starts with).
+void page_start(uint16_t* fb);
+// A box w x h px with round corners (r 2 or 3) over what is there; outline: its edge only, black inside.
+void round(uint16_t* fb, int x, int y, int w, int h, gfx::Color c, int r = 3);
+void outline(uint16_t* fb, int x, int y, int w, int h, gfx::Color c, int r = 3);
+// The small shapes (shapes.ipp, in its order), blended over what is there.
+enum Shape : uint32_t {
+    shape_logo = 0, // 50 x 28: Home's
+    shape_firmware, // 17 x 17: the sections' icons
+    shape_packs,
+    shape_mods,
+    shape_settings,
+    shape_box, // 15 x 15: a row's state. A box where any number can be on, a ring where one can
+    shape_box_on,
+    shape_ring,
+    shape_ring_on,
+    shape_bad, // can't be used: a "!"
+    shape_bad_ring,
+    shape_bad_on, // on, and something is wrong with it
+    shape_x,      // the next boot deletes it
+    shape_check,
+    shape_arrow,
+    shape_chevron
 };
-struct Cell { // 8 bytes: a page's cells live on the stack while it draws
-    const char* text;
-    uint16_t flags, count;
-};
-// A column: a list (its rows; knob n moves the selection) or the values of the list before it (selected: that
-// list's row). Column i belongs to knob i + 1.
-struct Column {
-    const Cell* cells;
-    uint32_t count, selected;
-    bool list;
-};
-static const uint32_t max_columns = 4;
-struct Frame {
-    const char* title;            // 0: the logo (home, with its taller header)
-    const char* detail;           // right-aligned in the header (0: none); detail_bad: in accent
-    bool detail_bad, shift;       // shift: SHIFT is held (the mark; the labels are its)
-    bool no_marks;                // the header without its marks, the shift mark included (a storage wait)
-    const Column* columns;
-    uint32_t column_count;
-    const char* const* lines;     // instead of columns: line_count (at most 7) lines, one a row, an empty one skipped
-    uint32_t line_count;
-    const char* empty;            // a list with no rows says this instead
-    const char* line;             // the bottom line (a note, in accent), else foot (grey, the small face)
-    const char* foot;
-    const char* labels[4];        // m1-m4
-    uint32_t lit;                 // bit i: labels[i] is an action (white), else grey
-    const Chrome* chrome;         // the marks; the activity takes the bottom line before all else
-    int* list_keep; // 0, or the list column's width kept between frames: it never narrows (the Content page's
-                    // values stay put while file names give way to pack names)
-};
-static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 23, frame_rows_end = 190;
-static const int note_base = 187; // the bottom line's text (a note or the foot): clear of the rows, near the labels
-// The rows a list shows at once (6 on home, under its logo, 7 on a page), one fewer over a note.
-uint32_t frame_rows(const Frame& f);
-// f with its title and chrome and nothing else: the caller sets what its page shows, then draw_frame.
-void blank_frame(Frame& f, const char* title, const Chrome* chrome);
-void draw_frame(uint16_t* fb, const Frame& f);
-// The right edge of f's detail: left of the marks that are on, else the header's own.
-int detail_right(const Frame& f);
-// holding m4 (the guide's undo or uninstall prompt) over the page drawn: the page dimmed, a dark band with the title filling
-// from the left (done of steps), an orange x, the line under it (sub) and m4's label.
-void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps);
-// a question (the trust question: "ALLOW THIS COMPUTER?"): the screen black, the same band with its title, two grey lines under
-// it, m1's answer (no) and m4's (yes) both lit.
-void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2, const char* no, const char* yes);
-// a message in the frame (a fault: "can't start", an uninstall's end): the title, the lines (Frame::lines; a long one
-// in the small face, cut to fit), the foot in grey at the bottom. back: m1's label (0: none).
-void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
-                const Chrome* chrome, const char* back = 0);
+void shape(uint16_t* fb, Shape s, int x, int y, gfx::Color c);
+// The top bar of a page, on a black screen: its title, one fact at the right (detail, 0: none; bad: in red), the marks.
+void head(uint16_t* fb, const char* title, const char* detail, bool bad, const Chrome* chrome, bool shift);
+// Home's: the logo; the marks unless bare.
+void home_head(uint16_t* fb, const Chrome* chrome, bool shift, bool bare);
+// The label over m1 to m4 (i 0..3; 0 or "": none), a count beside it.
+void label(uint16_t* fb, uint32_t i, const char* text, gfx::Color c = tone::fg, uint32_t count = 0);
+// The status box above the labels (y 169 to 190). Its page shows nothing else there.
+enum Says : uint32_t { says_wrong = 0, says_info, says_busy };
+void notice(uint16_t* fb, const char* text, Says kind);
+// The pictures in dots; wrong: the chip in red with a "!"; usb: a computer and the OP-XY; wait: one dot that moves
+// along the middle.
+enum Picture : uint32_t { picture_packs = 0, picture_mods, picture_firmware, picture_wrong, picture_usb, picture_wait };
+// An empty page: the picture, what is missing, and where it comes from (says, then the address). boxed: the status box
+// shows.
+void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed);
+// A message: the picture, what is so, why, and what to do next (0: nothing), an address after it (0: none). step: the
+// moving dot's place, or no_step.
+static const uint32_t no_step = ~0u;
+void message(uint16_t* fb, Picture p, const char* title, const char* why, const char* next = 0, const char* site = 0,
+             uint32_t step = no_step);
+static const char website[] = "xy-forever.trappar.com", mods_website[] = "open-xy.com";
+// The Uninstall page's m2 held: a red box in the status box's place that fills (done of steps).
+void hold_bar(uint16_t* fb, const char* text, uint32_t done, uint32_t steps);
+// A message as a page of its own: its title in the top bar, back and yes: m1's and m4's labels (0: none).
+void draw_message(uint16_t* fb, const char* heading, Picture p, const char* title, const char* why, const char* next,
+                  const Chrome* chrome, const char* back, const char* yes = 0);
 // B's crash screen: the title, the line (what to do), then `count` (at most 5) codes in grey, one a row.
 void draw_crash(uint16_t* fb, const char* title, const char* line, const char* const* codes, uint32_t count,
                 const Chrome* chrome);
-// a start's long storage check, whose length nobody knows: the title, the line, and a row of dots with the one at step
-// (from 0, round and round) lit.
+// a start's long storage check, whose length nobody knows: a dot that moves on with each step.
 void draw_checking(uint16_t* fb, uint32_t step);
 static const char checking_line[] = "This can take a moment after a power cut or file transfer.";
 // a first start whose install page has not connected yet: what to do, the same moving dot (a step every waiting_ms, a
 // power of two), m4's way on without a computer. The page's button has that name (web/src/pages/install.tsx CONNECT).
 void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome);
 static const uint32_t waiting_ms = 256;
+static const char setup_title[] = "setting up XY Forever";
 static const char waiting_line[] = "Go back to the install page and click Connect.", waiting_skip[] = "skip connecting";
-// the screen B leaves for the OS: the logo, "starting <what>" centred under it, a grey line under that (why).
-void draw_starting(uint16_t* fb, const char* what, const char* why);
-// the Dots design's dot, 6 x 6 px with its corners cut, top left at x, y: the progress screen's grid, and what
-// blinks while the menu waits (tone::accent and tone::dim_accent, about every 0.5 s).
+// the screen B leaves for the OS: the logo, "starting <what>" centred under it.
+void draw_starting(uint16_t* fb, const char* what);
+// the logo alone in the middle at y (About, the starting screen).
+void big_logo(uint16_t* fb, int y);
+// the Dots design's dot, 6 x 6 px with its corners cut, top left at x, y: the progress screen's grid.
 static const int dot_px = 6;
 void dot(uint16_t* fb, int x, int y, gfx::Color c);
-// a message as the screen shows it (one case rule): s into out (bytes, cut) with its first word lowercased when
-// it is a plain capitalised word ("Failed:", "Settings"; not "OS", "Open-XY", "USB:"), and without its trailing
-// periods ("." and "..."). The frame's bottom line and foot, a message's and a progress screen's title, the message
-// lines, the bands' lines and the starting screen's line go through it.
+// a title as the screen shows it (one case rule): s into out (bytes, cut) with its first word lowercased when
+// it is a plain capitalised word ("Applying"; not "OS", "Open-XY", "USB:"), and without its trailing periods.
 const char* plain(char* out, uint32_t bytes, const char* s);
 }}
 #endif

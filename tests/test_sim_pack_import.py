@@ -128,9 +128,9 @@ class PackSetup(Driver, unittest.TestCase):
         return 'back: %s in %s' % (back, dots) if back else 'the plan done, its dots never back'
 
     def home_row(self, name):
-        """Home's row name as row's keys, from the rows the menu shows now (firmware, content, mods with mods on,
-        changes while there are some, settings)."""
-        names = lambda: (self.lines('] menu: rows ') or [''])[-1].split(' | ', 1)[0].split()
+        """Home's row name as row's keys, from the rows the menu shows now (firmware, sound packs, mods for
+        an Open-XY, settings)."""
+        names = lambda: (self.lines('] menu: rows ') or [''])[-1].split(' | ', 1)[0].split(', ')
         self.until(lambda: name in names(), 'the row ' + name, 100)
         return row(names().index(name))
 
@@ -238,13 +238,13 @@ class PackImport(PackSetup):
         cut short: image; a member damaged: its CRC-32 or its deflate stream)."""
         (self.inbox / 'test.tfw').write_bytes(self.data[:-32] + bytes(32))  # its padding
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
-        self.assertEqual(self.stopped(), "Importing a content pack failed: the .tfw can't be used.")
+        self.assertEqual(self.stopped(), "Importing a sound pack failed: the .tfw can't be used.")
         sample = zipfile.ZipFile(io.BytesIO(package(ROWS))).getinfo(ROWS[2][0])
         at = 0x380 + 256 + sample.header_offset + 30 + len(ROWS[2][0]) + 16  # in the sample's data, past its header
         damaged = bytearray(self.data)
         damaged[at] ^= 1
         (self.inbox / 'test.tfw').write_bytes(bytes(damaged))
-        self.assertIn(self.stopped(), ["Importing a content pack failed: the .tfw can't be used."])
+        self.assertIn(self.stopped(), ["Importing a sound pack failed: the .tfw can't be used."])
         self.assertFalse(self.retained.exists())
         self.assertFalse(self.live.exists())
 
@@ -254,7 +254,7 @@ class PackImport(PackSetup):
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         self.assertEqual(
             self.stopped(lambda: self.sim.set('fail_write_open', 2)),  # a member's sealed file: A's create fails, and
-            'Importing a content pack failed: storage error.',  # again after mkdir -p
+            'Importing a sound pack failed: storage error.',  # again after mkdir -p
         )
         site, detail = self.stopped_at()
         self.assertEqual(site & 0xFFFF, 2 << 8 | 1)  # extract step, the member's open
@@ -274,13 +274,13 @@ class PackImport(PackSetup):
             with self.subTest(piece=piece):
                 reason = self.stopped(lambda piece=piece: self.sim.set('fail_write', piece))
                 self.assertEqual(self.sim.status()['fail_write'], 0)
-                self.assertEqual(reason, 'Importing a content pack failed: storage error.')
+                self.assertEqual(reason, 'Importing a sound pack failed: storage error.')
                 member = 1 if piece == 1 else 2  # the write's step and its answer, not the close that fails after it
                 self.assertEqual(self.stopped_at(), (2 << 8 | 3, member << 16 | 0x4000 | ids.S_STORAGE))
                 self.assertFalse(self.retained.exists())
                 self.assertFalse(self.live.exists())
                 self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-*')), [])
-        self.assertEqual(self.boot()[0], (1, 2, 'Importing a content pack'))
+        self.assertEqual(self.boot()[0], (1, 2, 'Importing a sound pack'))
         self.assertEqual((self.live / 'samples/hand.wav').read_bytes(), rows[2][1])
 
     def test_blob_already_there_and_a_stale_link_name(self):
@@ -293,7 +293,7 @@ class PackImport(PackSetup):
         tmp.mkdir(exist_ok=True)
         (tmp / ('put-%08x-b10b1a5e' % len(SAMPLE))).write_bytes(b'left by a cut import')
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         blob = self.root / 'xy-forever/blobs' / hashlib.sha256(SAMPLE).hexdigest()
         for name in ('hand.wav', 'copy.wav'):
             sample = self.live / 'samples' / name
@@ -308,7 +308,7 @@ class PackImport(PackSetup):
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         reason = self.stopped(lambda: self.sim.set('fail_dlc_list', 1))  # A's opendir answers EMFILE
         self.sim.set('fail_dlc_list', 0)
-        self.assertEqual(reason, 'Importing a content pack failed: storage error.')
+        self.assertEqual(reason, 'Importing a sound pack failed: storage error.')
         self.assertTrue((self.inbox / 'test.tfw').exists())
         self.assertFalse(self.live.exists())
 
@@ -344,17 +344,17 @@ class PackImport(PackSetup):
         (self.inbox / 'test.tfw').write_bytes(data)
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         before = self.sim.status()['to_a']
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         requests = self.sim.status()['to_a'] - before
         # 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps and the plan's
         # own (its record, the boot); 4 KiB reads add 128 a MiB, a read-back 256, the seal path's copy more
         self.assertLessEqual(requests, 384 * mib + BOOT_REQUESTS, requests)
         self.assertEqual((self.live / 'samples/b.wav').read_bytes(), noise[::-1])
-        self.assertIn('plan: done | Importing a content pack | 3', self.plan_lines())  # the members it extracted
+        self.assertIn('plan: done | Importing a sound pack | 3', self.plan_lines())  # the members it extracted
         # The import's count is its files from the first member on (seven eighths each when extracted, whole when
         # linked): it rises while they are extracted (it read 0 until linking began) and never goes back
         counts = [
-            (d, t, n) for step, d, t, n in self.counts if step[2] == 'Importing a content pack' and t
+            (d, t, n) for step, d, t, n in self.counts if step[2] == 'Importing a sound pack' and t
         ]  # (its end: 0)
         self.assertTrue(any(0 < done < 3 for done, _, _ in counts), counts)
         self.assertTrue(all(done >= (steps - 1) * 7 // 8 and total == 3 for done, total, steps in counts), counts)

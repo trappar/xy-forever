@@ -41,7 +41,7 @@ MARK = 'xy-forever/converged.json'
 SAVED = 'xy-forever/content-official'
 PACK = b'{"folder":"mine"}'
 STRAY = {'dlc/pack.bin': b'a dlc pack', 'stray.txt': b'not ours'}
-PLAY, PLUS, SHIFT = 51, 54, 55
+PLAY, SHIFT = 51, 55
 
 
 def with_machine(catalog, machine):
@@ -295,7 +295,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.until(lambda: MS.converge(self.dev, 0)[1]['state'] == MS.ENDED, 'the plan ended')
         self.assertEqual(
             MS.converge(self.dev, 0)[1]['reason'],
-            'OP-XY 1.2.1 has a bad or missing file: add its .tfw again.',
+            'OP-XY 1.2.1 is incomplete: add its .tfw again.',
         )
 
     # -- the boot plan of a picked startup firmware (content, record, default, journal, workspace, fingerprint) --

@@ -3,7 +3,7 @@
 //  - the key link: the PSoC frames and keys its control queued ("knob", "realkey"), taken where the stock poll runs;
 //  - the screen: nothing is drawn; a frame logs what it shows as that changes ("frame: menu at N ms", the USB mark and
 //    line, a wait's where code), and the end of each pass logs the menu's state as it changes (the page and row, home's
-//    rows, the changes list, the Content page); the loop's own events log where they happen (XYF_SIM_LOG);
+//    rows, the changes list, the Sound packs page); the loop's own events log where they happen (XYF_SIM_LOG);
 //  - the pass's pause: B waits for USB data or the device time of its next timer (host/sim/clock.cpp cdc_wait);
 //  - the PSoC's side of the battery (control "battery"): its answers into the stock receive queue, the side LED's colour;
 //  - no stock identity check, crash vector, stack paint or key link teardown.
@@ -120,13 +120,13 @@ void log_progress() {
                  r.title ? r.title : "", r.note);
 }
 // A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting
-// (settings.hpp Row, or a fact), or the line saying why a row is refused (while storage starts).
+// (settings.hpp Row), or the line saying why a row is refused (while storage starts).
 void log_key(xyf::menu::Action action) {
     if (action != xyf::menu::Action::redraw) return;
     if (app.note) xyf_sim::log("menu: line: %s", app.note);
     else
         xyf_sim::log("menu: screen %u row %u setting %u", uint32_t(app.screen), app.main_selected,
-                     xyf::menu::settings_row(app));
+                     app.settings_selected);
 }
 // The menu leaves to boot: what it boots.
 void log_boot(uint32_t once) {
@@ -147,7 +147,7 @@ struct Shown {
         return true;
     }
 };
-// What the last frame showed: its screen (screen.hpp), the USB mark and line, the Info page's image line, a where code.
+// What the last frame showed: its screen (screen.hpp), the USB mark and line, the About page's image line, a where code.
 xyf::screen::Kind drawn = xyf::screen::held;
 uint32_t ui_screen = 0;
 const char* ui_status = " ";
@@ -167,9 +167,9 @@ void log_picks_frame() {
     char line[96];
     if (app.screen == xyf::menu::Screen::main)
         snprintf(line, sizeof(line), "frame: home firmware %s", app.firmware ? app.firmware->id : "-");
-    else if (xyf::menu::in_settings(app.screen) && xyf::menu::settings_row(app) < xyf::settings::rows)
-        snprintf(line, sizeof(line), "frame: setting %u is %u", xyf::menu::settings_row(app),
-                 xyf::menu::setting_value(app, xyf::menu::settings_row(app)));
+    else if (app.screen == xyf::menu::Screen::settings && app.settings_selected < xyf::settings::rows)
+        snprintf(line, sizeof(line), "frame: setting %u is %u", app.settings_selected,
+                 xyf::menu::setting_value(app, app.settings_selected));
     else return;
     picks_shown.log(line);
     if (app.screen != xyf::menu::Screen::main) return;
@@ -257,30 +257,31 @@ void log_menu() {
              app.pending ? 1u : 0u, app.continue_note ? app.continue_note : "");
     home_row.log(now);
     // home's row and the list ("menu: changes Changes: 2: Content=on; Screen saver=off")
-    int at = app.changes_count ? snprintf(now, sizeof(now), "menu: changes Changes: %u:", app.changes_count) :
-                                 snprintf(now, sizeof(now), "menu: changes No changes:");
-    for (uint32_t i = 0; i != app.changes_shown && at > 0 && at < int(sizeof(now)); ++i)
-        at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "", app.change_titles[i],
-                       app.change_values[i]);
+    const uint32_t count = app.changes ? xyf::changes::total(*app.changes) : 0;
+    int at = count ? snprintf(now, sizeof(now), "menu: changes Changes: %u:", count) :
+                     snprintf(now, sizeof(now), "menu: changes No changes:");
+    for (uint32_t i = 0; app.changes && i != app.changes->count && at > 0 && at < int(sizeof(now)); ++i)
+        at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "",
+                       xyf::changes::title(app.changes->rows[i]), xyf::menu::change_value(app, app.changes->rows[i]));
     changes.log(now);
-    { // home's rows and Settings' sections ("menu: rows firmware content settings | ...")
+    { // home's rows and Settings' ("menu: rows firmware content settings | ...")
         uint32_t shown[xyf::menu::main_items];
         const uint32_t n = xyf::menu::home_rows(app, shown);
         at = snprintf(now, sizeof(now), "menu: rows");
         for (uint32_t i = 0; i != n && at > 0 && at < int(sizeof(now)); ++i)
-            at += snprintf(now + at, sizeof(now) - size_t(at), " %s", xyf::menu::main_label(app, shown[i]));
-        for (uint32_t i = 0; i != xyf::settings::sections && at > 0 && at < int(sizeof(now)); ++i)
-            at +=
-                snprintf(now + at, sizeof(now) - size_t(at), "%s%s", i ? " " : " | ", xyf::settings::section_names[i]);
+            at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s", i ? "," : "",
+                           xyf::menu::main_label(app, shown[i]));
+        for (uint32_t i = 0; i != xyf::settings::page_rows && at > 0 && at < int(sizeof(now)); ++i)
+            at += snprintf(now + at, sizeof(now) - size_t(at), "%s%s", i ? ", " : " | ", xyf::settings::row_names[i]);
         rows.log(now);
     }
     if (app.screen == Screen::main) { // home's content value ("-": the packs not read)
         uint32_t on = 0;
         for (uint32_t i = 0; app.pack_ready && app.pack_flags && i != app.pack_count; ++i)
             on += app.pack_flags[i] & xyf::menu::pf_on ? 1u : 0u;
-        if (app.pack_failed) snprintf(now, sizeof(now), "menu: home content: can't read");
-        else if (app.pack_ready && app.pack_flags) snprintf(now, sizeof(now), "menu: home content: %u on", on);
-        else snprintf(now, sizeof(now), "menu: home content: -");
+        if (app.pack_failed) snprintf(now, sizeof(now), "menu: home packs: can't read");
+        else if (app.pack_ready && app.pack_flags) snprintf(now, sizeof(now), "menu: home packs: %u on", on);
+        else snprintf(now, sizeof(now), "menu: home packs: -");
         home_content.log(now);
     }
     { // the settings as the menu holds them (defaults until the record is read)
@@ -318,8 +319,8 @@ void log_menu() {
                      bad ? bad : "", line);
         mods_page.log(now);
     }
-    // the Content page (the list or a pack's page): reading (no rows yet), then its rows, the line, the budget
-    const bool on_packs = app.screen == Screen::content || app.screen == Screen::pack;
+    // the Sound packs page (the list or a pack's page): reading (no rows yet), then its rows, the line, the budget
+    const bool on_packs = app.screen == Screen::content;
     if (!on_packs) {
         pack_page.text[0] = 0;
         return;
@@ -333,20 +334,17 @@ void log_menu() {
         pack_page.log(now);
         return;
     }
-    at = snprintf(now, sizeof(now), "pack page: %u rows, %s, %s", app.pack_count, app.disk_text ? app.disk_text : "",
-                  app.screen == Screen::pack ? "a pack's page" : "the list");
+    at = snprintf(now, sizeof(now), "pack page: %u rows, %s", app.pack_count, app.disk_text ? app.disk_text : "");
     for (uint32_t i = 0; i < app.pack_count && at > 0 && at < int(sizeof(now)); ++i)
-        at += snprintf(now + at, sizeof(now) - size_t(at), "|%s|%u|%u", app.pack_names[i], unsigned(app.pack_flags[i]),
-                       i == app.pack_selected);
+        at += snprintf(now + at, sizeof(now) - size_t(at), "|%s|%u|%u|%u", app.pack_names[i],
+                       unsigned(app.pack_flags[i]), app.pack_kib[i], i == app.pack_selected);
     if (!strcmp(now, pack_page.text)) return;
     snprintf(pack_page.text, sizeof(pack_page.text), "%s", now);
     if (app.pack_result) xyf_sim::log("pack result: %s", app.pack_result);
     for (uint32_t i = 0; i < app.pack_count; ++i)
-        xyf_sim::log("pack row: %s | %u | %s | %s | %s", app.pack_names[i], unsigned(app.pack_flags[i]),
-                     i == app.pack_selected ? app.pack_facts[0] : "", i == app.pack_selected ? app.pack_facts[1] : "",
-                     i == app.pack_selected ? app.pack_facts[2] : "");
-    xyf_sim::log("pack page: %u rows, %s, %s", app.pack_count, app.disk_text ? app.disk_text : "",
-                 app.screen == Screen::pack ? "a pack's page" : "the list");
+        xyf_sim::log("pack row: %s | %u | %u KiB%s", app.pack_names[i], unsigned(app.pack_flags[i]), app.pack_kib[i],
+                     i == app.pack_selected ? " | selected" : "");
+    xyf_sim::log("pack page: %u rows, %s", app.pack_count, app.disk_text ? app.disk_text : "");
 }
 // The device time at which ms_since(result.start_cycles) reaches ms (the clock steps no further than a timer's due).
 uint64_t due_cycles(uint32_t ms) {
@@ -358,7 +356,7 @@ uint64_t due_cycles(uint32_t ms) {
     return units <= since ? now : ((now >> 10) + (units - since)) << 10;
 }
 // The end of a pass (key_ui_menu.ipp): its state logged, then B waits for USB data or its next timer (a held key's next
-// repeat, home's passing line, the m4 hold's next step): the clock's steps stop there (host/sim/clock.cpp).
+// repeat, home's passing line, the m2 hold's next step): the clock's steps stop there (host/sim/clock.cpp).
 void pass_pause(bool) {
     log_menu();
     uint32_t due = held.key != xyf::key_repeat::none ? held.due_ms : 0;

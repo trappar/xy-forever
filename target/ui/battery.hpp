@@ -147,7 +147,7 @@ void pass(uint32_t bus, bool quiet);
 // What the screen shows: the battery mark (0: not known) and the line while the OP-XY powers the computer (0: none).
 uint32_t mark();
 const char* warning();
-static const char warning_text[] = "powering your computer: replug USB";
+static const char warning_text[] = "The OP-XY is charging your computer: replug USB.";
 // Changes with either.
 uint32_t view();
 }}

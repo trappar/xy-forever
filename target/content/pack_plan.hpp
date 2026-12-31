@@ -20,14 +20,14 @@
 // packs) is taken over first (op_take: its files sealed into the blob store and linked back in place, then our records,
 // usb_menu_pack_take.cpp), then turned off as ours; one deleted is deleted as it is (no take-over). One pack
 // is one
-// pack, by its folder (the manifest's, which the Content page reads from a .tfw: its peek): a .tfw whose pack is on
+// pack, by its folder (the manifest's, which the Sound packs page reads from a .tfw: its peek): a .tfw whose pack is on
 // the device already (duplicate()) is no pack of its own; the menu removes it quietly (usb_menu_pack_list.cpp),
 // never a plan step. A .tfw turned on whose folder is there already (retained, enabled or not ours) is installed:
 // the import step only removes the .tfw (usb_menu_pack_plan.cpp), never a second copy.
 // Compatibility (keeps base switching possible): every record says the bases the pack runs on (runs_on=official: teenage
 // engineering's sound packs). A sound pack is only data the OS reads from content/dlc/, so it runs on any base (the
 // previous OS, Open-XY: all 1.2.1); content/dlc/ is the same on every base (a base switch never moves it). Unknown means
-// unavailable: such a pack is never linked. runs() is the one rule (the Content page and the plan).
+// unavailable: such a pack is never linked. runs() is the one rule (the Sound packs page and the plan).
 // A firmware in the library marked for deletion (the Firmware page's m4: its id among the delete marks) is k_library:
 // the boot plan adds it (never the scan), and plan() only deletes it, then frees space, as a pack.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
@@ -164,9 +164,9 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
         }
 }
 // The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. Name, the
-// pack's name as the Content page shows it (its manifest's, a .tfw's from its peek); 0: a folder's own name, a .tfw's
-// not known ("a content pack": a .tfw's file name is not the pack's); "": "a content pack". A label over heading_chars
-// could be cut in the screen's heading: "a content pack" then too.
+// pack's name as the Sound packs page shows it (its manifest's, a .tfw's from its peek); 0: a folder's own name, a .tfw's
+// not known ("a sound pack": a .tfw's file name is not the pack's); "": "a sound pack". A label over heading_chars
+// could be cut in the screen's heading: "a sound pack" then too.
 static inline void label(const Step& s, const Actual& a, char* out, const char* name = 0) {
     const char* verb = s.op == op_delete ?
                            (!is_firmware(s) && a.packs[s.pack].kind == k_archive ? "Removing " : "Deleting ") :
@@ -179,7 +179,7 @@ static inline void label(const Step& s, const Actual& a, char* out, const char* 
     while (*verb && n + 1 < label_bytes) out[n++] = *verb++;
     const bool firmware = is_firmware(s);
     if (!name && s.op != op_collect && !firmware && a.packs[s.pack].kind != k_archive) name = a.packs[s.pack].id;
-    const char* some = firmware ? "a firmware" : "a content pack";
+    const char* some = firmware ? "a firmware" : "a sound pack";
     if (s.op == op_collect) name = "";
     else if (!name || !*name) name = some;
     uint32_t k = 0;
@@ -257,7 +257,7 @@ static inline bool tfw_identity(const uint8_t* head, uint32_t n, uint8_t* digest
     for (uint32_t i = 0; i != 32; ++i) digest[i] = head[base + 0x9c + i];
     return true;
 }
-// the Content page's figures (usb_menu_pack_list.cpp). A pack manifest's text (teenage engineering's
+// the Sound packs page's figures (usb_menu_pack_list.cpp). A pack manifest's text (teenage engineering's
 // manifest.json: "name", "version", "author"): key's string value, printable ASCII (any other byte as '?'; escapes
 // as the character escaped), cut to room - 1 bytes. False: no such key with a string value (out "").
 static inline bool manifest_text(const char* json, uint32_t n, const char* key, char* out, uint32_t room) {
@@ -325,8 +325,11 @@ static inline uint32_t disk_short(uint32_t free_kib, const Cost* costs, uint32_t
 // KiB; rounded down). out: 16 bytes. No division (Blackfin).
 static inline void size_text(char* out, uint32_t kib_value) {
     uint32_t whole = kib_value >> 10, tenth = ((kib_value & 1023u) * 10u) >> 10, n = 0;
-    const bool mib = whole != 0;
-    if (!mib) whole = kib_value;
+    const bool mib = whole != 0, gib = whole >= 1024;
+    if (gib) {
+        tenth = ((whole & 1023u) * 10u) >> 10;
+        whole >>= 10;
+    } else if (!mib) whole = kib_value;
     char digits[10];
     uint32_t d = 0;
     static const uint32_t tens[9] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u, 10000u, 1000u, 100u, 10u};
@@ -347,13 +350,16 @@ static inline void size_text(char* out, uint32_t kib_value) {
         out[n++] = '.';
         out[n++] = char('0' + tenth);
     }
-    const char* unit = mib ? " MiB" : " KiB";
+    const char* unit = gib ? " GiB" : mib ? " MiB" : " KiB";
     while (*unit) out[n++] = *unit++;
     out[n] = 0;
 }
 // The same, never less than it is: what is missing, or to be freed.
 static inline void size_text_up(char* out, uint32_t kib_value) {
-    size_text(out, kib_value + (kib_value < 1024u ? 0u : kib_value < (100u << 10) - 102u ? 102u : 1023u));
+    size_text(out, kib_value + (kib_value < 1024u               ? 0u :
+                                kib_value < (100u << 10) - 102u ? 102u :
+                                kib_value < (1023u << 10)       ? 1023u :
+                                                                  104857u));
 }
 }}
 #endif

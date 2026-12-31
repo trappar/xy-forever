@@ -46,12 +46,12 @@ class BootScreens(I.PackSetup):
         (entry / 'manifest.json').write_bytes(firmware_document('Mine', '', 'custom', image))
 
     def saver(self):
-        """Settings (home's last row), the screen saver (section screen) turned once, then back home: settings.json
+        """Settings (home's last row), the screen saver turned once, then back home: settings.json
         saved on its own once quiet."""
         self.turn(1, 9)
         self.press(KNOB1)
-        self.turn(1, 2)
-        self.turn(3, 1)
+        self.turn(1, 3)
+        self.turn(2, 1)
         self.press(M1)
         self.sim.advance(150)  # a person's time between two keys: the save still waits for its quiet moment
 

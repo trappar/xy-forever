@@ -28,7 +28,7 @@ uint32_t decimal(char* out, uint32_t v) {
 }
 
 Effect progress_key(Progress& r, uint32_t k, bool pressed) {
-    if (!pressed || (as_play(k & ~key_turn) != key_stop && k != key_track1) || r.cancel)
+    if (!pressed || (as_play(k & ~key_turn) != key_stop && k != key_track1) || r.cancel || r.setup)
         return effect_none; // only STOP or m1, once: the running step stops, what is done stays done
     r.cancel = 1;
     if (r.save_stage) stop_later(r); // installing content, saving: to the end

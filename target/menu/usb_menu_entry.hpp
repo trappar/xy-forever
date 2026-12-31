@@ -47,7 +47,7 @@ const uint8_t t_crash = 0x63;
 void crash_command(uint8_t seq, const uint8_t* payload, U32 length);
 #endif
 // what settings.json holds, never B's unsaved pick on the page), the first serial request of a connection but hello
-// opens the question "Allow this computer to control your OP-XY?" (key_ui draws it; trust_prompt) and is refused with
+// opens the question "Let this computer control your OP-XY?" (key_ui draws it; trust_prompt) and is refused with
 // waiting, as is every request while it asks: nothing is held, the host retries. A real m4 trusts the computer, a
 // real m1 refuses every request (declined; the question band's keys); injected keys (diag.key) never answer (confirm_key). There is no time
 // limit. The answer lasts until the cable is unplugged or the device restarts: closing and reopening the port keeps

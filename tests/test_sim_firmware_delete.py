@@ -1,5 +1,5 @@
-"""A firmware deleted from the library, as a content pack is: m4 on the Firmware page saves its delete mark (its id among
-config.json's desired.deleted), m4 again or the Changes row's m4 takes it away, and the next boot's plan deletes it
+"""A firmware deleted from the library, as a sound pack is: m2 on the Firmware page saves its delete mark (its id among
+config.json's desired.deleted), m2 again or m2 on its row in Review takes it away, and the next boot's plan deletes it
 (its files counted), frees its space and clears the mark. The OP-XY 1.2.1 recovery entry stays. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
@@ -15,7 +15,7 @@ from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
-M1, M4 = xyf_host.KEYS['m1'], xyf_host.KEYS['m4']
+M1, M2, M4 = (xyf_host.KEYS[k] for k in ('m1', 'm2', 'm4'))
 KNOB1 = 10  # its push (menu key_knob1)
 KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']
 SLOT = 'xyf-keep-a'
@@ -54,34 +54,34 @@ class FirmwareDelete(I.PackSetup):
     @pytest.mark.gate  # the menu driven key by key, then a boot
     def test_mark_undo_then_delete_at_boot(self):
         self.seen = {}
-        # Firmware, each row's m4 from the top: the default and another firmware can be marked (the seed's
+        # Firmware, each row's m2 from the top: the default and another firmware can be marked (the seed's
         # other stock copy: its mark taken away again)
         top = [KNOB1_BACK] * 8
         self.press(*self.home_row('firmware'), *top)
         said = []
         for _ in range(3):
-            self.press(M4)
+            self.press(M2)
             said.append(self.logged('firmware: '))
             if said[-1].startswith('delete | ') and said[-1] != 'delete | ' + SLOT:
-                self.press(M4)
+                self.press(M2)
                 self.assertEqual(self.logged('firmware: '), 'keep | ' + said[-1][len('delete | ') :])
             self.press(KNOB1_ON)
         self.assertIn('stays | opxy-121 | OP-XY 1.2.1 is kept for recovery.', said)
         at = top + [KNOB1_ON] * said.index('delete | ' + SLOT)
         FirmwareDelete.marked(self, SLOT)
-        # m4 again: the mark goes; m4 once more, then the Changes row's m4 takes it away
-        self.press(*at, M4)
+        # m2 again: the mark goes; m2 once more, then m2 on its row in Review takes it away
+        self.press(*at, M2)
         self.assertEqual(self.logged('firmware: '), 'keep | ' + SLOT)
         self.marked(None)
-        self.press(M4)
+        self.press(M2)
         self.assertEqual(self.logged('firmware: '), 'delete | ' + SLOT)
         FirmwareDelete.marked(self, SLOT)
-        self.press(M1, *self.home_row('changes'), M4)
+        self.press(M1, M1, M2)
         self.assertEqual(
             self.logged('] menu: undo change 0: ', sim_log=True), 'Development A %s is kept.' % self.version()
         )
         self.marked(None)
-        self.press(M1, *self.home_row('firmware'), *at, M4)
+        self.press(M1, *self.home_row('firmware'), *at, M2)
         FirmwareDelete.marked(self, SLOT)
         # a step that fails stops the plan: it says so, closes the write window, and the mark stays
         self.sim.set('rename_fault_kind', 1)
@@ -110,7 +110,7 @@ class FirmwareDelete(I.PackSetup):
 @pytest.mark.sim
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class FirmwareDeleteBesidePacks(I.PackSetup):
-    """A firmware delete is no content pack: it does not count against the plan's limit of 24 packs."""
+    """A firmware delete is no sound pack: it does not count against the plan's limit of 24 packs."""
 
     def seeded(self):
         other = self.root / 'xy-forever/firmware' / OTHER  # the firmware marked for deletion

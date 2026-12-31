@@ -22,7 +22,7 @@ from xyf_dev import paths, sim
 from xyf_dev.host import xyf_host as host
 
 TUNNEL = 0x61
-PLAY, STOP, PLUS = 51, 52, 54
+PLAY, STOP = 51, 52
 PASS_BOUND_MS = 250  # one request per pass (sim timing)
 
 

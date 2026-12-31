@@ -179,7 +179,7 @@ uint32_t fail_code(uint32_t code, const char* a, const char* b = "", const char*
 }
 static const char unread_content[] = "Can't read the content.",
                   no_setup[] = "The setup can't start: the next start tries again.",
-                  unsaved_packs[] = "Can't save the content packs.", unsaved_mods[] = "Can't save the mods.",
+                  unsaved_packs[] = "Can't save the sound packs.", unsaved_mods[] = "Can't save the mods.",
                   no_answer[] = "Storage doesn't answer.", no_workspace[] = "Can't switch the workspace.",
                   no_test_mods[] = "Can't switch to the other mods.",
                   unsaved_factory[] = "Can't save the factory content.",
@@ -410,7 +410,7 @@ uint32_t check() {
         // desired.base survives cuts, library rescans and a later import with the same id as the deleted image.
         sv.stay = sv.why != why_adopt;
         if ((sv.why == why_apply || sv.why == why_power_on) && !base) // no startup firmware saved: why no boot
-            copy(sv.reason, "Choose a startup firmware first.", sizeof(sv.reason));
+            copy(sv.reason, "Choose a startup firmware.", sizeof(sv.reason));
         sv.base[0] = sv.target[0] = 0;
         sv.ops = !have || rec.base[0] ? uint32_t(xc::op_record) : 0u;
         sv.next = sv.ops ? sv_switch : sv_mark;
@@ -464,7 +464,7 @@ uint32_t check() {
     // nothing differs: it boots (the fingerprint written if it differs). The pack steps first, in every case.
     sv.next = !sv.ops ? sv_mark : sv_switch;
     sv.stage = sv_pack_scan;
-    setup_step(5, "Reading content packs");
+    setup_step(5, "Reading sound packs");
     return 1;
 }
 // the packs on the device and the pack steps the saved inputs need (pack_plan.hpp); then the plan's size.
@@ -520,7 +520,7 @@ uint32_t import_scan() {
 uint32_t pack_scan_step() {
     if (run.cancel) return stopped();
     if (usb_menu::page_claim()) return moved(false);
-    // refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
+    // refused before any step: the packs to unpack do not fit (the Sound packs page's figure, once it knows the
     // sizes). Nothing has started: the menu says why. A resumed plan is not refused: its partial import already
     // holds some of the space it needs. Nor is one firmware's import: no pack is unpacked, and it checks its own space.
     // Not while deleted packs still hold some: that goes first.
@@ -531,9 +531,9 @@ uint32_t pack_scan_step() {
     }
     const uint32_t code = usb_menu::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
-    if (code != s_ok) return fail_code(code, "Can't read the content packs.");
+    if (code != s_ok) return fail_code(code, "Can't read the sound packs.");
     if (sv.why == why_import) return import_scan();
-    if (pk_actual.overflow) return fail("Too many content packs: remove one on the website.");
+    if (pk_actual.overflow) return fail("Too many sound packs: remove one on the website.");
     const uint32_t boots = index_of(sv.target); // the mods' switches: only for a firmware that loads mods
     if (boots != ~0u && xyf::menu::loads_mods(&xyf_boot::catalog()->items[boots], 0, true)) {
         const uint32_t read = usb_menu::mods_plan(sv.mods);
@@ -729,8 +729,8 @@ uint32_t pack_scan_step() {
     usb_menu::menu_log_event("plan: steps", d, sv.base);
     return 1;
 }
-// the step's label (pk_label, the screen's heading): the pack's name as the Content page shows it (usb_menu
-// pack_title: a .tfw's once the page has read it), else "a content pack" (xpk::label: also where it would be cut).
+// the step's label (pk_label, the screen's heading): the pack's name as the Sound packs page shows it (usb_menu
+// pack_title: a .tfw's once the page has read it), else "a sound pack" (xpk::label: also where it would be cut).
 void pack_heading(const xpk::Step& step) {
     char known[32];
     if (xpk::is_inbox(step)) {
@@ -1394,7 +1394,7 @@ uint32_t converge_follow() {
             return 1;
         }
         if (v.id == sv.job && v.error == 15 && v.status == 5) // content_job.hpp r_catalog: again cannot
-            return fail("Can't install the content: op1_factory.json was changed.");
+            return fail("Can't install content: op1_factory.json was changed.");
         if (v.id == sv.job && v.error == 15 && v.status == 6) { // r_stored: an Open-XY build's are OP-XY 1.2.1's
             const uint32_t row = index_of(sv.target);
             char name[32];
@@ -1409,7 +1409,7 @@ uint32_t converge_follow() {
                 *o.at = 0;
                 return fail_code(sv.unrepaired, label, " failed: ", step_why(sv.unrepaired, true));
             }
-            return fail(of, " has a bad or missing file: add its .tfw again.");
+            return fail(of, " is incomplete: add its .tfw again.");
         }
         return fail("Installing content failed: boot again to repair it.");
     }

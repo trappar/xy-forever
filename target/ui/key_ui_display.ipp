@@ -47,61 +47,55 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     usb_drawn = marks;
     usb_drawn_line = activity;
     namespace U = xy_forever::usb_menu;
-    const Chrome chrome = {U::version_label(), (marks & 1u) != 0,    activity,
-                           (marks & 2u) != 0,  U::image_label(),     (marks & 4u) != 0,
-                           (marks & 8u) != 0,  xyf::battery::mark(), xyf::battery::warning()};
+    const Chrome chrome = {U::version_label(),      (marks & 1u) != 0,      activity,          (marks & 2u) != 0,
+                           U::image_label(),        (marks & 4u) != 0,      (marks & 8u) != 0, xyf::battery::mark(),
+                           xyf::battery::warning(), U::host_alarm(activity)};
     battery_drawn = xyf::battery::view();
     image_drawn = chrome.image;
     if (kind == xs::crash || kind == xs::fault) { // no marks and no activity: USB no longer answers
-        const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0};
-        const char* const lines[2] = {fault_line, U::power_cycle_text()};
-        if (kind == xs::crash) xyf::crash::draw(fb, crash_text, lines[1], &still); // key_ui_crash.ipp
-        else draw_lines(fb, fault_title, lines, 2, 0, &still);
+        const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0, false};
+        const char* const next = U::power_cycle_text();
+        if (kind == xs::crash) xyf::crash::draw(fb, crash_text, next, &still); // key_ui_crash.ipp
+        else draw_message(fb, "XY Forever", picture_wrong, fault_title, fault_line, next, &still, 0);
         return;
     }
     trust_drawn = xy_forever::usb_menu::trust_prompt();
     if (kind == xs::starting) {
         log_shown(ui_status);
-        draw_starting(fb, starting_what, 0);
+        draw_starting(fb, starting_what);
     } else if (kind == xs::checking) {
         log_shown("Checking storage.");
         draw_checking(fb, checking_step);
-    } else if (kind == xs::ask) { // Ask before USB control; the question band, m1 no, m4 yes
+    } else if (kind == xs::ask) { // Ask before USB control: m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
         namespace st = xyf::settings;
-        draw_ask(fb, st::ask_title, st::ask_line, "", st::ask_no, st::ask_yes);
+        draw_message(fb, "USB", picture_usb, st::ask_title, st::ask_line, 0, &chrome, st::ask_no, st::ask_yes);
     } else if (kind == xs::uninstall) { // its step, or its end
         const char* message = xy_forever::usb_menu::uninstall_message();
         if (!message) message = ""; // (ended since screen_kind asked)
-        const char *title, *lines[2];
-        const bool ended = U::uninstall_end(title, lines[0], lines[1]);
-        const char* const again = ended && !lines[1] ? U::again_text(true) : 0; // no whole version left
-        const Chrome quiet = {chrome.version, chrome.usb,        again,          chrome.mtp,  chrome.image,
-                              chrome.hollow,  chrome.mtp_hollow, chrome.battery, chrome.power}; // its line once
-        log_shown(ended ? lines[0] : message);
-        if (ended) draw_lines(fb, title, lines, 2, 0, &quiet, "back"); // m1 (PLAY, STOP) back
+        const char *title, *why, *next;
+        const bool ended = U::uninstall_end(title, why, next);
+        if (ended && !next) next = U::again_text(true); // no whole version left
+        const Chrome quiet = {
+            chrome.version, chrome.usb,   0,    chrome.mtp, chrome.image, chrome.hollow, chrome.mtp_hollow,
+            chrome.battery, chrome.power, false}; // its line once
+        log_shown(ended ? why : message);
+        if (ended) draw_message(fb, "uninstall", picture_wrong, title, why, next, &quiet, "back"); // m1 back
         else if (draw_uninstall(fb, message, quiet)) return;
     } else if (kind == xs::saver) {                  // the screen saver (the menu's state stays under it)
         draw_saver(fb);
     } else if (kind == xs::waiting) { // a first start, until the install page connects
         draw_waiting(fb, xyf::clock::ms() / waiting_ms, &chrome);
     } else if (kind == xs::progress) {                // the progress screen, from the home menu
-        const Chrome quiet = {chrome.version, false, 0, false, chrome.image,
-                              false,          false, 0, 0}; // no USB mark in a boot
+        const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0, false}; // no marks
         if (!xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame)) flush_to = 0;
         return;
     } else {
         const char* status = ui_status;
         if (!status || !*status || (status[0] == ' ' && !status[1])) status = xy_forever::xyf_boot::status();
-        using xyf::menu::Screen;
-        const char* note = app.screen == Screen::main ? xyf::menu::main_note(app) : 0;
-        log_shown(app.screen == Screen::main ? (note ? note : status) :
-                  app.screen == Screen::settings || app.screen == Screen::section || app.screen == Screen::setting ||
-                          app.screen == Screen::uninstall ?
-                                               app.settings_note :
-                                               0);
-        if (app.screen == Screen::content || app.screen == Screen::pack)
-            log_shown(app.pack_result ? app.pack_result : app.pack_note);
+        char room[xyf::open_xy::problem_bytes];
+        const char* const line = xyf::menu::status_line(app, status, &chrome, room);
+        if (line != activity) log_shown(line); // (a computer's work has its own lines in the log)
         xyf::menu::draw(fb, app, status, &chrome);
     }
     mods_frame.drawn = 0;                            // anything else drawn: the progress screen's next frame is full

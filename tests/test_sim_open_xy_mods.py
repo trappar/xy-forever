@@ -1,5 +1,5 @@
 """The menu's Mods page in the simulator: Open-XY's mods read from /yaffs2/open-xy/, switched with its keys: a wish kept in
-config.json, listed and undone on Changes, and made in settings.json (everything else in it kept) by the boot plan, m4's or
+config.json, listed and undone on Review, and made in settings.json (everything else in it kept) by the boot plan, m4's or
 SHIFT + m4's. The rules of the files themselves: tests/native/open_xy_mods_test.cpp; the pages: tests/test_ui_mods.py. Needs clang++ and the private stock
 1.2.1 images (skipped without them). No device access."""
 
@@ -22,8 +22,8 @@ from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document, firmware_fields
 from xyf_dev.host.xyf_host import KEYS
 
-SHIFT, M1, M3, M4, CLICK1, OPEN, FLIP = (KEYS[k] for k in ('shift', 'm1', 'm3', 'm4', 'click1', 'click2', 'click3'))
-KIND, NEXT, BACK, ON, OFF = (KEYS[k] for k in ('knob1+', 'knob2+', 'knob2-', 'knob3+', 'knob3-'))
+SHIFT, M1, M2, M3, M4, CLICK1, FLIP = (KEYS[k] for k in ('shift', 'm1', 'm2', 'm3', 'm4', 'click1', 'click2'))
+KIND, NEXT, BACK = (KEYS[k] for k in ('knob1+', 'knob2+', 'knob2-'))
 FOLDER = 'open-xy/modules'
 # The list, by kind, then name: glass, bus, tide, paper, water, grit, quiet, clock, loose
 STARTED = {'tide': 0, 'paper': 0, 'quiet': 10}
@@ -130,23 +130,23 @@ class ModsPage(I.PackSetup):
         before = self.settings.read_bytes()
         self.open_mods()
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
-        self.press(NEXT, ON, OFF, *[NEXT] * 4, ON, *[NEXT] * 3, FLIP)  # bus on and off again, grit on, loose on
+        self.press(NEXT, FLIP, FLIP, *[NEXT] * 4, FLIP, *[NEXT] * 3, FLIP)  # bus on and off again, grit on, loose on
         self.page(9, 5, 'loose', 'Loose Ends', 'extension', 'on')
         self.changes('Changes: 2: Grit Box=on; Loose Ends=on')
         self.waits('+grit', '+loose')
         self.until(lambda: self.lines('] menu: home row: ')[-1].startswith('Open-XY pending=1'), 'a boot plan', 100)
         # why one did not load, on its page
-        self.press(BACK, BACK, OPEN)
+        self.press(BACK, BACK)
         self.page(9, 5, 'quiet', 'Quiet Room', 'effect', 'on', "Open-XY can't load this kind of mod.")
-        self.press(BACK, M1, M1)  # off (knob 2 there)
+        self.press(M3, M1)  # off
         self.changes('Changes: 3: Grit Box=on; Quiet Room=off; Loose Ends=on')
         self.waits('+grit', '-quiet', '+loose')
-        # Changes: one press undoes a row; the knob turned back takes one away too
-        self.press(*self.home_row('changes'), M4)
+        # Review: m2 undoes a row; turned back on the page, one goes too
+        self.press(M1, M2)
         self.changes('Changes: 2: Quiet Room=off; Loose Ends=on')
-        self.press(M4)
+        self.press(M2)
         self.changes('Changes: 1: Loose Ends=on')
-        self.press(M1, *self.home_row('mods'), *[NEXT] * 8, OFF)
+        self.press(M1, *self.home_row('mods'), *[NEXT] * 8, FLIP)
         self.changes('No changes:')
         self.waits()
         self.assertEqual(self.settings.read_bytes(), before)
@@ -159,7 +159,7 @@ class ModsPage(I.PackSetup):
         before = json.loads(self.settings.read_bytes())
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(ON, *[NEXT] * 3, OFF)
+        self.press(FLIP, *[NEXT] * 3, FLIP)
         self.page(9, 3, 'paper', 'Paper Drum', 'drum', 'off')
         self.press(M1)
         self.apply()
@@ -180,10 +180,10 @@ class ModsPage(I.PackSetup):
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(ON, M1)
+        self.press(FLIP, M1)
         self.changes('Changes: 2: test.tfw=on; Glass Bell=on')
         self.assertEqual(
-            self.boot(), [(1, 3, 'Importing a content pack'), (2, 3, 'Switching mods'), (3, 3, 'Saving settings')]
+            self.boot(), [(1, 3, 'Importing a sound pack'), (2, 3, 'Switching mods'), (3, 3, 'Saving settings')]
         )
         self.mods_saved([*STARTED, 'glass'])
         self.waits()
@@ -193,7 +193,7 @@ class ModsPage(I.PackSetup):
     def test_m4_right_after_the_knob_takes_it_along(self):
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(ON, M1, M4)
+        self.press(FLIP, M1, M4)
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
 
@@ -201,7 +201,7 @@ class ModsPage(I.PackSetup):
         before = self.settings.read_bytes()
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(ON)
+        self.press(FLIP)
         self.waits('+glass')
         self.power_play(startup_ready=True)
         self.changes('Changes: 1: Glass Bell=on')
@@ -218,7 +218,7 @@ class ModsPage(I.PackSetup):
     def test_a_boot_once_makes_them_too(self):
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(ON)
+        self.press(FLIP)
         self.waits('+glass')
         self.assertEqual(self.taken(lambda: jobs.converge(self.dev, 2, 'opxy-121')[0]), ids.S_OK)
         self.os_runs()
@@ -232,7 +232,7 @@ class ModsPage(I.PackSetup):
             self.page(9, len(self.on()), 'glass')
             was = sorted(self.on())
             turned = sorted({*was} ^ {'glass'})
-            self.press(OFF if 'glass' in was else ON)
+            self.press(FLIP)
             self.waits('-glass' if 'glass' in was else '+glass')
             self.press(M1)
             self.sim.settle()
@@ -302,7 +302,7 @@ class ModsPage(I.PackSetup):
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(ON, NEXT, ON)
+        self.press(FLIP, NEXT, FLIP)
         self.waits('+glass', '+bus')
         self.assertEqual(self.waiting(), '+glass,+bus')
         self.assertEqual(self.switch('-glass,-tide,+gone'), (ids.S_OK, ''))
@@ -342,7 +342,7 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/settings.json', text)
         self.page(10, 3)
         self.assertEqual(self.shown()[2], 'glass')  # the selection stays on its mod
-        self.press(ON, M1)
+        self.press(FLIP, M1)
         self.changes('Changes: 1: Glass Bell=on')  # SHIFT + m4 is offered once this is known, past the writes above
         self.apply()
         self.mods_saved([*STARTED, 'glass'])
@@ -355,7 +355,7 @@ class ModsPage(I.PackSetup):
         starting = b'{"schema":"open-xy.starting","schema_version":1,"attempts":%d}'
         self.put('/yaffs2/open-xy/logs/starting.json', starting % 2)
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', line)
-        self.press(ON)
+        self.press(FLIP)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)
         self.waits('+glass')  # switches still work
         self.changes('Changes: 1: Glass Bell=on, kept off')
@@ -375,7 +375,7 @@ class ModsPage(I.PackSetup):
         self.assertEqual(self.taken(lambda: self.dev.change(P.DELETE_FILE, '/yaffs2/open-xy/crash.json')[0]), ids.S_OK)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
         # "on only" keeps a mod turned off there, and takes one a computer turns on
-        self.press(KIND, OFF)
+        self.press(KIND, FLIP)
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off')
         self.lists('on only 4')
         self.waits()
@@ -394,7 +394,7 @@ class ModsPage(I.PackSetup):
         self.open_mods()
         self.page(9, 3, 'glass')
         self.changes('No changes:')
-        self.press(ON)
+        self.press(FLIP)
         self.changes('Changes: 1: Glass Bell=on')
         self.put('/yaffs2/' + FOLDER + '/late.xymod', mod_package('Aaa Late', 'late', 'synth'))
         self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'late']))
@@ -406,14 +406,14 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/settings.json', newer)
         self.open_mods()
         self.page(9, 1)
-        self.press(ON)
+        self.press(FLIP)
         self.page(9, 1, 'glass', 'Glass Bell', 'synth', 'off', '', "Open-XY's settings are from a newer version.")
         self.sim.advance(3000)
         self.assertEqual(self.settings.read_bytes(), newer)
         self.changes('No changes:')
         self.put('/yaffs2/open-xy/settings.json', b'{"schema":')
         self.page(9, 0)
-        self.press(ON, M1)
+        self.press(FLIP, M1)
         self.apply()
         self.mods_saved(['glass'])  # started afresh
 
@@ -422,7 +422,7 @@ class ModsPage(I.PackSetup):
         newer = mod_settings(['tide'], version=2)
         self.open_mods()
         self.page(9, 3)
-        self.press(ON)
+        self.press(FLIP)
         self.waits('+glass')
         self.put('/yaffs2/open-xy/settings.json', newer)
         self.waits()
@@ -436,7 +436,7 @@ class ModsPage(I.PackSetup):
         whole = self.settings.read_bytes()
         self.open_mods()
         self.page(9, 3)
-        self.press(ON)
+        self.press(FLIP)
         self.waits('+glass')
         self.put('/yaffs2/open-xy/settings.json', whole + b' ' * 200000)  # far over what Open-XY takes
         self.changes('No changes:')
@@ -457,7 +457,7 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/settings.json', mod_settings(['x%03d' % i for i in range(256)]))
         self.open_mods()
         self.page(9, 0)
-        self.press(ON)
+        self.press(FLIP)
         self.page(9, 0, 'glass', 'Glass Bell', 'synth', 'off', '', 'Too many mods on: turn others off first.')
         self.waits()
         self.changes('No changes:')
@@ -478,7 +478,7 @@ class ModsPage(I.PackSetup):
                 self.put('/yaffs2/open-xy/settings.json', left)
             self.sim.advance(3000)
             self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
-            self.press(ON, M1)
+            self.press(FLIP, M1)
             self.apply()
             self.mods_saved([*STARTED, 'glass'])
             self.assertEqual(json.loads(self.settings.read_bytes())['options'], {'heap': [1, 2.5]})
@@ -486,26 +486,26 @@ class ModsPage(I.PackSetup):
             self.sim.advance(3000)
             self.open_mods()
             self.page(9, 4, 'glass')
-            self.press(OFF, M1)
+            self.press(FLIP, M1)
             self.apply()
             self.mods_saved(STARTED)
             self.open_mods()
 
     def test_a_build_without_the_loader_has_no_mods_row(self):
         self.until(lambda: self.lines('] mods: 9 read'), 'the mods read', 100)
-        self.rows('firmware content settings')
+        self.rows('firmware, sound packs, settings')
         self.changes('No changes:')
 
     def test_no_folder_and_a_build_that_does_not_say(self):
         self.until(lambda: self.lines('] mods: 0 read'), 'the mods read', 100)
-        self.rows('firmware content settings')
+        self.rows('firmware, sound packs, settings')
         self.put('/yaffs2/' + FOLDER + '/late.xymod', mod_package('Aaa Late', 'late', 'synth'))  # a mod: it may load it
-        self.rows('firmware content mods settings')
+        self.rows('firmware, sound packs, mods, settings')
 
     def test_no_folder_with_the_loader(self):
         self.open_mods()
         self.page(0, 0)
-        self.press(ON, CLICK1, M1)
+        self.press(FLIP, CLICK1, M1)
         self.sim.advance(3000)
         self.assertFalse((self.root / 'open-xy').exists())
 
@@ -515,23 +515,23 @@ class ModsPage(I.PackSetup):
         too, and is made once an Open-XY starts. The mods' files never change."""
         files = {p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}
         self.until(lambda: self.lines('] mods: '), 'the mods read', 100)
-        self.rows('firmware content settings')
+        self.rows('firmware, sound packs, settings')
         self.pick_on_home('opxy-121-stock', 'knob2+')  # official too
-        self.rows('firmware content changes settings')
+        self.rows('firmware, sound packs, settings')
         self.pick_on_home('oxy', 'knob2+')
-        self.rows('firmware content mods changes settings')  # changes: the firmware
-        self.press(*self.home_row('mods'), ON)
+        self.rows('firmware, sound packs, mods, settings')  # changes: the firmware
+        self.press(*self.home_row('mods'), FLIP)
         self.page(9, 4, 'glass')
         self.waits('+glass')
         self.assertEqual(self.taken(lambda: self.dev.set_startup('opxy-121')), ids.S_OK)  # a computer, the page open
-        self.rows('firmware content settings')
+        self.rows('firmware, sound packs, settings')
         self.changes('No changes:')
-        self.press(NEXT, ON)
+        self.press(NEXT, FLIP)
         self.page(9, 5, 'bus')
         self.waits('+glass', '+bus')
         self.press(M1)
         self.press(CLICK1)  # home selects the row before the one gone
-        self.until(lambda: self.lines('] menu: screen ')[-1].startswith('5 '), 'Content', 100)
+        self.until(lambda: self.lines('] menu: screen ')[-1].startswith('5 '), 'Sound packs', 100)
         self.press(M1, M4)
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted(STARTED))
@@ -540,7 +540,7 @@ class ModsPage(I.PackSetup):
         self.power_play(startup_ready=True)
         self.waits('+glass', '+bus')
         self.assertEqual(self.taken(lambda: self.dev.set_startup('oxy')), ids.S_OK)
-        self.rows('firmware content mods changes settings')
+        self.rows('firmware, sound packs, mods, settings')
         self.changes('Changes: 3: firmware=Open-XY 0.0.9; Glass Bell=on; Night Bus=on')
         self.press(M4)
         self.os_runs()
@@ -552,7 +552,7 @@ class ModsPage(I.PackSetup):
         """121 files: read in the background, no pass long; every row reached."""
         self.open_mods()
         self.page(121, 40, 'm000')
-        self.press(*[NEXT] * 120, ON)
+        self.press(*[NEXT] * 120, FLIP)
         self.page(121, 41, 'm120', 'Mod 120', 'synth', 'on')
         self.waits('+m120')
         self.key(SHIFT, 1)

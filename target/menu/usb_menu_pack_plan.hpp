@@ -47,7 +47,7 @@ U32 pack_record_read(const char* id, PackRecord& r);
 // What is on the device: the inbox's .tfw files (an official firmware's by its header), the retained and the enabled
 // packs that have our records, the enabled ones without (k_foreign: installed some other way). s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
 // again (the next pass) with the same a. Each folder is read once, in order, through one open folder (a
-// request an entry), for at most pack_scan_ms per call, so the menu loop runs meanwhile (the Content page shows itself
+// request an entry), for at most pack_scan_ms per call, so the menu loop runs meanwhile (the Sound packs page shows itself
 // at once, reading). A scan left between calls keeps its open folder while A's handles last (file_client::mount_epoch:
 // an op 8 or 9 ends them; it starts again then); a call for another a starts again too, the open folder closed.
 struct PackScan {

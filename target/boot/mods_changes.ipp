@@ -3,9 +3,7 @@ namespace xch = xyf::changes;
 xch::List changes_list XYF_DATA = {};
 xpk::Plan ch_plan XYF_DATA = {};
 char undo_line[64] XYF_DATA = {};
-const char* change_titles[xch::max_rows] XYF_DATA = {}; // the menu's rows (menu_state)
-const char* change_values[xch::max_rows] XYF_DATA = {};
-const char* change_keeps[xch::max_rows] XYF_DATA = {};
+uint32_t changes_sum XYF_DATA = 0; // the list the menu last showed (menu_state)
 // The Changes list and the boot plan use the same saved packs. The boot plan also passes the firmware
 // deletions and resumes interrupted deletes. True if the record has marks or an off list to clear afterwards.
 bool saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan, uint32_t firmware = 0, bool resume = false) {
@@ -30,7 +28,7 @@ bool saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan, uint32_t firmware = 
     xpk::plan(on, on_n, marks, marks_n, a, plan, off, off_n, firmware, marks_n && resume);
     return marks_n || off_n;
 }
-// The base the last boot started (the Firmware page's "running"; the Changes row's undo picks it again): the
+// The base the last boot started (Review shows it; its undo picks it again): the
 // library default when it is a base. 0: not known.
 const char* last_startup() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -41,7 +39,7 @@ const char* last_startup() {
 const char* base_kept(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (c && i < c->count && xg::same(c->items[i].id, adopt_id) && !(c->items[i].flags & xyf::catalog::flag_pending))
-        return "OP-XY 1.2.1 is kept for recovery.";
+        return xyf::menu::note_kept;
     return !c || i >= c->count || !xyf::store::valid_id(c->items[i].id) ? "This firmware can't be deleted." : 0;
 }
 // Library entry i is marked for deletion and the next boot deletes it.

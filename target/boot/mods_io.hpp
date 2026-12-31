@@ -160,13 +160,13 @@ uint32_t pack_save(uint32_t what, const char* name, bool found = false);
 const char* mod_switches();
 bool mod_switches_known();
 bool mod_switches_save(const char* text);
-// catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
+// catalog entry index (the Firmware page's m3) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void startup_pick(uint32_t index);
-// a prepared pick (config.startup) of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
+// a prepared pick (config.startup) of a base picks it too, as the Firmware page's m3 does (a saved record's base outranks
 // the default: without the pick it would still boot the old one). An unknown id picks nothing.
 void startup_pick_id(const char* id);
-// config.startup, the Firmware page's knob 2 over USB: library entry id picked as startup_pick does (it changes
+// config.startup, the Firmware page's m3 over USB: library entry id picked as startup_pick does (it changes
 // nothing else now). s_ok; s_not_found: no entry has the id; s_state: not a base, or marked for deletion (knob 2
 // refuses it too); s_busy: a sequence runs (startup_pick would drop the pick). startup_check: those refusals alone
 // (the pick with prepare makes them first: usb_menu_files.cpp prepare_now).
@@ -176,7 +176,7 @@ uint32_t startup_check(const char* id);
 // config.json's desired.deleted; the next boot's plan deletes it and frees its space), or the mark taken away again.
 // 0 done; else why not (the startup firmware and OP-XY 1.2.1 stay; busy).
 const char* base_mark(uint32_t index);
-// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page shows it marked at once.
+// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Sound packs page shows it marked at once.
 bool pack_marked(const char* name);
 bool marks_wait(); // a delete mark is saved or about to be
 // A delete mark taken away (saved as pack_save does) where it no longer means the pack marked: pack_unmark, a file of
@@ -202,6 +202,8 @@ bool pack_found_off(const char* id);
 // the user sees); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_menu
 // content_packs) has a row (its mark).
 const char* undo_change(uint32_t row, bool& done);
+// Every one of them that can be (menu Action::undo_all): why one could not (0: none), done: any was.
+const char* undo_all(bool& done);
 bool pack_changing(uint32_t index);
 #endif
 }}

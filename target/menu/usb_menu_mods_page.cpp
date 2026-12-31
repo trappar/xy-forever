@@ -339,7 +339,7 @@ const char* content_line(uint32_t& kind) {
     if (recovery_offer && offer_shown != recovery_offer && !job_running() && !closing) {
         const char* message = recovery_offer == 3 ? "An unfinished change needs a newer XY Forever." :
                               recovery_offer == 2 ? "An unfinished content change can't be read." :
-                                                    "Files are missing: m4 goes back to ";
+                                                    "Files are missing: m2 goes back to ";
         char name[64];
         content_text(c, message,
                      recovery_offer == 1 ?

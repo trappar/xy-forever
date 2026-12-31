@@ -1,9 +1,10 @@
 #include "ui/frame.hpp"
-// The redesigned menu's frame (frame.hpp): the font and the page layout of redesign prototype, in device pixels.
+// What the menu's pages are drawn with (frame.hpp), in device pixels.
 namespace xyf { namespace ui {
 namespace {
 using namespace gfx;
 #include "font_data.ipp"
+#include "shapes.ipp"
 
 struct FaceData {
     const uint8_t* glyphs;
@@ -15,11 +16,10 @@ inline FaceData face_data(font::Face f) {
     d.pixels = f == font::small ? font_small_pixels : f == font::tiny ? font_tiny_pixels : font_body_pixels;
     return d;
 }
-const uint32_t ellipsis = 127;
-// A glyph's 8 bytes (scripts/gen/font_tables.py): each 0x40 | six bits. The check mark is stored after the ellipsis; a text
-// writes it as 0xff (check_mark), a byte UTF-8 never has, so no name shows it.
+const uint32_t lifted = 0xfe; // middle_dot: the font's period, raised
+// A glyph's 8 bytes (scripts/gen/font_tables.py): each 0x40 | six bits.
 inline const uint8_t* glyph(const FaceData& d, uint32_t c) {
-    if (c == 0xffu) c = 128;
+    if (c == lifted) c = '.';
     else if (c < 32 || c > 127) c = '?';
     return d.glyphs + (c - 32) * 8;
 }
@@ -40,11 +40,11 @@ inline void put(uint16_t* fb, int x, int y, Color color) {
 // fg over bg at coverage a / 7 (weights out of 256: no divide).
 const uint16_t weight[8] = {0, 37, 73, 110, 146, 183, 219, 256};
 inline uint32_t mix(uint32_t b, uint32_t f, uint32_t w) { return (b * (256u - w) + f * w + 128u) >> 8; }
-inline Color blend(Color bg, Color fg, uint32_t a) {
-    const uint32_t w = weight[a];
+inline Color blend_at(Color bg, Color fg, uint32_t w) {
     return Color(mix(bg >> 11, fg >> 11, w) << 11 | mix(bg >> 5 & 63u, fg >> 5 & 63u, w) << 5 |
                  mix(bg & 31u, fg & 31u, w));
 }
+inline Color blend(Color bg, Color fg, uint32_t a) { return blend_at(bg, fg, weight[a]); }
 int draw_glyph(uint16_t* fb, int x, int y, const FaceData& d, const uint8_t* g, const Color* shade) {
     const int w = g[0] & 63, h = g[1] & 63, left = x + (g[2] & 63) - 16, top = y - ((g[3] & 63) - 32);
     const uint32_t at = (g[5] & 63u) | (g[6] & 63u) << 6 | (g[7] & 63u) << 12;
@@ -58,127 +58,65 @@ int draw_glyph(uint16_t* fb, int x, int y, const FaceData& d, const uint8_t* g, 
     return advance(g);
 }
 
-void frame_rect(uint16_t* fb, int x, int y, int w, int h, Color c) {
-    fill(fb, x, y, w, 1, c);
-    fill(fb, x, y + h - 1, w, 1, c);
-    fill(fb, x, y, 1, h, c);
-    fill(fb, x + w - 1, y, 1, h, c);
+#if !defined(__bfin__)
+// (host only) The boxes of the texts and shapes drawn since the last page_start: what touches is counted.
+struct Drawn {
+    int left, top, right, bottom;
+};
+Drawn drawn[128];
+uint32_t drawn_count = 0;
+void touch(int left, int top, int right, int bottom) {
+    if (right <= left) return;
+    for (uint32_t i = 0; i != drawn_count; ++i)
+        if (left == drawn[i].right && bottom == drawn[i].bottom) continue; // one line in two colours
+        else if (left < drawn[i].right + 3 && drawn[i].left < right + 3 && top < drawn[i].bottom &&
+                 drawn[i].top < bottom)
+            ++font::touches;
+    if (drawn_count != 128) drawn[drawn_count++] = {left, top, right, bottom};
 }
-// The orange dot (5 px across) centred at (cx, cy).
-void dot(uint16_t* fb, int cx, int cy) {
-    static const uint8_t half[5] = {1, 2, 2, 2, 1};
-    for (int j = 0; j != 5; ++j) fill(fb, cx - half[j], cy - 2 + j, 2 * half[j] + 1, 1, tone::accent);
+#endif
+// c over what is there, at w of 256.
+inline void over(uint16_t* fb, int x, int y, Color c, uint32_t w) {
+    if (x < 0 || x >= width || y < 0 || y >= height) return;
+    uint16_t& p = fb[(width - 1 - x) * column_stride + y];
+    p = w == 256u ? c : blend_at(p, c, w);
 }
-// The orange count: a 15 px stadium, the number in black. Returns its width.
-int pill(uint16_t* fb, int x, int base, uint32_t n) {
-    char t[11];
-    int len = 0;
+const int frame_w = 480;
+const int label_x[4] = {49, 177, 305, 433};
+// n as decimal into out (no divide); its end.
+char* number(char* out, uint32_t n) {
     char rev[10];
+    int len = 0;
     do {
-        uint32_t q = 0, r = n;            // n / 10 without a divide
-        while (r >= 10) {
-            r -= 10;
+        uint32_t q = 0;
+        while (n >= 10) {
+            n -= 10;
             ++q;
         }
-        rev[len++] = char('0' + r);
+        rev[len++] = char('0' + n);
         n = q;
-    } while (n && len < 9);
-    for (int i = 0; i != len; ++i) t[i] = rev[len - 1 - i];
-    t[len] = 0;
-    const int tw = font::width(t, font::tiny), w = tw + 9 < 15 ? 15 : tw + 9, top = base - 13;
-    static const uint8_t inset[15] = {5, 3, 2, 1, 1, 0, 0, 0, 0, 0, 1, 1, 2, 3, 5};
-    for (int j = 0; j != 15; ++j) fill(fb, x + inset[j], top + j, w - 2 * inset[j], 1, tone::accent);
-    font::draw(fb, x + ((w - tw) >> 1), base - 2, t, font::tiny, black, tone::accent);
-    return w;
+    } while (n && len != 10);
+    while (len) *out++ = rev[--len];
+    *out = 0;
+    return out;
 }
-// Each knob's selection: knob 1 an outline, 2 a dark fill, 3 a light fill (black text), 4 a mid fill.
-Color shade_of(uint32_t column) { return column == 1 ? tone::dark : column == 2 ? tone::light : tone::mid; }
-void highlight(uint16_t* fb, uint32_t column, int x, int y, int w) {
-    if (column == 0)
-        frame_rect(fb, x, y, w, frame_row_h, tone::outline); // the whole row: 4 px above and below the text
-    else fill(fb, x, y, w, frame_row_h, shade_of(column));
+// n characters of s into out from at on (room: its size, the NUL kept); the new end.
+uint32_t add(char* out, uint32_t at, uint32_t room, const char* s, uint32_t n) {
+    for (; n && at + 1 < room; --n) out[at++] = *s++;
+    out[at] = 0;
+    return at;
 }
-Color under(uint32_t column, bool lit) { return lit && column ? shade_of(column) : black; }
-Color ink(uint32_t column, bool lit, Color own) { return lit && column == 2 ? black : own; }
-
-const int frame_w = 480, x0 = 2, x1 = 478, gap = 4;
-const int label_x[4] = {49, 177, 305, 433};
-
-uint32_t first_row(uint32_t selected, uint32_t count, uint32_t rows) {
-    if (count <= rows || selected < 3) return 0;
-    const uint32_t f = selected - 3;
-    return f + rows > count ? count - rows : f;
+uint32_t length(const char* s) {
+    uint32_t n = 0;
+    while (s && s[n]) ++n;
+    return n;
 }
-int column_width(const Frame& f, uint32_t c, uint32_t rows) {
-    const Column& col = f.columns[c];
-    const Column& list = col.list || !c ? col : f.columns[c - 1];
-    int m = 0;
-    for (uint32_t i = 0; i != list.count && i != col.count; ++i) {
-        const Cell& cell = col.cells[i];
-        // a list keeps room for the orange dot on every row: the columns stay put when one comes or goes
-        const int w = col.list                ? font::width(cell.text, font::body) + 24 :
-                      cell.flags & cell_count ? 30 :
-                                                font::width(cell.text, font::body) + 14;
-        if (w > m) m = w;
-    }
-    if (col.list) m = m < 40 ? 40 : m > 220 ? 220 : m;
-    else if (m < 40) m = 40;
-    if (col.list && f.list_keep) {
-        if (m < *f.list_keep) m = *f.list_keep;
-        else *f.list_keep = m;
-    }
-    return m + (col.list && col.count > rows ? 5 : 0);
-}
-void draw_list(uint16_t* fb, const Column& col, uint32_t c, int x, int w, int top, uint32_t rows) {
-    const uint32_t first = first_row(col.selected, col.count, rows);
-    const bool bar = col.count > rows;
-    const int iw = w - (bar ? 5 : 0);
-    for (uint32_t k = 0; k != rows && first + k < col.count; ++k) {
-        const uint32_t i = first + k;
-        const Cell& cell = col.cells[i];
-        const int y = top + int(k) * frame_row_h;
-        const bool on = i == col.selected;
-        if (on) highlight(fb, c, x, y, iw);
-        const bool has_dot = (cell.flags & cell_dot) != 0;
-        const Color own = cell.flags & cell_accent ? tone::accent : cell.flags & cell_dim ? tone::dim : tone::fg;
-        const int end = font::draw(fb, x + 6, y + 18, cell.text, font::body, ink(c, on, own), under(c, on),
-                                   iw - 12 - (has_dot ? 12 : 0));
-        if (has_dot) dot(fb, end + 7, y + 13);
-    }
-    if (bar) {                                   // the scroll rail: where the rows on screen are in the list
-        const int th = int(rows) * frame_row_h;
-        int kh = int(scale(uint32_t(th), rows, col.count));
-        if (kh < 14) kh = 14;
-        const int ky = top + int(scale(uint32_t(th - kh), first, col.count - rows));
-        fill(fb, x + w - 2, top, 1, th, tone::rail);
-        fill(fb, x + w - 3, ky, 3, kh, tone::fg);
-    }
-}
-void draw_values(uint16_t* fb, const Column& col, const Column& list, uint32_t c, int x, int w, int top,
-                 uint32_t rows) {
-    const uint32_t first = first_row(list.selected, list.count, rows);
-    for (uint32_t k = 0; k != rows && first + k < list.count && first + k < col.count; ++k) {
-        const uint32_t i = first + k;
-        const Cell& cell = col.cells[i];
-        const int y = top + int(k) * frame_row_h;
-        if (cell.flags & cell_count) {
-            if (cell.count) pill(fb, x + 6, y + 18, cell.count);
-            continue;
-        }
-        const bool lit = i == list.selected && (cell.flags & cell_turnable);
-        if (lit) highlight(fb, c, x, y, w);
-        const Color own = cell.flags & cell_accent   ? tone::accent :
-                          cell.flags & cell_dim      ? tone::dim :
-                          cell.flags & cell_turnable ? tone::fg :
-                                                       tone::ro;
-        font::draw(fb, x + 7, y + 18, cell.text, font::body, ink(c, lit, own), under(c, lit), w - 10);
-    }
-}
+inline bool gap_char(char c) { return c == ' ' || c == '.'; }
 }
 
 namespace font {
 #if !defined(__bfin__)
-uint32_t cuts = 0, small_lines = 0;
+uint32_t cuts = 0, small_lines = 0, touches = 0;
 #endif
 int width(const char* s, Face face) {
     if (!s) return 0;
@@ -188,58 +126,113 @@ int width(const char* s, Face face) {
     return w;
 }
 
+const char* fit(char* out, const char* s, Face face, int max) {
+    if (width(s, face) <= max) return s;
+#if !defined(__bfin__)
+    ++cuts;
+#endif
+    const uint32_t n = length(s);
+    add(out, 0, text_bytes, ellipsis_text, 1);
+    char next[text_bytes];
+    for (uint32_t k = 2; k < n && k + 2 < text_bytes; ++k) { // k characters stay, 42 % of them at the end
+        const uint32_t tail = (k * 27526u) >> 16;
+        uint32_t left = k - tail, from = n - tail;
+        while (left && gap_char(s[left - 1])) --left;
+        while (from != n && gap_char(s[from])) ++from;
+        uint32_t at = add(next, 0, text_bytes, s, left);
+        at = add(next, at, text_bytes, ellipsis_text, 1);
+        add(next, at, text_bytes, s + from, n - from);
+        if (width(next, face) > max) break;
+        add(out, 0, text_bytes, next, text_bytes - 1);
+    }
+    return out;
+}
+
 int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color bg, int max) {
     if (!s) return x;
+    char room[text_bytes];
+    if (max > 0) s = fit(room, s, face, max);
     const FaceData d = face_data(face);
     Color shade[8];
     for (uint32_t a = 0; a != 8; ++a) shade[a] = blend(bg, fg, a);
-    const bool cut = max > 0 && width(s, face) > max;
 #if !defined(__bfin__)
-    cuts += cut ? 1u : 0u;
     const uint32_t outside = off_screen;
+    const int from = x;
 #endif
-    const uint8_t* dots = glyph(d, ellipsis);
-    const int end = x + max - (cut ? advance(dots) : 0);
     for (; *s; ++s) {
-        const uint8_t* g = glyph(d, static_cast<unsigned char>(*s));
-        if (cut && x + advance(g) > end) break;
-        x += draw_glyph(fb, x, y, d, g, shade);
+        const uint32_t c = static_cast<unsigned char>(*s);
+        x += draw_glyph(fb, x, c == lifted ? y - (face == body ? 5 : 4) : y, d, glyph(d, c), shade);
     }
-    if (cut) x += draw_glyph(fb, x, y, d, dots, shade);
 #if !defined(__bfin__)
     cuts += off_screen != outside ? 1u : 0u;
+    static const int above[3] = {13, 10, 8};
+    touch(from, y - above[face], x, y);
 #endif
     return x;
 }
+
+int right(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color bg, int max) {
+    char room[text_bytes];
+    if (max > 0) s = fit(room, s, face, max);
+    const int left = x - width(s, face);
+    draw(fb, left, y, s, face, fg, bg);
+    return left;
 }
-namespace {
-// One line across the screen, no wrap: in the body face, or a long one (a name in it) in the small face.
-void draw_line(uint16_t* fb, int y, const char* s, Color color) {
-    const bool body = font::width(s, font::body) <= x1 - 12;
+
+void middle(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color bg, int max) {
+    char room[text_bytes];
+    if (max > 0) s = fit(room, s, face, max);
+    draw(fb, x - (width(s, face) >> 1), y, s, face, fg, bg);
+}
+}
+
+void page_start(uint16_t* fb) {
+    clear(fb, black);
 #if !defined(__bfin__)
-    font::small_lines += body ? 0u : 1u;
+    drawn_count = 0;
 #endif
-    font::draw(fb, 8, y, s, body ? font::body : font::small, color, black, x1 - 12);
-}
 }
 
-namespace {
-// Label i (m1-m4) under the screen.
-void label_at(uint16_t* fb, uint32_t i, const char* label, Color color) {
-    const int w = font::width(label, font::body);
-    int x = label_x[i] - (w >> 1);
-    if (x < 6) x = 6;
-    if (x > frame_w - 6 - w) x = frame_w - 6 - w;
-    font::draw(fb, x, 210, label, font::body, color, black);
+void round(uint16_t* fb, int x, int y, int w, int h, Color c, int r) {
+    // a corner's coverage in 16ths, from the outside in
+    static const uint8_t corner[2][9] = {{6, 15, 0, 15, 16, 0, 0, 0, 0}, {0, 9, 15, 9, 16, 16, 15, 16, 16}};
+    fill(fb, x + r, y, w - 2 * r, h, c);
+    fill(fb, x, y + r, r, h - 2 * r, c);
+    fill(fb, x + w - r, y + r, r, h - 2 * r, c);
+    for (int j = 0; j != r; ++j)
+        for (int i = 0; i != r; ++i) {
+            const uint32_t a = uint32_t(corner[r - 2][j * 3 + i]) << 4;
+            over(fb, x + i, y + j, c, a);
+            over(fb, x + w - 1 - i, y + j, c, a);
+            over(fb, x + i, y + h - 1 - j, c, a);
+            over(fb, x + w - 1 - i, y + h - 1 - j, c, a);
+        }
 }
+void outline(uint16_t* fb, int x, int y, int w, int h, Color c, int r) {
+    round(fb, x, y, w, h, c, r);
+    if (r == 3) round(fb, x + 1, y + 1, w - 2, h - 2, black, 2);
+    else fill(fb, x + 1, y + 1, w - 2, h - 2, black);
 }
 
+void shape(uint16_t* fb, Shape s, int x, int y, Color c) {
+    const uint16_t* const t = shape_table[s];
+    const int w = t[0], h = t[1];
+    const uint8_t* const p = shape_pixels + t[2];
+    uint32_t k = 0;
+    for (int j = 0; j != h; ++j)
+        for (int i = 0; i != w; ++i, ++k)
+            if (const uint32_t a = k & 1u ? p[k >> 1] & 7u : p[k >> 1] >> 3 & 7u) over(fb, x + i, y + j, c, weight[a]);
+#if !defined(__bfin__)
+    touch(x, y, x + w, y + h);
+#endif
+}
+
+// ---- the top bar -----------------------------------------------------------------------------------------------------
 namespace {
-void text_mark(uint16_t* fb, int x, int y, const char* s, bool hollow) {
-    fill(fb, x, y, mark_w, mark_h, accent);
-    if (hollow) fill(fb, x + 1, y + 1, mark_w - 2, mark_h - 2, black);
-    font::draw(fb, x + ((mark_w - font::width(s, font::tiny)) >> 1), y + 11, s, font::tiny, hollow ? accent : black,
-               hollow ? black : accent);
+void chip(uint16_t* fb, int x, int y, int w, const char* s, Color c, bool hollow) {
+    round(fb, x, y, w, mark_h, c);
+    if (hollow) round(fb, x + 1, y + 1, w - 2, mark_h - 2, black, 2);
+    font::middle(fb, x + (w >> 1), y + 11, s, font::tiny, hollow ? c : black, hollow ? black : c);
 }
 // The bolt, 7 x 10 px (bit 7: the left column).
 const uint8_t bolt[10] = {0x08, 0x18, 0x18, 0x30, 0x7c, 0x7c, 0x18, 0x30, 0x30, 0x20};
@@ -250,170 +243,177 @@ void draw_bolt(uint16_t* fb, int x, int y, Color c) {
 }
 // The body is 26 px wide, the tip the last 2.
 void battery_mark(uint16_t* fb, int x, int y, uint32_t mark) {
-    static const Color red = 0xf986, frame = 0x8c51, level = 0xad55, sign = 0xffff;
+    static const Color frame = 0x8c51, level = 0xad55;
     const bool low = mark & battery_low;
-    const Color edge = low ? red : frame;
+    const Color edge = low ? tone::red : frame;
     const int filled = int((mark & battery_level) * 235u + 32u) >> 6; // 22 px * steps / 6: 4, 7, 11, 15, 18, 22
-    fill(fb, x, y, 26, mark_h, edge);
-    fill(fb, x + 1, y + 1, 24, mark_h - 2, black);
+    outline(fb, x, y, 26, mark_h, edge, 2);
     fill(fb, x + 26, y + 4, 2, 6, edge);
-    fill(fb, x + 2, y + 2, filled, mark_h - 4, low ? red : level);
+    fill(fb, x + 2, y + 2, filled, mark_h - 4, low ? tone::red : level);
     if (!(mark & battery_charging)) return;
-    draw_bolt(fb, x + 8, y + 2, black); // its edge, over the level
-    draw_bolt(fb, x + 10, y + 2, black);
-    draw_bolt(fb, x + 9, y + 1, black);
-    draw_bolt(fb, x + 9, y + 3, black);
-    draw_bolt(fb, x + 9, y + 2, sign);
+    static const uint8_t around[4][2] = {{8, 2}, {10, 2}, {9, 1}, {9, 3}}; // its edge, over the level
+    for (const auto& at : around) draw_bolt(fb, x + at[0], y + at[1], black);
+    draw_bolt(fb, x + 9, y + 2, tone::fg);
 }
+// The marks, centred at y, from the right: the battery, USB, MTP, SHIFT. Returns the right end of what stands left of
+// them.
+int marks(uint16_t* fb, int y, const Chrome* c, bool shift) {
+    int x = 480;
+    y -= mark_h / 2;
+    if (c && c->battery) battery_mark(fb, x = 448, y, c->battery);
+    if (c && c->usb) chip(fb, x -= mark_w + mark_gap, y, mark_w, "USB", tone::chip, c->hollow);
+    if (c && c->mtp) chip(fb, x -= mark_w + mark_gap, y, mark_w, "MTP", tone::chip, c->mtp_hollow);
+    if (shift) chip(fb, x -= shift_w + mark_gap, y, shift_w, "shift", tone::fg, false);
+    return x - 5;
 }
-int marks(uint16_t* fb, int right, int y, const Chrome& c, bool shift) {
-    int x = right + mark_gap; // one gap right of the next mark
-    if (c.battery) {
-        x -= battery_w + mark_gap;
-        if (fb) battery_mark(fb, x, y, c.battery);
-    }
-    if (c.usb) {
-        x -= mark_w + mark_gap;
-        if (fb) text_mark(fb, x, y, "USB", c.hollow);
-    }
-    if (c.mtp) {
-        x -= mark_w + mark_gap;
-        if (fb) text_mark(fb, x, y, "MTP", c.mtp_hollow);
-    }
-    if (shift) {
-        x -= shift_w + mark_gap;
-        if (fb) {
-            fill(fb, x, y, shift_w, mark_h, tone::fg);
-            font::draw(fb, x + 20 - (font::width("shift", font::tiny) >> 1), y + 11, "shift", font::tiny, black,
-                       tone::fg);
-        }
-    }
-    return x > right ? right : x;
 }
 
-void blank_frame(Frame& f, const char* title, const Chrome* chrome) { // field by field: no memset in the cold build
-    f.title = title;
-    f.detail = 0;
-    f.detail_bad = f.shift = f.no_marks = false;
-    f.columns = 0;
-    f.column_count = f.line_count = 0;
-    f.lines = 0;
-    f.empty = f.line = f.foot = 0;
-    for (uint32_t i = 0; i != 4; ++i) f.labels[i] = "";
-    f.lit = 0;
-    f.chrome = chrome;
-    f.list_keep = 0;
+void head(uint16_t* fb, const char* title, const char* detail, bool bad, const Chrome* chrome, bool shift) {
+    int x = marks(fb, 13, chrome, shift);
+    fill(fb, 0, 27, frame_w, 1, tone::line);
+    if (detail && *detail) x = font::right(fb, x - 3, 18, detail, font::small, bad ? tone::red : tone::grey) - 9;
+    font::draw(fb, 8, 20, title, font::body, tone::fg, black, x - 20);
+}
+
+void home_head(uint16_t* fb, const Chrome* chrome, bool shift, bool bare) {
+    shape(fb, shape_logo, 8, 5, accent);
+    text(fb, 66, 5, "XY", tone::fg, 4);
+    text(fb, 118, 19, "FOREVER", accent, 2);
+    fill(fb, 0, 38, frame_w, 1, tone::line);
+    if (!bare) marks(fb, 19, chrome, shift);
+}
+
+void big_logo(uint16_t* fb, int y) { logo(fb, 130, y, accent, tone::fg); } // (220 px wide)
+
+// ---- the labels and the status box -----------------------------------------------------------------------------------
+void label(uint16_t* fb, uint32_t i, const char* text, Color c, uint32_t count) {
+    if (!text || !*text) return;
+    char n[12];
+    if (count) number(n, count);
+    const int pill = count ? font::width(n, font::tiny) + 9 : 0,
+              w = font::width(text, font::body) + (pill ? 7 + pill : 0);
+    int x = label_x[i] - (w >> 1);
+    if (x > frame_w - 6 - w) x = frame_w - 6 - w;
+    if (x < 6) x = 6;
+    x = font::draw(fb, x, 210, text, font::body, c);
+    if (!count) return;
+    round(fb, x + 7, 196, pill, 15, c);
+    font::middle(fb, x + 7 + (pill >> 1) + (pill & 1), 207, n, font::tiny, black, c);
+}
+
+void notice(uint16_t* fb, const char* text, Says kind) {
+    const Color c = kind == says_wrong ? tone::red : tone::info;
+    const bool small = font::width(text, font::body) > 434;
+    outline(fb, 2, 169, 476, 22, c);
+    round(fb, 2, 169, 25, 22, c);
+    fill(fb, 22, 169, 5, 22, c);
+    if (kind == says_wrong) {
+        fill(fb, 13, 173, 3, 8, black);
+        fill(fb, 13, 183, 3, 3, black);
+    } else if (kind == says_info) {
+        fill(fb, 13, 179, 3, 8, tone::fg);
+        fill(fb, 13, 174, 3, 3, tone::fg);
+    } else
+        for (int x = 7; x != 25; x += 6) fill(fb, x, 179, 3, 3, tone::fg);
+#if !defined(__bfin__)
+    font::small_lines += small ? 1u : 0u;
+    touch(2, 169, 478, 191);
+    const uint32_t before = font::touches;
+#endif
+    font::draw(fb, 34, small ? 185 : 186, text, small ? font::small : font::body, tone::fg, black, 438);
+#if !defined(__bfin__)
+    font::touches = before; // (its own text)
+#endif
+}
+
+void hold_bar(uint16_t* fb, const char* text, uint32_t done, uint32_t steps) {
+    outline(fb, 2, 169, 476, 22, tone::red);
+    font::draw(fb, 12, 186, text, font::body, tone::fg);
+    int w = int(scale(472, done, steps));
+    if (w < 6) w = 6;
+    for (int x = 4; x != 4 + w; ++x) // filled: red, the text on it black
+        for (int y = 171; y != 189; ++y) {
+            uint16_t& p = fb[(width - 1 - x) * column_stride + y];
+            const uint32_t a = (p >> 5 & 63u) * 273u >> 6; // the text's coverage, of 256
+            p = 0;
+            over(fb, x, y, tone::red, a > 256u ? 0u : 256u - a);
+        }
+}
+
+// ---- the pages that only say something --------------------------------------------------------------------------------
+void dot(uint16_t* fb, int x, int y, Color c) {
+    fill(fb, x + 1, y, dot_px - 2, 1, c);
+    fill(fb, x, y + 1, dot_px, dot_px - 2, c);
+    fill(fb, x + 1, y + dot_px - 1, dot_px - 2, 1, c);
 }
 
 namespace {
-// f's marks at y (fb 0: not drawn); the right edge of what stands left of them.
-int header_marks(uint16_t* fb, const Frame& f, int y) {
-    const int right = frame_w - 4;
-    const int left = f.chrome && !f.no_marks ? marks(fb, right, y, *f.chrome, f.shift) : right;
-    return left == right ? x1 - 4 : left - 8;
-}
-}
-int detail_right(const Frame& f) { return header_marks(0, f, 0); }
-
-uint32_t frame_rows(const Frame& f) { return f.title ? 7u : 6u; }
-
-void draw_frame(uint16_t* fb, const Frame& f) {
-    clear(fb, black);
-    const bool tall = !f.title;
-    // The marks and the detail share one line, centred in the header.
-    const int line = tall ? 44 : 26, mark_y = (line - mark_h) >> 1, base = mark_y + 13;
-    const int top = tall ? frame_rows_top_home : frame_rows_top;
-    // The bottom line: the activity, a note or the power warning in accent, else the foot in grey (where the rows leave
-    // room). One of the first three takes the last row's place: the lists show one row fewer, so a list's rail and its
-    // selection end above it.
-    char said[128];
-    const char* note = f.chrome && f.chrome->activity && *f.chrome->activity ? f.chrome->activity : f.line;
-    if (note) note = plain(said, sizeof(said), note);
-    if (!note || !*note) note = f.chrome ? f.chrome->power : 0;
-    const uint32_t rows = frame_rows(f) - (note ? 1u : 0u);
-    // The header: the logo or the title, the marks, the detail left of them, the divider.
-    const int right = header_marks(fb, f, mark_y), said_w = f.detail ? font::width(f.detail, font::small) : 0;
-    if (tall) logo(fb, 8, 5, accent, white);
-    else // cut before it reaches the detail or the marks
-        font::draw(fb, 8, base, f.title, font::body, tone::fg, black, right - (said_w ? said_w + 12 : 0) - 8);
-    if (said_w)
-        font::draw(fb, right - said_w, base, f.detail, font::small, f.detail_bad ? tone::accent : tone::dim, black);
-    fill(fb, 0, line, frame_w, 1, tone::divider);
-    // The columns, packed to the left.
-    int x = x0, widths[max_columns], over = x0 - gap - x1;
-    uint32_t used = 0, last = 0;
-    for (uint32_t c = 0; c != f.column_count && c != max_columns; ++c) {
-        widths[c] = column_width(f, c, rows);
-        over += widths[c] + gap;
-        if (f.columns[c].list) last = c;
+const int across = 59, down = 11;
+// The brightness of the dot at x, y (0..63).
+uint32_t usb_dot(int x, int y, uint32_t step) { // a computer, its cable, the OP-XY
+    const int a = x < 13 ? 13 - x : x - 13, b = x < 44 ? 44 - x : x - 44;
+    if (a <= 6 && y >= 1 && y <= 7) { // its screen
+        const bool side = a == 6, edge = y == 1 || y == 7;
+        return side != edge ? 47u : 0u;
     }
-    if (over > 0) widths[last] -= over; // too wide together: the last list's names are cut, its values stay on screen
-    for (uint32_t c = 0; c != f.column_count && c != max_columns; ++c) {
-        const Column& col = f.columns[c];
-        const int w = widths[c];
-        if (col.list && !col.count) {
-            if (f.empty) font::draw(fb, x + 6, top + 18, f.empty, font::body, tone::dim, black, x1 - x - 10);
-            used = 3;
-            break;
+    if (y == 9 && a <= 8) return 47;
+    if (b <= 9 && y >= 2 && y <= 8) {
+        const bool side = b == 9, edge = y == 2 || y == 8;
+        if (side || edge) return side != edge ? 47u : 0u;
+        const bool odd = x & 1;
+        return (y == 4 && ((x > 36 && x < 42) || (x > 44 && !odd))) || (y == 6 && !odd) ? 28u : 0u;
+    }
+    if (y != 5 || x <= 20 || x >= 34) return 0;
+    return (step == no_step ? (x & 1) != 0 : uint32_t(x - 21) == step) ? 63u : 19u;
+}
+void picture(uint16_t* fb, Picture p, int top, uint32_t step) {
+    const uint32_t steps = p == picture_usb ? 13u : uint32_t(across);
+    while (step != no_step && step >= steps) step -= steps; // (no division: B links no libgcc)
+    for (int y = 0; y != down; ++y)
+        for (int x = 0; x != across; ++x) {
+            const int u = x < 29 ? 29 - x : x - 29, v = y < 5 ? 5 - y : y - 5;
+            const uint32_t rest = picture_rest[u] & 63u;
+            Color c = tone::fg;
+            uint32_t a = 0;
+            if (p == picture_usb) a = usb_dot(x, y, step);
+            else if (p == picture_wait) a = y == 5 ? (uint32_t(x) == step ? 63u : 19u) : 0u;
+            else if (p == picture_wrong && u <= 5 && v <= 4) {
+                const bool edge = (u == 5) != (v == 4), sign = !u && y > 2 && y < 8 && y != 6;
+                a = edge || sign ? 63u : 0u;
+                if (a) c = tone::red;
+            } else {
+                const uint32_t k = p == picture_wrong ? uint32_t(picture_firmware) : uint32_t(p);
+                a = picture_dots[(k * 6 + uint32_t(v)) * 30 + uint32_t(u)] & 63u;
+                if (p == picture_wrong) a = a * 39u >> 6;
+            }
+            if (a < rest) a = rest;
+            const Color shade = blend_at(black, c, a * 65u >> 4); // of 256: 63 is 255
+            fill(fb, 7 + x * 8, top + y * 8, 2, 4, shade);
+            fill(fb, 6 + x * 8, top + 1 + y * 8, 4, 2, shade);
         }
-        if (col.list) {
-            draw_list(fb, col, c, x, w, top, rows);
-            if (col.count > used) used = col.count;
-        } else if (c) draw_values(fb, col, f.columns[c - 1], c, x, w, top, rows);
-        x += w + gap;
-    }
-    for (uint32_t i = 0; i != f.line_count && used < rows; ++i) { // a message: a line a row, empty ones take none
-        if (!f.lines[i] || !*f.lines[i]) continue;
-        char text[128];
-        draw_line(fb, top + 18 + int(used++) * frame_row_h, plain(text, sizeof(text), f.lines[i]), tone::fg);
-    }
-    if (note) { // under a full list a line sets it apart
-        if (used >= rows) fill(fb, 0, top + int(rows) * frame_row_h + 3, frame_w, 1, tone::divider);
-        draw_line(fb, note_base, note, tone::accent);
-    } else if (f.foot && *f.foot && top + int(used < rows ? used : rows) * frame_row_h <= 168)
-        font::draw(fb, 8, note_base, plain(said, sizeof(said), f.foot), font::small, tone::dim, black, x1 - 12);
-    // The labels under the screen's m1-m4.
-    for (uint32_t i = 0; i != 4; ++i) {
-        if (f.labels[i] && *f.labels[i]) label_at(fb, i, f.labels[i], f.lit >> i & 1u ? tone::fg : tone::label);
-    }
 }
-
-namespace {
-// The band's title over its fill (filled px from the left), centred at y 100.
-void band_title(uint16_t* fb, const char* title, int filled) {
-    fill(fb, 0, 74, frame_w, 40, tone::band);
-    fill(fb, 0, 74, filled, 40, tone::band_fill);
-    font::draw(fb, (frame_w - font::width(title, font::body)) >> 1, 100, title, font::body, tone::fg, tone::band,
-               x1 - 20);
-}
-// A grey line centred at y in the tiny face (a long one from the left, cut).
-void centred_tiny(uint16_t* fb, int y, const char* line) {
-    char said[128];
-    const char* s = plain(said, sizeof(said), line);
-    const int w = font::width(s, font::tiny);
-    font::draw(fb, w > x1 - 20 ? 10 : (frame_w - w) >> 1, y, s, font::tiny, tone::ro, black, x1 - 20);
+// What to do, then the address: centred together.
+void pair(uint16_t* fb, int y, const char* says, const char* site) {
+    const int w = font::width(says, font::small) + 6, x = (frame_w - w - font::width(site, font::body)) >> 1;
+    font::draw(fb, x, y, says, font::small, tone::grey);
+    font::draw(fb, x + w, y, site, font::body, tone::fg);
 }
 }
 
-void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps) {
-    for (uint32_t i = 0; i != framebuffer_halfwords; ++i) fb[i] = Color(fb[i] >> 3 & 0x18e3u); // the page at an eighth
-    band_title(fb, title, int(scale(uint32_t(frame_w), done, steps)));
-    for (int i = 0; i != 16; ++i) { // the orange x
-        fill(fb, 232 + i, 128 + i, 2, 2, tone::accent);
-        fill(fb, 246 - i, 128 + i, 2, 2, tone::accent);
-    }
-    centred_tiny(fb, 164, sub);
-    fill(fb, 0, 192, frame_w, 24, black);
-    label_at(fb, 3, label, tone::fg);
+void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed) {
+    picture(fb, p, boxed ? 33 : 42, no_step);
+    font::middle(fb, 240, boxed ? 141 : 153, title, font::body, tone::fg);
+    pair(fb, boxed ? 163 : 177, says, site);
 }
 
-void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2, const char* no, const char* yes) {
-    clear(fb, black);
-    band_title(fb, title, 0);
-    centred_tiny(fb, 136, sub);
-    centred_tiny(fb, 152, sub2);
-    label_at(fb, 0, no, tone::fg);
-    label_at(fb, 3, yes, tone::fg);
+void message(uint16_t* fb, Picture p, const char* title, const char* why, const char* next, const char* site,
+             uint32_t step) {
+    const bool more = next && *next;
+    picture(fb, p, more ? 34 : 42, step);
+    font::middle(fb, 240, more ? 143 : 153, title, font::body, tone::fg, black, 464);
+    font::middle(fb, 240, more ? 163 : 174, why, font::small, tone::grey, black, 464);
+    if (site) pair(fb, 185, next, site);
+    else if (more) font::middle(fb, 240, 182, next, font::small, tone::fg, black, 464);
 }
 
 const char* plain(char* out, uint32_t bytes, const char* s) {
@@ -428,62 +428,44 @@ const char* plain(char* out, uint32_t bytes, const char* s) {
     return out;
 }
 
-void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
-                const Chrome* chrome, const char* back) {
-    char head[128];
-    Frame f;
-    blank_frame(f, plain(head, sizeof(head), title), chrome);
-    f.foot = foot;
-    f.lines = lines;
-    f.line_count = count;
-    if (back) f.labels[0] = back;
-    draw_frame(fb, f);
+void draw_message(uint16_t* fb, const char* heading, Picture p, const char* title, const char* why, const char* next,
+                  const Chrome* chrome, const char* back, const char* yes) {
+    page_start(fb);
+    head(fb, heading, 0, false, chrome, false);
+    message(fb, p, title, why, next);
+    label(fb, 0, back);
+    label(fb, 3, yes);
 }
 
 void draw_crash(uint16_t* fb, const char* title, const char* line, const char* const* codes, uint32_t count,
                 const Chrome* chrome) {
-    const char* const lines[1] = {line};
-    draw_lines(fb, title, lines, 1, 0, chrome);
+    page_start(fb);
+    head(fb, title, 0, false, chrome, false);
+    font::draw(fb, 9, 47, line, font::body, tone::fg, black, 462);
     for (uint32_t i = 0; i != count; ++i) // a row left free after the line
-        draw_line(fb, frame_rows_top + 18 + (int(i) + 2) * frame_row_h, codes[i], tone::ro);
+        font::draw(fb, 9, 93 + int(i) * 23, codes[i],
+                   font::width(codes[i], font::body) <= 462 ? font::body : font::small, tone::grey, black, 462);
 }
 
-namespace {
-void moving_dot(uint16_t* fb, uint32_t step) {
-    const uint32_t across = 40; // as the progress screen's rows
-    while (step >= across) step -= across; // (no division: B links no libgcc)
-    for (uint32_t i = 0; i != across; ++i) ui::dot(fb, 23 + int(i) * 11, 110, i == step ? tone::accent : tone::dark);
-}
-}
 void draw_checking(uint16_t* fb, uint32_t step) {
-    const char* const lines[1] = {checking_line};
-    draw_lines(fb, "checking storage", lines, 1, 0, 0);
-    moving_dot(fb, step);
+    page_start(fb);
+    head(fb, "XY Forever", 0, false, 0, false);
+    message(fb, picture_wait, "checking storage", checking_line, 0, 0, step);
 }
 
 void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome) {
-    const char* const lines[1] = {waiting_line};
-    draw_lines(fb, "almost there", lines, 1, 0, chrome);
-    moving_dot(fb, step);
-    label_at(fb, 3, waiting_skip, tone::fg);
+    page_start(fb);
+    head(fb, setup_title, 0, false, chrome, false);
+    message(fb, picture_usb, "almost there", waiting_line, 0, 0, step);
+    label(fb, 3, waiting_skip);
 }
 
-void draw_starting(uint16_t* fb, const char* what, const char* why) {
-    clear(fb, black);
-    logo(fb, (frame_w - 220) >> 1, 70, accent, white); // gfx::logo is 220 px wide
+void draw_starting(uint16_t* fb, const char* what) {
+    page_start(fb);
+    big_logo(fb, 70);
     char line[64];
-    const char* const head = "starting ";
-    uint32_t n = 0;
-    for (; head[n]; ++n) line[n] = head[n];
-    for (; what && *what && n + 1 < sizeof(line); ++what) line[n++] = *what;
-    line[n] = 0;
-    font::draw(fb, (frame_w - font::width(line, font::body)) >> 1, 140, line, font::body, tone::fg, black, x1 - 20);
-    if (why && *why) centred_tiny(fb, 166, why);
-}
-
-void dot(uint16_t* fb, int x, int y, Color c) {
-    fill(fb, x + 1, y, dot_px - 2, 1, c);
-    fill(fb, x, y + 1, dot_px, dot_px - 2, c);
-    fill(fb, x + 1, y + dot_px - 1, dot_px - 2, 1, c);
+    const uint32_t at = add(line, 0, sizeof(line), "starting ", 9);
+    add(line, at, sizeof(line), what, length(what));
+    font::middle(fb, 240, 140, line, font::body, tone::fg, black, 440);
 }
 }}

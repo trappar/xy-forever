@@ -44,7 +44,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
 }
 
 // The chrome every page draws with (pages.hpp): the version, the USB mark, the activity line, the image.
-ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false, 0, nullptr};
+ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false, 0, nullptr, false};
 char bridge_version[32];
 char bridge_activity[64];
 
@@ -61,7 +61,7 @@ std::string progress_title;
 void bind_screens(nb::module_ m) {
     m.def(
         "ui_chrome",
-        [](CStr version, unsigned usb, CStr activity) {
+        [](CStr version, unsigned usb, CStr activity, bool alarm) {
             unsigned i = 0;
             for (; version.p && version.p[i] && i + 1 < sizeof(bridge_version); ++i) bridge_version[i] = version.p[i];
             bridge_version[i] = 0;
@@ -74,8 +74,9 @@ void bind_screens(nb::module_ m) {
             bridge_chrome.hollow = (usb & 4u) != 0;
             bridge_chrome.mtp_hollow = (usb & 8u) != 0;
             bridge_chrome.activity = bridge_activity[0] ? bridge_activity : nullptr;
+            bridge_chrome.alarm = alarm;
         },
-        nb::arg("version"), nb::arg("usb"), nb::arg("activity"));
+        nb::arg("version"), nb::arg("usb"), nb::arg("activity"), nb::arg("alarm") = false);
     // the battery mark (percent < 0: not known; ma: into the battery) and whether the OP-XY powers the computer
     m.def(
         "ui_battery",
@@ -104,6 +105,11 @@ void bind_screens(nb::module_ m) {
         ui::plain(out, sizeof(out), s.p);
         return ui::font::width(out, ui::font::body);
     });
+    m.def("ui_touches", [] { // the texts and shapes that touch another one since the last call
+        const unsigned n = ui::font::touches;
+        ui::font::touches = 0;
+        return n;
+    });
     m.def("ui_cuts", [] {
         const unsigned n = ui::font::cuts;
         ui::font::cuts = 0;
@@ -121,28 +127,24 @@ void bind_screens(nb::module_ m) {
         const crash::Record record = {1, seqstat, retx, rets};
         crash::describe(record, where, text);
         const ui::Chrome still = {
-            bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr};
+            bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr, false};
         crash::draw(Frame(fb), text, "Turn the OP-XY off and on.", &still);
     });
     // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
-    m.def("ui_render_starting",
-          [](nb::handle fb, CStr what, CStr why) { ui::draw_starting(Frame(fb), what, why.p && *why.p ? why.p : 0); });
+    m.def("ui_render_starting", [](nb::handle fb, CStr what) { ui::draw_starting(Frame(fb), what); });
     m.def("ui_render_checking", [](nb::handle fb, unsigned step) { ui::draw_checking(Frame(fb), step); });
     m.def("ui_render_waiting", [](nb::handle fb, unsigned step) { ui::draw_waiting(Frame(fb), step, &bridge_chrome); });
     m.def("ui_render_ask", [](nb::handle fb) {
         namespace st = xyf::settings;
-        ui::draw_ask(Frame(fb), st::ask_title, st::ask_line, "", st::ask_no, st::ask_yes);
+        ui::draw_message(Frame(fb), "USB", ui::picture_usb, st::ask_title, st::ask_line, 0, &bridge_chrome, st::ask_no,
+                         st::ask_yes);
     });
-    m.def("ui_render_lines", [](nb::handle fb, CStr title, CStr a, CStr b, CStr c, CStr foot) {
-        const char* const lines[3] = {a, b, c};
-        ui::draw_lines(Frame(fb), title, lines, 3, foot.p && *foot.p ? foot.p : nullptr, &bridge_chrome);
+    m.def("ui_render_fault", [](nb::handle fb, CStr why, CStr next) {
+        ui::draw_message(Frame(fb), "XY Forever", ui::picture_wrong, "can't start", why, next, 0, 0);
     });
-    // an uninstall's end (key_ui draw_screen): what is so, what to do next, the line every page has (b'': none), m1 back
-    m.def("ui_render_end", [](nb::handle fb, CStr title, CStr end, CStr next, CStr again) {
-        const char* const lines[2] = {end, next};
-        ui::Chrome chrome = bridge_chrome;
-        if (*again.p) chrome.activity = again;
-        ui::draw_lines(Frame(fb), title, lines, 2, nullptr, &chrome, "back");
+    // an uninstall's end (key_ui draw_screen): what is so, why, what to do next
+    m.def("ui_render_end", [](nb::handle fb, CStr title, CStr why, CStr next) {
+        ui::draw_message(Frame(fb), "uninstall", ui::picture_wrong, title, why, next, &bridge_chrome, "back");
     });
     m.def("ui_render_text", [](nb::handle fb, int x, int y, CStr s, int scale) {
         Frame f(fb);
@@ -223,25 +225,47 @@ void bind_flow(nb::module_ m) {
         flow_state.setting_value[settings::row_saver] = uint8_t((power_on * 2 + usb) % settings::saver_modes);
         if (newer) flow_state.settings_note = settings::note_newer;
     });
-    // where the Settings pages are (the section, the selected setting or fact: settings::Row), the settings picked (bits)
+    // Settings' selected row (settings::Row), the settings picked (bits)
     // and the selected one's value.
     m.def("flow_setting", [] {
-        const uint32_t row = menu::settings_row(flow_state);
-        return nb::make_tuple(unsigned(flow_state.settings_section), unsigned(row),
-                              unsigned(flow_state.settings_picked), unsigned(menu::setting_value(flow_state, row)));
+        const uint32_t row = flow_state.settings_selected;
+        return nb::make_tuple(unsigned(row), unsigned(flow_state.settings_picked),
+                              unsigned(menu::setting_value(flow_state, row)));
     });
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // xyf::menu::StorageView
     m.def("flow_packs_wait", [](bool wait) { flow_state.packs_wait = wait; }); // storage is there, the packs unread
-    m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // the wait's blink
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
     // no startup firmware chosen, with a setup saved; the catalog's first n entries only; the disk refusal; the lines a
-    // key's save or refusal leaves on Changes, Mods and Content (as menu_state and the pages set them).
+    // key's save or refusal leaves on Review, Mods and Sound packs (as menu_state and the pages set them).
     m.def("flow_unchosen", [] {
         flow_state.firmware = nullptr;
         flow_state.unchosen = true;
         flow_state.continue_label = "choose a firmware";
     });
     m.def("flow_undo_offer", [](bool offer) { flow_state.undo_offer = offer; });
+    m.def("flow_line", [](bool runs) { flow_state.line_runs = runs; }); // the status line is a running job's
+    m.def("flow_note", [] { return text_or_empty(menu::page_note(flow_state)); });
+    m.def("flow_said", [](CStr status) { // what the status box says
+        char room[open_xy::problem_bytes];
+        return text_or_empty(menu::status_line(flow_state, status, &bridge_chrome, room));
+    });
+    // a library: (id, name, version, kind, flags, KiB) each; the default (~0: none)
+    m.def("flow_library", [](nb::list rows, unsigned startup) {
+        std::memset(&cat, 0, sizeof(cat));
+        for (nb::handle h : rows) {
+            const nb::tuple r = nb::cast<nb::tuple>(h);
+            catalog::Item& item = cat.items[cat.count++];
+            std::strncpy(item.id, nb::cast<nb::bytes>(r[0]).c_str(), sizeof(item.id) - 1);
+            std::strncpy(item.name, nb::cast<nb::bytes>(r[1]).c_str(), sizeof(item.name) - 1);
+            std::strncpy(item.version, nb::cast<nb::bytes>(r[2]).c_str(), sizeof(item.version) - 1);
+            item.kind = uint8_t(nb::cast<unsigned>(r[3]));
+            item.flags = uint8_t(nb::cast<unsigned>(r[4]));
+            item.image_kib = uint16_t(nb::cast<unsigned>(r[5]));
+        }
+        cat.default_index = startup;
+        menu::start(flow_state, &cat);
+    });
+    m.def("flow_marks", [](unsigned marks) { flow_state.home_marks = marks; });
     m.def("flow_library_count", [](unsigned n) { cat.count = n; });
     m.def("flow_refusal", [](CStr why) {
         static std::string text;
@@ -260,9 +284,9 @@ void bind_flow(nb::module_ m) {
         static std::string text;
         flow_state.pack_result = kept(text, result, false);
     });
-    // home's values and dots as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
-    // changes, and the changes count.
-    m.def("flow_home", [](CStr firmware, unsigned marks, unsigned changes) {
+    // home's values as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
+    // changes.
+    m.def("flow_home", [](CStr firmware, unsigned marks) {
         static xyf::catalog::Item item; // the name, then the version after its last space ("" : the default's)
         const char* f = firmware;
         std::string text(f ? f : "");
@@ -276,8 +300,6 @@ void bind_flow(nb::module_ m) {
         item.flags = catalog::flag_usable | (name == "Open-XY" ? catalog::flag_loader : 0);
         flow_state.firmware = text.empty() ? nullptr : &item;
         flow_state.home_marks = marks;
-        flow_state.changes_count = changes;
-        flow_state.pending = changes != 0; // as menu_state has it
     });
     // knob `knob` turned `rows` rows (< 0: back), as key_ui sends it; the last answer.
     m.def("flow_turn", [](unsigned knob, int rows) {
@@ -288,13 +310,13 @@ void bind_flow(nb::module_ m) {
     });
     m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
-    // the Content page as usb_menu_pack_list.cpp leaves it: rows (name, flags: menu::PackFlag), the selected
-    // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and
+    // the Sound packs page as usb_menu_pack_list.cpp leaves it: rows (name, flags: menu::PackFlag, KiB: 0 not
+    // known), the disk figure and the line; then what the keys asked (pack_op) and
     // the selection.
-    m.def("flow_packs", [](nb::list rows, nb::list facts, CStr disk, CStr note) {
-        static std::string names[menu::max_packs], fact_texts[menu::pack_facts_count], disk_text, note_text;
+    m.def("flow_packs", [](nb::list rows, CStr disk, CStr note) {
+        static std::string names[menu::max_packs], disk_text, note_text;
         static const char* name_ptrs[menu::max_packs];
-        static const char* fact_ptrs[menu::pack_facts_count];
+        static uint32_t kib[menu::max_packs];
         static uint8_t flags[menu::max_packs];
         const unsigned count = unsigned(nb::len(rows)) < menu::max_packs ? unsigned(nb::len(rows)) : menu::max_packs;
         for (unsigned i = 0; i != count; ++i) {
@@ -302,16 +324,13 @@ void bind_flow(nb::module_ m) {
             names[i] = nb::cast<nb::bytes>(row[0]).c_str();
             name_ptrs[i] = names[i].c_str();
             flags[i] = uint8_t(nb::cast<unsigned>(row[1]));
-        }
-        for (unsigned i = 0; i != menu::pack_facts_count && i < nb::len(facts); ++i) {
-            fact_texts[i] = nb::cast<nb::bytes>(facts[i]).c_str();
-            fact_ptrs[i] = fact_texts[i].c_str();
+            kib[i] = nb::cast<unsigned>(row[2]);
         }
         disk_text = disk;
         note_text = note;
         flow_state.pack_names = name_ptrs;
         flow_state.pack_flags = flags;
-        flow_state.pack_facts = fact_ptrs;
+        flow_state.pack_kib = kib;
         flow_state.pack_count = count;
         flow_state.disk_text = disk_text.c_str();
         flow_state.pack_note = note_text.empty() ? nullptr : note_text.c_str();
@@ -332,7 +351,6 @@ void bind_flow(nb::module_ m) {
         [](nb::bytes settings, nb::list files, nb::bytes audio, nb::bytes gui, bool held) {
             namespace ox = xyf::open_xy;
             static ox::Table table;
-            static ui::Cell cells[menu::mods_columns * ox::max_files];
             ox::clear(table);
             ox::read_settings(table, settings.c_str(), uint32_t(settings.size()));
             for (nb::handle h : files) {
@@ -352,7 +370,6 @@ void bind_flow(nb::module_ m) {
             table.held = held;
             ox::sort(table);
             flow_state.mods = &table;
-            flow_state.mods_cells = cells;
             flow_state.mods_edited = false;
         },
         nb::arg(), nb::arg(), nb::arg(), nb::arg(), nb::arg("held") = false);
@@ -376,28 +393,24 @@ void bind_flow(nb::module_ m) {
         return nb::make_tuple(unsigned(flow_state.mods_selected), on, bool(flow_state.mods_edited),
                               text_or_empty(flow_state.mods_line));
     });
-    // a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill and the pack's page's row.
+    // a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill.
     m.def("flow_hold_step", [](unsigned ms) { return unsigned(menu::hold_step(flow_state, ms)); });
-    m.def("flow_hold_fill",
-          [] { return nb::make_tuple(unsigned(flow_state.hold_fill), unsigned(flow_state.pack_fact)); });
+    m.def("flow_hold_fill", [] { return unsigned(flow_state.hold_fill); });
     m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
-    // the Changes page as mods_io menu_state leaves it: rows (title, new value, what stays when undone: b''
-    // none), the count home shows; then the selection, the last undo_change's entry and the hold.
-    m.def("flow_changes", [](nb::list rows) {
-        static std::string texts[3][40];
-        static const char* ptrs[3][40];
-        const unsigned count = unsigned(nb::len(rows)) < 40 ? unsigned(nb::len(rows)) : 40;
-        for (unsigned i = 0; i != count; ++i) {
-            nb::tuple row = nb::cast<nb::tuple>(rows[i]);
-            for (unsigned k = 0; k != 3; ++k) {
-                texts[k][i] = nb::cast<nb::bytes>(row[k]).c_str();
-                ptrs[k][i] = k == 2 && texts[k][i].empty() ? nullptr : texts[k][i].c_str();
-            }
+    // Review as mods_io menu_state leaves it: rows (changes::Kind, on, the name), what the last boot started (a catalog
+    // index, or -1); then the selection, the last undo_change's entry and the hold.
+    m.def("flow_changes", [](nb::list rows, int was) {
+        static changes::List list;
+        changes::clear(list);
+        unsigned i = 0;
+        for (nb::handle h : rows) {
+            nb::tuple row = nb::cast<nb::tuple>(h);
+            changes::add(list, uint8_t(nb::cast<unsigned>(row[0])), nb::cast<unsigned>(row[1]) != 0, i++,
+                         nb::cast<nb::bytes>(row[2]).c_str());
         }
-        flow_state.changes_count = flow_state.changes_shown = count;
-        flow_state.change_titles = ptrs[0];
-        flow_state.change_values = ptrs[1];
-        flow_state.change_keeps = ptrs[2];
+        flow_state.changes = &list;
+        flow_state.change_was = was < 0 ? nullptr : &cat.items[was];
+        flow_state.pending = list.count != 0; // as menu_state has it
     });
     m.def("flow_change_state", [] {
         return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
@@ -458,7 +471,7 @@ void bind_flow(nb::module_ m) {
         flow_state.uninstall_os = 0;
         return nb::bytes(text.data(), text.size());
     });
-    // The Firmware page's delete marks and the rows m4 can mark (bits by catalog index), as menu_state sets them; the
+    // The Firmware page's delete marks and the rows m2 can mark (bits by catalog index), as menu_state sets them; the
     // page's line (a refusal's).
     m.def("flow_base_marks", [](unsigned marks, unsigned deletable) {
         flow_state.base_marks = marks;
@@ -492,6 +505,7 @@ void bind_mods(nb::module_ m) {
     // as key_ui: the progress screen has the keys while shown
     m.def("mods_key",
           [](unsigned key, unsigned pressed) { return unsigned(mods::progress_key(run, key, pressed != 0)); });
+    m.def("mods_setup", [](bool setup) { run.setup = setup; }); // the first start's
     m.def("mods_progress_title", [](CStr title) { run.title = kept(progress_title, title); });
     // a boot plan's pack step (mods_save plan_step): step of steps, its done of total, its bar from now
     m.def("mods_plan_step", [](unsigned step, unsigned steps, unsigned done, unsigned total) {

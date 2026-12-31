@@ -1,5 +1,5 @@
 """A full firmware library (16 entries) on the menu: the Firmware page lists every entry (it scrolls), so knob 1
-reaches each row, m4 marks each one (and takes the mark away again), knob 1's push and knob 2 pick the last
+reaches each row, m2 marks each one (and takes the mark away again), knob 1's push and m3 pick the last
 one, and knob 2 on home's firmware row steps through every entry to the last, also in the pass the library is read
 again. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
@@ -25,7 +25,7 @@ from xyf_dev.host import xyf_host
 
 LIBRARY = 16  # library.hpp max_entries: the most the library holds
 KNOB2_BACK, KNOB2_ON = xyf_host.KEYS['knob2-'], xyf_host.KEYS['knob2+']
-KNOB2 = xyf_host.KEYS['click2']  # its push
+M3 = xyf_host.KEYS['m3']
 PRESS_M4 = ['realkey %d %d' % (F.M4, pressed) for pressed in (1, 0)]
 SETTINGS_QUIET_MS = 1000  # settings.hpp quiet_ms
 
@@ -68,12 +68,12 @@ class FullLibrary(I.PackSetup):
         return packs.saved(self.dev)[1]['base']
 
     def row_id(self):
-        """The selected row's entry, as m4 on it says (marked, then the mark taken away; or why it stays)."""
-        self.press(F.M4)
+        """The selected row's entry, as m2 on it says (marked, then the mark taken away; or why it stays)."""
+        self.press(F.M2)
         said = self.logged('firmware: ')
         verb, entry = said.split(' | ')[:2]
         if verb == 'delete':
-            self.press(F.M4)
+            self.press(F.M2)
             self.assertEqual(self.logged('firmware: '), 'keep | ' + entry)
         else:
             self.assertEqual(verb, 'stays', said)
@@ -83,21 +83,19 @@ class FullLibrary(I.PackSetup):
     def test_every_entry_reached_marked_picked_and_stepped_to(self):
         self.seen = {}
         self.assertEqual(len(self.ids), LIBRARY)
-        # the Firmware page: knob 1 reaches every row, m4 marks each
+        # the Firmware page: knob 1 reaches every row, m2 marks each
         self.press(*self.home_row('firmware'), *[F.KNOB1_BACK] * LIBRARY)
         rows = [self.row_id()]
         for _ in range(LIBRARY - 1):
             self.press(F.KNOB1_ON)
             rows.append(self.row_id())
         self.assertEqual(sorted(rows), self.ids)
-        # knob 1 clamped on the last row, its push picks it; knob 2 (turned, then pushed) the one before it, then
-        # the last again
+        # knob 1 clamped on the last row, its push picks it; m3 the one before it, then the last again
         self.press(F.KNOB1_ON, F.KNOB1)
         self.assertEqual(self.startup(), rows[-1])
-        self.press(F.KNOB1_BACK)
-        self.press(KNOB2_ON)
+        self.press(F.KNOB1_BACK, M3)
         self.assertEqual(self.startup(), rows[-2])
-        self.press(F.KNOB1_ON, KNOB2)
+        self.press(F.KNOB1_ON, M3)
         self.assertEqual(self.startup(), rows[-1])
         # home: knob 2 on the firmware row steps back through every entry to the first, then forward to the last
         self.press(F.M1, *self.home_row('firmware')[:-1])
@@ -166,8 +164,8 @@ class FullLibrary(I.PackSetup):
                     self.sim.advance(100)
                     saves.add(inode())
                 self.assertEqual(len(saves) - had, 1)  # one save, however many clicks
-        self.press(*self.home_row('settings'), F.KNOB1_ON, F.KNOB1_ON)
-        self.real('knob 3 2 3')
+        self.press(*self.home_row('settings'), *[F.KNOB1_ON] * 3)
+        self.real('knob 2 2 3')
         self.sim.until(lambda: self.lines('settings: set row '), 'the setting')
         self.assertEqual(self.lines('settings: set row '), ['3 to 3: note='])  # the saver: 1 min to 10 min
         self.assertEqual(self.lines('frame: setting ')[-1], '3 is 3')
@@ -222,16 +220,16 @@ class FullLibrary(I.PackSetup):
     def test_a_setting_turned_in_its_save_keeps_the_clicks(self):
         """Two clicks on a setting while the save of the one before waits for storage: each shows, both are saved."""
         self.seen = {}
-        self.press(*self.home_row('settings'), F.KNOB1_ON, F.KNOB1_ON)
+        self.press(*self.home_row('settings'), *[F.KNOB1_ON] * 3)
         self.sim.settle()
         self.sim.set('hold_clock', 1)
-        self.real('knob 3 2')
+        self.real('knob 2 2')
         self.sim.advance(SETTINGS_QUIET_MS - 100)
         self.assertFalse(self.sim.status()['rw_open'])
         self.sim.set('a_stall_now', 2000)
         self.sim.advance(500)  # the save asks for its write window now
         for _ in range(2):
-            self.real('knob 3 2')
+            self.real('knob 2 2')
             self.sim.advance(60)
         self.assertEqual(self.lines('frame: setting ')[-3:], ['3 is 1', '3 is 2', '3 is 3'])
         self.go_on()
@@ -328,7 +326,8 @@ class FullLibrary(I.PackSetup):
             ('startup, then a click', [['startup 2'], ['back']], 1),
             ('m4 waits for a save, startup', [['click'], ['save'], ['m4'], ['startup 3']], 3),
             ('m4 waits for a save, click', [['click'], ['save'], ['m4'], ['click']], 2),
-            ('startup on another page, back and m4', [['page'], ['startup -4'], ['m1', 'm4']], -4),
+            ('startup on another page, back and m4', [['down'], ['page'], ['startup -4'], ['m1', 'm4'], ['top']], -4),
+            ('startup on another page, m4 there', [['down'], ['page'], ['startup 1'], ['m4'], ['top']], 1),
         ):
             with self.subTest(name):
                 self.steps(at, steps)
@@ -378,7 +377,9 @@ class FullLibrary(I.PackSetup):
                 if word == 'save':
                     self.sim.set('a_slow_ms', 400)
                     self.sim.until(lambda: self.sim.status()['rw_open'], 'the save began')
-                elif word in ('m1', 'm4', 'page'):  # page: the Firmware page, from home's row
+                elif word in ('down', 'top'):  # home's next row, and back
+                    self.real('knob 1 %d' % (2 if word == 'down' else -2))
+                elif word in ('m1', 'm4', 'page'):  # page: the selected row's
                     key = {'m1': F.M1, 'm4': F.M4, 'page': F.KNOB1}[word]
                     self.real(*['realkey %d %d' % (key, pressed) for pressed in (1, 0)])
                 elif word == 'startup':

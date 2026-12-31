@@ -63,7 +63,7 @@ test('why a mod did not load, in plain words; resting, loaded and off ones say n
   });
   expect(why(12, 'damaged')).toBe('The file is damaged.');
   expect(why(21, 'missing-capability:service.x')).toBe('It needs a newer Open-XY.');
-  expect(why(28, 'heap-budget')).toBe('There was not enough memory beside the other mods.');
+  expect(why(28, 'heap-budget')).toBe('The other mods left it too little memory.');
   expect(why(29, 'conflict:b')).toBe("It can't run together with B.");
   expect(why(99, 'new-reason')).toBe("It didn't load.");
   // the other processor's own reason, before "processors disagree"

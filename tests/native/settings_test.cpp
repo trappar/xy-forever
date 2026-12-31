@@ -76,8 +76,7 @@ TEST_CASE("record, page and gate") {
            std::strcmp(option_text(row_usb, usb_mtp_only), "MTP") == 0 &&
            std::strcmp(option_text(row_usb, usb_serial), "serial") == 0));
     CHECK((std::strcmp(option_text(row_confirm, 1), "on") == 0 && *option_text(row_confirm, 2) == 0));
-    CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "files only: no web app or host tools.") == 0 &&
-           !*effect(rows, 0)));
+    CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "A computer can only copy files.") == 0 && !*effect(rows, 0)));
     for (uint32_t r = 0; r != rows; ++r)
         for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));
     // settings.set's setting and value: power_on, usb, confirm, saver, each only with a value it has.
@@ -86,17 +85,8 @@ TEST_CASE("record, page and gate") {
     CHECK((usb_row(0, 2) == rows && usb_row(1, usb_modes) == rows && usb_row(2, 2) == rows &&
            usb_row(3, saver_modes) == rows && usb_row(4, 2) == rows && usb_row(5, 0) == rows &&
            usb_row(0xffffffffu, 0) == rows));
-    // The sections: every setting once, then About's facts, then uninstall.
-    uint32_t seen = 0, all = 0;
-    for (uint32_t s = 0; s != sections; ++s) {
-        CHECK(section_rows(s) != 0);
-        for (uint32_t i = 0; i != section_rows(s); ++i) {
-            seen |= 1u << section_row(s, i);
-            all += 1;
-        }
-    }
-    CHECK((all == infos && seen == (1u << infos) - 1 && section_row(section_about, 0) == info_version &&
-           std::strcmp(row_names[row_confirm], "ask before control") == 0));
+    CHECK((page_rows == 7 && std::strcmp(row_names[row_confirm], "ask before control") == 0 &&
+           std::strcmp(row_names[row_uninstall], "uninstall") == 0));
     Gate g;
     gate_clear(g);
     CHECK(g.state == idle);

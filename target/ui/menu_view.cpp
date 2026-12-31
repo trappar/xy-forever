@@ -5,370 +5,475 @@
 #include "ui/pages.hpp"
 #include "records/settings.hpp"
 #include "records/store.hpp"
+// The menu's pages (docs/guide/menu.md), each drawn whole from the state. One look: a selected row is outlined (knob 1's)
+// or filled (knob 2's), amber is what the next boot changes, red what it deletes or what is wrong.
 namespace xyf { namespace menu {
 namespace {
-const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over USB"; // one wording (firmware or a pack)
-// n as decimal, then tail ("3 on"), into out (no divide).
-const char* count_text(char* out, uint32_t n, const char* tail) {
-    char rev[10];
-    uint32_t len = 0;
-    do {
-        uint32_t q = 0;
-        while (n >= 10) {
-            n -= 10;
-            ++q;
-        }
-        rev[len++] = char('0' + n);
-        n = q;
-    } while (n && len != sizeof(rev));
-    uint32_t at = 0;
-    while (len) out[at++] = rev[--len];
-    while (*tail) out[at++] = *tail++;
-    out[at] = 0;
-    return out;
-}
-const char* storage_detail(uint32_t storage) {
+using gfx::Color;
+namespace tone = ui::tone;
+namespace font = ui::font;
+using font::body;
+using font::small;
+using font::tiny;
+const int step = 23, first_y = 30, row_h = 22; // a list's rows
+struct Text { // a text put together (cut at its room)
+    char text[80];
+    uint32_t n;
+    Text() : n(0) { text[0] = 0; }
+    Text& add(const char* s) {
+        while (s && *s && n + 1 < sizeof(text)) text[n++] = *s++;
+        text[n] = 0;
+        return *this;
+    }
+    Text& add(uint32_t v) { // decimal (no divide)
+        char rev[11];
+        uint32_t at = 10;
+        rev[at] = 0;
+        do {
+            uint32_t q = 0;
+            while (v >= 10) {
+                v -= 10;
+                ++q;
+            }
+            rev[--at] = char('0' + v);
+            v = q;
+        } while (v && at);
+        return add(rev + at);
+    }
+};
+uint32_t change_count(const State& s) { return s.changes ? changes::total(*s.changes) : 0u; }
+
+// ---- the status box --------------------------------------------------------------------------------------------------
+struct Said {
+    const char* text; // 0: no box
+    ui::Says kind;
+};
+const char* storage_text(uint32_t storage) {
     switch (storage) {
-    case storage_starting: return "storage is starting";
-    case storage_checking: return "checking storage, one moment"; // beside the logo: nothing longer fits
-    case storage_repairing: return "repairing storage";
-    case storage_retrying: return "can't open storage, trying again";
-    case storage_unavailable: return "storage unavailable";
-    default: return 0;
+    case storage_starting: return "Starting storage, one moment.";
+    case storage_repairing: return "Repairing storage, one moment.";
+    case storage_retrying: return "Can't open storage, trying again.";
+    default: return "Checking storage, one moment.";
     }
 }
-// A page of two columns into f and c: a list (names) and its values, count rows, selected; its title, what an empty list
-// says, m1 back and no other label, no line (the caller's fields after this). SHIFT held: only the labels of what it
-// does, white (every page).
-__attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Cell* names, const ui::Cell* values,
-                                       uint32_t count, uint32_t selected, const char* title, const char* empty,
-                                       const State& s, const ui::Chrome* chrome) {
-    for (uint32_t i = 0; i != 2; ++i) {
-        c[i].cells = i ? values : names;
-        c[i].count = count;
-        c[i].selected = selected;
-        c[i].list = !i;
+// What is wrong with the selected firmware, pack or mod, then with its page.
+Said page_says(const State& s, char* room) {
+    const Said nothing = {0, ui::says_wrong};
+    if (s.screen == Screen::firmware) {
+        uint32_t rows[max_bases];
+        const uint32_t n = bases(s, rows);
+        if (s.base_selected >= n || base_marked(s, rows[s.base_selected])) return nothing;
+        const bool ready =
+            s.catalog->items[rows[s.base_selected]].flags & (catalog::flag_usable | catalog::flag_content_missing);
+        return {ready ? 0 : "Can't boot this firmware: delete it, then add it again.", ui::says_wrong};
     }
-    ui::blank_frame(f, title, chrome);
-    f.shift = s.shift_held;
-    f.columns = c;
-    f.column_count = 2;
-    f.empty = empty;
-    f.labels[0] = s.shift_held ? "" : "back";
-    f.lit = s.shift_held ? 15u : 8u; // an action's label white, back grey
+    if (s.screen == Screen::content) {
+        if (!s.pack_ready) return {"Reading the sound packs, one moment.", ui::says_busy};
+        if (s.pack_note) return {s.pack_note, ui::says_wrong};
+        const uint8_t f = s.pack_selected < s.pack_count ? s.pack_flags[s.pack_selected] : uint8_t(0);
+        return {(f & pf_unavailable) && !(f & pf_marked) ? pack_unusable : 0, ui::says_wrong};
+    }
+    if (s.screen == Screen::uninstall) {
+        const uint32_t at = s.uninstall_os;
+        if (at < 2) return {"Checking the files to restore, one moment.", ui::says_busy};
+        return {at == 6            ? "Some factory files may not be original." :
+                at == 3 || at == 5 ? "OP-XY 1.2.1's files are missing or damaged." :
+                                     0,
+                ui::says_info};
+    }
+    const open_xy::Table* const t = s.mods;
+    if (s.screen != Screen::mods) return nothing;
+    if (!t) return {"Reading the mods, one moment.", ui::says_busy};
+    const bool held = t->held && t->files;
+    if (const open_xy::Row* const r = selected_mod(s))
+        if (r->problem || !held)
+            if (const char* const why = open_xy::problem(*t, t->list[s.mods_selected], open_xy::unchanged(*t), room))
+                return {why, ui::says_wrong};
+    if (held) return {open_xy::held_line, ui::says_wrong};
+    if (open_xy::fixed(*t)) return {mods_fixed_line(*t), ui::says_wrong};
+    if (t->settings == open_xy::s_damaged) return {"Open-XY's settings are damaged: every mod is off.", ui::says_wrong};
+    return {t->more ? "Too many mod files: some are not shown." : 0, ui::says_info};
 }
-// home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
-// changes, the changes count; m4 boots, SHIFT + m4 applies the changes.
-void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
-    char packs_text[16], mods_text[24], firmware[64];
-    ui::Cell names[main_items], values[main_items]; // (on the stack: assigned one by one, no memset)
+// There is one box, so the nearest goes first: what must not be missed, storage, the answer to a press, what is wrong
+// with the selection, the page, the next boot, then the cable and what a computer is doing.
+Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room) {
+    const bool home = s.screen == Screen::main;
+    const char* const activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
+    if (activity && chrome->alarm) return {activity, ui::says_wrong};
+    if (line && (!*line || (line[0] == ' ' && !line[1]))) line = 0;
+    if (s.storage == storage_unavailable)
+        return {line && home ? line : "Storage not available: turn the OP-XY off and on.", ui::says_wrong};
+    if (storage_waits(s.storage)) return {storage_text(s.storage), ui::says_busy};
+    if (const char* const note = page_note(s)) return {note, informs(note) ? ui::says_info : ui::says_wrong};
+    if (home && line) return {line, s.line_runs ? ui::says_busy : s.passing == line ? ui::says_info : ui::says_wrong};
+    if (home && s.packs_wait) return {storage_text(storage_checking), ui::says_busy};
+    const Said page = page_says(s, room);
+    if (page.text) return page;
+    uint32_t rows[max_bases];
+    if (home || s.screen == Screen::content || s.screen == Screen::changes ||
+        (s.screen == Screen::firmware && bases(s, rows))) {
+        if (home && s.continue_note) return {s.continue_note, ui::says_wrong};
+        if (const char* const why = cannot_boot(s)) return {why, ui::says_wrong};
+    }
+    if (chrome && chrome->power) return {chrome->power, ui::says_wrong};
+    return {activity, ui::says_busy};
+}
+
+// ---- the parts the pages share ---------------------------------------------------------------------------------------
+// m1 back, m2 and m3 as given (0: none), m4 boot; SHIFT held: only what it changes (all: m3's).
+void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const char* three, Color three_c,
+            const char* all = 0) {
+    const bool wait = change_count(s) != 0, cant = cannot_boot(s) || s.undo_offer;
+    const Color boot = cant ? tone::dim : wait ? tone::amber : tone::fg;
+    if (s.shift_held) {
+        ui::label(fb, 2, all);
+        if (applies(s)) ui::label(fb, 3, "apply", cant ? tone::dim : tone::amber);
+        return;
+    }
+    ui::label(fb, 0, "back");
+    ui::label(fb, 1, two, two_c);
+    ui::label(fb, 2, three, three_c);
+    ui::label(fb, 3, "boot", boot);
+}
+// The first of n rows shown when k fit: it moves only as far as the selected one needs, a row from the edge while there
+// are more.
+enum List : uint32_t { list_firmware = 0, list_packs, list_mods, list_filters, list_changes, list_settings, lists };
+uint32_t tops[lists] XYF_DATA = {};
+uint32_t top(List list, uint32_t n, uint32_t selected, uint32_t k) {
+    uint32_t t = tops[list];
+    if (selected + 2 > t + k) t = selected + 2 - k;
+    if (t + 1 > selected) t = selected ? selected - 1 : 0;
+    const uint32_t last = n > k ? n - k : 0;
+    return tops[list] = t < last ? t : last;
+}
+void rail(uint16_t* fb, int x, int y, int h, uint32_t n, uint32_t at, uint32_t k) {
+    if (n <= k) return;
+    int part = int(ui::scale(uint32_t(h), k, n));
+    if (part < 10) part = 10;
+    gfx::fill(fb, x, y, 2, h, tone::line);
+    gfx::fill(fb, x, y + int(ui::scale(uint32_t(h - part), at, n - k)), 2, part, tone::grey);
+}
+int struck(uint16_t* fb, int x, int y, const char* text, int max, Color bg = gfx::black) {
+    const int end = font::draw(fb, x, y, text, body, tone::red, bg, max);
+    gfx::fill(fb, x - 2, y - 6, end - x + 4, 1, tone::red);
+    return end;
+}
+// A row's state (its mark), its name, and a fact at the right (0: none).
+enum Mark : uint32_t { off = 0, on, gone, bad, bad_on };
+struct Row {
+    const char* name;
+    Mark mark;
+    bool changes, pale; // the next boot changes it; its mark in grey
+    const char* side;
+    bool side_changes;
+    Row(const char* n, Mark m, bool c, bool p, const char* s) // (field by field: a brace list would call memset)
+        : name(n), mark(m), changes(c), pale(p), side(s), side_changes(false) {}
+};
+void draw_row(uint16_t* fb, const Row& r, int x, int y, int w, bool selected, bool fills, bool ring) {
+    const Color c = r.mark >= gone ? tone::red :
+                    r.changes      ? tone::amber :
+                                     tone::fg,
+                bg = selected && fills ? tone::fill : gfx::black;
+    if (selected) {
+        if (fills) ui::round(fb, x, y, w, row_h, tone::fill);
+        else ui::outline(fb, x, y, w, row_h, tone::fg);
+    }
+    static const uint8_t shapes[5][2] = {{ui::shape_box, ui::shape_ring},
+                                         {ui::shape_box_on, ui::shape_ring_on},
+                                         {ui::shape_x, ui::shape_x},
+                                         {ui::shape_bad, ui::shape_bad_ring},
+                                         {ui::shape_bad_on, ui::shape_bad_on}};
+    ui::shape(fb, ui::Shape(shapes[r.mark][ring ? 1 : 0]), x + 7, y + 4,
+              c == tone::fg && (r.mark == off || r.pale) ? tone::grey : c);
+    const int side = r.side && *r.side ? font::width(r.side, small) + 12 : 0, room = w - 40 - side;
+    if (r.mark == gone) struck(fb, x + 31, y + 17, r.name, room, bg);
+    else font::draw(fb, x + 31, y + 17, r.name, body, c, bg, room);
+    if (side) font::right(fb, x + w - 9, y + 16, r.side, small, r.side_changes ? tone::amber : tone::grey, bg);
+}
+
+// ---- the pages -------------------------------------------------------------------------------------------------------
+// Home: the logo, the sections with their values, amber where the next boot changes something. Dimmed while storage is
+// not there.
+void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    const bool blank = storage_down(s), locked = blank && s.storage != storage_waiting;
+    ui::home_head(fb, chrome, s.shift_held, locked);
     uint32_t rows[main_items];
-    const uint32_t n = home_rows(s, rows);
-    const bool down = s.storage != storage_unknown && s.storage != storage_ready;
+    const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
     for (uint32_t i = 0; i != n; ++i) {
         const uint32_t row = rows[i];
-        names[i].text = main_label(s, row);
-        names[i].flags = (s.home_marks >> row & 1u ? ui::cell_dot : 0u) |
-                         (down && s.storage != storage_waiting && needs_storage(s, row) ? ui::cell_dim : 0u);
-        names[i].count = 0;
-        values[i].text = "";
-        values[i].flags = 0;
-        values[i].count = 0;
-        if (down) continue;
-        switch (row) {
-        case item_firmware:
-            if (const catalog::Item* f = next_startup(s))
-                values[i].text = firmware_name(firmware, sizeof(firmware), *f);
-            else if (s.unchosen) values[i].text = boot_label(s);
-            break;
-        case item_content:
-            if (s.pack_failed) values[i].text = "can't read";
-            else if (s.pack_ready && s.pack_flags) {
-                uint32_t on = 0;
-                for (uint32_t p = 0; p != s.pack_count; ++p) on += s.pack_flags[p] & pf_on ? 1u : 0u;
-                values[i].text = count_text(packs_text, on, " on");
+        const int y = 46 + int(i) * 30;
+        const bool selected = i == at && !locked;
+        static const uint8_t icons[main_items] = {ui::shape_firmware, ui::shape_packs, ui::shape_mods,
+                                                  ui::shape_settings};
+        if (selected) ui::outline(fb, 3, y, 158, 26, tone::fg);
+        ui::shape(fb, ui::Shape(icons[row]), 11, y + 5, locked ? tone::dim : selected ? tone::fg : tone::grey);
+        font::draw(fb, 37, y + 19, main_label(s, row), body, locked ? tone::dim : tone::fg);
+        if (blank) continue;
+        Color c = s.home_marks >> row & 1u ? tone::amber : selected ? tone::fg : tone::grey;
+        char name[64], fitted[font::text_bytes];
+        Text counted;
+        const char* value = 0;
+        uint32_t of = 0, are_on = 0;
+        if (row == item_firmware) {
+            uint32_t listed[max_bases];
+            if (const catalog::Item* const f = next_startup(s))
+                value = font::fit(fitted, firmware_name(name, sizeof(name), *f), body, 260);
+            else if (s.catalog) {
+                value = bases(s, listed) ? "choose one" : "none yet";
+                c = tone::red;
             }
-            break;
-        case item_mods:
-            if (s.mods && !open_xy::fixed(*s.mods))
-                values[i].text = count_text(mods_text, open_xy::count_on(*s.mods),
-                                            s.mods->held && open_xy::count_on(*s.mods) ? " on, kept off" : " on");
-            break;
-        case item_changes:
-            values[i].flags = ui::cell_count;
-            values[i].count = s.changes_count;
-            break;
-        default: break;
-        }
-    }
-    ui::Column columns[2];
-    ui::Frame f;
-    page_of(f, columns, names, values, n, home_index(s, rows, n), 0, 0, s, chrome); // (title 0: the logo)
-    f.detail = storage_detail(s.packs_wait ? uint32_t(storage_checking) : s.storage);
-    f.detail_bad = s.storage == storage_unavailable;
-    const bool waits = s.packs_wait || storage_waits(s.storage);
-    f.no_marks = waits; // its text alone, at the right edge
-    const int said = f.detail ? ui::font::width(f.detail, ui::font::small) : 0;
-    if (said && ui::detail_right(f) - said < 236) f.shift = false; // no room beside the logo (it ends at 228)
-    const char* note = main_note(s);
-    f.line = s.note ? s.note : status && *status ? status : note;
-    f.labels[0] = "";
-    if (s.shift_held) f.labels[3] = !down && applies(s) ? "apply" : "";
-    else f.labels[3] = down ? "" : s.undo_offer ? "undo" : "boot";
-    ui::draw_frame(fb, f);
-    if (waits) // it blinks one dot (the Dots design's) 8 px left of the header's text
-        ui::dot(fb, ui::detail_right(f) - said - 8 - ui::dot_px, 20,
-                s.wait_phase & 1u ? ui::tone::dim_accent : ui::tone::accent);
-}
-// the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
-// own (every value; the line under them says what the selected one does). About's facts are read-only values.
-void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    ui::Cell sections[settings::sections], names[settings::saver_modes], values[settings::saver_modes]; // (the stack)
-    static_assert(settings::infos - settings::info_version <= settings::saver_modes, "About's rows fit names");
-    const uint32_t section = s.settings_section, row = settings_row(s);
-    char firmware[64];
-    ui::Column columns[3];
-    uint32_t c = 0;
-    ui::Frame f;
-    ui::blank_frame(f, 0, chrome);
-    if (s.screen == Screen::setting) { // the setting's values, the one in effect selected
-        const uint32_t now = setting_value(s, row), count = settings::option_counts[row];
-        for (uint32_t i = 0; i != count; ++i) {
-            names[i].text = settings::option_text(row, i);
-            names[i].flags = 0;
-            names[i].count = 0;
-        }
-        columns[0].cells = names;
-        columns[0].count = now < count ? count : 0; // not known yet: "checking"
-        columns[0].selected = now;
-        columns[0].list = true;
-        c = 1;
-        f.title = settings::row_names[row];
-        f.foot = settings::effect(row, now);
-    } else {
-        if (s.screen == Screen::settings) {
-            for (uint32_t i = 0; i != settings::sections; ++i) {
-                sections[i].text = settings::section_names[i];
-                sections[i].flags = sections[i].count = 0;
+            if (value && selected) ui::round(fb, 171, y, font::width(value, body) + 14, 26, tone::fill);
+        } else if (row == item_content && s.pack_failed) {
+            value = "can't read";
+            c = tone::red;
+        } else if (row == item_content && s.pack_ready && s.pack_flags) {
+            for (uint32_t p = 0; p != s.pack_count; ++p) {
+                of += s.pack_flags[p] & pf_marked ? 0u : 1u;
+                are_on += s.pack_flags[p] & pf_on && !(s.pack_flags[p] & pf_marked) ? 1u : 0u;
             }
-            columns[0].selected = section;
-            columns[0].cells = sections;
-            columns[0].count = settings::sections;
-            columns[0].list = true;
-            c = 1;
-        }
-        // uninstall: a row with nothing beside it
-        const uint32_t n = section == settings::section_uninstall ? 0 : settings::section_rows(section);
-        for (uint32_t i = 0; i != n; ++i) {
-            const uint32_t r = settings::section_row(section, i);
-            names[i].text = settings::row_names[r];
-            names[i].flags = names[i].count = values[i].count = 0;
-            values[i].flags = r < settings::rows ? ui::cell_turnable : 0u;
-            const char* v = r < settings::rows ? settings::option_text(r, setting_value(s, r)) : "";
-            if (r == settings::info_version) v = chrome && chrome->version ? chrome->version : "";
-            else if (r == settings::info_image) {
-                v = chrome && chrome->image ? chrome->image : "";
-                if (v[0] == 'i' && v[5] == ' ') v += 6; // "image f458e3cc": the hash
-            } else if (r == settings::info_firmware) {
-                const catalog::Item* fw = next_startup(s);
-                v = fw ? firmware_name(firmware, sizeof(firmware), *fw) : "none";
+            value = s.pack_count ? "" : "none yet";
+        } else if (row == item_mods && s.mods && !open_xy::fixed(*s.mods)) {
+            of = s.mods->files;
+            are_on = open_xy::count_on(*s.mods);
+            value = of ? "" : "none yet";
+            if (s.mods->held && are_on) {
+                value = "paused";
+                c = tone::red;
             }
-            values[i].text = v;
         }
-        if (n) {
-            columns[c].cells = names;
-            columns[c].count = n;
-            columns[c].selected = s.settings_rows[section];
-            columns[c].list = true;
-            columns[c + 1].cells = values;
-            columns[c + 1].count = n;
-            columns[c + 1].selected = columns[c].selected;
-            columns[c + 1].list = false;
-            c += 2;
-        }
-        f.title = s.screen == Screen::settings ? "settings" : settings::section_names[section];
+        if (!value) continue;
+        if (!*value) value = counted.add(are_on).add(" of ").add(of).add(" on").text;
+        font::draw(fb, 178, y + 19, value, body, c, row == item_firmware && selected ? tone::fill : gfx::black);
     }
-    f.shift = s.shift_held;
-    f.columns = columns;
-    f.column_count = c;
-    f.empty = "checking";
-    f.line = s.settings_note;
-    f.labels[0] = s.shift_held ? "" : "back";
-    ui::draw_frame(fb, f);
-}
-// Holding m4 (hold): the band over the page drawn, its title and "keep holding" under it (what it does is on the
-// page already), m4's label.
-void band(uint16_t* fb, const State& s, const char* title, const char* label) {
-    ui::draw_hold(fb, title, "keep holding", label, s.hold_fill, hold_steps);
-}
-// Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
-// list, only on/off turnable). A pack that can't be turned on is grey and shows "-", why on its page; an orange dot where the next boot
-// changes it; one marked for deletion shows "delete" in accent, m4 then undoes it.
-int content_list_w XYF_DATA = 0; // the Content list's width kept (ui::Frame list_keep)
-void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    ui::Cell names[max_packs], values[max_packs]; // (on the stack: assigned one by one, no memset)
-    static const char* const facts[pack_facts_count + 1] = {"on/off", "size", "version", "by"};
-    const bool page = s.screen == Screen::pack && s.pack_ready && s.pack_selected < s.pack_count;
-    const uint32_t count = page                                     ? pack_facts_count + 1 :
-                           s.pack_ready && s.pack_count < max_packs ? s.pack_count :
-                           s.pack_ready                             ? max_packs :
-                                                                      0;
-    ui::Frame f;
-    const char* why = 0;   // a pack's page: why it can't be turned on
-    bool all = count != 0; // every pack that can be on is: SHIFT + m3 turns them off
-    for (uint32_t i = 0; i != count; ++i) {
-        const uint8_t pf = s.pack_flags[page ? s.pack_selected : i];
-        const bool on = (pf & pf_on) != 0, here = on || !(pf & pf_unavailable), marked = (pf & pf_marked) != 0;
-        if (!on && here && !marked) all = false;
-        names[i].text = page ? facts[i] : s.pack_names[i];
-        names[i].flags = (pf & pf_changes) && (!page || !i) ? ui::cell_dot : 0u;
-        if (!page && !here) names[i].flags |= ui::cell_dim;
-        names[i].count = values[i].count = 0;
-        values[i].text = page && i ? (s.pack_facts ? s.pack_facts[i - 1] : "") :
-                         marked    ? "delete" :
-                         on        ? "on" :
-                         here      ? "off" :
-                                     "-";
-        values[i].flags = page && i ? 0u : marked ? ui::cell_accent : here ? ui::cell_turnable : ui::cell_dim;
-        if (page && !i && !here && !marked) why = pack_unusable;
-    }
-    ui::Column columns[2];
-    page_of(f, columns, names, values, count, page ? s.pack_fact : s.pack_selected,
-            page ? s.pack_names[s.pack_selected] : "content",
-            s.pack_failed ? "" :
-            s.pack_ready  ? "no content packs yet" :
-                            "reading",
-            s, chrome);
-    f.detail = page ? 0 : s.disk_text;
-    f.detail_bad = s.disk_short;
-    // the list keeps its widest width until read again: no jump as file names give way to the packs' names
-    if (!s.pack_ready) content_list_w = 0;
-    f.list_keep = page ? 0 : &content_list_w;
-    f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : why ? why : s.refusal_disk;
-    f.foot = s.pack_ready && !s.pack_failed && !count ? copy_tfw : 0;
-    const bool list = !page && count;
-    f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";
-    f.labels[3] = !s.shift_held && list && pack_deletable(s) ?
-                      (s.pack_flags[s.pack_selected] & pf_marked ? "undo" : "delete") :
-                      "";
-    ui::draw_frame(fb, f);
-}
-// Mods (kind . name . on/off), a kind's own page (name . on/off) and a mod's (its facts as one list, only on/off
-// turnable). A mod that did not load at Open-XY's last start, or whose file is bad, says so in accent in a last column,
-// there only while a mod listed has something to say, and why on its page. A kind has a dot while a mod it lists has one.
-void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    const open_xy::Table* const t = s.mods;
-    const open_xy::Row* const mod = s.screen == Screen::mod ? selected_mod(s) : 0;
-    static const char* const facts[mod_facts] = {"on/off", "kind", "size", "version"};
-    char text[open_xy::problem_bytes], size[16];
-    ui::Cell own[2 * mod_facts], kinds[open_xy::filters];
-    const uint32_t count = mod ? mod_rows(s) : t && s.mods_cells ? t->shown : 0;
-    ui::Cell *const names = mod ? own : static_cast<ui::Cell*>(s.mods_cells), *const values = names + count,
-                    *const wrong = values + count;
-    const bool same = t && open_xy::unchanged(*t), fixed = t && open_xy::fixed(*t);
-    const char* why = 0;
-    bool any_wrong = false;
-    for (uint32_t i = 0; i != count; ++i) {
-        const uint32_t row = t->list[mod ? s.mods_selected : i];
-        const open_xy::Row& r = t->rows[row];
-        const bool on = open_xy::on(r), here = on || !r.problem;
-        const char* const bad = mod && i ? 0 : open_xy::problem(*t, row, same, text);
-        if (mod && !i) why = bad;
-        names[i].text = mod ? facts[i] : r.name;
-        names[i].flags = (!mod || !i) && mod_changes(s, r) ? ui::cell_dot : 0u;
-        if (!mod && !here) names[i].flags |= ui::cell_dim;
-        if (mod && i == 2) packs::size_text(size, packs::kib(r.size)); // the file's, from the folder's listing
-        values[i].text = mod && i ? (i == 1 ? (r.kind[0] ? r.kind : "-") :
-                                     i == 2 ? size :
-                                              r.version) :
-                         on       ? "on" :
-                         here     ? "off" :
-                                    "-";
-        values[i].flags = mod && i ? 0u : !here ? ui::cell_dim : fixed ? 0u : ui::cell_turnable;
-        names[i].count = values[i].count = 0;
-        if (mod) continue;
-        wrong[i].text = !bad ? "" : r.problem != open_xy::p_none ? "bad file" : t->held ? "kept off" : "didn't load";
-        wrong[i].flags = ui::cell_accent;
-        wrong[i].count = 0;
-        any_wrong = any_wrong || bad;
-    }
-    ui::Column columns[1 + mods_columns];
-    ui::Frame f;
-    uint32_t c = 0;
-    if (s.screen == Screen::mods && t && t->files) {
-        for (uint32_t i = 0; i != open_xy::filters; ++i) {
-            kinds[i].text = open_xy::filter_names[i];
-            kinds[i].flags = kinds[i].count = 0;
-        }
-        for (uint32_t i = 0; i != t->files; ++i) {
-            const open_xy::Row& r = t->rows[t->order[i]];
-            if (!mod_changes(s, r)) continue;
-            for (uint32_t k = 0; k != open_xy::filters; ++k)
-                if (open_xy::lists(r, k)) kinds[k].flags = ui::cell_dot;
-        }
-        columns[0].cells = kinds;
-        columns[0].count = open_xy::filters;
-        columns[0].selected = t->filter;
-        columns[0].list = true;
-        c = 1;
-    }
-    page_of(f, columns + c, names, values, count, mod ? s.mod_fact : s.mods_selected,
-            mod                               ? mod->name :
-            s.screen == Screen::mod_kind && t ? open_xy::filter_names[t->filter] :
-                                                "mods",
-            !t                               ? "reading" :
-            !t->files                        ? "no mods yet" :
-            t->filter == open_xy::filter_on  ? "no mods are on" :
-            t->filter == open_xy::filter_off ? "no mods are off" :
-                                               "no mods of this kind",
-            s, chrome);
-    f.columns = columns;
-    f.column_count = c + 2;
-    if (!mod && any_wrong) {
-        ui::Column& last = columns[f.column_count++];
-        last.cells = wrong;
-        last.count = count;
-        last.selected = s.mods_selected;
-        last.list = false;
-    }
+    if (blank) return;
+    const uint32_t count = change_count(s);
+    const bool cant = cannot_boot(s) || s.undo_offer;
     if (s.shift_held) {
-        const AllMods all = mod ? AllMods::none : all_mods(s);
-        f.labels[2] = all == AllMods::on ? "all on" : all == AllMods::off ? "all off" : "";
+        if (applies(s)) ui::label(fb, 3, "apply", cant ? tone::dim : tone::amber);
+        return;
     }
-    f.detail = !mod && t && t->more ? "some files not shown" : 0;
-    f.line = s.mods_line                       ? s.mods_line :
-             s.mods_note                       ? s.mods_note :
-             why                               ? why :
-             !t || mod                         ? 0 :
-             t->held && t->files               ? open_xy::held_line :
-             t->settings == open_xy::s_newer   ? "Open-XY's settings are from a newer version." :
-             t->settings == open_xy::s_unread  ? "Open-XY's settings can't be read." :
-             t->settings == open_xy::s_damaged ? "Open-XY's settings are damaged: every mod is off." :
-                                                 0;
-    f.foot = t && !t->files ? "copy .xymod files to open-xy/modules/ over USB" : 0;
-    ui::draw_frame(fb, f);
+    if (count) ui::label(fb, 0, "review", tone::amber, count);
+    if (s.undo_offer) ui::label(fb, 1, "undo");
+    ui::label(fb, 3, "boot", cant ? tone::dim : count ? tone::amber : tone::fg);
 }
-// Changes (change . its new value, in accent; m4 undoes the selected one).
-void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    const uint32_t most = 40; // changes.hpp max_rows
-    ui::Cell names[most], values[most]; // (on the stack: assigned one by one, no memset)
-    const uint32_t count = s.changes_shown < most ? s.changes_shown : most, at = s.changes_selected;
-    for (uint32_t i = 0; i != count; ++i) {
-        names[i].text = s.change_titles[i];
-        values[i].text = s.change_values[i];
-        names[i].flags = names[i].count = values[i].count = 0;
-        values[i].flags = ui::cell_accent;
+// Firmware: a filled ring at the one the OP-XY starts, the image's size at the right.
+void draw_firmware(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+    uint32_t rows[max_bases];
+    const uint32_t n = bases(s, rows), k = boxed ? 6 : 7;
+    ui::head(fb, "firmware", 0, false, chrome, s.shift_held);
+    if (!n) {
+        ui::empty_page(fb, ui::picture_firmware, "no firmware yet", "Add one on your computer at", ui::website, boxed);
+        return labels(fb, s, 0, 0, 0, 0);
     }
-    const bool undo = at < count && s.change_keeps && s.change_keeps[at];
-    ui::Column columns[2];
-    ui::Frame f;
-    page_of(f, columns, names, values, count, at, "changes", "nothing to change", s, chrome);
-    f.line = s.changes_note;
-    f.foot = !count ? "boot starts the OP-XY at once." : 0;
-    f.labels[3] = undo && !s.shift_held ? "undo" : "";
-    ui::draw_frame(fb, f);
+    const catalog::Item *const next = next_startup(s), *was = 0; // was: what the last boot started, when it is listed
+    for (uint32_t i = 0; i != n; ++i)
+        if (rows[i] == s.catalog->default_index) was = &s.catalog->items[rows[i]];
+    const uint32_t from = top(list_firmware, n, s.base_selected, k);
+    for (uint32_t i = from; i != n && i != from + k; ++i) {
+        const catalog::Item& b = s.catalog->items[rows[i]];
+        const bool install = (b.flags & catalog::flag_pending) != 0;
+        char name[64], size[16];
+        size[0] = 0;
+        if (b.image_kib) packs::size_text(size, b.image_kib);
+        Row r(firmware_name(name, sizeof(name), b),
+              base_marked(s, rows[i])                                             ? gone :
+              !(b.flags & (catalog::flag_usable | catalog::flag_content_missing)) ? bad :
+              &b == next                                                          ? on :
+                                                                                    off,
+              install || (&b == next && was && was != next), false, size);
+        r.side_changes = install && r.mark != gone;
+        if (r.side_changes) r.side = "installs at the next boot";
+        draw_row(fb, r, 3, first_y + int(i - from) * step, 472, i == s.base_selected, false, true);
+    }
+    rail(fb, 477, 31, int(k) * step - 3, n, from, k);
+    const uint32_t entry = rows[s.base_selected < n ? s.base_selected : 0];
+    const catalog::Item& b = s.catalog->items[entry];
+    const bool marked = base_marked(s, entry), kept = !marked && !(s.base_deletable >> entry & 1u);
+    labels(fb, s, marked ? "undo" : "delete",
+           marked ? tone::fg :
+           kept   ? tone::dim :
+                    tone::red,
+           "make startup",
+           marked || &b == next || !(b.flags & (catalog::flag_usable | catalog::flag_content_missing)) ? tone::dim :
+                                                                                                         tone::fg);
 }
-static bool same_id(const char* a, const char* b) {
+// m2 and m3 on the lists of what is on or off.
+void switch_labels(uint16_t* fb, const State& s, bool marked, bool is_on, bool can, bool deletes, const char* all) {
+    labels(fb, s,
+           !deletes ? 0 :
+           marked   ? "undo" :
+                      "delete",
+           marked ? tone::fg : tone::red, is_on ? "turn off" : "turn on", can && !marked ? tone::fg : tone::dim, all);
+}
+// The sound packs: a check where one is on, its size at the right; the disk free after the next boot in the top bar.
+void draw_content(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+    const uint32_t n = s.pack_ready && s.pack_flags ? s.pack_count : 0, k = boxed ? 6 : 7;
+    ui::head(fb, "sound packs", s.disk_text, s.disk_short, chrome, s.shift_held);
+    if (!n) {
+        if (s.pack_ready && !s.pack_failed)
+            ui::empty_page(fb, ui::picture_packs, "no sound packs yet", "Add them on your computer at", ui::website,
+                           boxed);
+        return labels(fb, s, 0, 0, 0, 0);
+    }
+    const uint32_t from = top(list_packs, n, s.pack_selected, k);
+    bool all = true; // every pack that can be on is: SHIFT + m3 turns them off
+    for (uint32_t i = 0; i != n; ++i) {
+        const uint8_t f = s.pack_flags[i];
+        if (!(f & (pf_on | pf_unavailable | pf_marked))) all = false;
+        if (i < from || i >= from + k) continue;
+        char size[16];
+        size[0] = 0;
+        if (s.pack_kib && s.pack_kib[i]) packs::size_text(size, s.pack_kib[i]);
+        const Row r(s.pack_names[i],
+                    f & pf_marked      ? gone :
+                    f & pf_unavailable ? (f & pf_on ? bad_on : bad) :
+                    f & pf_on          ? on :
+                                         off,
+                    (f & pf_changes) != 0, false, size);
+        draw_row(fb, r, 3, first_y + int(i - from) * step, 472, i == s.pack_selected, false, false);
+    }
+    rail(fb, 477, 31, int(k) * step - 3, n, from, k);
+    const uint8_t f = s.pack_flags[s.pack_selected < n ? s.pack_selected : 0];
+    switch_labels(fb, s, (f & pf_marked) != 0, (f & pf_on) != 0, (f & pf_on) || !(f & pf_unavailable), true,
+                  all ? "all off" : "all on");
+}
+// Mods: knob 1's filters, knob 2's list of what the chosen one shows, and the selected mod's facts.
+void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+    const open_xy::Table* const t = s.mods;
+    const uint32_t k = boxed ? 6 : 7;
+    Text detail;
+    if (t && t->files) detail.add(open_xy::count_on(*t)).add(" of ").add(t->files).add(" on");
+    ui::head(fb, "mods", detail.text, false, chrome, s.shift_held);
+    if (!t || !t->files) {
+        if (t) ui::empty_page(fb, ui::picture_mods, "no mods yet", "Install them from", ui::mods_website, boxed);
+        return labels(fb, s, 0, 0, 0, 0);
+    }
+    const int h = int(k) * step - 3;
+    uint32_t from = top(list_filters, open_xy::filters, t->filter, k);
+    for (uint32_t i = from; i != open_xy::filters && i != from + k; ++i) {
+        const int y = first_y + int(i - from) * step;
+        if (i == t->filter) ui::outline(fb, 3, y, 108, row_h, tone::fg);
+        font::draw(fb, 9, y + 17, open_xy::filter_names[i], body, tone::fg);
+    }
+    rail(fb, 114, 31, h, open_xy::filters, from, k);
+    gfx::fill(fb, 307, 31, 2, h, tone::line);
+    const open_xy::Row* const mod = selected_mod(s);
+    if (!mod) {
+        font::draw(fb, 128, 47, "no mods here", body, tone::grey);
+        return labels(fb, s, 0, 0, 0, 0);
+    }
+    const bool same = open_xy::unchanged(*t), loads = loads_mods(next_startup(s), t);
+    from = top(list_mods, t->shown, s.mods_selected, k);
+    for (uint32_t i = from; i != t->shown && i != from + k; ++i) {
+        const open_xy::Row& m = t->rows[t->list[i]];
+        char why[open_xy::problem_bytes];
+        const bool is_on = open_xy::on(m);
+        const bool wrong = m.problem || (!t->held && open_xy::problem(*t, t->list[i], same, why));
+        const Row r(m.name, wrong ? (is_on ? bad_on : bad) : is_on ? on : off, loads && open_xy::edited(m), t->held, 0);
+        draw_row(fb, r, 120, first_y + int(i - from) * step, 182, i == s.mods_selected, true, false);
+    }
+    rail(fb, 307, 31, h, t->shown, from, k);
+    // the third column
+    char size[16];
+    packs::size_text(size, packs::kib(mod->size));
+    Text facts, whole;
+    facts.add(mod->kind);
+    if (open_xy::has_version(*mod)) {
+        if (facts.n) facts.add(" ").add(ui::middle_dot).add(" ");
+        facts.add(mod->version);
+    }
+    whole.add(facts.text);
+    if (whole.n) whole.add(" ").add(ui::middle_dot).add(" ");
+    const bool two = font::width(whole.add(size).text, tiny) > 158;
+    font::draw(fb, 315, 43, two ? facts.text : whole.text, tiny, tone::grey, gfx::black, 158);
+    if (two) font::draw(fb, 315, 57, size, tiny, tone::grey);
+    const AllMods all = all_mods(s);
+    switch_labels(fb, s, false, open_xy::on(*mod), !open_xy::fixed(*t) && (open_xy::on(*mod) || !mod->problem), false,
+                  all == AllMods::on  ? "all on" :
+                  all == AllMods::off ? "all off" :
+                                        0);
+}
+// Review: every change the next boot makes, from what is to what will be.
+void draw_changes(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+    const uint32_t n = s.changes ? s.changes->count : 0, k = boxed ? 5 : 6, total = change_count(s);
+    Text detail;
+    detail.add(total).add(total == 1 ? " change" : " changes");
+    ui::head(fb, "review", detail.text, false, chrome, s.shift_held);
+    const uint32_t from = top(list_changes, n, s.changes_selected, k);
+    for (uint32_t i = from; i < n && i != from + k; ++i) {
+        const changes::Row& c = s.changes->rows[i];
+        const int y = 31 + int(i - from) * 26, base = y + 18, right = 465;
+        if (i == s.changes_selected) ui::outline(fb, 3, y, 472, 24, tone::fg);
+        const bool startup = c.kind == changes::k_startup;
+        ui::shape(fb,
+                  c.kind == changes::k_mod                                 ? ui::shape_mods :
+                  c.kind == changes::k_pack || c.kind == changes::k_delete ? ui::shape_packs :
+                  c.kind == changes::k_setup                               ? ui::shape_settings :
+                                                                             ui::shape_firmware,
+                  12, y + 4, tone::grey);
+        const char* const name = startup ? "startup" : changes::title(c);
+        if (c.kind == changes::k_delete || c.kind == changes::k_base_delete) {
+            struck(fb, 40, base, name, 350);
+            font::right(fb, right, base, "delete", body, tone::red);
+            continue;
+        }
+        if (c.kind == changes::k_setup || c.kind == changes::k_base_import) {
+            font::draw(fb, 40, base, name, body, tone::fg, gfx::black, 350);
+            font::right(fb, right, base, changes::value(c), body, tone::amber);
+            continue;
+        }
+        char was[64];
+        const char* const before = !startup     ? (c.on ? "off" : "on") :
+                                   s.change_was ? firmware_name(was, sizeof(was), *s.change_was) :
+                                                  "none";
+        int x = font::right(fb, right, base, change_value(s, c), body, tone::amber, gfx::black, 175) - 22;
+        ui::shape(fb, ui::shape_arrow, x - 1, base - 11, tone::grey);
+        x = font::right(fb, x - 8, base, before, body, tone::grey, gfx::black, 130);
+        font::draw(fb, 40, base, name, body, tone::fg, gfx::black, x - 52);
+    }
+    rail(fb, 477, 31, int(k) * 26 - 3, n, from, k);
+    const bool fixed = s.changes_selected < n && !changes::keep(s.changes->rows[s.changes_selected]);
+    labels(fb, s, n ? "undo" : 0, fixed ? tone::dim : tone::fg, n ? "undo all" : 0, tone::fg);
+}
+// Settings: knob 1's rows, knob 2's value beside them; the line at the bottom says what the selected value does.
+void draw_settings(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+    namespace st = settings;
+    ui::head(fb, "settings", 0, false, chrome, s.shift_held);
+    const uint32_t at = s.settings_selected, k = boxed ? 6 : 7, from = top(list_settings, st::page_rows, at, k);
+    for (uint32_t i = from; i != st::page_rows && i != from + k; ++i) {
+        const int y = first_y + int(i - from) * step;
+        const bool selected = i == at;
+        if (selected) ui::outline(fb, 3, y, 166, row_h, tone::fg);
+        const int end =
+            font::draw(fb, 9, y + 17, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
+        if (i >= st::rows) {
+            ui::shape(fb, ui::shape_chevron, end + 8, y + 6, selected ? tone::fg : tone::grey);
+            continue;
+        }
+        const char* const value = st::option_text(i, setting_value(s, i));
+        if (selected) ui::round(fb, 176, y, font::width(value, body) + 14, row_h, tone::fill);
+        font::draw(fb, 183, y + 17, value, body, selected ? tone::fg : tone::grey, selected ? tone::fill : gfx::black);
+    }
+    rail(fb, 477, 31, int(k) * step - 3, st::page_rows, from, k);
+    const uint32_t value = setting_value(s, at);
+    if (!boxed) font::draw(fb, 183, 186, st::effect(at, value), small, tone::grey, gfx::black, 290); // beside uninstall
+    labels(fb, s, 0, 0,
+           at >= st::rows     ? "open" :
+           !st::is_switch(at) ? "change" :
+           value              ? "turn off" :
+                                "turn on",
+           tone::fg);
+}
+void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    ui::head(fb, "about", 0, false, chrome, s.shift_held);
+    ui::big_logo(fb, 62);
+    Text version;
+    if (chrome && chrome->version) version.add("version ").add(chrome->version + (chrome->version[0] == 'v' ? 1 : 0));
+    font::middle(fb, 240, 134, version.text, body, tone::fg);
+    if (chrome && chrome->image) font::middle(fb, 240, 157, chrome->image, small, tone::grey);
+    labels(fb, s, 0, 0, 0, 0);
+}
+bool same_id(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;
     return *a == *b;
 }
@@ -390,126 +495,74 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "the OS before XY Forever";
     return previous && !stock ? firmware_name(out, bytes, *previous) : "OP-XY 1.2.1";
 }
-// the Uninstall page (Settings' last row): what it does, as facts (what it restores once); holding m4 the
-// band, "uninstall XY Forever?". The line: why it did not start. Until the OS is known, the
-// facts are a full restore's, the usual one. When it can't uninstall: only what is wrong and what to do.
+// Uninstall: what stays and what goes, and the OS it goes back to; m2 held uninstalls. When it can't: only what is
+// wrong and what to do. Until the OS is known, a full restore's lists, the usual ones.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    char os[48];
-    const char* lines[2];
-    const char* restores = restores_text(os, sizeof(os), s);
     const uint32_t at = s.uninstall_os;
+    if (at == 4 || at == 7 || at == 8) {
+        ui::head(fb, "uninstall", 0, false, chrome, s.shift_held);
+        if (at != 7)
+            ui::message(fb, ui::picture_wrong, "can't uninstall yet",
+                        at == 8 ? "OP-XY 1.2.1's factory files are missing." : "There is no OS to restore.",
+                        at == 8 ? "Add its .tfw at" : "Add OP-XY 1.2.1's .tfw at", ui::website);
+        else
+            ui::message(fb, ui::picture_wrong, "can't uninstall yet",
+                        s.uninstall_why ? s.uninstall_why : "Can't check the files to restore.",
+                        s.uninstall_why ? s.uninstall_next : "Open this page again to check again.");
+        ui::label(fb, 0, "back");
+        return;
+    }
+    char os[48];
+    Text detail;
+    if (at != 1) detail.add("back to ").add(restores_text(os, sizeof(os), s));
+    ui::head(fb, "uninstall", detail.text, false, chrome, s.shift_held);
     const bool full = at <= 2, other = at == 3 || at == 5;
-    const bool stuck = at == 4 || at == 7 || at == 8, failed = at == 7;
-    const char* const facts[6][2] = {{"restores", restores},
-                                     {"", at == 6 ? "some factory files may not be original" :
-                                          other   ? "OP-XY 1.2.1 files missing or damaged" :
-                                                    nullptr},
-                                     {"keeps", "projects, active packs"},
-                                     {"removes", "XY Forever, other firmware"},
-                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : "parked workspaces"},
-                                     {"", full ? "dev menu, disabled packs" : "disabled packs"}};
-    ui::Cell names[6], values[6];
-    uint32_t count = 0;
-    if (stuck) {
-        const char* const why = at == 8         ? "OP-XY 1.2.1's factory files are missing." :
-                                at == 4         ? "There is no OS to restore." :
-                                s.uninstall_why ? s.uninstall_why :
-                                                  "Can't check the files to restore.";
-        const char* const next = !failed         ? "Add OP-XY 1.2.1's .tfw on the website." :
-                                 s.uninstall_why ? s.uninstall_next :
-                                                   "Open this page again to check again.";
-        lines[0] = why;
-        lines[1] = next; // (0: nothing)
+    const char* const keeps[2] = {"projects", "packs that are on"};
+    const char* const loses[5] = {"XY Forever", "other firmware", other ? "parked workspaces" : "mods",
+                                  "packs that are off",
+                                  full  ? "OS logs, dev menu" :
+                                  other ? 0 :
+                                          "OS logs"};
+    font::draw(fb, 9, 47, "you keep", small, tone::grey);
+    font::draw(fb, 249, 47, "you lose", small, tone::grey);
+    for (int i = 0; i != 5; ++i) {
+        const int y = 70 + i * step;
+        if (i < 2) {
+            ui::shape(fb, ui::shape_check, 9, y - 13, tone::fg);
+            font::draw(fb, 33, y, keeps[i], body, tone::fg);
+        }
+        if (!loses[i]) continue;
+        ui::shape(fb, ui::shape_x, 249, y - 13, tone::red);
+        font::draw(fb, 273, y, loses[i], body, tone::fg);
     }
-    for (const auto& fact : facts) {
-        if (stuck || !fact[1]) continue;
-        names[count].text = fact[0];
-        values[count].text = fact[1];
-        names[count].flags = values[count].flags = names[count].count = values[count].count = 0;
-        ++count;
-    }
-    ui::Column columns[2];
-    ui::Frame f;
-    page_of(f, columns, names, values, count, count, "uninstall", "", s, chrome); // (no row selected)
-    f.line = s.settings_note;
-    if (stuck) {
-        f.column_count = 0;
-        f.lines = lines;
-        f.line_count = 2;
-    }
-    f.foot = failed            ? 0 :
-             stuck             ? "website: device, uninstall, choose firmware file" :
-             s.can_uninstall() ? (s.shift_held ? 0 : "hold m4 to uninstall") :
-                                 "checking files...";
-    if (s.can_uninstall() && !s.shift_held) f.labels[3] = "uninstall";
-    ui::draw_frame(fb, f);
-    if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");
-}
-// Firmware: each base by name, its status beside it: a check mark on the one the OP-XY starts (the website's radio),
-// "delete" on a row marked for deletion, "install" on one waiting for its import (both accent), "can't boot" on one that
-// can't (dimmed); an orange dot where the next boot changes it, a startup firmware picked since the last boot too. The
-// line: why m4 or a pick did nothing. The header: the selected one's image size, when it is known.
-char firmware_texts[max_bases][40] XYF_DATA = {}; // the rows' names (a whole library's: kept off the stack)
-void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    ui::Cell names[max_bases], values[max_bases];
-    uint32_t rows[max_bases];
-    const uint32_t n = bases(s, rows);
-    const catalog::Item *next = next_startup(s), *was = 0; // was: what the last boot started, when it is listed
-    for (uint32_t i = 0; i != n; ++i)
-        if (rows[i] == s.catalog->default_index) was = &s.catalog->items[rows[i]];
-    for (uint32_t i = 0; i != n; ++i) {
-        const catalog::Item& b = s.catalog->items[rows[i]];
-        // ready as mods_io's base_entry(): an official image whose content a mod set replaced boots too
-        const bool ready = b.flags & (catalog::flag_usable | catalog::flag_content_missing),
-                   marked = s.base_marks >> rows[i] & 1u, // the next boot deletes it
-            install = (b.flags & catalog::flag_pending) != 0, picked = &b == next && was && was != next;
-        names[i].count = values[i].count = 0;
-        names[i].text = firmware_name(firmware_texts[i], sizeof(firmware_texts[i]), b);
-        names[i].flags = (ready ? 0u : ui::cell_dim) | (marked || install || picked ? ui::cell_dot : 0u);
-        values[i].text = marked     ? "delete" :
-                         !ready     ? "can't boot" :
-                         &b == next ? ui::check_mark :
-                         install    ? "install" :
-                                      "";
-        values[i].flags = marked                ? ui::cell_accent :
-                          !ready                ? ui::cell_dim :
-                          install && &b != next ? ui::cell_accent :
-                                                  0u;
-    }
-    char size[16];
-    ui::Column columns[2];
-    ui::Frame f;
-    page_of(f, columns, names, values, n, s.base_selected, "firmware", "no firmware yet", s, chrome);
-    f.line = s.base_note;
-    if (!n) f.foot = copy_tfw;
-    const uint32_t at = s.base_selected < n ? rows[s.base_selected] : 32u;
-    if (at != 32u && s.catalog->items[at].image_kib) {
-        packs::size_text(size, s.catalog->items[at].image_kib);
-        f.detail = size;
-    }
-    f.labels[3] = at == 32u || s.shift_held   ? "" :
-                  s.base_marks >> at & 1u     ? "undo" :
-                  s.base_deletable >> at & 1u ? "delete" :
-                                                "";
-    ui::draw_frame(fb, f);
+    if (s.hold) ui::hold_bar(fb, "uninstall XY Forever? keep holding", s.hold_fill, hold_steps);
+    if (!s.shift_held) ui::label(fb, 0, "back");
+    if (s.can_uninstall() && !s.shift_held) ui::label(fb, 1, "uninstall", tone::red);
 }
 }
 
 const char* uninstall_restores(char* out, uint32_t bytes, const State& s) { return restores_text(out, bytes, s); }
+const char* status_line(const State& s, const char* status, const ui::Chrome* chrome, char* room) {
+    return said(s, status, chrome, room).text;
+}
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
+    char room[open_xy::problem_bytes];
+    const Said now = said(s, status, chrome, room);
+    const uint32_t check = s.uninstall_os;
+    const bool alarm = chrome && chrome->alarm && chrome->activity,
+               boxed = now.text && !s.hold &&
+                       (alarm || s.screen != Screen::uninstall || (check != 4 && check != 7 && check != 8));
+    ui::page_start(fb);
     switch (s.screen) {
-    case Screen::main: draw_home(fb, s, status, chrome); return;
-    case Screen::settings:
-    case Screen::section:
-    case Screen::setting: draw_settings(fb, s, chrome); return;
-    case Screen::uninstall: draw_uninstall(fb, s, chrome); return;
-    case Screen::pack:
-    case Screen::content: draw_content(fb, s, chrome); return;
-    case Screen::mods:
-    case Screen::mod_kind:
-    case Screen::mod: draw_mods(fb, s, chrome); return;
-    case Screen::changes: draw_changes(fb, s, chrome); return;
-    case Screen::firmware: draw_firmware(fb, s, chrome); return;
+    case Screen::main: draw_home(fb, s, chrome); break;
+    case Screen::settings: draw_settings(fb, s, boxed, chrome); break;
+    case Screen::about: draw_about(fb, s, chrome); break;
+    case Screen::uninstall: draw_uninstall(fb, s, chrome); break;
+    case Screen::content: draw_content(fb, s, boxed, chrome); break;
+    case Screen::mods: draw_mods(fb, s, boxed, chrome); break;
+    case Screen::changes: draw_changes(fb, s, boxed, chrome); break;
+    case Screen::firmware: draw_firmware(fb, s, boxed, chrome); break;
     }
+    if (boxed) ui::notice(fb, now.text, now.kind);
 }
 }}

@@ -224,7 +224,7 @@ static U32 pack_import_refs(PackImportJob& j) {
 #include "menu/usb_menu_tfw_plan.ipp"
 
 // A pack's records written in folder: its list, then the record (sha: its sha256; source: its .tfw, 0: none; bytes, for
-// the Content page's disk figure; files, the count turning it on, off or deleting it shows).
+// the Sound packs page's disk figure; files, the count turning it on, off or deleting it shows).
 U32 pack_records_write(const char* folder, const uint8_t* list, U32 list_bytes, const uint8_t* sha, const char* source,
                        U32 bytes, U32 files) {
     char path[file_engine::max_path], record[192 + 2 * file_client::max_name], hex[65];

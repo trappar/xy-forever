@@ -13,7 +13,7 @@ import test_simulator as T
 from xy_forever import usb_proto as P
 
 ORANGE, GREEN, RED = 0x965300, 0x00C800, 0xC80000
-WARNING = 'powering your computer: replug USB'
+WARNING = 'The OP-XY is charging your computer: replug USB.'
 
 
 @unittest.skipIf(T.UNAVAILABLE, T.UNAVAILABLE)

@@ -161,7 +161,7 @@ class Parts(held.Held):
         self.menu_again(startup_ready=True)
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
         self.written('opxy-126')
-        why = 'OP-XY 1.2.6 has a bad or missing file: add its .tfw again.'
+        why = 'OP-XY 1.2.6 is incomplete: add its .tfw again.'
         path = 'samples/even.wav'  # one with an official mark: nothing else reads it
         new = self.wanted[path]
         for damage in bytes(len(new)), None:  # of the right size: only its bytes tell

@@ -221,7 +221,7 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         self.until(lambda: self.report().get('state') == 0, 'the menu')
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
         self.imported(tfw_left)
-        done = [line for line in menu_log.live(self.dev)[3] if ' plan: done | Importing a content pack | ' in line]
+        done = [line for line in menu_log.live(self.dev)[3] if ' plan: done | Importing a sound pack | ' in line]
         return int(done[-1].rsplit(' | ', 1)[1]) if done else 0  # the members this run extracted
 
     def imported(self, tfw_left=False):
@@ -282,10 +282,10 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         self.until(lambda: 'a.tfw' in (self.saved()[0] or '').split(','), 'a.tfw saved on')
         stopped_at = self.stop_in_the_extraction()
         self.assertTrue((self.root / 'content/dlc/first').exists())
-        self.assertEqual(self.steps(), ['1/3 | Importing first', '2/3 | Importing a content pack'])
+        self.assertEqual(self.steps(), ['1/3 | Importing first', '2/3 | Importing a sound pack'])
         self.power_play()
         self.assertIn(self.goes_on(), (MEMBERS + 1 - stopped_at, MEMBERS + 2 - stopped_at))
-        self.assertEqual(self.steps(), ['1/2 | Importing a content pack', '2/2 | Saving settings'])
+        self.assertEqual(self.steps(), ['1/2 | Importing a sound pack', '2/2 | Saving settings'])
         self.assertEqual(sorted(self.saved()[0].split(',')), ['first', 'fixture'])
 
     def steps(self):
@@ -325,7 +325,7 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         self.sim.set('link_fault_kind', 1)
         self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)
         reason = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'failed')['reason']
-        self.assertEqual(reason, 'Importing a content pack failed: storage error.')
+        self.assertEqual(reason, 'Importing a sound pack failed: storage error.')
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
         blobs = list((self.root / 'xy-forever/blobs').iterdir())
         self.assertGreater(len(blobs), BLOB_RENAMES // 2)

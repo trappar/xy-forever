@@ -902,7 +902,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     const first = [file('dust.xymod', dust), file('halo.xymod', halo)]; // over USB, so the OP-XY reads them too
     await mods.getByTestId('drop-zone').locator('input[type=file]').setInputFiles(first);
     const row = (id: string) => mods.locator(`[data-mod=${id}]`);
-    await expect(row('dust')).toContainText('Dustv1.2There was not enough memory beside the other mods.', {
+    await expect(row('dust')).toContainText('Dustv1.2The other mods left it too little memory.', {
       timeout: 20_000,
     });
     await expect(row('dust')).toContainText('effect');

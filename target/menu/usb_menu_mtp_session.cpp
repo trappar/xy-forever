@@ -14,7 +14,7 @@ namespace usb_service {
 // cancel, the open files closed one per pass, A's window closed) or the boot's end. Each pass runs responder
 // steps for at most mtp_slice_ms (one file request each). Only an operation in flight holds the file client
 // (mtp_busy): serial file commands, jobs and the menu's writes answer busy meanwhile, never wait; the reverse,
-// an MTP operation that needs the files while a job, a window close, a serial upload or the Content page's change on
+// an MTP operation that needs the files while a job, a window close, a serial upload or the Sound packs page's change on
 // A (content_holds) runs, waits for them up to mtp_hold_ms (a pack's peek, A's window settling: a client's copy never
 // fails on them), then answers Device_Busy (mtp_prepare). An operation without USB progress for mtp_stall_ms is
 // cancelled (the responder closes its file and removes a partial upload). A's write window: opened by the first change, kept while operations run, closed

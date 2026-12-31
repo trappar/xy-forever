@@ -24,10 +24,9 @@ const char* const starting_gui_path = "/yaffs2/open-xy/logs/starting-gui.json";
 const char* const crash_path = "/yaffs2/open-xy/crash.json";
 const char note_failed[] = "Can't save the change.";
 const char note_many[] = "Too many mods on: turn others off first.";
-// The memory (cold_layout.hpp): the table, the page's cells, the switches' text, then one text: a file as read, or for a
+// The memory (cold_layout.hpp): the table, the switches' text, then one text: a file as read, or for a
 // save settings.json as it is in the first half and as it will be in the second.
-const U32 cells_at = (sizeof(ox::Table) + 63u) & ~63u;
-const U32 switches_at = (cells_at + xmenu::mods_columns * ox::max_files * U32(sizeof(xyf::ui::Cell)) + 63u) & ~63u;
+const U32 switches_at = (sizeof(ox::Table) + 63u) & ~63u;
 const U32 text_at = (switches_at + ox::switches_bytes + 63u) & ~63u;
 const U32 text_bytes = XYF_MODS_LIST_END - XYF_MODS_LIST_BEGIN - text_at, half = (text_bytes / 2) & ~63u;
 static_assert(half > ox::max_settings + 1024, "room for settings.json and one more entry");
@@ -113,9 +112,6 @@ void publish(xmenu::State& s) {
     U32 at = 0;
     while (at != t.shown && t.list[at] != was) ++at;
     s.mods_selected = at != t.shown ? at : 0;
-    if (at == t.shown && s.screen == xmenu::Screen::mod) s.screen = s.mods_back; // its file is gone, or of another kind
-    if (!t.files && s.screen == xmenu::Screen::mod_kind) s.screen = xmenu::Screen::mods;
-    s.mod_fact = 0; // (its version row may be gone)
     page.ready = 1;
     menu_log_event("mods: read");
 #if defined(XYF_SIM)
@@ -277,7 +273,6 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
         changed = changed || page.stage == rd_done;
     }
     s.mods = page.ready ? &table() : 0;
-    s.mods_cells = XYF_PTR(void*, XYF_MODS_LIST_BEGIN + cells_at);
     return changed;
 }
 const ox::Table* open_xy_mods() { return page.ready ? &table() : 0; }

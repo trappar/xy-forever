@@ -47,7 +47,8 @@ uint32_t sum(uint32_t h, const char* t) {
     for (uint32_t i = 0; t && t[i] && i != 96; ++i) h = (h ^ uint8_t(t[i])) * 16777619u;
     return (h ^ 0xffu) * 16777619u;
 }
-void step_text(char* out, uint32_t bytes, uint32_t now, uint32_t steps) { // "step n of N" (one step: "")
+// "step n of N" (one step: ""), and what it does.
+void step_text(char* out, uint32_t bytes, uint32_t now, uint32_t steps, const char* what) {
     char* at = out;
     const char* end = out + bytes - 1;
     if (steps > 1 && now) {
@@ -55,23 +56,32 @@ void step_text(char* out, uint32_t bytes, uint32_t now, uint32_t steps) { // "st
         put_number(at, end, now);
         put(at, end, " of ");
         put_number(at, end, steps);
+        char said[48];
+        if (what) {
+            put(at, end, ": ");
+            put(at, end, ui::plain(said, sizeof(said), what));
+        }
     }
     *at = 0;
 }
 struct Texts {
-    char title[48], step[24], count[32];
+    char title[48], step[80], count[32];
     const char* line; // the note between the step and the count
     bool stop;
 };
 void texts(const Progress& p, Texts& x) {
     // what runs: the plan's step, else the sequence
-    ui::plain(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
-    step_text(x.step, sizeof(x.step), p.plan_now, p.plan_steps);
+    ui::plain(x.title, sizeof(x.title),
+              p.setup ? ui::setup_title :
+              p.title ? p.title :
+              p.head  ? p.head :
+                        "applying changes");
+    step_text(x.step, sizeof(x.step), p.plan_now, p.plan_steps, p.setup ? p.title : 0);
     count_text(p, x.count, sizeof(x.count));
     // STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the
     // end, the plan finishes first (stop_later's note)
     x.line = p.note[0] ? p.note : p.cancel ? "stopping" : 0;
-    x.stop = !p.cancel && !p.fixed;
+    x.stop = !p.cancel && !p.fixed && !p.setup;
 }
 // Dot i of the grid (row by row, 40 across), round (6 x 6 px, its corners cut), in c.
 void draw_dot(uint16_t* fb, uint32_t i, Color c) {
@@ -81,7 +91,7 @@ void draw_dot(uint16_t* fb, uint32_t i, Color c) {
 }
 // Dot i's colour with the plan's position at at (0..dots) and the blink's phase.
 Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
-    return i < at ? ui::tone::fg : i > at ? ui::tone::dark : blink ? ui::tone::dim_accent : ui::tone::accent;
+    return i < at ? ui::tone::fg : i > at ? ui::tone::unlit : blink ? ui::tone::dim_amber : ui::tone::amber;
 }
 }
 
@@ -100,27 +110,19 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
     if (f.drawn && f.job == p.job && f.title == head && f.done == at && f.blink == blink && f.step == detail)
         return false;
     if (!f.drawn || f.job != p.job || f.title != head) {
-        // the frame draws the marks; the activity stands under the dots when there is no note, so not in its bottom line
-        ui::Chrome marks;
-        if (chrome) {
-            marks = *chrome;
-            marks.activity = marks.power = 0;
-        }
-        ui::Frame frame;
-        ui::blank_frame(frame, x.title, chrome ? &marks : 0);
-        if (x.stop) frame.labels[0] = "stop";
-        frame.lit = 1;
-        ui::draw_frame(fb, frame);
-        fill(fb, 0, 26, width, 1, black); // (no divider)
+        ui::page_start(fb);
+        ui::head(fb, x.title, 0, false, chrome, false);
+        fill(fb, 0, 27, width, 1, black); // (no divider)
+        if (x.stop) ui::label(fb, 0, "stop");
         for (uint32_t i = 0; i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
-        int left = ui::font::draw(fb, line_x, count_y, x.step, ui::font::small, ui::tone::label, black);
+        int left = ui::font::draw(fb, line_x, count_y, x.step, ui::font::small, ui::tone::grey, black);
         if (left != line_x) left += line_gap;
         if (const char* line = x.line ? x.line : activity) { // a long one from the step on, cut before the count
             char said[80];
             ui::plain(said, sizeof(said), line);
             const int w = ui::font::width(said, ui::font::small), centred = (dots_x + right_x - w) >> 1;
             if (centred >= left && centred + w <= count_x) left = centred;
-            ui::font::draw(fb, left, count_y, said, ui::font::small, ui::tone::accent, black, count_x - left);
+            ui::font::draw(fb, left, count_y, said, ui::font::small, ui::tone::fg, black, count_x - left);
         }
         f.drawn = 1;
         f.job = p.job;
@@ -148,7 +150,7 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
         x.count[split] = 0;
         const int end = ui::font::draw(fb, right_x - w, count_y, x.count, ui::font::small, ui::tone::fg, black);
         x.count[split] = rest;
-        ui::font::draw(fb, end, count_y, x.count + split, ui::font::small, ui::tone::label, black);
+        ui::font::draw(fb, end, count_y, x.count + split, ui::font::small, ui::tone::grey, black);
         f.step = detail;
     }
     return true;

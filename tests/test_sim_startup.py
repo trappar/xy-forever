@@ -123,26 +123,25 @@ class Startup(I.PackSetup):
         self.sim.settle()  # home shows the plan's end: m4 on the row from before it boots nothing and says nothing
         ended = lambda: self.lines('menu: plan ended, the menu stays: ')
         before = len(ended())
+        refused = lambda: self.lines('menu: line: Choose a startup firmware.')
         self.press(F.M4)
-        self.until(lambda: len(ended()) > before, 'm4 with no startup firmware', 100)
-        self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
+        self.until(refused, 'm4 with no startup firmware', 100)
+        self.assertEqual(len(ended()), before)
         # a plain power-on opens the menu and says why
         before = len(ended())
         self.dev.t.close()
         self.sim.control('power plain')
         self.sim.wait_listening(30.0)
         self.until(lambda: len(ended()) > before, 'the plain power-on', 100)
-        self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
+        self.assertEqual(ended()[-1], 'Choose a startup firmware.')
         # a later start, nothing left to apply: home's row asks for one, m4 boots nothing, knob 2 picks there
         # workspaces off: else m4 has the workspace to swap first
         (self.root / 'xy-forever/settings.json').write_bytes(sim.settings_text(confirm=False, workspaces=False))
         self.menu_again()
         row = lambda: self.lines('menu: home row: ')[-1].split(';')[0]
         self.assertEqual(row(), 'choose a firmware pending=0')
-        before = len(ended())
         self.press(F.M4)
-        self.until(lambda: len(ended()) > before, 'm4 with nothing to apply', 100)
-        self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
+        self.until(refused, 'm4 with nothing to apply', 100)
         self.press(xyf_host.KEYS['knob2+'])
         self.written(STOCK)
 

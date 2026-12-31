@@ -811,7 +811,7 @@ const char* problem(const Table& t, uint32_t i, bool same, char* out) {
     case 24: return "It was skipped after a crash.";
     case no_mods: return "Open-XY started without mods.";
     case no_numbers: return "Open-XY had no number for it.";
-    case 28: return "There was not enough memory beside the other mods.";
+    case 28: return "The other mods left it too little memory.";
     case 29: {
         const uint32_t other = r.other[told];
         return say("It can't run together with ", other < t.count ? t.rows[other].name : "another mod", ".");

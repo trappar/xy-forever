@@ -23,11 +23,12 @@ volatile uint32_t last_key_ms XYF_DATA = 0;
 xyf::menu::State app XYF_DATA = {};
 volatile uint32_t app_action XYF_DATA = 0;
 uint32_t boot_waits XYF_DATA = 0; // a boot's action waiting for a save to be written
-// m4 starts the firmware on screen when it is pressed, or nothing: the startup firmware Home's last frame showed, and
-// the one it showed at the last m4 (id hashes, 0 none). action_step compares, right before the start.
+// m4 starts the firmware the menu last showed when it is pressed, or nothing: the startup firmware the last frame of Home,
+// Firmware or Review showed, and the one it was at the last m4 (id hashes, 0 none). action_step compares, right before the start.
 uint32_t firmware_drawn XYF_DATA = 0, firmware_asked XYF_DATA = 0;
 void menu_drawn() { // each menu frame (present)
-    if (app.screen == xyf::menu::Screen::main)
+    using xyf::menu::Screen;
+    if (app.screen == Screen::main || app.screen == Screen::firmware || app.screen == Screen::changes)
         firmware_drawn = app.firmware ? xyf::state_write::id_hash(app.firmware->id) : 0u;
 }
 xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
@@ -35,7 +36,7 @@ xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 xyf::saver::State saver XYF_DATA = {};
 
 // The USB mark, activity line and image line on screen (set by the frame's draw), and whether the menu loop has
-// the screen (key_ui::host_view redraws only then). The image line counts only on the Info page, the one that
+// the screen (key_ui::host_view redraws only then). The image line counts only on the About page, the one that
 // shows it: it redraws when the image's hash settles (image_label's pointer changes) while it is open.
 volatile uint32_t usb_drawn XYF_DATA = 0;
 const char* volatile usb_drawn_line XYF_DATA = 0;
@@ -117,7 +118,7 @@ void on_key(uint32_t key, uint32_t pressed) {
     last_key_ms = ms;
     xy_forever::usb_menu::input_seen();
     xy_forever::knob_input::log_key(key, pressed != 0, key_injected != 0, ms); // the raw input log
-    // SHIFT as it is held, whatever has the keys (a plan's progress screen, a question): home's labels after it
+    // SHIFT as it is held, whatever has the keys (a plan's progress screen, a question): the labels after it
     if (key == xyf::menu::key_shift && xyf::menu::key(app, key, pressed != 0) == xyf::menu::Action::redraw) dirty = 1;
     if (key == play_key) {
         if (!pressed) play_released = 1;
@@ -174,7 +175,8 @@ void dispatch(uint32_t key, uint32_t pressed) {
     if (action == xyf::menu::Action::redraw || action == xyf::menu::Action::pick_startup ||
         action == xyf::menu::Action::set_setting)
         dirty = 1; // a pick: shown at once; the loop takes it (take_picks)
-    else if (action != xyf::menu::Action::none) {
+    // one the loop has not run yet is never lost to a boot (a delete mark, an undo): press m4 again
+    else if (action != xyf::menu::Action::none && (!app_action || !xyf::menu::boots(action))) {
         app_action = uint32_t(action);
         firmware_asked = firmware_drawn;
     }

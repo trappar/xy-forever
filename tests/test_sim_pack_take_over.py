@@ -18,7 +18,7 @@ from xy_forever import device_jobs, native_json
 from xy_forever.usb_proto import ids
 from xyf_dev.host import xyf_host
 
-CLICK2 = xyf_host.KEYS['click2']
+M3 = xyf_host.KEYS['m3']
 STOP = xyf_host.KEYS['stop']
 THEIRS = {  # its files as the updater left them: several pieces, an empty one, a nested one, one whose blob is there
     'manifest.json': b'{"folder":"theirs","name":"Theirs"}',
@@ -56,11 +56,11 @@ class PackTakeOver(I.PackSetup):
         return ','.join(desired.get('off', ())) or None
 
     def turn_off_on_the_content_page(self):
-        """Home's Content row, the pack's row once read (on), its knob 2 pressed: off, saved in the off list."""
+        """Home's Sound packs row, the pack's row once read (on), m3: off, saved in the off list."""
         (self.inbox / 'test.tfw').unlink()  # the pack alone on the page
         self.press(*I.row(1))
         self.until(lambda: self.lines('] pack row: Theirs | 1 |'), 'the row, on', 100)
-        self.press(CLICK2)
+        self.press(M3)
         self.until(lambda: self.off() == 'theirs', 'the off list saved', 100)
 
     def live_as_found(self, folder):
