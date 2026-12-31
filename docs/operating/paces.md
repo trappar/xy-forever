@@ -39,8 +39,8 @@ uv run -m xyf_dev.device_session --name 415-paces --wait 1800 --timeout 1800 -- 
 uv run scripts/device/paces.py --sim 127.0.0.1:7341,7342 --ops page-firmware,setting   # the simulator
 ```
 
-- **Pages, a setting, the base pick:** injected keys from home's first row (m1 back, knob 1, knob pushes, knob 2 on
-  the firmware row, knob 3 on the screen saver's value and back). m4 and PLAY are never sent.
+- **Pages, a setting, the base pick:** injected keys from home's first row (SHIFT + m1 back, knob 1, knob pushes, knob 2 on
+  the firmware row, knob 2 on the screen saver's value and back). m4 and PLAY are never sent.
 - **Boot plans** (the base's content switch, a pack on, off) never boot: after the change is written, the plan's
   record (`converged.json`) says "running" and the device restarts into the menu, which finishes the plan as a
   resumed one and stays. Duration: from the menu log's `plan: unfinished` line to the read that saw it end.

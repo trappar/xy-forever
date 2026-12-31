@@ -31,8 +31,8 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            reads of 1-4 KiB, 4 KiB stage.data: a 4 KiB reply has hung B). Every
            request passes Wire, which refuses anything that could write or leave home.
   boot     default: `continue --dry-run` and back with a new result; REBOOT to the
-           menu and back; keys m1, knob 1 to the first row, then one row on (the content row; the
-           screen must change and show the content row selected, the first row not; never m4).
+           menu and back; keys m1, knob 1 to the first row, then one row on (sound packs; the
+           screen must change and show that row selected, the first row not; never m4).
   writes   default: put-file /yaffs2/xy-forever/log/device-pass.txt (2,500 B,
            overwritten each pass) and log/device-pass-2.txt (1,000 B) back to back,
            ranged read-back of both (one read-write window); no write for ~10 s:
@@ -142,12 +142,12 @@ T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polle
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
 # The saved configuration (target/records/config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
-# RGB, filter none) of the menu's frame (target/ui/frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
-# firmware, content, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
-# an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The content row is row 1.
-HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 5, 49, 23, 2, 1
-HOME_BAND = (46, 166)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
-ACCENT = bytes((255, 154, 24))  # frame tone::accent (0xfcc3): the orange dots and the changes count
+# RGB, filter none) of the menu's frame (target/ui/menu_view.cpp draw_home): home's rows are 30 px apart from y 46:
+# firmware, sound packs, mods (only while an Open-XY starts next), settings. Knob 1 moves the selection, an outline from
+# x 3: row i's probe is (3, 59 + 30 i). The sound packs are row 1.
+HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 46, 30, 3, 1
+HOME_BAND = (46, 166)  # the rows' pixels (not the header, not the status box), compared before and after
+ACCENT = bytes((255, 182, 49))  # frame.hpp tone::amber: what the next boot changes
 # Protocol stage (docs/PROTOCOL.md).
 HELLO_ROUNDS = 5
 REFUSED_PATH = '/yaffs2/upgrade/device-pass-refused.txt'  # readable; 1.13: the stock updater's inbox is never written
@@ -225,7 +225,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'keys',
                 T_ANSWER,
-                'keys m1, knob 1 to the top, then 1 row on: screen stable, then changed, the content row selected and '
+                'keys m1, knob 1 to the top, then 1 row on: screen stable, then changed, the sound packs row selected and '
                 'the first row not (never m4)',
             ),
         ),
@@ -325,7 +325,7 @@ def lit(rows, x, y):
 
 
 def row_selected(rows, row):
-    """Is home row `row` (0..4) the selected one (knob 1's outline at its left edge)?"""
+    """Is home row `row` (0..3) the selected one (knob 1's outline at its left edge)?"""
     return lit(rows, SELECT_X, ROW_TOP + ROW_PITCH * row + 10)
 
 
@@ -641,8 +641,8 @@ class Pass:
             )
         return best
 
-    def key(self, name):
-        out = self.ok(['key', name])
+    def key(self, name, *options):
+        out = self.ok(['key', name, *options])
         if 'menu closed' in out:
             raise StepFail('key %s closed the menu: the device left home' % name)
 
@@ -660,14 +660,18 @@ class Pass:
         return [line[line.find(marker) + len(marker) :] for line in log.splitlines() if marker in line]
 
     def to_home_top(self):
-        """m1 (back: a page, or nothing on home), then knob 1 to the first row (it stops there). Never m4."""
+        """SHIFT + m1 twice (back from any page; on home nothing, where m1 alone opens Review), then knob 1 to the first
+        row (it stops there). Never m4."""
+        self.key('shift', '--hold')
         self.key('m1')
+        self.key('m1')
+        self.key('shift')
         for _ in range(HOME_ROWS):
             self.key('knob1-')
 
     def home_view(self, name):
         """m1, knob 1 to the first row (m4 is never sent here): what home shows. Device: its rows' pixels (band) and
-        their orange pixels (accent: the dots, the changes count), the first row checked selected; simulator: its
+        their orange pixels (accent: the values the next boot changes), the first row checked selected; simulator: its
         log's last home row line (label, pending); None in the simulator without --sim-log."""
         if self.opts.sim and not self.opts.sim_log:
             return None
@@ -1130,7 +1134,7 @@ class Pass:
         return 'home in %.1f s' % self.restart()[0]
 
     def step_keys(self):
-        # Knob 1 moves home's selection (firmware, content, ...); m1 is back, m4 (never sent) boots.
+        # Knob 1 moves home's selection (firmware, sound packs, ...); m1 is back, m4 (never sent) boots.
         self.to_home_top()
         first, second = self.shot('menu-a.png'), self.shot('menu-b.png')
         if first != second:
@@ -1146,8 +1150,8 @@ class Pass:
             or row_selected(rows, 0)
             or row_selected(rows, CONTENT_HOME_ROW + 1)
         ):
-            raise StepFail('after knob 1 one row on, the content row is not the selected one (or another row is)')
-        return 'knob 1 changed the screen: the content row selected'
+            raise StepFail('after knob 1 one row on, the sound packs row is not the selected one (or another row is)')
+        return 'knob 1 changed the screen: the sound packs row selected'
 
     # -- writes --------------------------------------------------------------------------------
     def step_put_file(self):
