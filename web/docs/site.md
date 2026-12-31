@@ -30,14 +30,11 @@ and reloads, and changes this, in the same tab:
   for now). XY Forever there already: a dialog with the same button at once. Older than this site: the Device page's
   update, then the button.
 - Manage has **Back to Open-XY** in its sidebar.
+- Open-XY's name in Home's first lines is a link there, and the Firmware and Mods pages each have a line with one. For
+  anyone else the site has no link to Open-XY.
 
-Leaving closes the connection first (`src/app/back.tsx`), so that the other site can open the port at once.
-
-## Links to Open-XY
-
-For every visitor, in Home's first lines and on the Firmware and Mods pages (`OpenXyLink` in `src/app/back.tsx`): to
-Open-XY's front page, or while an OP-XY is connected to its connect step, the connection closed first. The link is off
-while something is written to the OP-XY.
+Leaving closes the connection first (`src/app/back.tsx`), so that the other site can open the port at once;
+nothing leaves while something is written to the OP-XY.
 
 ## The header
 

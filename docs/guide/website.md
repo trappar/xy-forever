@@ -109,10 +109,10 @@ imported; the page says when it is full.
 ## Mods
 
 The mods Open-XY loads from files of their own (`.xymod`), whatever build of it you start
-([builds with loadable mods](open-xy.md#builds-with-loadable-mods)). Get them at [open-xy.com](https://open-xy.com),
-which the page links to. The page is there only while the firmware picked under **Startup** is an Open-XY build that can
-load mods; your mods and their settings stay as they are meanwhile. For a build added before XY Forever noted that, it
-shows once you have mods.
+([builds with loadable mods](open-xy.md#builds-with-loadable-mods)). The website has no mods to download: bring your
+own files. The page is there only while the firmware picked under **Startup** is an Open-XY build that can load mods; your
+mods and their settings stay as they are meanwhile. For a build added before XY Forever noted that, it shows once you have
+mods.
 
 - **Add mods:** drop or choose one or more `.xymod` files. Each is checked, sent and turned on. A file that can't be
   used says why, and the others are still added. A mod you have already is replaced.

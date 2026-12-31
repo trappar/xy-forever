@@ -1,16 +1,17 @@
 // The way back for a visitor another site sent here (app/from.ts): Continue, and the dialog for an OP-XY that had
-// XY Forever already, or was updated for that site; and every visitor's links to Open-XY. Both sites use one USB port
-// and Chrome gives it to one page at a time, so this page closes its connection before it leaves, in the same tab.
+// XY Forever already, or was updated for that site; and links there on Home and the Manage pages. Both sites use one USB
+// port and Chrome gives it to one page at a time, so this page closes its connection before it leaves, in the same tab.
 import { useState, type ReactNode } from 'react';
 import { useSearch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
-import { OPEN_XY, siteOf } from '@/app/from.ts';
+import { siteOf } from '@/app/from.ts';
 import { INSTALL_KEPT, useConnection } from '@/link/connection.ts';
 import { openManage } from '@/link/detect.ts';
 import { queryClient } from '@/link/device.ts';
+import { cn } from '@/lib/utils.ts';
 
 /** The site that sent this visitor, if any. */
 export const useFrom = () => siteOf(useSearch({ strict: false }).from);
@@ -44,15 +45,15 @@ function useLeave(home: string | undefined) {
   return { waits: working || leaving, leave };
 }
 
-/** A link to Open-XY (to its beta, for a visitor that sent): its front page, or its connect step while an OP-XY is
- * connected here. */
+/** The way back as a link; the bare words for any other visitor. */
 export function OpenXyLink({ children, className = '' }: { children: ReactNode; className?: string }) {
-  const { home } = useFrom() ?? OPEN_XY;
+  const home = useFrom()?.home;
   const connected = useConnection((s) => s.client !== null);
   const { waits, leave } = useLeave(home);
+  if (!home) return children;
   return (
     <ExternalLink
-      href={connected ? home : new URL('/', home).href}
+      href={home}
       className={className}
       disabled={waits}
       onClick={(event) => {
@@ -64,6 +65,16 @@ export function OpenXyLink({ children, className = '' }: { children: ReactNode; 
     >
       {children}
     </ExternalLink>
+  );
+}
+
+/** One small line, its words ending in that link; nothing for any other visitor. */
+export function OpenXyLine({ children, className }: { children: string; className?: string }) {
+  if (!useFrom()) return null;
+  return (
+    <p className={cn('m-0 text-sm text-muted-foreground', className)}>
+      {children} <OpenXyLink className="underline underline-offset-4">open-xy.com</OpenXyLink>
+    </p>
   );
 }
 

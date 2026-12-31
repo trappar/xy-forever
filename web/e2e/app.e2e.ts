@@ -113,7 +113,7 @@ test('Home says what it does and explains when to use Preview or Canary', async 
   const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
   await serveRelease(page, { ...stable, protocol: '1.48' });
   await page.goto(appUrl());
-  const subtitle = page.getByText(/^Keep official releases, Open-XY and its mods, and your own builds side by side/);
+  const subtitle = page.getByText(/^Keep official releases, Open-XY, and your own builds side by side/);
   await expect(subtitle).toBeInViewport();
   await expect(page).toHaveTitle('XY Forever: a firmware manager for the OP-XY');
   await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
@@ -1284,7 +1284,7 @@ test('from Open-XY with an XY Forever older than the site: its update, then the 
   }
 });
 
-test('the links to Open-XY wait while the OP-XY is written to, and close the connection before they leave', async () => {
+test('only a visitor from Open-XY has links there: they wait while the OP-XY is written to and close the connection first', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
   const held: (() => void)[] = [];
@@ -1304,25 +1304,38 @@ test('the links to Open-XY wait while the OP-XY is written to, and close the con
     openAtArrival.push(open.size);
     return route.fulfill({ contentType: 'text/html', body: 'Open-XY' });
   });
-  await addLoader(false);
+  await addLoader(true);
+  const home = 'https://open-xy.com/#connect';
+  const named = page.locator('.subtitle').getByRole('link', { name: 'Open-XY' });
+  const link = page.getByRole('main').getByRole('link', { name: 'open-xy.com' });
   try {
-    // without a connection: Open-XY's front page
+    // anyone else
     await page.goto(appUrl());
-    await expect(page.locator('.subtitle').getByRole('link')).toHaveAttribute('href', 'https://open-xy.com/');
-
+    await expect(page.locator('.subtitle')).toContainText('official releases, Open-XY, and your own builds');
+    await expect(named).toHaveCount(0);
     await page.goto(appUrl(`manage/firmware/?sim=${simPort}`));
-    const link = page.getByTestId('drop-zone').getByRole('link', { name: 'open-xy.com' });
-    await expect(link).toHaveAttribute('href', 'https://open-xy.com/#connect', { timeout: 20_000 });
+    await expect(page.getByTestId('drop-zone')).toContainText('.ldr', { timeout: 20_000 });
+    await expect(link).toHaveCount(0);
+    await nav(page, 'Mods').click();
+    await expect(page.getByTestId('drop-zone')).toContainText('No mods yet.');
+    await expect(link).toHaveCount(0);
+
+    await page.goto(appUrl('?from=open-xy'));
+    await expect(named).toHaveAttribute('href', home);
+    await page.goto(appUrl(`manage/mods/?from=open-xy&sim=${simPort}`));
+    await expect(link).toHaveAttribute('href', home, { timeout: 20_000 });
+    await nav(page, 'Firmware').click();
+    await expect(page.getByTestId('drop-zone')).toContainText('Get Open-XY and its mods at open-xy.com');
     await expect(page.getByTestId('link')).toHaveText('Connected');
     hold = true;
-    await page.locator(`[data-firmware=${LOADER}] label`).first().click(); // saved as the startup firmware
+    await page.locator('[data-firmware=opxy-121] label').first().click(); // saved as the startup firmware
     await expect(link).toBeDisabled();
     await expect(link).not.toHaveAttribute('href');
     hold = false;
     for (const send of held.splice(0)) send();
     await expect(link).toBeEnabled();
     await link.click();
-    await page.waitForURL('https://open-xy.com/#connect');
+    await page.waitForURL(home);
     expect(openAtArrival).toEqual([0]);
   } finally {
     await page.close();
