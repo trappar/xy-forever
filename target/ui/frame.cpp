@@ -491,12 +491,16 @@ void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome) {
     label(fb, 3, waiting_skip);
 }
 
-void draw_starting(uint16_t* fb, const char* what) {
+void draw_starting(uint16_t* fb, const char* what, const char* stays) {
     page_start(fb);
     big_logo(fb, 70);
     char line[64];
     const uint32_t at = add(line, 0, sizeof(line), "starting ", 9);
     add(line, at, sizeof(line), what, length(what));
     font::middle(fb, 240, 140, line, font::body, tone::fg, black, 440);
+    if (!stays || !*stays) return;
+    const uint32_t name = add(line, 0, sizeof(line), stays, length(stays));
+    add(line, name, sizeof(line), " stays the startup", 18);
+    font::middle(fb, 240, 164, line, font::small, tone::grey, black, 440);
 }
 }}

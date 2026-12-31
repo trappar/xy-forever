@@ -23,7 +23,7 @@ The four buttons under the screen do the same kind of thing on every page, and t
 | m1 | Back. On Home: **review**, the list of what the next boot changes, while there is something. |
 | m2 | Deletes, or undoes. |
 | m3 | Switches: on or off, or the startup firmware. |
-| m4 | Boots, from any page. |
+| m4 | Boots, from any page. On Firmware it can boot another firmware once. |
 
 Hold **SHIFT** and the labels show what the buttons do with it; a knob then moves six rows at a time.
 
@@ -40,7 +40,7 @@ boot anyway. After a power cut or a file transfer the check can take up to about
 the menu opens or your firmware starts.
 
 With no startup firmware chosen, the firmware row says **choose one**: turn knob 2 on it to pick one. Until you
-do, m4 starts nothing and a plain power-on opens the menu. The first firmware you add to an OP-XY that has none is
+do, m4 starts nothing (but for [boot once](#firmware)) and a plain power-on opens the menu. The first firmware you add to an OP-XY that has none is
 chosen for you.
 
 Nothing asks for confirmation: a change is saved at once and can be undone until it is applied.
@@ -64,9 +64,11 @@ factory files that versions share.
   On Home, knob 2 on the firmware row steps through them.
 - **m2** marks the selected firmware for deletion; the next boot deletes it and frees its space. m2 again keeps it.
   On builds with stock recovery, the installed OP-XY 1.2.1 entry stays available for recovery.
-  If you delete the startup firmware, choose another: until then m4 starts nothing (SHIFT + m4 still applies your
+  If you delete the startup firmware, choose another: until then m4 only starts a firmware once (SHIFT + m4 still applies your
   changes), and the OP-XY opens the menu on startup.
   You can't pick a firmware marked for deletion. Deleting a version frees the content only that version used.
+- **m4** boots the startup firmware. On any other one it says **boot once**: the OP-XY starts that firmware this one time,
+  and the next power-on starts your startup firmware again. Changes you made are applied first.
 
 A pick is saved at once; the OP-XY switches to it at the next boot.
 

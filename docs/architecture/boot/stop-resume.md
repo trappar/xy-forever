@@ -25,7 +25,9 @@ SHIFT + m4 (apply, no boot) keeps the same record and stops, resumes and fails t
 
 A boot once (`library.boot`, `menu.converge` mode 2) runs the saved pack changes as its
 plan but converges nothing for the default, so its end writes `"plan":"once"` instead of the fingerprint: the
-menu start does not resume it, and a plain power-on converges the default as usual.
+menu start does not resume it, and a plain power-on converges the default as usual. From the Firmware page (m4,
+`Action::boot_once`) with changes waiting, SHIFT + m4's plan runs first, then this one; a STOP or failure in the first
+stays in the menu.
 
 ## What each step does on STOP
 

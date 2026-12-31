@@ -78,14 +78,18 @@ xyf::screen::Facts screen_facts() {
 }
 // the storage check's screen (screen 5): its dots' step, from 1 (0: not shown)
 volatile uint32_t checking_step XYF_DATA = 0;
-// the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default).
+// the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default), and the
+// startup firmware that stays when that is another one.
 uint32_t boot_entry XYF_DATA = ~0u;
-char starting_what[64] XYF_DATA = "the OP-XY";
+char starting_what[64] XYF_DATA = "the OP-XY", starting_stays[48] XYF_DATA = {};
 void starting_name() {
     const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
     const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;
     if (!c || i >= c->count) return;
+    starting_stays[0] = 0;
     xyf::menu::firmware_name(starting_what, sizeof(starting_what), c->items[i]);
+    const xyf::catalog::Item* const startup = boot_entry != ~0u ? xyf::menu::next_startup(app) : 0;
+    if (startup && startup != &c->items[i]) xyf::menu::firmware_name(starting_stays, sizeof(starting_stays), *startup);
 }
 // when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
 uint32_t presented_at XYF_DATA = 0;
@@ -182,11 +186,18 @@ void dispatch(uint32_t key, uint32_t pressed) {
     }
     const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
     XYF_SIM_ONLY(log_key(action));
+    // m4 on Home while a boot waits for a save: that one still goes, whatever firmware it is for. Not once the startup
+    // firmware is another than at its m4, which takes it back: then this m4 is a new one.
+    using xyf::menu::Action;
+    const Action stay = Action::apply_stay;
+    const bool boots = xyf::menu::boots(action),
+               waits = boot_waits && boot_waits != uint32_t(stay) && app.screen == xyf::menu::Screen::main &&
+                       (boot_waits == uint32_t(Action::boot_applied) || firmware_drawn == firmware_asked);
     if (action == xyf::menu::Action::redraw || action == xyf::menu::Action::pick_startup ||
         action == xyf::menu::Action::set_setting)
         dirty = 1; // a pick: shown at once; the loop takes it (take_picks)
     // one the loop has not run yet is never lost to a boot (a delete mark, an undo): press m4 again
-    else if (action != xyf::menu::Action::none && (!app_action || !xyf::menu::boots(action))) {
+    else if (action != xyf::menu::Action::none && !(boots && (app_action || (waits && action != stay)))) {
         app_action = uint32_t(action);
         firmware_asked = firmware_drawn;
     }

@@ -62,7 +62,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     trust_drawn = xy_forever::usb_menu::trust_prompt();
     if (kind == xs::starting) {
         log_shown(ui_status);
-        draw_starting(fb, starting_what);
+        draw_starting(fb, starting_what, starting_stays);
     } else if (kind == xs::checking) {
         log_shown("Checking storage.");
         draw_checking(fb, checking_step);

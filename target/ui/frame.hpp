@@ -112,7 +112,7 @@ static const uint32_t waiting_ms = 256;
 static const char setup_title[] = "setting up XY Forever";
 static const char waiting_line[] = "Go back to the install page and click Connect.", waiting_skip[] = "skip connecting";
 // the screen B leaves for the OS: the logo, "starting <what>" centred under it.
-void draw_starting(uint16_t* fb, const char* what);
+void draw_starting(uint16_t* fb, const char* what, const char* stays); // stays: the startup firmware, not what starts
 // the logo alone in the middle at y (About, the starting screen).
 void big_logo(uint16_t* fb, int y);
 // the Dots design's dot, 6 x 6 px with its corners cut, top left at x, y: the progress screen's grid.

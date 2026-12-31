@@ -321,7 +321,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.verified = sv.migrated = sv.waiting = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.tm_done = sv.os_done = sv.os_marked = sv.late = sv.held =
-        sv.freed = sv.followed = sv.unrepaired = sv.fresh = sv.settle_units = 0;
+        sv.freed = sv.followed = sv.unrepaired = sv.fresh = sv.settle_units = sv.once = 0;
     sv.plan_steps = sv.step_now = 0; // the last sequence's: factory_save counts a step before any scan sets them
     sv.mods = sv.mod_deletes = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
@@ -421,11 +421,15 @@ uint32_t converge_state() {
                                    uint32_t(converge_running);
 }
 
+void converge_before_once() { sv.once = 1; }
+bool converge_goes_on() { return sv.stage == sv_boot && sv.once && !run.cancel; }
+
 const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line (converge_note): what it did
     if (passes) *passes = sv.stage == sv_boot; // a note (a failure stays)
     if (sv.stage != sv_boot) return sv.reason;
-    if (sv.why == why_apply_stay && !(sv.stay && run.cancel)) return ""; // the changes are gone from home
-    if (sv.stay) return sv.reason[0] && !run.cancel ? sv.reason : "Stopped after the changes.";
+    if (sv.why == why_apply_stay && (sv.once ? converge_goes_on() : !(sv.stay && run.cancel)))
+        return ""; // the changes are gone from home
+    if (sv.stay || sv.once) return sv.reason[0] && !run.cancel ? sv.reason : "Stopped after the changes.";
     if (sv.why == why_resume) return "Stopped changes applied.";
     if (sv.why == why_persist || sv.why == why_import || sv.why == why_free)
         return ""; // nothing to confirm (the host says it)

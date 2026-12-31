@@ -16,6 +16,8 @@ enum Pass { pass_on = 0, pass_next, pass_leave };
 void menu_begin(Result& r, Menu& m) {
     last_key_ms = r.link_ms;
     set_leaving(false); // (a choice that could not boot comes back here)
+    boot_entry = ~0u;
+    boot_waits = 0;
     xyf::menu::start(app, xy_forever::xyf_boot::catalog());
     app.storage = xy_forever::xyf_boot::storage_view(); // the first row waits for the library
     bool passes = false;
@@ -201,6 +203,8 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
         else XYF_SIM_LOG("menu: plan ended, the menu stays: %s", m.status);
         xyf::menu::pass_line(app, passes ? m.status : 0); // a note only for information
         if (saved == xy_forever::mods_io::converge_failed) xy_forever::mods_io::page_wait_end("it failed");
+        if (xy_forever::mods_io::converge_goes_on()) // a boot once's changes are made
+            boot_waits = uint32_t(xyf::menu::Action::boot_applied);
         xy_forever::mods_io::converge_done();
         dirty = 1;
         // the first start's setup ends: its record "done" (no question)
@@ -231,6 +235,8 @@ void take_picks() {
         }
 }
 
+// Mod switches are saved, and the mods they are for not read yet.
+bool mods_unknown() { return *xy_forever::mods_io::mod_switches() && !xy_forever::usb_menu::open_xy_mods(); }
 // A menu action that the action step did not hold back: leave to boot, a page's change, the boot plan.
 Pass action_effect(Result& r, Menu& m, uint32_t action) {
     using xyf::menu::Action;
@@ -275,6 +281,22 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         XYF_SIM_ONLY(log_progress()); // the progress screen's first frame
         return pass_next;
     }
+    // the waiting changes as every boot makes them, then the firmware
+    if (action == uint32_t(Action::boot_once) || action == uint32_t(Action::boot_applied)) {
+        namespace mi = xy_forever::mods_io;
+        if (action == uint32_t(Action::boot_once) &&
+            (mi::unsaved() || xy_forever::usb_menu::content_reading() || mods_unknown() ||
+             (app.changes && xyf::changes::total(*app.changes)))) {
+            mi::converge_begin(mi::why_apply_stay);
+            mi::converge_before_once();
+            XYF_SIM_LOG("menu: boot once: the changes first");
+            return pass_next;
+        }
+        const uint32_t code = mi::converge_request(2, app.once, true);
+        XYF_SIM_LOG("menu: boot once: %s: %u", app.once, code);
+        if (code) m.status = code == xyf::usbp::s_busy ? "Busy: try again." : "Can't boot this firmware.";
+        return pass_next;
+    }
     if (action == uint32_t(Action::uninstall)) { // the Uninstall page's hold, to its end
         app.settings_note = xy_forever::usb_menu::menu_uninstall();
         XYF_SIM_LOG("menu: uninstall: %s", app.settings_note ? app.settings_note : "");
@@ -301,7 +323,7 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
     // action runs here, or the active workspace, firmware.version or the mods are not the default's: converge first
     if (action == uint32_t(Action::continue_boot) &&
         (xy_forever::mods_io::unsaved() || xy_forever::usb_menu::content_reading() || // (saved pack changes not known)
-         (*xy_forever::mods_io::mod_switches() && !xy_forever::usb_menu::open_xy_mods()) || // (nor the mods')
+         mods_unknown() || // (nor the mods')
          xy_forever::mods_io::workspace_mismatch() || xy_forever::mods_io::version_mismatch() ||
          xy_forever::usb_menu::test_mods_in()))
         action = uint32_t(Action::apply);
@@ -333,7 +355,8 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
         }
     }
     if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes
-    if (boots && xy_forever::mods_io::startup_hash() != firmware_asked) { // changed since m4 (a click, USB)
+    // changed since m4 (a click, USB); a boot once's own plan may have deleted it
+    if (boots && action != uint32_t(Action::boot_applied) && xy_forever::mods_io::startup_hash() != firmware_asked) {
         XYF_SIM_LOG("menu: no boot: not the firmware m4 was pressed on");
         return pass_on;
     }

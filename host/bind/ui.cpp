@@ -131,7 +131,9 @@ void bind_screens(nb::module_ m) {
         crash::draw(Frame(fb), text, "Turn the OP-XY off and on.", &still);
     });
     // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
-    m.def("ui_render_starting", [](nb::handle fb, CStr what) { ui::draw_starting(Frame(fb), what); });
+    m.def(
+        "ui_render_starting", [](nb::handle fb, CStr what, CStr stays) { ui::draw_starting(Frame(fb), what, stays); },
+        nb::arg(), nb::arg(), nb::arg("stays") = "");
     m.def("ui_render_checking", [](nb::handle fb, unsigned step) { ui::draw_checking(Frame(fb), step); });
     m.def("ui_render_waiting", [](nb::handle fb, unsigned step) { ui::draw_waiting(Frame(fb), step, &bridge_chrome); });
     m.def("ui_render_ask", [](nb::handle fb) {

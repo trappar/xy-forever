@@ -114,6 +114,21 @@ const char* cannot_boot(const State& s) {
     return s.refusal_disk;
 }
 
+namespace {
+bool startable(const State& s, uint32_t entry) {
+    return (s.catalog->items[entry].flags & (catalog::flag_usable | catalog::flag_content_missing)) != 0;
+}
+}
+uint32_t once_entry(const State& s) {
+    uint32_t rows[max_bases];
+    if (s.screen != Screen::firmware || s.base_selected >= bases(s, rows)) return ~0u;
+    const uint32_t entry = rows[s.base_selected];
+    return next_startup(s) == &s.catalog->items[entry] ? ~0u : entry;
+}
+bool once_blocked(const State& s, uint32_t entry) {
+    return base_marked(s, entry) || !startable(s, entry) || s.refusal_disk;
+}
+
 const char* page_note(const State& s) {
     switch (s.screen) {
     case Screen::content: return s.note ? s.note : s.pack_result;
@@ -220,9 +235,6 @@ Action changes_key(State& s, uint32_t k) {
     s.entry = s.changes_selected;
     return k == m2 ? Action::undo_change : Action::undo_all;
 }
-bool startable(const State& s, uint32_t entry) {
-    return (s.catalog->items[entry].flags & (catalog::flag_usable | catalog::flag_content_missing)) != 0;
-}
 // Library entry i is the startup base from this click on (State's picks).
 Action pick(State& s, uint32_t i) {
     s.firmware = &s.catalog->items[i];
@@ -310,6 +322,17 @@ Action boot(State& s) {
     if (s.undo_offer) { // Home's line offers to undo a change that can't end: that first
         s.screen = Screen::main;
         return Action::redraw;
+    }
+    const uint32_t once = s.shift_held ? ~0u : once_entry(s);
+    if (once != ~0u) {
+        if (once_blocked(s, once)) {
+            s.note = base_marked(s, once) ? note_marked :
+                     startable(s, once)   ? s.refusal_disk :
+                                            0; // (broken: its box says so)
+            return s.note ? Action::redraw : Action::none;
+        }
+        for (uint32_t k = 0; k != sizeof(s.once); ++k) s.once[k] = s.catalog->items[once].id[k];
+        return Action::boot_once;
     }
     // refused up front, nothing starts (the changes alone need no startup firmware)
     if (const char* const why = s.shift_held ? s.refusal_disk : cannot_boot(s)) {

@@ -52,10 +52,15 @@ enum class Action : uint32_t {
     pick_startup, // Firmware's m3 or knob 2 on Home's firmware row: the new startup base is in
                   // picked and firmware (the picks below)
     mark_base, // m2 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
-    apply_stay // SHIFT + m4 while m4 would change something first (applies): apply's plan, then the menu
+    apply_stay, // SHIFT + m4 while m4 would change something first (applies): apply's plan, then the menu
+    boot_once, // m4 on a firmware that isn't the startup one (State::once): apply's plan, then that firmware, one time
+    boot_applied // the caller's own: a boot once whose plan is done
 };
 // An action that applies what waits, or boots.
-inline bool boots(Action a) { return a == Action::continue_boot || a == Action::apply || a == Action::apply_stay; }
+inline bool boots(Action a) {
+    return a == Action::continue_boot || a == Action::apply || a == Action::apply_stay || a == Action::boot_once ||
+           a == Action::boot_applied;
+}
 // Home's rows, in order. m1 opens Review while the next boot changes something. On every page m1 goes back, m2 deletes
 // or undoes, m3 switches, m4 boots; SHIFT + m4 applies the changes and stays.
 enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_mods = 2, item_settings = 3, main_items = 4 };
@@ -188,6 +193,7 @@ struct State {
     uint32_t base_selected, base_marks, base_deletable;
     char base_id[sizeof(catalog::Item::id)];
     const char* base_note;
+    char once[sizeof(catalog::Item::id)]; // boot_once's firmware
 };
 // Holding + or - moves through lists.
 // A row's flags (pack_flags): on (saved on for the current base; a pack installed without our records too, until
@@ -307,6 +313,10 @@ const char* cannot_boot(const State& state);
 const char* page_note(const State& state);
 bool informs(const char* line);
 bool waits(const char* line);
+// The firmware m4 on this page boots once: the selected one when it isn't the startup firmware; ~0: m4 boots as everywhere.
+uint32_t once_entry(const State& state);
+// It can't start: marked for deletion, broken, or the disk is short.
+bool once_blocked(const State& state, uint32_t entry);
 extern const char note_hold[], note_import[], note_marked[], note_kept[], note_stays[], note_marked_first[],
     note_applies[], note_packs_unread[];
 // Settings and its pages.

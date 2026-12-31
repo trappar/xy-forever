@@ -128,7 +128,9 @@ Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room
 // m1 back, m2 and m3 as given (0: none), m4 boot; SHIFT held: only what it changes (all: m3's).
 void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const char* three, Color three_c,
             const char* all = 0) {
-    const bool wait = change_count(s) != 0, cant = cannot_boot(s) || s.undo_offer;
+    const uint32_t once = once_entry(s);
+    const bool wait = change_count(s) != 0,
+               cant = s.undo_offer || (once != ~0u ? once_blocked(s, once) : cannot_boot(s) != 0);
     const Color boot = cant ? tone::dim : wait ? tone::amber : tone::fg;
     if (s.shift_held) {
         ui::label(fb, 2, all);
@@ -138,7 +140,7 @@ void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const ch
     ui::label(fb, 0, "back");
     ui::label(fb, 1, two, two_c);
     ui::label(fb, 2, three, three_c);
-    ui::label(fb, 3, "boot", boot);
+    ui::label(fb, 3, once != ~0u ? "boot once" : "boot", boot);
 }
 // The first of n rows shown when k fit: it moves only as far as the selected one needs, a row from the edge while there
 // are more.

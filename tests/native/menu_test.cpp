@@ -147,7 +147,7 @@ TEST_CASE("m4 boots from every page but Uninstall, or says why it can't") {
     for (Screen page : {Screen::main, Screen::firmware, Screen::content, Screen::mods, Screen::changes,
                         Screen::settings, Screen::about, Screen::uninstall}) {
         const bool boots = page != Screen::uninstall;
-        s.screen = page;
+        s.screen = page; // (Firmware: on the startup one)
         REQUIRE(press(s, m4) == (boots ? Action::continue_boot : Action::none));
         s.pending = true;
         REQUIRE(press(s, m4) == (boots ? Action::apply : Action::none));
@@ -158,6 +158,45 @@ TEST_CASE("m4 boots from every page but Uninstall, or says why it can't") {
     REQUIRE((press(s, m4) == Action::redraw && !strcmp(s.note, "Choose a startup firmware.")));
     cat.count = 0;
     REQUIRE((press(s, m4) == Action::redraw && !strcmp(s.note, "Nothing to boot yet: add a firmware.")));
+}
+
+TEST_CASE("Firmware: m4 boots the selected firmware once, the startup one as everywhere") {
+    cat.count = 4;
+    cat.default_index = 0;
+    const char* const ids[4] = {"opxy-121", "open-xy", "broken", "new"};
+    for (uint32_t i = 0; i != 4; ++i) strcpy(cat.items[i].id, ids[i]);
+    cat.items[0].flags = cat.items[1].flags = catalog::flag_usable;
+    cat.items[2].flags = 0;
+    cat.items[3].flags = catalog::flag_pending | catalog::flag_content_missing; // installs at the next boot
+    menu::State s;
+    menu::start(s, &cat);
+    s.storage = menu::storage_ready;
+    REQUIRE((press(s, knob1) == Action::redraw && s.screen == Screen::firmware && menu::once_entry(s) == ~0u));
+    REQUIRE((press(s, m4) == Action::continue_boot && !s.once[0]));
+    turn(s, 1, 1);
+    for (bool pending : {false, true}) {
+        s.pending = pending;
+        REQUIRE((press(s, m4) == Action::boot_once && !strcmp(s.once, "open-xy") && !s.picked[0]));
+        REQUIRE(menu::next_startup(s) == &cat.items[0]);
+        REQUIRE(shift(s, m4) == (pending ? Action::apply_stay : Action::none)); // as everywhere
+    }
+    REQUIRE(menu::boots(Action::boot_once));
+    s.base_marks = 1u << 1; // marked for deletion: why not
+    REQUIRE((menu::once_blocked(s, 1) && press(s, m4) == Action::redraw && s.note == menu::note_marked));
+    s.base_marks = 0;
+    s.refusal_disk = "Not enough space: free 12 MiB more.";
+    REQUIRE((menu::once_blocked(s, 1) && press(s, m4) == Action::redraw && s.note == s.refusal_disk));
+    s.refusal_disk = 0;
+    turn(s, 1, 1); // can't boot: the page says so already
+    REQUIRE((menu::once_blocked(s, 2) && press(s, m4) == Action::none));
+    turn(s, 1, 1);
+    REQUIRE((!menu::once_blocked(s, 3) && press(s, m4) == Action::boot_once && !strcmp(s.once, "new")));
+    s.undo_offer = true; // Home's offer first
+    REQUIRE((press(s, m4) == Action::redraw && s.screen == Screen::main));
+    s.undo_offer = false;
+    cat.default_index = ~0u; // no startup firmware needed
+    s.screen = Screen::firmware;
+    REQUIRE((menu::cannot_boot(s) && press(s, m4) == Action::boot_once));
 }
 
 TEST_CASE("Home while storage is not there: no key does anything") {
@@ -306,8 +345,7 @@ TEST_CASE("Review: m2 undoes a row, m3 every one; refusals before anything start
     s.refusal_disk = 0;
     s.base_marks = 1u << 0;
     REQUIRE((!menu::next_startup(s) && menu::saved_startup(s) == &cat.items[0]));
-    for (Screen page :
-         {Screen::main, Screen::changes, Screen::firmware, Screen::content, Screen::mods, Screen::settings}) {
+    for (Screen page : {Screen::main, Screen::changes, Screen::content, Screen::mods, Screen::settings}) {
         s.screen = page;
         REQUIRE((press(s, m4) == Action::redraw && s.screen == page &&
                  !strcmp(menu::page_note(s), "Choose a startup firmware.") && !menu::informs(s.note)));

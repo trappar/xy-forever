@@ -75,7 +75,8 @@ void changes_compute(const char* base, uint32_t ops) {
     const uint32_t b = base ? index_of(base) : ~0u;
     const char* was = last_startup();
     const bool switched = was && base && !xg::same(was, base); // the firmware row, whether or not known
-    if (!switched && ops) xch::add(l, xch::k_setup, true, 0, "");
+    // (after a boot once the startup firmware's content is not installed: the next boot puts it back, which is no change)
+    if (!switched && ops && (!was || installed(b))) xch::add(l, xch::k_setup, true, 0, "");
     if (switched) {
         char name[xch::name_bytes]; // as home's firmware row ("Open-XY 0.0.8"; one added from a host: its name)
         if (c && b < c->count) xyf::menu::firmware_name(name, sizeof(name), c->items[b]);

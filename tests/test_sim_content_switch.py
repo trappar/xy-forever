@@ -27,7 +27,7 @@ from sim_base import CATALOG, INSERTS, LIB, OFFICIAL, UNAVAILABLE, Base, profile
 from test_sim_stop_resume import PLAN_RUNNING
 from test_xyf import assemble
 
-from xy_forever import dev_entry, menu_log, native_json, package_store
+from xy_forever import dev_entry, dev_persist, menu_log, native_json, package_store
 from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
@@ -42,6 +42,9 @@ SAVED = 'xy-forever/content-official'
 PACK = b'{"folder":"mine"}'
 STRAY = {'dlc/pack.bin': b'a dlc pack', 'stray.txt': b'not ours'}
 PLAY, SHIFT = 51, 55
+M1, M2, M3, M4, KNOB1, KNOB1_ON, KNOB1_BACK = (
+    host.KEYS[k] for k in ('m1', 'm2', 'm3', 'm4', 'click1', 'knob1+', 'knob1-')
+)
 
 
 def with_machine(catalog, machine):
@@ -90,18 +93,23 @@ class Switch(Base):
         cls.official = content(cls.seeded)
         cls.official_text = text
 
-    def build(self, name):
+    def build(self, name, saved=False):
         """Library entry name: an Open-XY build with content of its own (BUILDS[name]), pushed as `xyf dev` pushes
-        one, its content not installed."""
+        one, its content not installed. saved: as `xyf dev --save` pushes it, a firmware the Firmware page lists."""
         stock_bytes = (self.root / LIB / self.base / 'os.ldr').read_bytes()
         image = assemble(stock_bytes, profile_for(stock_bytes), module=name.encode() * 16)
         own = BUILDS[name]
-        files = dev_entry.entry_files(image, own, dev_entry.KIND_OPEN_XY, needs_os=sha256_hex(stock_bytes))
+        files = dev_entry.entry_files(
+            image, own, dev_entry.KIND_OPEN_XY, needs_os=sha256_hex(stock_bytes), **self.saved_as(name, saved)
+        )
         with package_store.Session(self.dev) as session:
             session.retain([(sha256_hex(data), rel) for rel, data in own.items()], own)
             session.publish('%s/%s' % (package_store.LIBRARY, name), files)
         self.assertIn(MS.served(self.dev, out=lambda line: None), (0, ids.S_NOT_FOUND))
         return name
+
+    def saved_as(self, name, saved):
+        return dict(slot='A', name=name.title()) if saved else {}
 
     def expected(self, entry):
         """content/ after a finished switch to entry (None: the official content)."""
@@ -299,6 +307,175 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         )
 
     # -- the boot plan of a picked startup firmware (content, record, default, journal, workspace, fingerprint) --
+    def firmware_row(self, entry):
+        """From Home, the Firmware page with entry selected."""
+        rows = [i['id'] for i in self.catalog()['items']]
+        self.press(*[KNOB1_BACK] * 9, KNOB1, *[KNOB1_BACK] * 9, *[KNOB1_ON] * rows.index(entry))
+
+    def version_of(self, entry, text):
+        item = self.listed(entry)
+        return text % ('%s %s' % (item['name'], item['version']))
+
+    def changes(self, want):
+        self.until(lambda: (self.lines('] menu: changes ') or [''])[-1] == want, want, 100)
+
+    def test_boot_once_from_the_firmware_page(self):
+        """m4 there: the firmware finds its own content, and the next power-on the startup one's again. What waits is done
+        first, and only then."""
+        a, b = self.build('alpha', saved=True), self.build('gamma', saved=True)
+        startup = self.default()
+        self.sim.settle()
+        for waiting in (False, True):
+            if waiting:
+                self.firmware_row(b)
+                self.press(M2)
+                self.changes(self.version_of(b, 'Changes: 1: %s=delete'))
+                self.press(M1)
+            self.firmware_row(a)
+            boots = len(self.lines('menu: boots '))
+            self.press(M4)
+            self.os_runs()
+            self.assertEqual(content(self.root), self.expected(a))
+            self.assertEqual(self.lines('menu: boots ')[boots:], ['once alpha'])
+            self.assertRegex(
+                self.lines('] menu: starting screen: ')[-1], r'^Alpha \w+ \| OP-XY 1\.2\.1'
+            )  # (the startup's name)
+            self.assertEqual((self.root / LIB / b).exists(), not waiting)
+            self.assertEqual(len(self.lines('menu: boot once: the changes first')), waiting)
+            if (
+                waiting
+            ):  # the menu before the next plain power-on: nothing to review, and m4 starts the startup firmware
+                self.menu_again()
+                self.changes('No changes:')
+                self.assertEqual(self.default(), startup)
+                self.press(M4)
+            else:
+                self.sim.control('power plain')
+            self.os_runs()
+            self.assertEqual(content(self.root), self.expected(None))
+            self.assertEqual(self.lines('menu: boots ')[-1], 'the default ' + startup)
+            self.menu_again()
+
+    def test_a_boot_once_stopped_in_its_changes_starts_nothing(self):
+        a, b = self.build('alpha', saved=True), self.build('gamma', saved=True)
+        self.sim.settle()
+        self.firmware_row(b)
+        self.press(M3)  # its content is what the plan installs first
+        self.until(lambda: self.config_base() == b, 'the pick written')
+        self.changes(self.version_of(b, 'Changes: 1: firmware=%s'))
+        self.press(M1)
+        self.firmware_row(a)
+        self.press(M4)
+        self.until(lambda: ' plan_now=' in ''.join(self.log()[-40:]) or self.status()['phase'] < 8, 'the plan runs', 1)
+        self.press(M1)
+        self.until(lambda: self.lines('menu: plan ended, the menu stays') or self.lines('menu: save failed'), 'the end')
+        self.sim.settle()
+        self.assertEqual(self.lines('menu: boots '), [])
+        self.assertEqual(content(self.root), self.expected(b))
+        self.assertEqual(self.default(), b)
+        # nor does a later plan that ends in the menu, a computer's here
+        ended = len(self.lines('menu: plan ended, the menu stays'))
+        with package_store.Session(self.dev) as session:  # `xyf dev --save`: a session, then its plan (mode 3)
+            pass
+        self.assertEqual(
+            self.taken(lambda: MS.converge(self.dev, dev_persist.SAVE, b, token=session.token)[0]), ids.S_OK
+        )
+        self.until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'its end')
+        self.sim.settle()
+        self.assertEqual(self.lines('menu: boots '), [])
+        # the startup firmware marked for deletion: another one still boots, once
+        self.firmware_row(b)
+        self.press(M2)
+        self.changes(self.version_of(b, 'Changes: 1: %s=delete'))
+        self.press(KNOB1_BACK, M4)
+        self.os_runs()
+        self.assertEqual(self.lines('menu: boots '), ['once alpha'])
+        self.assertFalse((self.root / LIB / b).exists())
+        self.assertEqual(content(self.root), self.expected(a))
+
+    def owner(self, *keys):
+        """The owner's own keys, 170 ms apart, with the clock held."""
+        for key in keys:
+            for pressed in (1, 0):
+                self.assertTrue(self.sim.control('realkey %d %d' % (key, pressed)).get('ok'))
+            self.sim.advance(170)
+
+    def test_a_stop_at_the_very_end_of_the_changes_starts_nothing(self):
+        a, b = self.build('alpha', saved=True), self.build('gamma', saved=True)
+        self.sim.settle()
+        self.firmware_row(b)
+        self.press(M2)
+        self.changes(self.version_of(b, 'Changes: 1: %s=delete'))
+        self.press(M1)
+        self.firmware_row(a)
+        self.sim.set('hold_clock', 1)
+        for pressed in (1, 0):
+            self.assertTrue(self.sim.control('realkey %d %d' % (M4, pressed)).get('ok'))
+        self.sim.set('a_slow_ms', 20)  # its last steps take longer than this test's looks
+        mark = self.root / MARK  # the plan's last file
+        before = mark.read_bytes() if mark.exists() else None
+        done = lambda: mark.exists() and mark.read_bytes() != before and b'"plan"' not in mark.read_bytes()
+        for _ in range(3000):
+            if done():
+                break
+            self.sim.advance(5)
+        self.assertTrue(done())
+        self.assertEqual(self.lines('menu: plan ended'), [])  # the plan is done, its end not taken
+        self.owner(M1)
+        self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
+        self.sim.settle()
+        self.assertIn('acts', self.lines('progress: key %d pressed: ' % M1))
+        self.assertEqual(self.lines('menu: plan ended, the menu stays: '), ['Stopped after the changes.'])
+        self.assertEqual(self.lines('menu: boots '), [])
+        self.assertFalse((self.root / LIB / b).exists())
+
+    def test_m4_again_keeps_the_boot_that_waits(self):
+        """A boot once that waits for a save, m4 again on Home: still that firmware. The same for the startup one."""
+        a, b = self.build('alpha', saved=True), self.build('gamma', saved=True)
+        startup = self.default()
+        self.sim.settle()
+        for row, boots in ((a, 'once alpha'), (startup, 'the default ' + startup)):
+            rows = [i['id'] for i in self.catalog()['items']]
+            self.firmware_row(b)
+            waits = len(self.lines('menu: boot waits for a save'))
+            self.sim.set('hold_clock', 1)
+            self.sim.set('a_slow_ms', 400)
+            self.owner(M2)
+            self.sim.until(lambda: self.sim.status()['rw_open'], "the mark's save began", most=20)
+            self.assertTrue(self.sim.control('knob 1 %d' % (2 * (rows.index(row) - rows.index(b)))).get('ok'))
+            self.sim.advance(60)
+            self.owner(M4)
+            self.until(lambda: len(self.lines('menu: boot waits for a save')) > waits, 'the boot waits')
+            self.owner(M4, M4)
+            self.sim.set('a_slow_ms', 0)
+            self.sim.set('hold_clock', 0)
+            self.os_runs()
+            self.assertEqual(self.lines('menu: boots ')[-1], boots)
+            if row == a:
+                self.menu_again()
+                b = self.build('gamma', saved=True)
+                self.sim.settle()
+
+    def test_after_a_boot_once_that_cannot_boot_the_next_start_names_its_own_firmware(self):
+        a = self.build('alpha', saved=True)
+        self.sim.settle()
+        image = self.entry(a) / 'os.ldr'
+        data = bytearray(image.read_bytes())
+        data[len(data) // 2] ^= 0xFF
+        image.chmod(0o644)
+        image.write_bytes(data)
+        self.firmware_row(a)
+        homes = len(self.lines('frame: home firmware '))
+        self.press(M4)
+        self.until(lambda: self.lines('menu: boots ') == ['once alpha'], 'the boot once')
+        self.until(lambda: len(self.lines('frame: home firmware ')) > homes, 'the menu again', 100)
+        self.reconnect()
+        self.sim.settle()
+        self.press(M4)
+        self.os_runs()
+        self.assertRegex(self.lines('] menu: starting screen: ')[-1], r'^OP-XY 1\.2\.1[^|]* \| $')
+
     def picked(self):
         """Build alpha as the startup firmware in config.json, nothing else changed; the disk to start each case from."""
         a = self.build('alpha')
