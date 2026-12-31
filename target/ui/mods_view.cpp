@@ -116,7 +116,7 @@ gfx::Span draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrom
         ui::page_start(fb);
         ui::head(fb, x.title, 0, false, chrome, false);
         fill(fb, 0, 27, width, 1, black); // (no divider)
-        if (x.stop) ui::label(fb, 0, "stop");
+        if (x.stop) ui::label(fb, 0, "stop", chrome && chrome->tutorial ? ui::tone::dim : ui::tone::fg);
         int left = ui::font::draw(fb, line_x, count_y, x.step, ui::font::small, ui::tone::grey, black);
         if (left != line_x) left += line_gap;
         if (const char* line = x.line ? x.line : activity) { // a long one from the step on, cut before the count

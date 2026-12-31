@@ -1,5 +1,6 @@
 #include "ui/frame.hpp"
 #include "platform/hw.hpp"
+#include "ui/circle.hpp"
 #include "ui/motion.hpp"
 // What the menu's pages are drawn with (frame.hpp), in device pixels.
 namespace xyf { namespace ui {
@@ -86,7 +87,7 @@ inline void over(uint16_t* fb, int x, int y, Color c, uint32_t w) {
 const int frame_w = 480;
 const int label_x[4] = {49, 177, 305, 433};
 // n as decimal into out (no divide); its end.
-char* number(char* out, uint32_t n) {
+char* number_text(char* out, uint32_t n) {
     char rev[10];
     int len = 0;
     do {
@@ -322,6 +323,10 @@ int marks(uint16_t* fb, int y, const Chrome* c, bool shift) {
     if (c && c->usb) host_x[0] = x -= mark_w + mark_gap;
     if (c && c->mtp) host_x[1] = x -= mark_w + mark_gap;
     if (c) host_marks(fb, c->hollow, c->mtp_hollow);
+    if (c && c->tutorial) {
+        const int w = font::width("tutorial", font::tiny) + 10;
+        chip(fb, x -= w + mark_gap, y, w, "tutorial", tone::band, false);
+    }
     if (shift) chip(fb, x -= shift_w + mark_gap, y, shift_w, "shift", tone::fg, false);
     return x - 5;
 }
@@ -345,19 +350,28 @@ void home_head(uint16_t* fb, const Chrome* chrome, bool shift, bool bare) {
 void big_logo(uint16_t* fb, int y) { logo(fb, 130, y, accent, tone::fg); } // (220 px wide)
 
 // ---- the labels and the status box -----------------------------------------------------------------------------------
-void label(uint16_t* fb, uint32_t i, const char* text, Color c, uint32_t count) {
+void label(uint16_t* fb, uint32_t i, const char* text, Color c, uint32_t count, bool lit) {
     if (!text || !*text) return;
     char n[12];
-    if (count) number(n, count);
+    if (count) number_text(n, count);
     const int pill = count ? font::width(n, font::tiny) + 9 : 0,
               w = font::width(text, font::body) + (pill ? 7 + pill : 0);
     int x = label_x[i] - (w >> 1);
     if (x > frame_w - 6 - w) x = frame_w - 6 - w;
     if (x < 6) x = 6;
-    x = font::draw(fb, x, 210, text, font::body, c);
+    const Color bg = lit ? tone::band : black;
+    if (lit) {
+        round(fb, x - 7, 194, w + 14, 22, bg);
+        c = tone::ink;
+    }
+    x = font::draw(fb, x, 210, text, font::body, c, bg);
     if (!count) return;
     round(fb, x + 7, 196, pill, 15, c);
-    font::middle(fb, x + 7 + (pill >> 1) + (pill & 1), 207, n, font::tiny, black, c);
+    font::middle(fb, x + 7 + (pill >> 1) + (pill & 1), 207, n, font::tiny, bg, c);
+}
+
+void play_sign(uint16_t* fb, int x, int y, Color c) {
+    for (int i = 0; i != 8; ++i) fill(fb, x - 3 + i, y - 4 + (i >> 1), 1, 9 - (i >> 1) * 2, c);
 }
 
 void notice(uint16_t* fb, const char* text, Says kind) {
@@ -385,34 +399,94 @@ void notice(uint16_t* fb, const char* text, Says kind) {
 #endif
 }
 
-gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h) {
-    uint32_t w = scale(472 * 16, held, total); // in 1/16 px
-    if (w < 6 * 16) w = 6 * 16;
-    const uint32_t full = w >> 4, part = w & 15u;
-    gfx::Span span = {4 + int(h.full), 4 + int(full), {0, 0}};
-    if (!h.on || full < h.full) {
-        fill(fb, 2, 169, 476, 22, black); // (its last picture)
-        outline(fb, 2, 169, 476, 22, tone::red);
-        font::draw(fb, 12, 186, text, font::body, tone::fg);
-        h.on = 1;
-        h.full = h.part = 0;
-        span = gfx::whole;
+namespace {
+const Color knob_grey[2] = {0x39e8, 0x7bf0}; // the first two knobs' own
+}
+void band(uint16_t* fb, const Band& b) {
+    const int top = band_top(b), y = (top + 191) >> 1, line = b.about ? 184 : 185;
+    const Color bg = b.white ? white : tone::band;
+    round(fb, 2, top, 476, 191 - top, bg);
+    const char number[2] = {char('0' + b.number), 0};
+    int x = 38;
+    if (b.control == control_turn) {
+        const Color c = knob_grey[b.number - 1];
+        circle(fb, 25 * 16, y * 16, 9 * 16, c);
+        font::middle(fb, 25, y + 5, number, font::small, tone::fg, c);
+        shape(fb, shape_back, 7, y - 6, tone::ink);
+        shape(fb, shape_on, 36, y - 6, tone::ink);
+        x = 52;
+    } else if (b.control == control_push) {
+        const Color c = knob_grey[b.number - 1];
+        circle(fb, 18 * 16, (y + 3) * 16, 8 * 16, c);
+        font::middle(fb, 18, y + 8, number, font::small, tone::fg, c);
+        for (int i = 0; i != 4; ++i) fill(fb, 14 + i, y - 11 + i, 8 - 2 * i, 1, tone::ink);
+    } else if (b.control == control_button) {
+        circle(fb, 18 * 16, y * 16, 152, tone::ink);
+        circle(fb, 18 * 16, y * 16, 8 * 16, bg);
+        font::middle(fb, 18, y + 5, number, font::small, tone::ink, bg);
+    } else {
+        circle(fb, 18 * 16, y * 16, 10 * 16, tone::ink);
+        play_sign(fb, 18, y, tone::fg);
     }
-    for (uint32_t x = h.full; x <= full && x != 472;
-         ++x) { // red, the text on it black; the last column as far as it is
-        uint16_t* const column = fb + (width - 5 - int(x)) * column_stride + 171;
-        for (int y = 0; y != 18; ++y) {
+    char count[12];
+    char* const at = number_text(count, b.step);
+    *at = '/';
+    number_text(at + 1, b.steps);
+    font::right(fb, 470, line - 1, count, font::small, tone::soft, bg);
+    const int room = 462 - font::width(count, font::small) - x;
+    const bool small = font::width(b.says, font::body) > room;
+    font::draw(fb, x, line - (small ? 1 : 0), b.says, small ? font::small : font::body, tone::ink, bg, room);
+    if (b.about) font::draw(fb, x, 163, b.about, font::small, tone::soft, bg, 470 - x);
+}
+
+namespace {
+// What a held key's bar makes of a pixel under it. Red on black, the text on it black; the light band darker, its text
+// and corners with it.
+Color covered(Color now, bool light) {
+    if (light)
+        return Color(((now >> 11) * 194u + 128u) >> 8 << 11 | ((now >> 5 & 63u) * 194u + 128u) >> 8 << 5 |
+                     ((now & 31u) * 194u + 128u) >> 8);
+    const uint32_t a = (now >> 5 & 63u) * 273u >> 6; // the text's coverage, of 256
+    return blend_at(black, tone::red, a > 256u ? 0u : 256u - a);
+}
+// The bar over columns left + h.full (h.part of 16) to left + w / 16, rows top on; where the light band's PLAY sign is, it
+// stays as it is.
+gfx::Span advance(uint16_t* fb, int left, int columns, int top, int rows, uint32_t w, bool light, Hold& h) {
+    const uint32_t full = w >> 4, part = w & 15u;
+    const gfx::Span span = {left + int(h.full), left + int(full), {0, 0}};
+    for (uint32_t x = h.full; x <= full && x != uint32_t(columns); ++x) { // the last column as far as it is
+        uint16_t* const column = fb + (width - 1 - left - int(x)) * column_stride + top;
+        for (int y = 0; y != rows; ++y) {
+            if (light && x >= 13 && x < 21 && y >= 8 && y < 17) continue;
             if (h.part && x == h.full) column[y] = h.under[y];
-            const Color now = column[y];
-            const uint32_t a = (now >> 5 & 63u) * 273u >> 6; // the text's coverage, of 256
-            const Color red = blend_at(black, tone::red, a > 256u ? 0u : 256u - a);
+            const Color now = column[y], over = covered(now, light);
             if (x == full) h.under[y] = now;
-            column[y] = x == full ? blend_at(now, red, part << 4) : red;
+            column[y] = x == full ? blend_at(now, over, part << 4) : over;
         }
     }
     h.full = uint16_t(full);
     h.part = uint16_t(part);
     return span;
+}
+}
+gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h) {
+    uint32_t w = scale(472 * 16, held, total); // in 1/16 px
+    if (w < 6 * 16) w = 6 * 16;
+    if (h.on && w >> 4 >= h.full) return advance(fb, 4, 472, 171, 18, w, false, h);
+    fill(fb, 2, 169, 476, 22, black); // (its last picture)
+    outline(fb, 2, 169, 476, 22, tone::red);
+    font::draw(fb, 12, 186, text, font::body, tone::fg);
+    h.on = 1;
+    h.full = h.part = 0;
+    advance(fb, 4, 472, 171, 18, w, false, h);
+    return gfx::whole;
+}
+gfx::Span band_fill(uint16_t* fb, uint32_t held, uint32_t total, Hold& h) {
+    uint32_t w = scale(476 * 16, held, total);
+    if (w < 8 * 16) w = 8 * 16;
+    if (!h.on) h.full = h.part = 0; // (the band as it was drawn with its page)
+    h.on = 1;
+    return w >> 4 < h.full ? gfx::nothing : advance(fb, 2, 476, 167, 24, w, true, h);
 }
 
 // ---- the pages that only say something --------------------------------------------------------------------------------
@@ -423,14 +497,12 @@ void dot(uint16_t* fb, int x, int y, Color c) {
 }
 
 #include "dots.ipp"
+#include "device.ipp"
 
-namespace {
-// What to do, then the address: centred together.
 void pair(uint16_t* fb, int y, const char* says, const char* site) {
     const int w = font::width(says, font::small) + 6, x = (frame_w - w - font::width(site, font::body)) >> 1;
     font::draw(fb, x, y, says, font::small, tone::grey);
     font::draw(fb, x + w, y, site, font::body, tone::fg);
-}
 }
 
 void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed) {

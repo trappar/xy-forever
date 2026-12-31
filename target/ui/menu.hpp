@@ -7,6 +7,9 @@
 #include "records/settings.hpp"
 // XY Forever menu logic (processor b): a pure state machine. Keys in, an
 // action out, and a model the UI pages draw. No stock calls, no I/O.
+namespace xyf { namespace ui {
+struct Band; // frame.hpp
+}}
 namespace xyf { namespace menu {
 // Key enum indices from the stock bootloader table (KLeft/KRight are the physical "-" / "+" keys). The turns come as
 // turn_key().
@@ -196,6 +199,9 @@ struct State {
     char base_id[sizeof(catalog::Item::id)];
     const char* base_note;
     char once[sizeof(catalog::Item::id)]; // boot_once's firmware
+    // a practice page's (tutorial.hpp): the light band in the status box's place, which lights the label it asks for and dims
+    // the others. 0 on the real pages.
+    const ui::Band* band;
 };
 // Holding + or - moves through lists.
 // A row's flags (pack_flags): on (saved on for the current base; a pack installed without our records too, until

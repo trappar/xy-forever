@@ -45,7 +45,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
 }
 
 // The chrome every page draws with (pages.hpp): the version, the USB mark, the activity line, the image.
-ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false, 0, nullptr, false};
+ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false, 0, nullptr, false, false};
 char bridge_version[32];
 char bridge_activity[64];
 
@@ -130,7 +130,7 @@ void bind_screens(nb::module_ m) {
         const crash::Record record = {1, seqstat, retx, rets};
         crash::describe(record, where, text);
         const ui::Chrome still = {
-            bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr, false};
+            bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr, false, false};
         crash::draw(Frame(fb), text, "Turn the OP-XY off and on.", &still);
     });
     // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.

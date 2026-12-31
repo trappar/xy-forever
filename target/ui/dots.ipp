@@ -35,6 +35,13 @@ int still_dot(Picture p, const Dot& d) {
     if (p == picture_usb || p == picture_ask) return share(uint32_t(usb_dot(d, p == picture_usb ? 36 : 47)));
     if (p == picture_wait) return 0; // (its light: the trace)
     if (p == picture_same) return d.v == 2 && d.u <= 6 ? share(63) : 0;
+    if (p == picture_done) { // two strokes, each two or three dots wide
+        const int down_ = d.x - d.y - 18, up = d.x + d.y - 36;
+        return (d.x < 27 ? down_ >= -1 && down_ <= 1 && d.x + d.y >= 30 :
+                           up >= -1 && up <= 1 && d.x <= 35 && d.y >= 1 && d.y <= 9) ?
+                   share(63) :
+                   0;
+    }
     if (p == picture_wrong) p = picture_firmware; // (dimmer, its middle red: draw_dots)
     return share(picture_dots[(int(p) * 6 + d.v) * 30 + d.u]);
 }
@@ -201,11 +208,12 @@ Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
         }
     return span;
 }
+}
+
 void picture(uint16_t* fb, Picture p, int top) {
     draw_dots(fb, p, top, true, 0);
     moving = p;
     moving_top = top;
-}
 }
 
 bool moves() { return moving < picture_wrong; }

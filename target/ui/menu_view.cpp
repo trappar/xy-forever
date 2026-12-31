@@ -125,6 +125,11 @@ Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room
 }
 
 // ---- the parts the pages share ---------------------------------------------------------------------------------------
+// A label over m1 to m4; on a practice page lit if the band asks for that button, else dim.
+void label(uint16_t* fb, const State& s, uint32_t i, const char* text, Color c = tone::fg, uint32_t count = 0) {
+    const bool lit = s.band && s.band->control == ui::control_button && s.band->number == i + 1;
+    ui::label(fb, i, text, s.band ? tone::dim : c, count, lit);
+}
 // m1 back, m2 and m3 as given (0: none), m4 boot, boot once or resume; SHIFT held: only what it changes (all: m3's).
 void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const char* three, Color three_c,
             const char* all = 0) {
@@ -133,15 +138,15 @@ void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const ch
                cant = s.undo_offer || (once != ~0u ? once_blocked(s, once) : cannot_boot(s) != 0);
     const Color boot = cant ? tone::dim : wait ? tone::amber : tone::fg;
     if (s.shift_held) {
-        ui::label(fb, 2, all);
-        if (applies(s)) ui::label(fb, 3, "apply", s.refusal_disk ? tone::dim : tone::amber);
+        label(fb, s, 2, all);
+        if (applies(s)) label(fb, s, 3, "apply", s.refusal_disk ? tone::dim : tone::amber);
         return;
     }
-    ui::label(fb, 0, "back");
-    ui::label(fb, 1, two, two_c);
-    ui::label(fb, 2, three, three_c);
-    if (resumes(s)) ui::label(fb, 3, "resume");
-    else ui::label(fb, 3, once != ~0u ? "boot once" : "boot", boot);
+    label(fb, s, 0, "back");
+    label(fb, s, 1, two, two_c);
+    label(fb, s, 2, three, three_c);
+    if (resumes(s)) label(fb, s, 3, "resume");
+    else label(fb, s, 3, once != ~0u ? "boot once" : "boot", boot);
 }
 // The first of n rows shown when k fit: it moves only as far as the selected one needs, a row from the edge while there
 // are more.
@@ -200,6 +205,7 @@ void draw_row(uint16_t* fb, const Row& r, int x, int y, int w, bool selected, bo
 }
 
 // ---- the pages -------------------------------------------------------------------------------------------------------
+// boxed, of a page: how many rows the status box takes (1), or the tutorial's band (1 or 2; 0: neither shows).
 // Home: the logo, the sections with their values, amber where the next boot changes something. Dimmed while storage is
 // not there.
 void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
@@ -257,20 +263,21 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t count = change_count(s);
     const bool cant = cannot_boot(s) || s.undo_offer;
     if (s.shift_held) {
-        if (applies(s)) ui::label(fb, 3, "apply", s.refusal_disk ? tone::dim : tone::amber);
+        if (applies(s)) label(fb, s, 3, "apply", s.refusal_disk ? tone::dim : tone::amber);
         return;
     }
-    if (count) ui::label(fb, 0, "review", tone::amber, count);
-    if (s.undo_offer) ui::label(fb, 1, "undo");
-    ui::label(fb, 3, "boot", cant ? tone::dim : count ? tone::amber : tone::fg);
+    if (count) label(fb, s, 0, "review", tone::amber, count);
+    if (s.undo_offer) label(fb, s, 1, "undo");
+    label(fb, s, 3, "boot", cant ? tone::dim : count ? tone::amber : tone::fg);
 }
 // Firmware: a filled ring at the one the OP-XY starts, the image's size at the right.
-void draw_firmware(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+void draw_firmware(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     uint32_t rows[max_bases];
-    const uint32_t n = bases(s, rows), k = boxed ? 6 : 7;
+    const uint32_t n = bases(s, rows), k = 7 - boxed;
     ui::head(fb, "firmware", 0, false, chrome, s.shift_held);
     if (!n) {
-        ui::empty_page(fb, ui::picture_firmware, "no firmware yet", "Add one on your computer at", ui::website, boxed);
+        ui::empty_page(fb, ui::picture_firmware, "no firmware yet", "Add one on your computer at", ui::website,
+                       boxed != 0);
         return labels(fb, s, 0, 0, 0, 0);
     }
     const catalog::Item *const next = next_startup(s), *was = 0; // was: what the last boot started, when it is listed
@@ -314,13 +321,13 @@ void switch_labels(uint16_t* fb, const State& s, bool marked, bool is_on, bool c
            marked ? tone::fg : tone::red, is_on ? "turn off" : "turn on", can && !marked ? tone::fg : tone::dim, all);
 }
 // The sound packs: a check where one is on, its size at the right; the disk free after the next boot in the top bar.
-void draw_content(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
-    const uint32_t n = s.pack_ready && s.pack_flags ? s.pack_count : 0, k = boxed ? 6 : 7;
+void draw_content(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
+    const uint32_t n = s.pack_ready && s.pack_flags ? s.pack_count : 0, k = 7 - boxed;
     ui::head(fb, "sound packs", s.disk_text, s.disk_short, chrome, s.shift_held);
     if (!n) {
         if (s.pack_ready && !s.pack_failed)
             ui::empty_page(fb, ui::picture_packs, "no sound packs yet", "Add them on your computer at", ui::website,
-                           boxed);
+                           boxed != 0);
         return labels(fb, s, 0, 0, 0, 0);
     }
     const uint32_t from = top(list_packs, n, s.pack_selected, k);
@@ -346,14 +353,14 @@ void draw_content(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* ch
                   all ? "all off" : "all on");
 }
 // Mods: knob 1's filters, knob 2's list of what the chosen one shows, and the selected mod's facts.
-void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+void draw_mods(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     const open_xy::Table* const t = s.mods;
-    const uint32_t k = boxed ? 6 : 7;
+    const uint32_t k = 7 - boxed;
     Text detail;
     if (t && t->files) detail.add(open_xy::count_on(*t)).add(" of ").add(open_xy::count(*t)).add(" on");
     ui::head(fb, "mods", detail.text, false, chrome, s.shift_held);
     if (!t || !t->files) {
-        if (t) ui::empty_page(fb, ui::picture_mods, "no mods yet", "Install them from", ui::mods_website, boxed);
+        if (t) ui::empty_page(fb, ui::picture_mods, "no mods yet", "Install them from", ui::mods_website, boxed != 0);
         return labels(fb, s, 0, 0, 0, 0);
     }
     const int h = int(k) * step - 3;
@@ -401,7 +408,7 @@ void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrom
     const bool two = font::width(whole.add(size).text, tiny) > 158;
     font::draw(fb, 315, 43, two ? facts.text : whole.text, tiny, tone::grey, gfx::black, 158);
     if (two) font::draw(fb, 315, 57, size, tiny, tone::grey);
-    font::paragraph(fb, 315, two ? 76 : 62, selected_about(s), 157, (boxed ? 7u : 9u) - (two ? 1u : 0u), tone::fg);
+    font::paragraph(fb, 315, two ? 76 : 62, selected_about(s), 157, 9u - 2 * boxed - (two ? 1u : 0u), tone::fg);
     const AllMods all = all_mods(s);
     switch_labels(fb, s, open_xy::gone(*mod), open_xy::on(*mod),
                   !open_xy::fixed(*t) && (open_xy::on(*mod) || !mod->problem), !open_xy::fixed(*t),
@@ -410,8 +417,8 @@ void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrom
                                         0);
 }
 // Review: every change the next boot makes, from what is to what will be. It stays open once the last one is undone.
-void draw_changes(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
-    const uint32_t n = s.changes ? s.changes->count : 0, k = boxed ? 5 : 6, total = change_count(s);
+void draw_changes(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
+    const uint32_t n = s.changes ? s.changes->count : 0, k = 6 - boxed, total = change_count(s);
     Text detail;
     if (n) detail.add(total).add(total == 1 ? " change" : " changes");
     ui::head(fb, "review", detail.text, false, chrome, s.shift_held);
@@ -454,11 +461,11 @@ void draw_changes(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* ch
 }
 // Settings: knob 1's rows, knob 2's value beside them; the line under them says what the selected value does. Its rows
 // are closer together than a list's, for that line.
-void draw_settings(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
+void draw_settings(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     namespace st = settings;
     const int pitch = 21, high = 21;
     ui::head(fb, "settings", 0, false, chrome, s.shift_held);
-    const uint32_t at = s.settings_selected, k = boxed ? 6 : 7, from = top(list_settings, st::page_rows, at, k);
+    const uint32_t at = s.settings_selected, k = 7 - boxed, from = top(list_settings, st::page_rows, at, k);
     for (uint32_t i = from; i != st::page_rows && i != from + k; ++i) {
         const int y = first_y + int(i - from) * pitch;
         const bool selected = i == at;
@@ -528,7 +535,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             ui::message(fb, ui::picture_wrong, "can't uninstall yet",
                         s.uninstall_why ? s.uninstall_why : "Can't check the files to restore.",
                         s.uninstall_why ? s.uninstall_next : "Open this page again to check again.");
-        ui::label(fb, 0, "back");
+        label(fb, s, 0, "back");
         return;
     }
     char os[96];
@@ -557,8 +564,8 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         h.on = 0;
         draw_hold(fb, s, h);
     }
-    if (!s.shift_held) ui::label(fb, 0, "back");
-    if (s.can_uninstall() && !s.shift_held) ui::label(fb, 1, "uninstall", tone::red);
+    if (!s.shift_held) label(fb, s, 0, "back");
+    if (s.can_uninstall() && !s.shift_held) label(fb, s, 1, "uninstall", tone::red);
 }
 }
 
@@ -571,11 +578,13 @@ gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
 }
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     char room[open_xy::problem_bytes];
-    const Said now = said(s, status, chrome, room);
+    const Said now = s.band ? Said{0, ui::says_info} : said(s, status, chrome, room);
     const uint32_t check = s.uninstall_os;
-    const bool alarm = chrome && chrome->alarm && chrome->activity,
-               boxed = now.text && !s.hold &&
-                       (alarm || s.screen != Screen::uninstall || (check != 4 && check != 7 && check != 8));
+    const bool alarm = chrome && chrome->alarm && chrome->activity;
+    const uint32_t boxed = s.band ?
+                               (s.band->about ? 2u : 1u) :
+                               (now.text && !s.hold &&
+                                (alarm || s.screen != Screen::uninstall || (check != 4 && check != 7 && check != 8)));
     ui::page_start(fb);
     switch (s.screen) {
     case Screen::main: draw_home(fb, s, chrome); break;
@@ -587,6 +596,7 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     case Screen::changes: draw_changes(fb, s, boxed, chrome); break;
     case Screen::firmware: draw_firmware(fb, s, boxed, chrome); break;
     }
-    if (boxed) ui::notice(fb, now.text, now.kind);
+    if (s.band) ui::band(fb, *s.band);
+    else if (boxed) ui::notice(fb, now.text, now.kind);
 }
 }}

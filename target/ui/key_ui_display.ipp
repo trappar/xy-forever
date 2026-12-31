@@ -56,13 +56,21 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
     usb_drawn = marks;
     usb_drawn_line = activity;
     namespace U = xy_forever::usb_menu;
-    const Chrome chrome = {U::version_label(),      (marks & 1u) != 0,      activity,          (marks & 2u) != 0,
-                           U::image_label(),        (marks & 4u) != 0,      (marks & 8u) != 0, xyf::battery::mark(),
-                           xyf::battery::warning(), U::host_alarm(activity)};
+    const Chrome chrome = {U::version_label(),
+                           (marks & 1u) != 0,
+                           activity,
+                           (marks & 2u) != 0,
+                           U::image_label(),
+                           (marks & 4u) != 0,
+                           (marks & 8u) != 0,
+                           xyf::battery::mark(),
+                           xyf::battery::warning(),
+                           U::host_alarm(activity),
+                           false};
     battery_drawn = xyf::battery::view();
     image_drawn = chrome.image;
     if (kind == xs::crash || kind == xs::fault) { // no marks and no activity: USB no longer answers
-        const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0, false};
+        const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0, false, false};
         const char* const next = U::power_cycle_text();
         if (kind == xs::crash) xyf::crash::draw(fb, crash_text, next, &still); // key_ui_crash.ipp
         else draw_message(fb, "XY Forever", picture_wrong, fault_title, fault_line, next, &still, 0);
@@ -85,8 +93,8 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
         const bool ended = U::uninstall_end(title, why, next);
         if (ended && !next) next = U::again_text(true); // no whole version left
         const Chrome quiet = {
-            chrome.version, chrome.usb,   0,    chrome.mtp, chrome.image, chrome.hollow, chrome.mtp_hollow,
-            chrome.battery, chrome.power, false}; // its line once
+            chrome.version, chrome.usb,   0,     chrome.mtp, chrome.image, chrome.hollow, chrome.mtp_hollow,
+            chrome.battery, chrome.power, false, false}; // its line once
         log_shown(ended ? why : message);
         xyf::gfx::Span span;
         if (ended) draw_message(fb, "uninstall", picture_wrong, title, why, next, &quiet, "back"); // m1 back
@@ -97,7 +105,8 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
         if (measured) draw_message(fb, "measured", xyf::ui::Picture(measured_picture), "", "", 0, &chrome, 0);
 #endif
     } else if (kind == xs::progress) {                // the progress screen, from the home menu
-        const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0, false}; // no marks
+        const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false,
+                              false,          0,     0, false, false}; // no marks
         return xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, progress_way, d.mods);
     } else {
         const char* status = ui_status;

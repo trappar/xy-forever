@@ -1,10 +1,12 @@
 """The menu's small shapes and dot pictures: target/ui/shapes.ipp (included in frame.cpp). The shapes are drawn here as
 the design describes them (rounded boxes and lines, 4 x 4 samples a pixel) and kept as coverage, two pixels a byte;
-Home's logo mark is the logo's, averaged down. The pictures of empty pages and messages are a quarter of their dots.
+Home's logo mark is the logo's, averaged down, and the tutorial's drawing of the OP-XY
+is a table of op_xy.svg's circles and boxes. The pictures of empty pages and messages are a quarter of their dots.
 Usage: uv run scripts/gen/menu_shapes.py (tests/test_ui_mark.py checks the file is current)."""
 
 import itertools
 import math
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import mark_mask
@@ -117,6 +119,8 @@ SHAPES = {
     'check': Shape(15, 13).line([(1, 6.5), (5.2, 10.7), (13, 2)], 2.1),
     'arrow': Shape(14, 11).line([(1, 5), (13, 5)], 1.4).line([(9, 1), (13.3, 5), (9, 9)], 1.4),
     'chevron': Shape(6, 11).line([(1, 1), (5, 5), (1, 9)], 1.4),
+    'back': Shape(7, 12).line([(5, 2), (1.5, 6), (5, 10)], 1.7),
+    'on': Shape(7, 12).line([(2, 2), (5.5, 6), (2, 10)], 1.7),
 }
 
 WAVE = [1, 0.55, 0.85, 0.4, 0.95, 0.6, 0.75, 0.35, 0.9, 0.5, 0.7, 0.3, 0.8, 0.45, 0.6]
@@ -150,6 +154,43 @@ def chip_dot(u, v):  # a chip with its traces
 PICTURES = {'packs': wave_dot, 'mods': block_dot, 'firmware': chip_dot}
 
 
+DRAWING = ROOT / 'scripts/gen/op_xy.svg'
+SCALE = 0.24  # px a unit of the drawing
+
+
+def device():
+    """The OP-XY of the tutorial's pages: middles in 1/16 px, the ones that are lit first; whole px for what has edges."""
+    svg = {e.get('id'): e for e in ET.parse(DRAWING).iter()}
+
+    def sixteenths(v):
+        return math.floor(float(v) * SCALE * 16 + 0.5)
+
+    def middles(name, first=()):
+        found = sorted(svg[name], key=lambda e: first.index(e.get('id')) if e.get('id') in first else len(first))
+        return ', '.join('{%d, %d}' % (sixteenths(e.get('cx')), sixteenths(e.get('cy'))) for e in found), found
+
+    def box(e):
+        return [math.floor(float(e.get(k)) * SCALE + 0.5) for k in ('x', 'y', 'width', 'height')]
+
+    keys, key = middles('keys', ('play', 'm1', 'm2', 'm3', 'm4'))
+    knobs, knob = middles('knobs')
+    white = [box(e) for e in svg['white']]
+    x, y = (math.floor(float(v) * SCALE + 0.5) for v in svg['switch'].get('d')[1:].split())
+    return (
+        '// The OP-XY (scripts/gen/op_xy.svg), %d px a 100 units: its middles in 1/16 px (keys: PLAY, m1 to m4, the rest),\n'
+        '// the left edges of its white keys, the boxes of its body and screen and the switch in px.\n'
+        'const uint16_t device_keys[%d][2] = {\n    %s\n};\n'
+        'const uint16_t device_knobs[%d][2] = {%s};\n'
+        'const uint8_t device_white[%d] = {%s};\n'
+        'const int device_key_r = %d, device_knob_r = %d, device_white_y = %d, device_white_h = %d;\n'
+        'const uint8_t device_body[4] = {%s}, device_screen[4] = {%s}, device_switch[2] = {%d, %d};\n'
+    ) % (
+        SCALE * 100, len(key), keys, len(knob), knobs, len(white), ', '.join(str(w[0]) for w in white),
+        sixteenths(key[0].get('r')), sixteenths(knob[0].get('r')), white[0][1], white[0][3],
+        ', '.join(map(str, box(svg['body']))), ', '.join(map(str, box(svg['screen']))), x, y,
+    )  # fmt: skip
+
+
 def bytes_text(data):
     lines = [', '.join('0x%02x' % b for b in data[i : i + 16]) for i in range(0, len(data), 16)]
     return ',\n    '.join(lines)
@@ -175,10 +216,11 @@ def source():
         'const uint8_t shape_pixels[%d] = {\n    %s\n};\n'
         'const uint8_t picture_dots[%d] = {\n    %s\n};\n'
         'const uint8_t picture_rest[30] = {\n    %s\n};\n'
+        '%s'
         '// clang-format on\n'
         % (
             len(table), ', '.join(table), len(data), bytes_text(data), len(dots), bytes_text(dots),
-            bytes_text([0x40 | v for v in rest]),
+            bytes_text([0x40 | v for v in rest]), device(),
         )
     )  # fmt: skip
 

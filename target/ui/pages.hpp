@@ -20,6 +20,7 @@ struct Chrome {
     uint32_t battery; // the battery mark (BatteryMark; 0: not known, not drawn), right of the USB mark
     const char* power; // the status box of every page that has nothing nearer to say there (battery.hpp warning)
     bool alarm; // the activity is one not to miss (a change that must be repeated, USB stuck): before all else
+    bool tutorial; // the page is a practice copy (tutorial.hpp): its mark left of the battery
 };
 // The battery mark: how full (1 to battery_steps), whether it charges, whether it is low (battery.hpp mark).
 enum BatteryMark : uint32_t { battery_steps = 6, battery_level = 7, battery_charging = 8, battery_low = 16 };
