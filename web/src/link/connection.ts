@@ -19,6 +19,8 @@ interface Connection {
   restoredOs: string | null;
   /** Another tab or app has the OP-XY's port (the last look or click: device.ts openDevice). */
   inUse: boolean;
+  /** The Install page's current step, once it shows: its header offers the OP-XY only at the first. */
+  installStep: number | null;
   /** The owner disconnected: no look without a click (detect.ts) until the next connection or a reload. */
   held: boolean;
   /** The header's Connect device click: a look for a granted OP-XY, then the connect dialog. Here, not in the header:
@@ -37,6 +39,7 @@ const store = () =>
     uninstalling: false,
     restoredOs: null,
     inUse: false,
+    installStep: null,
     held: false,
     connecting: null,
     next: null,

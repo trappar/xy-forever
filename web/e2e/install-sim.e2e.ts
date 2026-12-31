@@ -1,8 +1,9 @@
 // The Install page's live checklist in the system Chrome (headless) against the device simulator, which
 // runs XY Forever's own code and command rules: after the write, XY Forever's first start opens its menu and sets
 // itself up there (it adopts the stock os.ldr as library entry opxy-121 and makes it the default, asking
-// nothing); the page follows each step over job.status, then the tutorial the OP-XY offers, and hands over to Manage's
-// Device page once that is over, the OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
+// nothing); the page follows each step over job.status, then the tutorial the OP-XY offers, adds OP-XY 1.2.6 behind it
+// (a synthetic .tfw, tests/test_sim_firmware_held.py archive), and hands over to Manage's Device page once both are over,
+// the OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
 // test/fake-devices.ts; Web Serial is the fake navigator.serial of the client's Web Serial tests
 // (clients/ts/test/fake-serial.ts: Chrome's 255-byte default receive buffer, the chooser, granted ports, a device that
 // goes away and comes back), reaching the simulator through the relay. Each test starts a fresh simulator: a stock
@@ -10,6 +11,7 @@
 // before the power cycle, as te-boot and file transfer have none. Skipped with the reason when Chrome or the simulator
 // cannot run here. No real-time waits: the device's clock moves by `until` (host/sim/clock.cpp), the page's own timers (its
 // looks, its polls) by Playwright's clock, and the checks wait for the page's events.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +21,7 @@ import type { Browser, Page, Locator } from '@playwright/test';
 import { ldrImage } from 'xy-forever/test/ldr-image.ts';
 import { startRelay } from 'xy-forever/test/relay.ts';
 import type { Relay } from 'xy-forever/test/relay.ts';
-import { control, findSimulator, startAll, until as simUntil } from 'xy-forever/test/simulators.ts';
+import { PYTHON, REPO, control, findSimulator, startAll, until as simUntil } from 'xy-forever/test/simulators.ts';
 import type { SimInfo } from 'xy-forever/test/simulators.ts';
 import { Client, tcpOpener } from 'xy-forever/node';
 import { verifiedBuild } from './needs.ts';
@@ -65,8 +67,8 @@ test.afterAll(async () => {
 });
 
 /** A fresh simulator: a stock OP-XY just after the write (stock: its updater's os.ldr), switched on. */
-async function powerOn(stock: 'stock' | 'missing'): Promise<SimInfo> {
-  const started = await startAll(STATE, [['sim', ['--fresh', stock]]]);
+async function powerOn(stock: 'stock' | 'missing', more: string[] = []): Promise<SimInfo> {
+  const started = await startAll(STATE, [['sim', ['--fresh', stock, ...more]]]);
   const sim = started.infos['sim']!;
   const relay = await startRelay({ target: sim.port, control: sim.control });
   running = {
@@ -120,9 +122,11 @@ async function open(
     prepare?: (page: Page) => Promise<unknown>;
     /** Straight to this address, the fakes there before the app on every load (a reload too), not from Home. */
     arrive?: string;
+    /** The protocol its release speaks: before 1.60 it has no tutorial. */
+    protocol?: string;
   } = {},
 ): Promise<Page> {
-  const { computer = 'Mac', bytes = IMAGE, visible, prepare, arrive } = options;
+  const { computer = 'Mac', bytes = IMAGE, visible, prepare, arrive, protocol = '1.60' } = options;
   const base = process.env['XYF_E2E_URL']!.slice(0, -1); // the run's dev server (playwright.config.ts webServer), no trailing /
   const pin = {
     schema: 1,
@@ -130,6 +134,7 @@ async function open(
     image,
     sha256: createHash('sha256').update(bytes).digest('hex'),
     bytes: bytes.length,
+    protocol,
   };
   const page = await browser!.newPage({ acceptDownloads: true });
   await page.clock.install();
@@ -192,9 +197,9 @@ const press = (page: Page, name: string | RegExp): Promise<void> =>
   page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** Step 1's button for an OP-XY whose te-boot list has the dev menu already. */
 const SEEN = /^I (already )?see “3\. dev menu”$/,
-  /** Steps 3 and 4: what only the owner sees. */
+  /** Step 3: what only the owner sees. */
   WRITTEN = 'It says “firmware written ok!”',
-  BACK_ON = 'It’s back on';
+  SKIP_NEWER = 'Skip 1.2.6';
 type Fakes = {
   usb: { reads: string[]; leave(): void };
   serial: {
@@ -211,31 +216,17 @@ const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads)
 
 /** The page handed the owner to the app: every step done and the installed notice over Install, whose Manage device leads
  * to Manage's Device page, connected. */
-async function handedOff(page: Page, complete: boolean): Promise<void> {
+async function handedOff(page: Page): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
   expect(new URL(page.url()).pathname).toBe('/install/');
-  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '8');
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '7');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
-  expect(await page.getByTestId('installed').textContent()).toContain('Next time you want the XY Forever menu');
+  expect(await page.getByTestId('installed').textContent()).toMatch(
+    /To open XY Forever later, hold .* while you switch your OP-XY on/,
+  );
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
-  const panel = page.getByTestId('installed').getByTestId('recovery');
-  if (complete) {
-    await expect(page.getByRole('button', { name: 'Manage device' })).toBeVisible();
-    await expect(panel).toHaveCount(0);
-    await press(page, 'Manage device');
-  } else {
-    await untilPage(page, 'optional original firmware during setup', () => panel.isVisible());
-    await expect(panel).toContainText('Want to be able to go back to stock?');
-    await expect(panel).toContainText('If you uninstall XY Forever later');
-    await expect(panel.getByRole('button', { name: 'Choose firmware file' })).toBeVisible();
-    // Short windows can still scroll the installed dialog to skip or supply the file.
-    await page.setViewportSize({ width: 850, height: 475 });
-    const skip = panel.getByRole('button', { name: 'Skip for now' });
-    await skip.scrollIntoViewIfNeeded();
-    await expect(skip).toBeInViewport({ ratio: 1 });
-    await expect(panel.getByRole('button', { name: 'Choose firmware file' })).toBeInViewport({ ratio: 1 });
-    await skip.click();
-  }
+  await expect(page.getByTestId('installed').getByRole('button', { name: /^(?!Close)/ })).toHaveCount(1);
+  await press(page, 'Manage device');
   await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'attached' });
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
 }
@@ -245,16 +236,19 @@ async function handedOff(page: Page, complete: boolean): Promise<void> {
  * on its own time. Moving the page's clock on again before the answer arrives would run out the page's time-out (a
  * look's 5 s) first, a race a loaded computer loses every time.
  */
-async function nextLookHandsOver(page: Page, pageMs: number, complete = false): Promise<void> {
+async function nextLookHandsOver(page: Page, pageMs: number): Promise<void> {
   await page.clock.runFor(pageMs);
-  await handedOff(page, complete);
+  await handedOff(page);
 }
-/** The setup ended on the device; the page's next poll (or look: pageMs) shows the tutorial the OP-XY offers. */
-async function tutorialOffered(page: Page, sim: SimInfo, pageMs = POLL_MS): Promise<void> {
+/** The setup ended on the device; the page's next poll (or look: pageMs) shows the tutorial the OP-XY offers (newer:
+ * once OP-XY 1.2.6 is skipped). */
+async function tutorialOffered(page: Page, sim: SimInfo, pageMs = POLL_MS, newer = false): Promise<void> {
   await setupDone(sim);
   await page.clock.runFor(pageMs);
-  await stepIs(page, 7, 'now');
-  await expect(step(page, 7)).toContainText('is asking if you want to learn the controls');
+  if (!newer) await press(page, SKIP_NEWER);
+  // skipped before that poll's answer: the next one says so
+  await untilPage(page, 'the tutorial', async () => (await step(page, 6).getAttribute('data-state')) === 'now');
+  await expect(step(page, 6)).toContainText('is asking if you want to learn the controls');
   await expect(page.getByTestId('installed')).toHaveCount(0);
 }
 /** Keys of the OP-XY (target/ui/menu.hpp): its own, never a computer's. */
@@ -318,19 +312,27 @@ function adopted(sim: SimInfo): void {
   expect(readFileSync(join(sim.root, 'xy-forever/state-a.json'), 'utf8')).toContain('"default":"opxy-121",');
 }
 
-async function stockWithCatalog(): Promise<SimInfo> {
+const OFFICIAL_CATALOG = '{"xyf_sim": "stand-in op1_factory.json"}\n';
+async function stockWithCatalog(more: string[] = []): Promise<SimInfo> {
   // The stock manifest that belongs to this simulator fixture. It accepts only the original catalog.
   const path = 'op1_factory.json';
-  const catalogHash = digestOf(Buffer.from('{"xyf_sim": "stand-in op1_factory.json"}\n'));
+  const catalogHash = digestOf(Buffer.from(OFFICIAL_CATALOG));
   const listHash = digestOf(Buffer.from(`${catalogHash}  ${path}\n`));
-  const official = process.env['XYF_SIM_OFFICIAL_CONTENT'];
-  process.env['XYF_SIM_OFFICIAL_CONTENT'] =
-    `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}`;
+  const pathHash = digestOf(Buffer.from(path)).slice(0, 8);
+  const mark = (wire.crc32(Buffer.from(OFFICIAL_CATALOG)) ^ parseInt(catalogHash.slice(0, 8), 16)) >>> 0;
+  const stock = {
+    XYF_SIM_OFFICIAL_CONTENT: `${listHash} ${catalogHash} 0,0,0 ${pathHash}`,
+    XYF_SIM_OFFICIAL_MARKS: `${mark.toString(16).padStart(8, '0')} `, // what an upload may leave out (official_marks.hpp)
+  };
+  const before = { ...process.env };
+  Object.assign(process.env, stock);
   try {
-    return await powerOn('stock');
+    return await powerOn('stock', more);
   } finally {
-    if (official === undefined) delete process.env['XYF_SIM_OFFICIAL_CONTENT'];
-    else process.env['XYF_SIM_OFFICIAL_CONTENT'] = official;
+    for (const name of Object.keys(stock)) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
   }
 }
 
@@ -612,7 +614,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
 
     await expect(page.locator('#page-install')).toHaveAttribute('data-current', '1'); // the install starts over
     await press(page, SEEN);
-    await press(page, 'Install XY Forever');
+    await press(page, 'Copy XY Forever');
     await stepIs(page, 3, 'now');
     expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']);
     writeFileSync(file('os.ldr'), candidate); // the test's fake dev-menu MTP copy
@@ -624,7 +626,9 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await control(sim.control, 'power play');
     showSerial();
     await until('the menu after the new install', () => listening(sim));
-    await nextLookHandsOver(page, LOOK_MS, true);
+    await page.clock.runFor(LOOK_MS);
+    await press(page, SKIP_NEWER);
+    await handedOff(page);
     adopted(sim);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
     expect(relay.tapErrors).toEqual([]);
@@ -692,32 +696,30 @@ test('Mac: sent, then (never granted here) Connect; the page follows the setup s
   let visible = false; // te-boot and file transfer: no serial port
   const page = await open(running!.relay.url, false, { visible: () => visible });
   await stepIs(page, 1, 'now');
+  await expect(page.getByRole('button', { name: 'Connect device' })).toBeVisible();
   await press(page, SEEN);
-  await press(page, 'Install XY Forever');
+  await expect(page.getByRole('button', { name: 'Connect device' })).toHaveCount(0); // the page's own from here
+  await press(page, 'Copy XY Forever');
   await stepIs(page, 3, 'now');
   expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   await fakes(page, (f) => f.usb.leave()); // 2: leave file transfer
-  await expect(step(page, 3).locator('[data-tick]', { hasText: 'Left file transfer' })).toHaveAttribute(
-    'data-tick',
-    'done',
-  );
+  await expect(step(page, 3).locator('[data-done]')).toContainText('Leave file transfer');
   await press(page, WRITTEN);
-  await press(page, BACK_ON);
-  await expect(step(page, 5)).toContainText('choose your OP-XY. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.');
+  await expect(step(page, 4)).toContainText('choose your OP-XY. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.');
 
   visible = true; // 5 written, switched off and on: the first start opens the menu, its port with it
   await until('the menu', () => listening(sim));
   await page.locator('#serial-connect').click(); // the chooser, from the click
-  await stepIs(page, 5, 'done');
-  const bar = step(page, 6).getByRole('status');
-  await untilPage(page, 'step 2 on the page', async () =>
-    /Adding firmware to the library.*step 2 of 6/.test((await bar.textContent()) ?? ''),
+  await stepIs(page, 4, 'done');
+  const bar = step(page, 5).getByRole('status');
+  await untilPage(page, 'the setup at work', async () =>
+    /Adding firmware to the library.*\d%/.test((await bar.textContent()) ?? ''),
   );
-  await stepIs(page, 6, 'work');
+  await stepIs(page, 5, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
   await tutorialOffered(page, sim);
-  await press(page, 'Skip'); // and over on the OP-XY too, before the page goes on
-  await handedOff(page, false);
+  await press(page, 'Skip the tutorial'); // and over on the OP-XY too, before the page goes on
+  await handedOff(page);
   await expect.poll(() => lessons(sim)).toEqual(['1 step 1', '0 step 1']);
   adopted(sim);
   expect(existsSync(join(sim.root, 'xy-forever/settings.json'))).toBe(false); // power-on: PLAY held, as by default
@@ -748,31 +750,27 @@ test('from Open-XY: installs, does the tutorial, through a reload at each, and c
   );
   await expect(page.getByRole('button', { name: 'Connect device' })).toHaveCount(0);
   await press(page, SEEN);
-  await press(page, 'Install XY Forever');
+  await press(page, 'Copy XY Forever');
   await stepIs(page, 3, 'now');
   await press(page, WRITTEN);
   await page.reload();
   await stepIs(page, 4, 'now');
   await expect(page.getByTestId('from')).toBeVisible();
-  await press(page, BACK_ON);
   visible = true;
   await until('the menu', () => listening(sim));
   await setupDone(sim); // connected late, the setup done: the tutorial, still offered
   await page.locator('#serial-connect').click();
-  await stepIs(page, 7, 'now');
-  await expect(step(page, 7)).toContainText('is asking if you want to learn the controls');
+  await press(page, SKIP_NEWER);
+  await stepIs(page, 6, 'now');
+  await expect(step(page, 6)).toContainText('is asking if you want to learn the controls');
   await page.evaluate(() => localStorage.setItem('xyf.granted', '1')); // Chrome remembers the port the owner chose
   await page.reload();
-  await stepIs(page, 7, 'now');
+  await stepIs(page, 6, 'now');
   await takeTutorial(sim);
   await page.clock.runFor(LOOK_MS);
   const dialog = page.getByTestId('installed');
   await expect(dialog).toContainText('XY Forever is installed');
   await expect(dialog).toContainText('on and connected');
-  await expect(dialog).not.toContainText('To manage it from this site');
-  // this simulator has no factory files: the offer to add them comes with Continue, not before it
-  await untilPage(page, 'the offer of original firmware', () => dialog.getByTestId('recovery').isVisible());
-  await expect(dialog.getByRole('button', { name: 'Skip for now' })).toHaveCount(0);
   await backToOpenXy(page, 'https://open-xy.com/#connect');
   await page.close();
 });
@@ -781,8 +779,7 @@ test('from Open-XY with XY Forever there already: straight to the way back, also
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await setupDone(sim);
-  const page = await open(running!.relay.url, false, { arrive: '/install/?from=open-xy-beta' });
-  await press(page, 'Find my OP-XY');
+  const page = await open(running!.relay.url, true, { arrive: '/install/?from=open-xy-beta' });
   const dialog = page.getByTestId('ready');
   await expect(dialog).toContainText('XY Forever is already installed');
   await press(page, 'Manage device with XY Forever');
@@ -800,11 +797,13 @@ test('the OP-XY open in another tab: Install and the connect dialog say so, and 
   await setupDone(sim);
   const page = await open(running!.relay.url, false, { arrive: '/install/' });
   await fakes(page, (f) => (f.serial.takenElsewhere = true));
+  await press(page, 'Connect device');
   await press(page, 'Find my OP-XY');
   await page.clock.runFor(500); // its second try
-  await expect(page.getByTestId('in-use')).toHaveText(
+  await expect(page.locator('#page-install').getByTestId('in-use')).toHaveText(
     'Your OP-XY is in use in another tab or app. Close it there: this page then goes on by itself.',
   );
+  await page.keyboard.press('Escape');
   await expect(page.locator('[data-problem]')).toHaveCount(0);
   await page.getByRole('link', { name: 'XY Forever' }).first().click();
   await press(page, 'Connect device');
@@ -882,7 +881,7 @@ test('Windows: copied by hand; with a grant from before, the page finds XY Forev
   await tutorialOffered(page, sim, LOOK_MS);
   await key(sim, M4);
   await page.clock.runFor(TUTORIAL_MS);
-  await expect(step(page, 7)).toContainText('The tutorial is running');
+  await expect(step(page, 6)).toContainText('The tutorial is running');
   await key(sim, STOP);
   await nextLookHandsOver(page, TUTORIAL_MS);
   adopted(sim);
@@ -897,15 +896,14 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   let unplugged = false;
   running!.relay.tap = () => ({ up: (_message, toPage) => (unplugged ? (toPage.close(), false) : true) });
   const page = await open(running!.relay.url, true, { visible: () => !unplugged }); // no click: the page looks on load
-  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '6'); // jumped ahead from the first step
-  await expect(step(page, 6).getByRole('status')).toContainText(/of 6/);
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '5'); // jumped ahead from the first step
+  await expect(step(page, 5).getByRole('status')).toContainText(/%/);
   await control(sim.control, 'set a_slow_ms 0');
   await tutorialOffered(page, sim);
   unplugged = true;
   await page.clock.runFor(TUTORIAL_MS);
   const dialog = page.getByTestId('installed');
   await expect(dialog).toContainText('You’re all set.');
-  await expect(dialog).not.toContainText('on and connected');
   await dialog.getByRole('button', { name: 'Close' }).first().click();
   await expect(page.locator('.home')).toBeVisible();
   adopted(sim);
@@ -926,7 +924,7 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   const sim = await powerOn('stock');
   let visible = false;
   running!.relay.tap = () => ({ down: withoutTutorial });
-  const page = await open(running!.relay.url, true, { visible: () => visible }); // the looks' timers run on demand
+  const page = await open(running!.relay.url, true, { visible: () => visible, protocol: '1.58' }); // the looks' timers run on demand
   await page.evaluate(() => {
     // the copy holds mid-session until released
     const w = window as unknown as {
@@ -959,7 +957,7 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
     };
   });
   await press(page, SEEN);
-  await press(page, 'Install XY Forever');
+  await press(page, 'Copy XY Forever');
   await page.evaluate(() => (window as unknown as { gate: { held: Promise<void> } }).gate.held);
   visible = true; // XY Forever's port appears mid-copy
   await until('the menu', () => listening(sim));
@@ -972,10 +970,117 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   await page.evaluate(() => (window as unknown as { gate: { release: () => void } }).gate.release());
   await setupDone(sim);
   await page.clock.runFor(LOOK_MS);
-  await expect(page.getByTestId('installed')).toBeVisible();
-  await expect(step(page, 7)).toHaveCount(0);
-  await handedOff(page, false);
+  await press(page, SKIP_NEWER);
+  await untilPage(page, 'installed', () => page.getByTestId('installed').isVisible());
+  await expect(step(page, 6)).toHaveCount(0);
+  await handedOff(page);
   expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // read back: the copy finished first
+  await page.close();
+});
+
+/** An official .tfw of 1.2.6 as far as the import looks (made-up firmware, this simulator's factory file and two more),
+ * on an OP-XY with the keys it is packed with. */
+async function withNewerTfw(): Promise<{ sim: SimInfo; tfw: Buffer }> {
+  const script = `import sys
+sys.path[:0] = ['tests', '.']
+import sim_base
+import test_sim_firmware_held as held
+files = {'op1_factory.json': ${JSON.stringify(OFFICIAL_CATALOG)}.encode()}
+files.update({'samples/new%d.wav' % i: held.packs.SAMPLE + bytes([i]) for i in range(2)})
+open(sys.argv[1], 'wb').write(sim_base.OTP)
+sys.stdout.buffer.write(held.archive(files))`;
+  mkdirSync(STATE, { recursive: true });
+  const keys = join(STATE, 'otp.bin');
+  const tfw = execFileSync(PYTHON, ['-c', script, keys], { cwd: REPO, maxBuffer: 1 << 26 });
+  return { sim: await stockWithCatalog(['--otp', keys]), tfw };
+}
+const chooseNewer = (page: Page, name: string, buffer: Buffer): Promise<void> =>
+  page.getByTestId('newer').locator('input[type=file]').setInputFiles({ name, mimeType: '', buffer });
+const newerIs = (page: Page, state: string): Promise<void> =>
+  expect(page.getByTestId('newer')).toHaveAttribute('data-state', state);
+/** Sent (the bar's first tenth), and unpacked now. */
+const unpacks = async (page: Page): Promise<boolean> =>
+  Number(await page.getByTestId('newer').getByRole('progressbar').getAttribute('aria-valuenow')) > 10;
+const NEWER_ENTRY = 'xy-forever/firmware/opxy-126/os.ldr';
+
+test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial, which goes on; the bar stays when that is skipped', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const { sim, tfw } = await withNewerTfw();
+  await control(sim.control, 'set a_slow_ms 10');
+  await until('the menu', () => listening(sim));
+  const page = await open(running!.relay.url, true);
+  await newerIs(page, 'ask');
+  await expect(page.getByRole('link', { name: 'Download it from teenage engineering' })).toHaveAttribute(
+    'href',
+    'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_6.tfw',
+  );
+  await chooseNewer(page, 'notes.txt', Buffer.from('not a firmware'));
+  await expect(page.getByTestId('newer').getByRole('alert')).toHaveText(
+    'notes.txt is no OP-XY firmware. Choose OP-XY 1.2.6.',
+  );
+  await chooseNewer(page, 'opxy_firmware_1_2_6.tfw', tfw);
+  await newerIs(page, 'ready');
+  await control(sim.control, 'set a_slow_ms 0');
+  await setupDone(sim);
+  await control(sim.control, 'set a_slow_ms 200'); // slow enough for the tutorial to go on over it
+  await page.clock.runFor(POLL_MS);
+  await stepIs(page, 6, 'now');
+  await newerIs(page, 'adding');
+  await expect(page.getByTestId('newer')).toContainText('Adding OP-XY 1.2.6 meanwhile');
+  await untilPage(page, 'the import', () => unpacks(page));
+  await key(sim, M4);
+  await untilPage(page, 'the tutorial', () => step(page, 6).getByText('The tutorial is running').isVisible());
+  expect(lessons(sim).at(-1)).toBe('2 step 1');
+  await press(page, 'Skip the tutorial');
+  await expect(page.getByRole('button', { name: 'Skip the tutorial' })).toHaveCount(0);
+  await newerIs(page, 'adding');
+  expect(existsSync(join(sim.root, NEWER_ENTRY))).toBe(false);
+  await control(sim.control, 'set a_slow_ms 0');
+  await untilPage(page, 'OP-XY 1.2.6 added', () => page.getByTestId('installed').isVisible());
+  expect(existsSync(join(sim.root, NEWER_ENTRY))).toBe(true);
+  adopted(sim); // the startup firmware stays
+  await handedOff(page);
+  await nav(page, 'Firmware').click();
+  await untilPage(page, 'its row', () => page.locator('[data-firmware=opxy-126]').isVisible());
+  await page.close();
+});
+
+test('a release without a tutorial: OP-XY 1.2.6 chosen after the setup, stopped on the OP-XY, then added in that step', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const { sim, tfw } = await withNewerTfw();
+  await setupDone(sim);
+  let visible = false;
+  running!.relay.tap = () => ({ down: withoutTutorial });
+  const page = await open(running!.relay.url, true, { computer: 'Windows', visible: () => visible, protocol: '1.58' });
+  await expect(page.locator('[data-step]')).toHaveCount(5);
+  const download = page.waitForEvent('download');
+  await press(page, SEEN);
+  await press(page, 'Download os.ldr');
+  await download;
+  await press(page, 'I copied it');
+  await press(page, WRITTEN);
+  visible = true;
+  await page.clock.runFor(LOOK_MS);
+  await newerIs(page, 'ask');
+  await key(sim, STOP); // the tutorial this simulator's own build offers
+  await control(sim.control, 'set a_slow_ms 200');
+  await chooseNewer(page, 'opxy_firmware_1_2_6.tfw', tfw);
+  await stepIs(page, 5, 'now');
+  await untilPage(page, 'the import', () => unpacks(page));
+  await control(sim.control, `realkey ${STOP} 1`);
+  await control(sim.control, `realkey ${STOP} 0`);
+  await untilPage(
+    page,
+    'stopped',
+    async () => (await page.getByTestId('newer').getAttribute('data-state')) === 'failed',
+  );
+  await expect(page.getByTestId('newer').getByRole('alert')).toContainText('Stopped');
+  expect(existsSync(join(sim.root, NEWER_ENTRY))).toBe(false);
+  await control(sim.control, 'set a_slow_ms 0');
+  await press(page, 'Try again');
+  await untilPage(page, 'OP-XY 1.2.6 added', () => page.getByTestId('installed').isVisible());
+  expect(existsSync(join(sim.root, NEWER_ENTRY))).toBe(true);
+  await handedOff(page);
   await page.close();
 });
 
@@ -988,14 +1093,15 @@ async function emptyDevice() {
     page,
     'connected',
     async () =>
-      (await page.locator('#page-install').getAttribute('data-current')) === '7' ||
+      (await page.getByRole('button', { name: SKIP_NEWER }).isVisible()) ||
       (await page.locator('[data-fact=boots]').isVisible()),
   );
-  if (await step(page, 7).isVisible()) {
-    await press(page, 'Skip'); // the tutorial
-    await press(page, 'Skip for now'); // the original firmware
+  if (await step(page, 5).isVisible()) {
+    await press(page, SKIP_NEWER);
+    await untilPage(page, 'the tutorial', () => step(page, 6).getByRole('status').isVisible());
+    await press(page, 'Skip the tutorial');
+    await press(page, 'Manage device');
   }
-  if (await page.getByTestId('installed').isVisible()) await press(page, 'Skip for now');
   await foundInstalled(page);
   await expect(page.locator('[data-fact=boots]')).toHaveText('XY Forever menu');
   await expect(page.getByTestId('recovery')).toHaveCount(0);

@@ -1,22 +1,12 @@
-// The live checklist's pieces: a step with its state, ticks the page sets when it sees something happen, a key
-// cap, the help that opens by itself when a step stalls, and a progress bar. The Install page uses them.
-import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+// The live checklist's pieces: a step with its state, its rows (a key cap, or the tick of one that is done), a progress
+// bar, and the step's help behind one closed line. The Install page uses them.
+import type { ComponentType, ReactNode } from 'react';
 import { ChevronRight } from '@/components/icons.tsx';
+import { kept } from '@/components/op-xy.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
 
 export type StepState = 'done' | 'now' | 'work' | 'bad' | 'todo';
-
-/** The time now, again every ms (the stall help follows it). */
-function useNow(ms = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(timer);
-  }, [ms]);
-  return now;
-}
 
 const Key = ({ children }: { children: ReactNode }) => (
   <kbd className="mx-0.5 inline-grid h-6 min-w-[26px] place-items-center border border-b-[3px] border-input px-1.5 align-[1px] font-mono text-[13px] leading-none font-bold">
@@ -24,29 +14,54 @@ const Key = ({ children }: { children: ReactNode }) => (
   </kbd>
 );
 
-/** A row of a step: a key to press (or none) and what it does. */
-export const Do = ({ k, children }: { k?: string; children: ReactNode }) => (
-  <li className="grid grid-cols-[56px_minmax(0,1fr)] items-baseline gap-3">
-    <span>{k && <Key>{k}</Key>}</span>
+/** A row of a step: a key to press (or an icon, or none) and what it does; done: dimmed, with a tick in the icon's place.
+ * The keys' column is there when a row of the list has one. */
+export const Do = ({
+  k,
+  icon: Icon,
+  done = false,
+  children,
+}: {
+  k?: string;
+  icon?: ComponentType<{ size: number; className: string; 'aria-hidden': true }>;
+  done?: boolean;
+  children: ReactNode;
+}) => (
+  <li
+    data-done={done || undefined}
+    className={cn(
+      'grid items-baseline gap-3 group-has-data-mark/dos:grid-cols-[56px_minmax(0,1fr)]',
+      done && 'text-muted-foreground',
+    )}
+  >
+    <span data-mark={k || done || !!Icon || undefined} className="hidden group-has-data-mark/dos:block">
+      {k ? (
+        <Key>{k}</Key>
+      ) : done ? (
+        <span className="ml-2.5">{'\u2713'}</span>
+      ) : (
+        Icon && <Icon aria-hidden size={18} className="ml-1.5 inline align-[-3px]" />
+      )}
+    </span>
     <span>{children}</span>
   </li>
 );
 export const Dos = ({ children }: { children: ReactNode }) => (
-  <ol className="m-0 flex list-none flex-col gap-2.5 p-0">{children}</ol>
+  <ol className="group/dos m-0 flex list-none flex-col gap-2.5 p-0">{children}</ol>
 );
 
 export function Step({
   n,
   state,
   title,
-  tag = 'Your turn',
+  tag,
   children,
 }: {
   n: number;
   state: StepState;
   title: ReactNode;
-  /** What the current step waits on: the owner (Your turn) or the OP-XY. */
-  tag?: string;
+  /** Beside the title while the step is current, or below it where both don't fit. */
+  tag?: string | undefined;
   children?: ReactNode;
 }) {
   const current = state === 'now' || state === 'work';
@@ -71,9 +86,9 @@ export function Step({
           state === 'done' && 'text-muted-foreground',
         )}
       >
-        <h2 className="m-0 flex min-h-7 items-center gap-3 text-xl font-normal">
+        <h2 className="m-0 flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1.5 text-xl font-normal">
           <span>{title}</span>
-          {current && (
+          {current && tag && (
             <span className="shrink-0 border border-primary px-1.5 text-[13px] leading-5 text-primary">{tag}</span>
           )}
         </h2>
@@ -89,92 +104,34 @@ export const Steps = ({ label, children }: { label: string; children: ReactNode 
   </ol>
 );
 
-export const Ticks = ({ children }: { children: ReactNode }) => (
-  <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">{children}</ul>
-);
-
-/** A tick the page sets itself; note: how it knows. */
-export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode; note?: string | undefined }) => (
-  <li data-tick={ok ? 'done' : 'open'} className={cn('flex items-baseline gap-2', !ok && 'text-muted-foreground')}>
-    <span
-      aria-hidden
-      className={cn(
-        'flex size-3.5 shrink-0 translate-y-0.5 items-center justify-center border text-[10px] leading-none font-bold',
-        ok ? 'border-foreground bg-foreground text-background' : 'border-input',
-      )}
-    >
-      {ok ? '\u2713' : ''}
-    </span>
-    <span>
-      {children}
-      {note && <i className="ml-1 text-xs text-muted-foreground not-italic">{note}</i>}
-    </span>
-  </li>
+/** More rows under a step's done ones, set apart. */
+export const Next = ({ testid, children }: { testid: string; children: ReactNode }) => (
+  <div data-testid={testid} className="flex flex-col gap-2.5 border-l-2 border-primary pl-4">
+    {children}
+  </div>
 );
 
 /** Work with its bar: fraction null shows no measure, undefined no bar (the owner's turn). */
-export function Bar({
-  label,
-  fraction,
-  detail,
-}: {
-  label: string;
-  fraction: number | null | undefined;
-  detail?: string | undefined;
-}) {
+export function Bar({ label, fraction }: { label: string; fraction: number | null | undefined }) {
   const pct = progressPercent(fraction ?? null);
   return (
     <div role="status" data-testid="bar" className="flex flex-col gap-3 pt-2">
       <div className="flex justify-between gap-6">
-        <span>{label}</span>
-        <span className="text-primary tabular-nums">{detail ?? (pct !== null ? `${pct}%` : '')}</span>
+        <span>{kept(label)}</span>
+        <span className="shrink-0 text-primary tabular-nums">{pct !== null && `${pct}%`}</span>
       </div>
       {fraction !== undefined && <Progress label={label} value={pct} />}
     </div>
   );
 }
 
-/** "Taking a while?": closed until asked, open by itself once the step has taken STALL_MS. */
-export function StallHelp({ since, stallMs, children }: { since: number; stallMs: number; children: ReactNode }) {
-  const now = useNow(1000);
-  const [choice, setChoice] = useState<boolean | null>(null); // the owner's own open or close, once made
-  const open = choice ?? now - since >= stallMs;
-  return (
-    <Disclosure summary="Taking a while?" open={open} onToggle={setChoice} testId="stall-help">
-      {children}
-    </Disclosure>
-  );
-}
-
-/** A step's help behind one quiet line (summary), opened by the owner; open (with onToggle) to drive it. */
-export function Disclosure({
-  summary,
-  open,
-  onToggle,
-  testId,
-  children,
-}: {
-  summary: string;
-  open?: boolean;
-  onToggle?: (open: boolean) => void;
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <details
-      data-testid={testId}
-      open={open}
-      onToggle={(e) => {
-        const now = (e.target as HTMLDetailsElement).open;
-        if (onToggle && now !== open) onToggle(now);
-      }}
-      className="group text-sm text-soft"
-    >
-      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-[15px] text-muted-foreground [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden size={14} className="transition-transform group-open:rotate-90" />
-        {summary}
-      </summary>
-      <div className="flex flex-col gap-2 text-pretty">{children}</div>
-    </details>
-  );
-}
+/** What to do when a step does not go as it says: closed until asked. */
+export const Help = ({ children }: { children: ReactNode }) => (
+  <details data-testid="help" className="group text-sm text-soft">
+    <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-[15px] text-muted-foreground [&::-webkit-details-marker]:hidden">
+      <ChevronRight aria-hidden size={14} className="transition-transform group-open:rotate-90" />
+      <span>Need help?</span>
+    </summary>
+    <div className="flex flex-col gap-2 text-pretty">{children}</div>
+  </details>
+);

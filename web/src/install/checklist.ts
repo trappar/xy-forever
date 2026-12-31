@@ -1,41 +1,44 @@
-// The Install page's live checklist (../pages/install.tsx shows it): one page with every step, in seven groups,
-// each ticked off when the page sees it happen or the owner says so, and help that opens when a step stalls. The
-// owner's presses are those of Open-XY's builder flow (builder/wizard.mjs, https://github.com/etcetc000/open-xy, MIT,
-// see ../vendor/open-xy/LICENSE). The groups:
+// The Install page's live checklist (../pages/install.tsx shows it): one page with every step, ticked off when the
+// page sees it happen or the owner says so. The owner's presses are those of Open-XY's builder flow (builder/wizard.mjs,
+// https://github.com/etcetc000/open-xy, MIT, see ../vendor/open-xy/LICENSE). The steps:
 //   1. Switch on the dev menu: a new OP-XY's te-boot list has no "3. dev menu". Over Web MIDI te-boot's identity is
 //      checked (a 1.2.5 bootloader or unknown firmware is refused, nothing changed) and the dev menu switched on (never
 //      off); te-boot answers nothing, so the owner redraws the list (8, then 8) and says "3. dev menu" is there. Who
 //      sees it already goes straight on, with no MIDI at all.
-//   2. Open file transfer from that list (3, then 2 on a Mac or 3 on Windows, taken from the browser's platform), then
-//      install (Mac: the page verifies the stock os.ldr and the free storage over WebUSB, copies our os.ldr and reads it
-//      back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
+//   2. Copy XY Forever: file transfer from that list (3, then 2 on a Mac or 3 on Windows, taken from the browser's
+//      platform), then the copy (Mac: the page verifies the stock os.ldr and the free storage over WebUSB, copies our
+//      os.ldr and reads it back) or a download and a drag in Explorer (Windows; the owner says so).
 //   3. Write it: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes. The page sees nothing
-//      of the write: the owner says that "firmware written ok!" shows.
-//   4. Switch the OP-XY off and on: the owner says it is back on. No event tells the page: te-boot's MIDI port is there
-//      only for who allowed MIDI, and it goes away for a pulled cable, or a switch-off before the write, just the same.
-//   5. Connect: XY Forever answers, from the owner's click in the browser's chooser, or by itself with a grant.
-//   6. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
-//      job.status.
-//   7. Learn XY Forever: the OP-XY then offers its tutorial, once (docs/storage/onboarding.md). The page asks how far it
-//      is (menu.tutorial) until it is over there, the owner skips it here, or the OP-XY is gone. Only right after an
-//      install, and only an XY Forever that answers it. Then the page hands the connection to the app (the "installed"
-//      dialog, then Manage's Device page) while the OP-XY stays in its menu.
-// XY Forever answering ends 3 to 5 at once, whichever the owner was at.
+//      of the write: the owner says that "firmware written ok!" shows, or that it is stuck (TE Boot can freeze in it
+//      after file transfer): then once more from TE Boot's start, without file transfer.
+//   4. Switch the OP-XY off and on, and connect: XY Forever answers, from the owner's click in the browser's chooser, or
+//      by itself with a grant.
+//   5. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
+//      job.status. Meanwhile the owner can choose OP-XY 1.2.6 (newer-os.ts); a setup that ends first waits here for the
+//      file, or for its skip.
+//   6. Learn XY Forever: the OP-XY offers its tutorial, once (docs/storage/onboarding.md), and OP-XY 1.2.6 is added behind
+//      it. The page asks how far the tutorial is (menu.tutorial) until both are over: that also keeps its last page there
+//      while the page sends the file. A release without the tutorial has no step 6: the file is added at the end of step 5.
+//      Then the page hands the connection to the app (the "installed" dialog, then Manage's Device page) while the OP-XY
+//      stays in its menu.
+// XY Forever answering ends 3 and 4 at once, whichever the owner was at.
 // The page looks for XY Forever (a port this browser was given before, never the chooser unasked) on load, when a port
 // appears and every few seconds once the copy is done (or while looks fail: an unexpected error shows after FAIL_MS);
 // never while a te-boot check or the MTP copy runs (it looks once that ends). Found before anything was copied, XY Forever was already there: Manage's Device page. "Connect"
-// (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
-// after STALL_MS on the same step. What the page knows is kept in sessionStorage for a reload; the release chosen
-// (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
+// (the chooser, from a click) shows only when this computer has no grant. What the page knows is kept in sessionStorage
+// for a reload; the release chosen (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes
+// the image mid-install.
 import { endTutorial, isXyfError, tutorialState, tutorialSupported } from 'xy-forever';
-import type { Client, TutorialState } from 'xy-forever';
+import type { Client, FileSender, TutorialState } from 'xy-forever';
 import { create } from 'zustand';
 import type { Computer, Verdict } from '@/install/checks.ts';
 import { installState, otherImage } from '@/install/finish.ts';
 import type { Setup } from '@/install/finish.ts';
 import { BUSY, InstallStop, TeBoot, copyOverMtp } from '@/install/installer.ts';
 import type { MidiAccess } from '@/install/installer.ts';
-import { channelOf, fetchAhead, pinned, releaseImage, siteCanary, validPin } from '@/install/release.ts';
+import { newerOs } from '@/install/newer-os.ts';
+import type { NewerOs } from '@/install/newer-os.ts';
+import { channelOf, fetchAhead, pinned, releaseImage, siteCanary, teaches, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { SETUP_MS, barFraction } from '@/lib/job-bar.ts';
@@ -76,17 +79,17 @@ export interface InstallDeps {
   /** The stable release (default: the pin), and the site's canary, if any (default: siteCanary). */
   readonly release?: ReleasePin | null;
   readonly canary?: () => Promise<ReleasePin | null>;
+  /** A faster way for the OP-XY 1.2.6 file than serial, when this browser may use one (never asks). */
+  readonly sender?: () => Promise<FileSender | undefined>;
 }
 
-/** 1 the dev menu, 2 copy, 3 write, 4 off and on, 5 connect, 6 the setup, 7 the tutorial. */
-export type StepNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
-/** A step's group; 0: above them (finding an installed OP-XY). */
-export type Group = 0 | StepNumber;
+/** 1 the dev menu, 2 copy, 3 write, 4 off, on and connect, 5 the setup, 6 the tutorial. */
+export type StepNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
-/** Something the owner must deal with, shown in its group. verdict: a refusal's kind (official links for update and
+/** Something the owner must deal with, shown in its step. verdict: a refusal's kind (official links for update and
  * reinstall); final: nothing to retry here. */
 interface Problem {
-  readonly group: Group;
+  readonly group: StepNumber;
   readonly title: string;
   readonly detail: string;
   readonly kind?: Verdict['kind'];
@@ -101,8 +104,6 @@ export interface Work {
 
 /** The first start's setup as the page follows it. */
 export interface SetupView {
-  readonly step: number;
-  readonly steps: number;
   readonly label: string;
   readonly fraction: number | null;
   readonly note: string;
@@ -115,27 +116,27 @@ export interface View {
   readonly release: ReleasePin | null;
   readonly canary: ReleasePin | null;
   readonly copied: boolean;
-  readonly verifiedStock: boolean;
   readonly downloaded: boolean;
   readonly leftTransfer: boolean;
-  /** The owner says: "firmware written ok!" shows; the OP-XY is back on. */
+  /** The owner says: "firmware written ok!" shows. */
   readonly written: boolean;
-  readonly switched: boolean;
   /** Writing again: the OP-XY is no longer in file transfer, so the write starts from TE Boot. */
   readonly rewrite: boolean;
+  /** TE Boot froze in the write: once more from its start, without file transfer. */
+  readonly stuck: boolean;
   /** XY Forever answered after the copy: written and started. */
   readonly found: boolean;
   readonly setup: SetupView | null;
-  /** XY Forever answers how far its tutorial is: the list has step 7. */
+  /** The setup is over. */
+  readonly setUp: boolean;
+  /** OP-XY 1.2.6 as far as the owner still has to do with it, else null. */
+  readonly newer: NewerOs | null;
+  /** The release has a tutorial: the list has step 6. */
   readonly teaches: boolean;
-  /** Step 7: the tutorial's steps run on the OP-XY (else it is offered). */
-  readonly practicing: boolean;
-  /** Skip was pressed; the tutorial on the OP-XY ends first. */
-  readonly skipping: boolean;
-  /** The group the owner is at; 8: every step done (the page shows it once XY Forever is installed and handed over). */
-  readonly current: StepNumber | 8;
-  /** When the current group (or its step) became current: its help opens by itself STALL_MS later. */
-  readonly since: number;
+  /** Step 6: where the tutorial on the OP-XY is; over: done or skipped, OP-XY 1.2.6 still to add. */
+  readonly tutorial: 'offered' | 'running' | 'over';
+  /** The step the owner is at; 7: every step done (the page shows it once XY Forever is installed and handed over). */
+  readonly current: StepNumber | 7;
   readonly work: Work | null;
   /** "3. dev menu" in te-boot's list: null (not known), checking (te-boot over MIDI), enabled (switched on: redraw the
    * list now), seen (the owner says it is there). */
@@ -149,11 +150,10 @@ export interface View {
 }
 
 /** How often the page looks for XY Forever once the copy is done; how often it reads a running setup; how long a
- * setup that has not started is waited for; after how long on one step its help opens by itself. */
+ * setup that has not started is waited for. */
 const LOOK_MS = 3000;
 export const POLL_MS = 700,
-  WAIT_START_MS = 60_000,
-  STALL_MS = 20_000;
+  WAIT_START_MS = 60_000;
 /** How often the page asks how far the tutorial is; how long an OP-XY may give no answer before the page goes on. */
 export const TUTORIAL_MS = 1000,
   GONE_MS = 5000;
@@ -183,21 +183,33 @@ export function installFlow(deps: InstallDeps) {
   let canary: ReleasePin | null = null;
   let chose = kept['chose'] === true;
   let copied = kept['copied'] === true,
-    verifiedStock = kept['verifiedStock'] === true,
     downloaded = kept['downloaded'] === true,
     leftTransfer = kept['leftTransfer'] === true,
     written = kept['written'] === true,
-    switched = kept['switched'] === true,
     rewrite = kept['rewrite'] === true,
+    stuck = kept['stuck'] === true,
     found = false,
+    setUp = false,
     handed = false;
-  /** The tutorial after this install: now (step 7 waits for it) or over (never waited for again); null: not yet. */
+  /** Step 6 of this install: now, or over (as the whole install: never waited for again); null: not yet. */
   let lesson: 'now' | 'over' | null = kept['lesson'] === 'now' || kept['lesson'] === 'over' ? kept['lesson'] : null;
-  let teaches = lesson === 'now',
-    practicing = false,
+  let tutorial: View['tutorial'] = 'offered',
     skipping = false;
-  /** Ends the pause between two questions about the tutorial; since when the OP-XY gives no answer at step 7. */
-  let wake = (): void => {};
+  const newer = newerOs(
+    () => {
+      if (newer.is('over')) save();
+      render();
+    },
+    async () => deps.sender?.(),
+    kept['newer'] === 'over',
+  );
+  /** Ends the pause between two questions about the tutorial; since when the OP-XY gives no answer after the setup. */
+  let goOn = (): void => {},
+    woken = false;
+  const wake = (): void => {
+    woken = true;
+    goOn();
+  };
   let silentSince: number | null = null;
   let setup: SetupView | null = null;
   let setupBar = 0; // the setup's whole bar so far
@@ -208,7 +220,6 @@ export function installFlow(deps: InstallDeps) {
   let problem: Problem | null = null;
   let granted = false;
   let busy = false;
-  let since = Date.now();
   /** Since when every look failed unexpectedly (null: the last one did not), and the problem shown for it. */
   let failingSince: number | null = null,
     failure: Problem | null = null;
@@ -219,9 +230,9 @@ export function installFlow(deps: InstallDeps) {
   const teBoot = deps.midi ? new TeBoot(deps.midi) : null;
 
   const current = (): StepNumber => {
-    if (lesson === 'now') return 7;
-    if (found || setup) return 6;
-    if (copied) return !written ? 3 : !switched ? 4 : 5;
+    if (lesson === 'now') return 6;
+    if (found || setup) return 5;
+    if (copied) return written ? 4 : 3;
     return devMenu === 'seen' ? 2 : 1;
   };
   function snapshot(): View {
@@ -231,19 +242,18 @@ export function installFlow(deps: InstallDeps) {
       release,
       canary,
       copied,
-      verifiedStock,
       downloaded,
       leftTransfer,
       written,
-      switched,
       rewrite,
+      stuck,
       found,
       setup,
-      teaches,
-      practicing,
-      skipping,
+      setUp,
+      newer: newer.view(),
+      teaches: teaches(release) || lesson === 'now',
+      tutorial: skipping ? 'over' : tutorial,
       current: current(),
-      since,
       work,
       devMenu,
       leftList,
@@ -253,42 +263,31 @@ export function installFlow(deps: InstallDeps) {
     };
   }
   const view = create<View>(() => snapshot());
-  /** Renders; a new current group (or step), or a setup that moved, starts its stall time again. */
-  const render = (): void => {
-    const was = view.getState();
-    if (
-      was.current !== current() ||
-      was.setup?.step !== setup?.step ||
-      was.setup?.fraction !== setup?.fraction ||
-      was.devMenu !== devMenu
-    )
-      since = Date.now();
-    view.setState(snapshot());
-  };
+  const render = (): void => view.setState(snapshot());
   function save(): void {
     try {
       sessionStorage.setItem(
         INSTALL_KEPT,
         JSON.stringify({
           copied,
-          verifiedStock,
           leftTransfer,
           written,
-          switched,
           rewrite,
+          stuck,
           downloaded,
           release,
           chose,
           devMenu,
           leftList,
           lesson,
+          newer: newer.is('over') ? 'over' : null,
         }),
       );
     } catch {
       /* private mode: kept in this page only */
     }
   }
-  const stop = (verdict: Verdict, group: Group): void => {
+  const stop = (verdict: Verdict, group: StepNumber): void => {
     problem = {
       group,
       title: verdict.title,
@@ -325,7 +324,7 @@ export function installFlow(deps: InstallDeps) {
           probing = null;
         }));
         if (lease) await follow(lease);
-        else if (lesson === 'now') silent();
+        else if (setUp || lesson === 'now') silent();
         failingSince = null;
         if (failure && problem === failure) {
           problem = null;
@@ -334,8 +333,8 @@ export function installFlow(deps: InstallDeps) {
         failure = null;
       } catch (e) {
         if (e instanceof InstallStop) {
-          if (shown) stop(e.verdict, 6);
-        } else if (lesson === 'now') silent();
+          if (shown) stop(e.verdict, 5);
+        } else if (setUp || lesson === 'now') silent();
         else failed(e);
       } finally {
         detecting = null;
@@ -348,70 +347,105 @@ export function installFlow(deps: InstallDeps) {
     if (!shown || Date.now() - failingSince < FAIL_MS) return;
     const message = e instanceof Error ? e.message : String(e);
     problem = failure = {
-      group: 6,
+      group: 5,
       title: "This page can't read your OP-XY",
       detail: `${message.replace(/\.$/, '')}. Switch your OP-XY off and on, then reload this page; if it happens again, report it on GitHub.`,
     };
     render();
   }
-  /** Step 7 is over: the "installed" dialog, with the connection if there is one still. */
-  function learned(lease: Lease | null): void {
+  /** All over: the "installed" dialog, with the connection if there is one still. */
+  function done(lease: Lease | null): void {
     lesson = 'over';
-    practicing = skipping = false;
+    setUp = false;
     handed = true;
     save();
     render();
     deps.handoff(lease, true);
   }
-  /** No answer at step 7 (after a reload, too): the page goes on after GONE_MS, or at once when the owner skips. */
+  /** No OP-XY after the setup (after a reload at step 6, too): the tutorial is over after GONE_MS, or at once when the
+   * owner skips it, and OP-XY 1.2.6 can't be added. */
   function silent(): void {
     if (!shown || handed) return;
     silentSince ??= Date.now();
-    if (skipping || Date.now() - silentSince >= GONE_MS) learned(null);
+    if (!skipping && Date.now() - silentSince < GONE_MS) return;
+    tutorial = 'over';
+    newer.gone();
+    render();
+    if (!newer.open()) done(null);
   }
-  /**
-   * The setup of this install ended: step 7 while the tutorial is offered or runs on the OP-XY. Returns once that is
-   * over, the OP-XY is gone, or the page was left (it comes back to the step).
-   */
-  async function learn(client: Client): Promise<void> {
-    silentSince = null;
-    while (shown) {
-      let state: TutorialState | null = null;
-      try {
-        if (skipping) return await endTutorial(client, { timeoutMs: GONE_MS });
-        state = await tutorialState(client, { timeoutMs: GONE_MS });
-        silentSince = null;
-      } catch {
-        silentSince ??= Date.now();
-        if (skipping || !client.connected || Date.now() - silentSince >= GONE_MS) return;
+  /** Asks the OP-XY how far the tutorial is; skipping: ends it there first, so that it is not open there later. */
+  async function askTutorial(client: Client): Promise<void> {
+    try {
+      if (skipping && tutorial !== 'over') {
+        tutorial = 'over';
+        await endTutorial(client, { timeoutMs: GONE_MS });
       }
-      if (!lesson && state !== 'offered' && state !== 'running') {
-        teaches = state === 'last page';
-        return;
-      }
-      if (state === 'none' || state === 'last page') return;
-      if (state) practicing = state === 'running';
-      if (!lesson) {
-        lesson = 'now';
-        setup = null;
-        save();
-      }
-      render();
-      if (!skipping)
-        await new Promise<void>((resolve) => {
-          wake = resolve;
-          setTimeout(resolve, TUTORIAL_MS);
-        });
-      if (!client.connected) return;
+      const state: TutorialState = await tutorialState(client, { timeoutMs: GONE_MS });
+      silentSince = null;
+      tutorial = !skipping && (state === 'offered' || state === 'running') ? state : 'over';
+    } catch {
+      silentSince ??= Date.now();
+      if (Date.now() - silentSince >= GONE_MS) tutorial = 'over';
     }
   }
-  /** Step 7's Skip: also ends the tutorial on the OP-XY, so that it is not open there later. */
+  /**
+   * The setup of this install ended: OP-XY 1.2.6 is sent and unpacked once its file is chosen, and step 6 lasts while the
+   * tutorial is offered or runs on the OP-XY. Returns once both are over, the OP-XY is gone, or the page was left (it
+   * comes back to the step).
+   */
+  async function finish(client: Client): Promise<void> {
+    silentSince = null;
+    found = setUp = true;
+    setup = null;
+    problem = null;
+    render();
+    await newer.check(client, false);
+    const left = new AbortController();
+    let adding: Promise<void> | null = null;
+    try {
+      while (shown) {
+        if (newer.is('ready') && !adding)
+          adding = newer.add(client, left.signal).finally(() => {
+            adding = null;
+            wake();
+          });
+        if (tutorialSupported(client)) await askTutorial(client);
+        else tutorial = 'over';
+        if (!client.connected) {
+          tutorial = 'over';
+          return;
+        }
+        if (tutorial !== 'over' && !lesson && !newer.is('ask')) {
+          lesson = 'now';
+          save();
+        }
+        render();
+        if (tutorial === 'over' && !newer.open()) return;
+        if (!woken)
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, TUTORIAL_MS);
+            goOn = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+          });
+        woken = false;
+      }
+    } finally {
+      left.abort();
+      await adding;
+    }
+  }
+  /** The owner's answer after the setup: acted on now; without a connection, one look for it first. */
+  function answered(): void {
+    render();
+    wake();
+    if (!detecting && (setUp || lesson === 'now')) void detect();
+  }
   function skipTutorial(): void {
     if (lesson !== 'now' || skipping) return;
     skipping = true;
-    render();
-    wake();
-    if (!detecting) void detect(); // no connection now: one look for it, then on
+    answered();
   }
 
   deps.onPort?.(() => {
@@ -419,7 +453,7 @@ export function installFlow(deps: InstallDeps) {
     for (const ms of AFTER_PORT_MS) setTimeout(() => void detect(), ms);
   });
   setInterval(() => {
-    if ((copied || lesson === 'now' || failingSince !== null || deps.inUse?.()) && !handed) void detect();
+    if ((copied || setUp || lesson === 'now' || failingSince !== null || deps.inUse?.()) && !handed) void detect();
   }, LOOK_MS);
 
   /** The setup as the page shows it: one bar for all its steps, which never goes back. An older XY Forever's setup has
@@ -430,11 +464,11 @@ export function installFlow(deps: InstallDeps) {
       let fraction = total > 0 ? done / total : null;
       if (steps === SETUP_MS.length)
         fraction = setupBar = Math.max(setupBar, barFraction(SETUP_MS, step - 1, done, total));
-      return { step, steps, label, fraction, note: '' };
+      return { label, fraction, note: '' };
     }
     const label = state.kind === 'adopting' ? 'Adding firmware to the library' : 'About to add firmware to the library';
     const fraction = state.kind === 'adopting' && state.total > 0 ? state.done / state.total : null;
-    return { step: 0, steps: 0, label, fraction, note: '' };
+    return { label, fraction, note: '' };
   }
 
   /**
@@ -453,7 +487,6 @@ export function installFlow(deps: InstallDeps) {
         deps.handoff(lease, false);
         return;
       }
-      teaches = tutorialSupported(lease.client);
       for (;;) {
         let state: Setup;
         try {
@@ -469,26 +502,26 @@ export function installFlow(deps: InstallDeps) {
         if (!shown) return;
         if (state.kind === 'installed') {
           const here = copied || found || setup !== null || lesson === 'now';
-          if (here && teaches && lesson !== 'over') await learn(lease.client);
-          if (!shown) return;
+          if (here && lesson !== 'over') await finish(lease.client);
+          if (!shown || newer.open()) return; // (gone before OP-XY 1.2.6 was added: the looks go on)
           kept = lease.client.connected;
-          if (here) return learned(kept ? lease : null);
+          if (here) return done(kept ? lease : null);
           handed = true;
           deps.handoff(lease, false);
           return;
         }
         if (state.kind === 'refused') {
-          stop(state.verdict, 6);
+          stop(state.verdict, 5);
           return;
         }
         found = true;
-        if (problem?.group !== 0 && problem?.group !== 6) problem = null;
+        if (problem?.group !== 5) problem = null;
         if (state.kind !== 'waiting') waitingSince = Date.now(); // it runs, or did until just now
         if (state.kind === 'waiting' && Date.now() - waitingSince > WAIT_START_MS) {
-          if (state.other) stop(otherImage(lease.client.info.image, release!), 6);
+          if (state.other) stop(otherImage(lease.client.info.image, release!), 5);
           else
             problem = {
-              group: 6,
+              group: 5,
               title: 'The setup has not started',
               detail: 'XY Forever runs, but has not started adding OS 1.2.1. Switch your OP-XY off and on.',
             };
@@ -497,6 +530,7 @@ export function installFlow(deps: InstallDeps) {
         }
         setup = setupView(state);
         render();
+        await newer.check(lease.client, true);
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
         if (!lease.client.connected) {
           setup = { ...setup, note: DROPPED };
@@ -591,7 +625,7 @@ export function installFlow(deps: InstallDeps) {
     setWork({ label: 'Getting XY Forever', fraction: null });
     const data = await releaseImage(release!);
     setWork({ label: 'Choose your OP-XY when your browser asks', fraction: undefined });
-    verifiedStock = await copyOverMtp(deps.usb, data, (text, f) =>
+    await copyOverMtp(deps.usb, data, (text, f) =>
       setWork({ label: text.replace(/\.\.\.$/, ''), fraction: f ?? null }),
     );
     copied = true;
@@ -655,19 +689,12 @@ export function installFlow(deps: InstallDeps) {
       lease = await deps.connect();
     } catch (error) {
       if (isXyfError(error, 'in_use')) return checkGrant(); // chosen now; the page says who has it (deps.inUse)
-      problem = copied
-        ? {
-            group: 5,
-            title: 'No XY Forever answered',
-            detail:
-              'Nothing on its screen yet? Wait for XY Forever, then connect again. If your usual OS started, hold PLAY and switch your OP-XY on, then connect again.',
-          }
-        : {
-            group: 0,
-            title: 'No XY Forever found',
-            detail:
-              'Hold PLAY and switch your OP-XY on, then find it again. Not installed yet? Follow the steps below.',
-          };
+      problem = {
+        group: 4,
+        title: 'No XY Forever answered',
+        detail:
+          'Nothing on its screen yet? Wait for XY Forever, then connect again. If your usual OS started, hold PLAY and switch your OP-XY on, then connect again.',
+      };
       return;
     }
     checkGrant();
@@ -678,16 +705,16 @@ export function installFlow(deps: InstallDeps) {
     }));
   }
 
-  /** What the owner says of the steps the page cannot see; then a look at once. */
-  function said(isWritten: boolean, isSwitched: boolean, again: boolean): void {
+  /** What the owner says of the write, which the page cannot see; then a look at once. */
+  function said(isWritten: boolean, again: boolean): void {
     if (busy || !copied || found) return;
     written = isWritten;
-    switched = isSwitched;
     rewrite = again;
+    stuck = false;
     problem = null;
     save();
     render();
-    if (isSwitched) void detect();
+    if (isWritten) void detect();
   }
 
   /** Starts over. Past the dev menu's step, its marker stays on the OP-XY: back to the copy, not to that step (all:
@@ -697,10 +724,12 @@ export function installFlow(deps: InstallDeps) {
     const past = !all && current() > 1;
     devMenu = past ? 'seen' : null;
     leftList = past;
-    copied = verifiedStock = downloaded = leftTransfer = written = switched = rewrite = found = false;
+    copied = downloaded = leftTransfer = written = rewrite = stuck = found = setUp = false;
     chose = false;
     lesson = null;
-    teaches = practicing = skipping = false;
+    tutorial = 'offered';
+    skipping = false;
+    newer.reset();
     setup = null;
     setupBar = 0;
     problem = null;
@@ -737,13 +766,28 @@ export function installFlow(deps: InstallDeps) {
       render();
     },
     /** The owner sees "firmware written ok!" (the page cannot). */
-    writtenOk: (): void => said(true, false, rewrite),
-    /** The owner switched the OP-XY off and on. */
-    switchedOn: (): void => said(true, true, rewrite),
+    writtenOk: (): void => said(true, rewrite),
+    /** TE Boot froze in the write. */
+    writeStuck: (): void => {
+      if (busy || !copied || found) return;
+      stuck = true;
+      save();
+      render();
+    },
     /** Not written after all: back to the write, now from TE Boot. */
-    writeAgain: (): void => said(false, false, true),
+    writeAgain: (): void => said(false, true),
     connect: () => void act(connectChosen),
     skipTutorial,
+    /** OP-XY 1.2.6: its file, once more after a failure, or not at all. */
+    chooseNewer: (file: File): void => void newer.choose(file).then(answered),
+    retryNewer: (): void => {
+      newer.retry();
+      answered();
+    },
+    skipNewer: (): void => {
+      newer.skip();
+      answered();
+    },
     startOver: () => startOver(),
     dismiss: (): void => {
       problem = null;

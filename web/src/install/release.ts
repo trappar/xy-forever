@@ -29,6 +29,11 @@ const noStore = (url: string): Promise<Response> => fetch(url, { cache: 'no-stor
 
 export const channelOf = (release: ReleasePin): Channel =>
   release.channel === 'canary' || release.channel === 'preview' ? release.channel : 'stable';
+/** Whether a protocol (hello's proto, a pin's protocol) is 1.minor or later. */
+export const speaks = (protocol: string | undefined, minor: number): boolean =>
+  !!protocol?.startsWith('1.') && Number(protocol.slice(2)) >= minor;
+/** Its XY Forever offers the tutorial once its first setup ended (menu.tutorial). */
+export const teaches = (release: ReleasePin | null): boolean => speaks(release?.protocol, 60);
 /** Where this origin serves a channel's os.ldr. */
 export const releaseUrl = (release: ReleasePin): string =>
   `${import.meta.env.BASE_URL}${channelOf(release) === 'stable' ? 'release' : 'canary'}/os.ldr`;

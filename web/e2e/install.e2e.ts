@@ -1,4 +1,4 @@
-// The Install page's live checklist in the system Chrome (headless): its ticks, the stall help, every
+// The Install page's live checklist in the system Chrome (headless): its steps, their help, every
 // refusal and guidance branch and the copy, against fake te-boot MIDI and a fake dev-menu MTP device
 // (test/fake-devices.ts, installed over navigator.requestMIDIAccess and navigator.usb before the page uses them), with
 // the browser's platform set to the computer under test. No simulator and no real device: Web Serial and WebUSB are
@@ -18,6 +18,7 @@ const CANARY = {
   ...PIN,
   image: CANARY_SHA.slice(0, 8),
   sha256: CANARY_SHA,
+  protocol: '1.60',
   channel: 'canary',
   commit: '0123456789abcdef0123456789abcdef01234567',
   date: '2026-11-23T10:00:00Z',
@@ -117,7 +118,7 @@ const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
   page.evaluate(`(${read.toString()})(window.fakes)`) as Promise<T>;
 const sent = (page: Page): Promise<number[]> => fakes(page, (f) => f.midi.sent.map((x) => x.type));
 
-test('Mac: ticks as it happens (the copy and its read-back, leaving file transfer); its help opens on a stall', async () => {
+test('Mac: ticks as it happens (the copy and its read-back, leaving file transfer); a step shows only its title but the current one', async () => {
   const page = await open('Mac');
   await stepIs(page, 1, 'now');
   await stepIs(page, 2, 'todo');
@@ -125,43 +126,38 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await stepIs(page, 1, 'done');
   await stepIs(page, 2, 'now');
   await stepIs(page, 3, 'todo');
-  expect(await step(page, 2).textContent()).toContain('Open file transfer (Mac).');
-  expect(await step(page, 2).textContent()).not.toContain('Switch your OP-XY off.'); // it is at the list already
-  const help = step(page, 2).getByTestId('stall-help');
-  await expect(help).toHaveJSProperty('open', false);
-  await page.clock.fastForward(21_000); // 20 s on one step: its help opens by itself
-  await expect(help).toHaveJSProperty('open', true);
-  expect(await help.textContent()).toContain('The copy keeps failing?');
+  await expect(page.locator('[data-step]')).toHaveCount(5); // this release has no tutorial
+  const text = await step(page, 2).textContent();
+  expect(text).toContain('Open file transfer (Mac).');
+  expect(text).not.toContain('Switch your OP-XY off.'); // it is at the list already
+  const help = step(page, 2).getByTestId('help');
+  await expect(help).toHaveJSProperty('open', false); // closed until asked
+  await help.locator('summary').click();
+  await expect(help).toContainText('Quit Field Kit');
 
-  await press(page, 'Install XY Forever');
+  await press(page, 'Copy XY Forever');
   await stepIs(page, 2, 'done');
   await stepIs(page, 3, 'now');
-  expect(await step(page, 2).textContent()).toContain('Copied and read back');
-  expect(
-    await step(page, 3)
-      .getByTestId('stall-help')
-      .evaluate((d) => (d as HTMLDetailsElement).open),
-  ).toBe(false);
-  const stuck = step(page, 3).getByTestId('stuck-help'); // the write's own help: closed until asked
-  await expect(stuck).toHaveJSProperty('open', false);
-  await stuck.locator('summary').click();
-  await expect(stuck).toContainText('Don’t open file transfer this time');
+  for (const n of [1, 2, 4, 5]) await expect(step(page, n).locator('li, p, button, details')).toHaveCount(0);
   const copy = await fakes(page, (f) => ({ copied: [...f.usb.find('os.ldr')!.data], reads: f.usb.reads }));
   expect(Buffer.from(copy.copied).equals(IMAGE)).toBe(true);
   expect(copy.reads).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   expect(await sent(page)).toEqual([]); // the dev menu was there: no MIDI at all
 
-  const left = step(page, 3).locator('[data-tick]', { hasText: 'Left file transfer' });
-  await expect(left).toHaveAttribute('data-tick', 'open');
+  const left = step(page, 3).locator('[data-done]');
+  await expect(left).toHaveCount(0);
   await fakes(page, (f) => f.usb.leave()); // 2 pressed: WebUSB's disconnect
-  await expect(left).toHaveAttribute('data-tick', 'done');
-  expect(await step(page, 3).textContent()).toContain('Leave file transfer.');
+  await expect(left).toContainText('Leave file transfer.');
 
-  await page.reload(); // the copy is kept
+  await press(page, 'It’s stuck'); // TE Boot froze: once more without file transfer
+  await expect(step(page, 3).locator('[data-done] kbd')).toHaveText(['2', '5']);
+  await page.reload(); // the copy is kept, and that it was stuck
   await stepIs(page, 2, 'done');
   await stepIs(page, 3, 'now');
+  await expect(page.getByTestId('stuck').locator('kbd')).toHaveText(['COM', '3', '5']);
+  await expect(page.getByTestId('stuck')).toContainText('Don’t open file transfer this time.');
+  await expect(step(page, 3).getByRole('button')).toHaveText(['It says “firmware written ok!”', 'Copy it again']);
 
-  await step(page, 3).getByTestId('stall-help').locator('summary').click();
   await press(page, 'Copy it again'); // not the dev menu again; the OP-XY has left its list
   await stepIs(page, 1, 'done');
   await stepIs(page, 2, 'now');
@@ -169,61 +165,53 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await page.close();
 });
 
-test('Mac: Field Kit holding USB is an error on Install; low storage stops the copy but missing stock only warns', async () => {
+test('Mac: Field Kit holding USB is an error on Copy; low storage stops the copy, missing stock does not', async () => {
   let page = await open('Mac');
   await fakes(page, (f) => (f.usb.held = true));
   await press(page, SEEN);
-  await press(page, 'Install XY Forever');
+  await press(page, 'Copy XY Forever');
   await stepIs(page, 2, 'bad');
   expect(await step(page, 2).getByRole('alert').textContent()).toMatch(
     /Another app is using your OP-XY.*Quit Field Kit, OpenMTP or Android File Transfer.*Nothing was copied/,
   );
   await press(page, 'OK');
   await fakes(page, (f) => (f.usb.held = false));
-  await press(page, 'Install XY Forever'); // again, Field Kit quit
+  await press(page, 'Copy XY Forever'); // again, Field Kit quit
   await stepIs(page, 2, 'done');
   await page.close();
 
   page = await open('Mac', OK_121, { 'content/op1_factory.json': '{}' });
   await press(page, SEEN);
-  await press(page, 'Install XY Forever');
+  await press(page, 'Copy XY Forever');
   await stepIs(page, 3, 'now');
-  await expect(step(page, 3)).toContainText('No verified copy of OS 1.2.1 found');
-  await expect(step(page, 3)).toContainText('You can continue');
   await page.close();
 
   page = await open('Mac', OK_121, { [STOCK]: STOCK_SIZE }, 1024 * 1024);
   await press(page, SEEN);
-  await press(page, 'Install XY Forever');
+  await press(page, 'Copy XY Forever');
   await expect(page.locator('[data-problem=space]')).toContainText('Not enough free storage');
   await expect(page.locator('[data-problem=space]')).toContainText('1.0 MiB free');
   expect(await fakes(page, (f) => f.usb.find('os.ldr') ?? null)).toBeNull();
   await page.close();
 });
 
-test('the write, the restart and connecting are steps of their own, one at a time; the way back to the write', async () => {
+test('the write, then the restart and connecting in one step; the way back to the write', async () => {
   const page = await open('Mac');
-  const turns = async (...states: string[]): Promise<void> => {
-    for (const [i, state] of states.entries()) await stepIs(page, 3 + i, state);
-    await expect(page.getByText('Your turn', { exact: true })).toHaveCount(1);
-  };
   await press(page, SEEN);
-  await press(page, 'Install XY Forever');
-  await turns('now', 'todo', 'todo', 'todo');
-  await expect(step(page, 3).locator('kbd')).toHaveText(['2', '5', 'COM', '3', '5']); // the last three: the closed help
-  await expect(page.getByRole('button', { name: 'It’s back on' })).toHaveCount(0);
+  await press(page, 'Copy XY Forever');
+  await stepIs(page, 3, 'now');
+  await expect(step(page, 3).locator('kbd')).toHaveText(['2', '5']);
   await press(page, 'It says “firmware written ok!”');
-  await turns('done', 'now', 'todo', 'todo');
+  await stepIs(page, 3, 'done');
+  await stepIs(page, 4, 'now');
   await page.reload();
-  await turns('done', 'now', 'todo', 'todo');
-  await press(page, 'It’s back on');
-  await turns('done', 'done', 'now', 'todo');
+  await stepIs(page, 4, 'now');
+  await stepIs(page, 5, 'todo');
+  await expect(step(page, 4)).toContainText('Don’t hold any key.');
 
-  const help = step(page, 5).getByTestId('stall-help'); // the usual OS started: maybe never written
-  await page.clock.fastForward(21_000);
-  await expect(help).toHaveJSProperty('open', true);
+  await step(page, 4).getByTestId('help').locator('summary').click(); // the usual OS started: maybe never written
   await press(page, 'go back to step 3');
-  await turns('now', 'todo', 'todo', 'todo');
+  await stepIs(page, 3, 'now');
   await expect(step(page, 3).locator('kbd')).toHaveText(['COM', '3', '5']); // no file transfer to leave
   await page.close();
 });
@@ -234,8 +222,9 @@ test('a new OP-XY: the page switches the dev menu on (never off), the owner redr
   await expect(step(page, 1)).toContainText('TE Boot appears.');
   expect(await sent(page)).toEqual([]); // no MIDI unasked
   await press(page, SWITCH_ON);
-  await expect(page.getByTestId('dev-menu')).toContainText('The dev menu is on.');
-  await expect(step(page, 1).locator('kbd')).toHaveText(['8', '8']);
+  await expect(page.getByTestId('dev-menu')).toContainText('Now refresh TE Boot');
+  await expect(page.getByTestId('dev-menu').locator('kbd')).toHaveText(['8', '8']);
+  await expect(step(page, 1).locator('[data-done]')).toHaveCount(3); // what is done stays, ticked
   const types = await sent(page);
   expect([types[0], types.at(-1)]).toEqual([0x09, 0xac]);
   expect(await fakes(page, (f) => [...f.midi.sent.at(-1)!.payload.slice(-2)])).toEqual([0xba, 0xa7]); // on, never off
@@ -251,6 +240,7 @@ test('a new OP-XY: the page switches the dev menu on (never off), the owner redr
   await stepIs(page, 2, 'now');
   await page.reload();
   await stepIs(page, 2, 'now');
+  await step(page, 2).getByTestId('help').locator('summary').click();
   await press(page, 'Go back to step 1'); // not in the list after all
   await stepIs(page, 1, 'now');
   await stepIs(page, 2, 'todo');
@@ -271,7 +261,8 @@ test('the dev menu step refuses a 1.2.5 bootloader, guides an older OS, and says
   page = await open('Windows', 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.1.33+0');
   await press(page, SWITCH_ON);
   await expect(page.locator('[data-problem=update]')).toContainText('older than 1.2.1');
-  expect(await page.locator('[data-problem=update] [data-official]').textContent()).toContain('Never install 1.2.5');
+  await expect(page.locator('[data-problem=update]')).toContainText('installed with TE Boot cannot be undone');
+  await expect(page.locator('[data-problem=update] [data-official] a')).toHaveAttribute('href', /1_2_1\.tfw$/);
   await page.close();
 
   page = await open('Mac', OK_121, undefined, undefined, false, 'blocked');
@@ -287,15 +278,8 @@ test('the dev menu step refuses a 1.2.5 bootloader, guides an older OS, and says
   await page.close();
 });
 
-test('Windows: the owner checks the stock file in File Explorer, then copies the downloaded os.ldr; no WebUSB', async () => {
-  let page = await open('Windows');
-  const first = (await step(page, 2).textContent()) ?? '';
-  expect(first).toContain('Open file transfer (Windows).');
-  expect(first).toContain('save copies of os.ldr and previous-os.ldr');
-  expect(first).toContain('upgrade › firmware › blackfin › bin › os.ldr if present');
-  await page.close();
-
-  page = await open('Windows');
+test('Windows: the owner copies the downloaded os.ldr in File Explorer; no WebUSB', async () => {
+  const page = await open('Windows');
   expect(await page.getByTestId('channel').count()).toBe(0); // no canary on this site: Stable only
   expect(await page.getByTestId('release-identity').textContent()).toBe('XY Forever 0.1.0');
   expect(await page.getByTestId('release-identity').getAttribute('data-image')).toBe(PIN.image);
@@ -304,13 +288,14 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
   const download = page.waitForEvent('download');
   await press(page, 'Download os.ldr');
   const file = await download;
+  await expect(step(page, 2)).toContainText('Open file transfer (Windows).');
+  await expect(step(page, 2)).toContainText('Rename it to previous-os.ldr first');
   await expect(step(page, 2)).toContainText('about 69 KB');
   expect(file.suggestedFilename()).toBe('os.ldr');
   expect(readFileSync((await file.path())!).equals(IMAGE)).toBe(true);
   await press(page, 'I copied it');
   await stepIs(page, 2, 'done');
-  expect(await step(page, 2).textContent()).toContain('Copiedyou said so');
-  expect(await step(page, 3).locator('[data-tick]').count()).toBe(0); // no "left file transfer": Explorer copied
+  expect(await step(page, 3).locator('[data-done]').count()).toBe(0); // no "left file transfer": Explorer copied
   expect(await fakes(page, (f) => f.usb.requested)).toBe(0); // no WebUSB on Windows
   await page.close();
 });
@@ -319,9 +304,11 @@ test('installs the canary when chosen, and keeps it over a reload and a newer de
   const page = await open('Windows', OK_121, {}, undefined, 'canary');
   const identity = page.getByTestId('release-identity');
   await expect(identity).toHaveAttribute('data-image', PIN.image); // Stable by default
-  await press(page, 'Canary');
+  await expect(page.locator('[data-step]')).toHaveCount(5);
+  await press(page, 'Install the canary build instead');
+  await expect(page.locator('[data-step]')).toHaveCount(6); // it has the tutorial
   await expect(identity).toHaveAttribute('data-image', CANARY.image);
-  await expect(page.getByText('Experimental', { exact: true })).toBeVisible();
+  await expect(identity).toHaveText('XY Forever 0.1.0 (canary build)');
   await page.unroute('**/canary/release.json'); // a deploy without that canary: the install keeps its image
   await page.route('**/canary/release.json', (route) => route.fulfill({ json: { ...CANARY, commit: 'f'.repeat(40) } }));
   await page.reload();
@@ -337,16 +324,14 @@ test('selects the preview build by default on preview deployments, and lets the 
   const page = await open('Windows', OK_121, {}, undefined, 'preview');
   const identity = page.getByTestId('release-identity');
   await expect(identity).toHaveAttribute('data-image', PREVIEW.image); // Preview by default
-  await expect(page.getByRole('button', { name: 'Preview', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('Preview build', { exact: true })).toBeVisible();
+  await expect(identity).toHaveText('XY Forever 0.1.0 (preview build)');
   await press(page, SEEN);
   const previewDownload = page.waitForEvent('download');
   await press(page, 'Download os.ldr');
   expect(readFileSync((await (await previewDownload).path())!).equals(CANARY_IMAGE)).toBe(true);
 
-  await press(page, 'Stable');
+  await press(page, 'Install the stable build instead');
   await expect(identity).toHaveAttribute('data-image', PIN.image);
-  await expect(page.getByRole('button', { name: 'Stable', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.reload(); // explicit Stable choice survives reload
   await expect(identity).toHaveAttribute('data-image', PIN.image);
   const stableDownload = page.waitForEvent('download');

@@ -1,7 +1,8 @@
 // The header of the pages without the sidebar (Home, Install): the logo, which leads Home, the user guide and the
-// source (as icons on phones), the link's state, and one button to the OP-XY: "Open my OP-XY" once this browser has
-// connected to it (or is now), else "Connect device". Connected, it leads to Manage; else it connects in place: an
-// OP-XY this browser was given that answers, otherwise the connect dialog (Find my OP-XY: the browser's chooser).
+// source (as icons on phones), the link's state (Install: once connected), and one button to the OP-XY (Install: at its
+// first step only): "Open my OP-XY" once this browser has connected to it (or is now), else "Connect device". Connected,
+// it leads to Manage; else it connects in place: an OP-XY this browser was given that answers, otherwise the connect
+// dialog (Find my OP-XY: the browser's chooser).
 import { Link, useMatch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import { useFrom } from '@/app/back.tsx';
@@ -23,9 +24,11 @@ const ICON_LINK =
   'max-md:-mx-1.5 max-md:grid max-md:size-10 max-md:shrink-0 max-md:place-items-center max-md:text-muted-foreground max-md:hover:text-foreground max-md:focus-visible:text-foreground';
 
 export function SiteHeader() {
-  // a visitor from another site installs: that page finds the OP-XY itself, and Manage would lead away from it
+  // that page finds or connects the OP-XY itself: no button once its first step is done, or for a visitor another site
+  // sent, whom Manage would lead away from it
   const installing = useMatch({ from: '/install/', shouldThrow: false }) !== undefined;
-  const sent = useFrom() !== undefined && installing;
+  const sent = useFrom() !== undefined;
+  const started = useConnection((s) => s.installStep !== 1);
   return (
     <header className={cn('flex h-[74px] shrink-0 items-center justify-between gap-3', SITE_GUTTER)}>
       <Link to="/" className="w-fit">
@@ -46,8 +49,8 @@ export function SiteHeader() {
           <GitHubMark size={18} className="md:hidden" />
         </ExternalLink>
         {/* on phones the button alone, beside the icons */}
-        <LinkStatus className="max-sm:hidden" />
-        {!sent && <OpenButton />}
+        <LinkStatus className="max-sm:hidden" installing={installing} />
+        {!(installing && (sent || started)) && <OpenButton />}
       </nav>
     </header>
   );
@@ -102,11 +105,13 @@ export const Dot = ({ className }: { className: string }) => (
   <span aria-hidden className={cn('size-2 shrink-0 rounded-full', className)} />
 );
 
-/** The link without the sidebar: Connected, Connecting (the Find click) or Not connected. */
-function LinkStatus({ className }: { className?: string }) {
+/** The link without the sidebar: Connected, Connecting (the Find click) or Not connected (not on Install: its owner is
+ * plugged in, at TE Boot). */
+function LinkStatus({ className, installing }: { className?: string; installing: boolean }) {
   const connected = useConnection((s) => s.client !== null);
   const connecting = useIsMutating({ predicate: (m) => m.meta?.label === CONNECTING }) > 0;
   const working = useIsMutating() > 0;
+  if (installing && !connected && !connecting) return null;
   const [dot, text] = connected
     ? [working ? 'pulse-dot bg-primary' : 'bg-connected', 'Connected']
     : connecting

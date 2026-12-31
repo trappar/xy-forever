@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 
 /** Words kept on one line (a product name with a hyphen). */
 export const NoBreak = ({ children }: { children: ReactNode }) => <span className="whitespace-nowrap">{children}</span>;
+/** A text with the device's name, or its OS's (OP-XY 1.2.6), in it: each stays on one line. */
+export const kept = (text: string): ReactNode =>
+  text.split(/(OP-XY(?: \d+(?:\.\d+)*)?)/).map((part, n) => (n % 2 ? <NoBreak key={n}>{part}</NoBreak> : part));
 export const OpXy = () => <NoBreak>OP-XY</NoBreak>;
 
 /** The button that opens the browser's port chooser, and the words that point to it. */

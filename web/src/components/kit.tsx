@@ -131,6 +131,7 @@ export function ChooseFile({
   onFile,
   disabled,
   multiple,
+  primary,
 }: {
   label?: string | undefined;
   accept?: string | undefined;
@@ -138,6 +139,8 @@ export function ChooseFile({
   onFile: (file: File, files: File[]) => void;
   disabled?: boolean | undefined;
   multiple?: boolean | undefined;
+  /** The main button of its place. */
+  primary?: boolean | undefined;
 }) {
   const pick = (event: ChangeEvent<HTMLInputElement>): void => {
     const files = [...(event.target.files ?? [])];
@@ -147,7 +150,10 @@ export function ChooseFile({
   return (
     <label
       className={cn(
-        'flex min-h-11 shrink-0 cursor-pointer items-center border border-input px-[18px] text-[15px] hover:border-foreground',
+        'flex min-h-11 shrink-0 cursor-pointer items-center border px-[18px]',
+        primary
+          ? 'border-primary bg-primary text-base font-medium text-primary-foreground hover:bg-primary/90'
+          : 'border-input text-[15px] hover:border-foreground',
         disabled && 'pointer-events-none opacity-45',
       )}
     >

@@ -1,18 +1,33 @@
-// The Install page's live checklist (src/install/checklist.ts) in Node: each group ticks itself from what the page
+// The Install page's live checklist (src/install/checklist.ts) in Node: each step ticks itself from what the page
 // sees (the Mac copy and its read-back, WebUSB's disconnect when the owner leaves file transfer, XY Forever answering,
-// the first start's setup in the menu step by step), the help's stall clock, the refusals (Field Kit holding USB, a
+// the first start's setup in the menu step by step), OP-XY 1.2.6 added behind the tutorial (newer-os.ts, the client's
+// upload and import scripted), the refusals (Field Kit holding USB, a
 // skipped write, the dev menu step's 1.2.5 bootloader and blocked MIDI, an older image) and the hand-over. Fakes:
 // test/fake-devices.ts (te-boot MIDI, the dev menu's MTP) and a scripted XY Forever over job.status.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XyfError, protocol } from 'xy-forever';
-import type { Client } from 'xy-forever';
+import type { Client, addFirmwareTfw, importQueuedFirmware } from 'xy-forever';
 import { STOCK_121, STOCK_PATH, computerOf, sha256Hex } from '@/install/checks.ts';
 import { ADOPT_DETAIL, ENTRY } from '@/install/finish.ts';
 
 import { FAIL_MS, GONE_MS, POLL_MS, TUTORIAL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
 import type { InstallDeps, Lease } from '@/install/checklist.ts';
+import { NEWER_TFW } from '@/install/newer-os.ts';
 import type { ReleasePin } from '@/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
+
+/** What the client's own code (clients/ts, tested there) finds and does for OP-XY 1.2.6. */
+const os = vi.hoisted(() => ({
+  bases: [] as { id: string; pending?: boolean }[],
+  add: vi.fn<typeof addFirmwareTfw>(),
+  unpack: vi.fn<typeof importQueuedFirmware>(),
+}));
+vi.mock('xy-forever', async (original) => ({
+  ...(await original<object>()),
+  libraryBases: async () => os.bases,
+  addFirmwareTfw: os.add,
+  importQueuedFirmware: os.unpack,
+}));
 
 Object.assign(STOCK_121, { bytes: 4096 }); // as install.test.ts: a small stand-in for the 2.3 MB stock file
 const IMAGE = Uint8Array.from({ length: 5_000 }, (_, i) => (i * 7) & 0xff);
@@ -39,8 +54,10 @@ class Device {
   /** menu.tutorial's state (null: an XY Forever without the command; 'silent': no answer) and the ends asked for. */
   tutorial: number | 'silent' | null = null;
   ends = 0;
+  proto = '1.53'; // no import at the menu
   get info() {
     return {
+      proto: this.proto,
       hello: { answers: (type: number) => type === TYPE['menu.tutorial'] && this.tutorial !== null },
       image: this.image,
       version: '0.2.0',
@@ -55,6 +72,7 @@ class Device {
       }
       return { version: 1, state: this.tutorial };
     }
+    if (name === 'file.read') throw new XyfError('not_found', 'no such file', { command: name, status: 3 });
     if (!this.plan) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
     const [step, steps, label] = this.plan;
     return {
@@ -122,6 +140,9 @@ function setup(more: Partial<InstallDeps> = {}) {
 
 beforeEach(() => {
   kept.clear();
+  os.bases = [];
+  os.add.mockReset();
+  os.unpack.mockReset();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -157,7 +178,7 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(FAIL_MS); // looks every 3 s, the first failed one 3 s in
     expect(v().problem).toBeNull(); // not at once: a restart may cut a look short
     await vi.advanceTimersByTimeAsync(6000);
-    expect(v().problem).toMatchObject({ group: 6, detail: expect.stringContaining('job.status: update XY Forever.') });
+    expect(v().problem).toMatchObject({ group: 5, detail: expect.stringContaining('job.status: update XY Forever.') });
     call.mockRestore();
     device.entry = true; // the setup ended meanwhile
     await vi.advanceTimersByTimeAsync(3000);
@@ -180,8 +201,12 @@ describe('the live checklist', () => {
     device.plan = [2, 4, 'Adding firmware to the library']; // written, power cycled: the first start's setup
     answer();
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
-    expect(v()).toMatchObject({ found: true, current: 6 });
-    expect(v().setup).toMatchObject({ step: 2, steps: 4, fraction: 1000 / STOCK_121.bytes, note: '' });
+    expect(v()).toMatchObject({ found: true, current: 5 });
+    expect(v().setup).toMatchObject({
+      label: 'Adding firmware to the library',
+      fraction: 1000 / STOCK_121.bytes,
+      note: '',
+    });
     await vi.advanceTimersByTimeAsync(WAIT_START_MS);
     device.plan = null; // a look between the last job and the record: the setup did start
     await vi.advanceTimersByTimeAsync(POLL_MS);
@@ -189,7 +214,7 @@ describe('the live checklist', () => {
     device.entry = true;
     device.plan = [4, 4, 'Saving the base'];
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(v().setup).toMatchObject({ step: 4, note: '' });
+    expect(v().setup).toMatchObject({ label: 'Saving the base', note: '' });
     expect(handed).toEqual([]); // not before the setup ended
     device.plan = null; // it ends on its own, asking nothing
     await vi.advanceTimersByTimeAsync(POLL_MS);
@@ -213,10 +238,6 @@ describe('the live checklist', () => {
     await at(4, 100, 200);
     await at(4, 0, 100); // another job in the same step
     await at(6, 0, 1);
-    const moved = v().since; // its help opens by itself only once the bar stands still
-    await at(6, 1, 2);
-    expect(v().since).toBeGreaterThan(moved);
-    seen.pop();
     expect(seen.map((f) => Math.round(f * 1000))).toEqual([125, 224, 604, 604, 986]);
   });
 
@@ -266,7 +287,24 @@ describe('the live checklist', () => {
     expect(setup().v().leftTransfer).toBe(false);
   });
 
-  it('takes the write and the restart from the owner, each a step of its own, kept over a reload; a new copy forgets them', async () => {
+  it('a write that is stuck, kept over a reload; written, going back to it or copying again ends that', async () => {
+    const { flow, v } = setup({ granted: async () => false });
+    flow.writeStuck(); // nothing copied yet
+    expect(v().stuck).toBe(false);
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    flow.writeStuck();
+    expect(setup().v()).toMatchObject({ current: 3, stuck: true });
+    flow.writtenOk();
+    expect(v()).toMatchObject({ current: 4, stuck: false });
+    flow.writeAgain();
+    expect(v()).toMatchObject({ current: 3, rewrite: true, stuck: false });
+    flow.writeStuck();
+    flow.startOver();
+    expect(v()).toMatchObject({ current: 2, stuck: false });
+  });
+
+  it('takes the write from the owner, kept over a reload; a new copy forgets it', async () => {
     const { flow, v } = setup({ granted: async () => false });
     flow.writtenOk(); // nothing copied: nothing to say yet
     expect(v().current).toBe(1);
@@ -276,23 +314,10 @@ describe('the live checklist', () => {
     flow.writtenOk();
     expect(v().current).toBe(4);
     expect(setup().v().current).toBe(4);
-    flow.switchedOn();
-    expect(v().current).toBe(5);
-    expect(setup().v().current).toBe(5);
     flow.startOver();
     flow.send();
     await vi.waitFor(() => expect(v().copied).toBe(true));
-    expect(v()).toMatchObject({ current: 3, written: false, switched: false });
-  });
-
-  it('restarts the stall clock with each new step', async () => {
-    const { flow, v } = setup();
-    const first = v().since;
-    await vi.advanceTimersByTimeAsync(25_000);
-    expect(v().since).toBe(first); // the same step: its help opens by itself (STALL_MS)
-    flow.send();
-    await vi.waitFor(() => expect(v().current).toBe(3));
-    expect(v().since).toBeGreaterThan(first);
+    expect(v()).toMatchObject({ current: 3, written: false });
   });
 
   it('Field Kit holding USB is an error on Install; nothing is copied', async () => {
@@ -313,10 +338,9 @@ describe('the live checklist', () => {
     await vi.waitFor(() => expect(v().copied).toBe(true));
     expect(v().granted).toBe(false); // so Connect shows
     flow.writtenOk();
-    flow.switchedOn();
     flow.connect();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
-    expect(v().problem).toMatchObject({ group: 5, title: 'No XY Forever answered' });
+    expect(v().problem).toMatchObject({ group: 4, title: 'No XY Forever answered' });
     expect(v().problem!.detail).toMatch(/usual OS started, hold PLAY/);
     flow.writeAgain();
     expect(v()).toMatchObject({ current: 3, rewrite: true, problem: null });
@@ -382,7 +406,7 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(v().found).toBe(true);
     await vi.advanceTimersByTimeAsync(WAIT_START_MS + POLL_MS);
-    expect(v().problem).toMatchObject({ group: 6, title: 'Another XY Forever is running' });
+    expect(v().problem).toMatchObject({ group: 5, title: 'Another XY Forever is running' });
   });
 
   it('selects a preview build by default, allows switching to Stable, and resets to Preview on startOver', async () => {
@@ -436,10 +460,10 @@ describe('the tutorial after the install', () => {
 
   it('waits while it is offered and runs, goes on at its last page, and never waits again', async () => {
     const { v, device, handed, gone } = await atStep(1);
-    expect(v()).toMatchObject({ current: 7, teaches: true, practicing: false });
+    expect(v()).toMatchObject({ current: 6, teaches: true, tutorial: 'offered' });
     device.tutorial = 2;
     await poll();
-    expect(v()).toMatchObject({ current: 7, practicing: true });
+    expect(v()).toMatchObject({ current: 6, tutorial: 'running' });
     await vi.advanceTimersByTimeAsync(600_000); // whoever walks away finds it there
     expect(handed).toEqual([]);
     device.tutorial = 3;
@@ -463,10 +487,10 @@ describe('the tutorial after the install', () => {
     expect([device.ends, handed, gone]).toEqual([1, [true], [false]]);
   });
 
-  it('shows no step when nothing is offered, or for an XY Forever that does not say', async () => {
+  it('skips the step when nothing is offered, or for an XY Forever that does not say', async () => {
     for (const none of [0, null]) {
       const { v, handed } = await atStep(none);
-      expect([handed, v().teaches]).toEqual([[true], false]);
+      expect([handed, v().current]).toEqual([[true], 5]);
     }
   });
 
@@ -477,7 +501,7 @@ describe('the tutorial after the install', () => {
     page.answer();
     page.flow.connect();
     await vi.advanceTimersByTimeAsync(0);
-    expect([page.handed, page.v().teaches]).toEqual([[false], true]);
+    expect([page.handed, page.v().current]).toEqual([[false], 1]);
   });
 
   it('goes on without the OP-XY once it is unplugged, or gives no answer', async () => {
@@ -500,9 +524,9 @@ describe('the tutorial after the install', () => {
     await poll();
     const keep = JSON.parse(kept.get('xyf.install')!);
     const again = setup();
-    expect(again.v()).toMatchObject({ current: 7, teaches: true });
+    expect(again.v()).toMatchObject({ current: 6, teaches: true });
     const found = await atStep(2, keep);
-    expect([found.handed, found.v().current, found.v().practicing]).toEqual([[], 7, true]);
+    expect([found.handed, found.v().current, found.v().tutorial]).toEqual([[], 6, 'running']);
     found.flow.setShown(false);
     kept.set('xyf.install', JSON.stringify(keep));
     const gone = setup();
@@ -516,5 +540,215 @@ describe('the tutorial after the install', () => {
     skipped.flow.skipTutorial();
     await vi.advanceTimersByTimeAsync(0);
     expect(skipped.handed).toEqual([true]);
+  });
+});
+
+describe('OP-XY 1.2.6 beside the install', () => {
+  /** The head of an official .tfw of that version. */
+  const tfw = (version: number[], name = 'os.tfw') => {
+    const head = new Uint8Array(600);
+    head.set([0xba, 0xbe, 0xca, 0xfe]);
+    head.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+    version.forEach((n, i) => (head[8 + 2 * i] = n));
+    return new File([head], name);
+  };
+  const NEWER = tfw([1, 2, 6]);
+  const TEACHES = { ...PIN, protocol: '1.60' };
+  /** A step of the client's work that ends when the test says so. */
+  function held<T>() {
+    let end!: (value: T) => void, fail!: (error: Error) => void;
+    const work = new Promise<T>((ok, no) => ((end = ok), (fail = no)));
+    return { work, end, fail };
+  }
+  const queued = { id: 'opxy-126', name: 'OP-XY 1.2.6', version: '1.2.6', outcome: 'queued' } as const;
+  const ready = { ready: true, queued: false, reason: '' };
+
+  /** Copied, written, and in the middle of its setup. */
+  async function settingUp(more: Partial<InstallDeps> = {}, prepare = (_: Device) => {}) {
+    kept.set('xyf.install', JSON.stringify({ copied: true, written: true }));
+    const page = setup({ release: TEACHES, ...more });
+    page.device.proto = '1.60';
+    page.device.tutorial = 0;
+    page.device.plan = [2, 4, 'Adding firmware to the library'];
+    prepare(page.device);
+    page.answer();
+    await vi.advanceTimersByTimeAsync(3000);
+    return {
+      ...page,
+      newer: () => page.v().newer,
+      /** The setup ends; the tutorial is offered (or not: 0). */
+      ends: async (tutorial: Device['tutorial'] = 1) => {
+        page.device.plan = null;
+        page.device.entry = true;
+        page.device.tutorial = tutorial;
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      },
+    };
+  }
+  const second = () => vi.advanceTimersByTimeAsync(TUTORIAL_MS);
+
+  it('is the file itself, not a page about TE Boot', () => {
+    expect(NEWER_TFW).toBe('https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_6.tfw');
+  });
+
+  it('chosen during the setup: added behind the tutorial, one bar for both parts; over when both are', async () => {
+    const { flow, v, newer, ends, device, handed } = await settingUp();
+    expect([v().current, newer()?.state]).toEqual([5, 'ask']);
+    flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(newer()?.state).toBe('ready'));
+    const sent = held<typeof queued>(),
+      unpacked = held<typeof ready>();
+    os.add.mockReturnValue(sent.work);
+    os.unpack.mockReturnValue(unpacked.work);
+    expect(os.add).not.toHaveBeenCalled(); // not while the setup runs
+    await ends();
+    expect(v()).toMatchObject({ current: 6, tutorial: 'offered', newer: { state: 'adding', fraction: null } });
+    os.add.mock.calls[0]![2]!.onProgress!(50, 100);
+    expect(newer()?.fraction).toBeCloseTo(0.05);
+    sent.end(queued);
+    await second();
+    os.unpack.mock.calls[0]![2]!.onProgress!(0.5);
+    expect(newer()?.fraction).toBeCloseTo(0.55);
+    device.tutorial = 3;
+    await second();
+    expect(v()).toMatchObject({ current: 6, tutorial: 'over', newer: { state: 'adding' } });
+    const asked = vi.spyOn(device, 'call');
+    await second(); // still followed: the OP-XY keeps its last page
+    expect(asked).toHaveBeenCalledWith('menu.tutorial', { version: 1, action: 0 }, expect.anything());
+    expect(handed).toEqual([]);
+    unpacked.end(ready);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handed).toEqual([true]);
+  });
+
+  it('chosen after the setup: the step waits for it, or for its skip', async () => {
+    const page = await settingUp();
+    await page.ends(3); // the tutorial taken meanwhile
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.v()).toMatchObject({ current: 5, setUp: true, newer: { state: 'ask' } });
+    expect(page.handed).toEqual([]);
+    os.add.mockResolvedValue(queued);
+    os.unpack.mockResolvedValue(ready);
+    page.flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(page.handed).toEqual([true]));
+
+    const skipped = await settingUp();
+    skipped.flow.skipNewer();
+    expect(skipped.newer()).toBeNull();
+    await skipped.ends();
+    expect(skipped.v()).toMatchObject({ current: 6, newer: null });
+    skipped.flow.setShown(false);
+    expect(JSON.parse(kept.get('xyf.install')!).newer).toBe('over'); // a reload does not ask again
+  });
+
+  it('says what a wrong file is, and asks for the right one', async () => {
+    const { flow, newer } = await settingUp();
+    for (const [file, reason] of [
+      [tfw([1, 2, 1], 'old.tfw'), 'old.tfw is OP-XY 1.2.1. Choose OP-XY 1.2.6.'],
+      [new File(['words'], 'notes.txt'), 'notes.txt is no OP-XY firmware. Choose OP-XY 1.2.6.'],
+    ] as const) {
+      flow.chooseNewer(file);
+      await vi.waitFor(() => expect(newer()).toMatchObject({ state: 'ask', reason }));
+    }
+  });
+
+  it('an import that stopped: the reason, then again without sending, or skipped; it never holds up the install', async () => {
+    const { flow, newer, ends, handed } = await settingUp();
+    os.add.mockResolvedValue(queued);
+    os.unpack.mockResolvedValue({ ready: false, queued: true, reason: 'Stopped.' });
+    flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(newer()?.state).toBe('ready'));
+    await ends(0);
+    expect(newer()).toMatchObject({ state: 'failed', reason: 'Stopped.' });
+    expect(handed).toEqual([]);
+    os.bases = [{ id: 'opxy-126', pending: true }];
+    flow.retryNewer();
+    await second();
+    expect([os.add.mock.calls.length, os.unpack.mock.calls.length, newer()?.state]).toEqual([1, 2, 'failed']);
+    flow.skipNewer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handed).toEqual([true]);
+  });
+
+  it('a file the OP-XY cannot unpack is asked for again; an upload that failed is sent again', async () => {
+    const { flow, newer, ends, handed } = await settingUp();
+    flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(newer()?.state).toBe('ready'));
+    os.add.mockRejectedValueOnce(new Error('No room.')).mockResolvedValue(queued);
+    os.unpack.mockResolvedValueOnce({ ready: false, queued: false, reason: 'Damaged.' }).mockResolvedValue(ready);
+    await ends();
+    expect(newer()).toMatchObject({ state: 'failed', reason: 'No room.' });
+    flow.retryNewer();
+    await second();
+    expect(newer()).toMatchObject({ state: 'failed', reason: 'Damaged.' });
+    flow.retryNewer();
+    expect(newer()?.state).toBe('ask');
+    flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(newer()).toBeNull());
+    expect(handed).toEqual([]); // the tutorial goes on
+  });
+
+  it('is not offered when the OP-XY has it, or can’t import it at the menu', async () => {
+    const there = await settingUp({}, (device) => {
+      const call = device.call.bind(device);
+      device.call = async (name, request) => (name === 'file.read' ? {} : call(name, request));
+    });
+    expect(there.newer()).toBeNull();
+    const older = await settingUp({}, (device) => (device.proto = '1.53'));
+    expect(older.newer()).toBeNull();
+    os.bases = [{ id: 'opxy-126' }]; // found only once the setup is over
+    const late = await settingUp();
+    await late.ends(0);
+    expect(late.handed).toEqual([true]);
+  });
+
+  it('a release without a tutorial has no step 6: added at the end of the setup', async () => {
+    const { flow, v, newer, ends, handed } = await settingUp(
+      { release: { ...PIN, protocol: '1.58' } },
+      (device) => (device.proto = '1.58'),
+    );
+    expect(v().teaches).toBe(false);
+    flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(newer()?.state).toBe('ready'));
+    const sent = held<typeof queued>();
+    os.add.mockReturnValue(sent.work);
+    os.unpack.mockResolvedValue(ready);
+    await ends(null);
+    expect(v()).toMatchObject({ current: 5, setUp: true, newer: { state: 'adding' } });
+    sent.end(queued);
+    await vi.waitFor(() => expect(handed).toEqual([true]));
+  });
+
+  it('unplugged while it is added: says so; back again, it goes on after Try again', async () => {
+    const { flow, v, newer, ends, device, answer, handed } = await settingUp();
+    flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(newer()?.state).toBe('ready'));
+    const sent = held<typeof queued>();
+    os.add.mockReturnValueOnce(sent.work).mockResolvedValue(queued);
+    os.unpack.mockResolvedValue(ready);
+    await ends();
+    device.connected = false;
+    answer(false);
+    sent.fail(new XyfError('disconnected', 'gone'));
+    await second();
+    expect(newer()).toMatchObject({ state: 'failed', reason: 'Your OP-XY disconnected.' });
+    flow.retryNewer();
+    await vi.advanceTimersByTimeAsync(GONE_MS + 3000);
+    expect(newer()).toMatchObject({ state: 'failed', reason: 'Your OP-XY doesn’t answer.' });
+    expect([v().current, handed]).toEqual([6, []]);
+    device.connected = true;
+    device.tutorial = 0;
+    answer();
+    flow.retryNewer();
+    await vi.waitFor(() => expect(handed).toEqual([true]));
+  });
+
+  it('a reload during the import: the OP-XY has the file, so it is not asked for', async () => {
+    os.bases = [{ id: 'opxy-126', pending: true }];
+    os.unpack.mockResolvedValue(ready);
+    const { ends, handed } = await settingUp();
+    await ends(0);
+    await vi.waitFor(() => expect(handed).toEqual([true]));
+    expect(os.add).not.toHaveBeenCalled();
   });
 });

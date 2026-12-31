@@ -32,8 +32,7 @@ Shows the startup firmware and the version of XY Forever.
 
 To return to stock, XY Forever needs the original OS 1.2.1 and its factory files. When they’re already
 on your OP-XY, **Device → Uninstall** goes straight to confirmation, then checks them before changing anything. If anything is missing, the website
-offers to add the original firmware during setup or when you choose **Uninstall**. You can skip this
-during setup and keep using XY Forever.
+offers to add the original firmware when you choose **Uninstall**.
 
 1. Use your own copy of the official 1.2.1 `.tfw` or choose **Download 1.2.1 from teenage engineering**.
    Keep a copy on your computer. You won’t need to use the manufacturer’s updater.

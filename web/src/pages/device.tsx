@@ -412,7 +412,6 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
             aria-describedby={undefined}
           >
             <RecoveryOffer
-              setup={false}
               client={offer.client}
               status={offer}
               choice={offer.choice}

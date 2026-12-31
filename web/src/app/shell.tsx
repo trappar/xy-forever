@@ -8,20 +8,17 @@
 import type { ReactNode } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
-import { useIsMutating, useQuery } from '@tanstack/react-query';
-import { checkRecovery, recoverySupported } from 'xy-forever';
+import { useIsMutating } from '@tanstack/react-query';
 import type { Battery } from 'xy-forever';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
-import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
+import { OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
-import { cn } from '@/lib/utils.ts';
 import { AskDialog } from '@/app/ask.tsx';
 import { LeaveButton, ReadyDialog, useFrom } from '@/app/back.tsx';
 import { useConnection } from '@/link/connection.ts';
-import { RecoveryOffer } from '@/manage/recovery.tsx';
 import { useBattery, useDeviceCheck, useFreeSpace, useLibrary, usePacksOn } from '@/manage/data.ts';
 import { modsOn, useMods, useModsPage } from '@/manage/mods.ts';
 import { disconnect, useAction } from '@/link/device.ts';
@@ -81,7 +78,7 @@ function Column({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
-      <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(8px,2vw,24px)] pb-20 md:px-0">
+      <main className="relative mx-auto flex w-full max-w-[660px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(8px,2vw,24px)] pb-20 md:px-0">
         {children}
       </main>
       <SiteFooter />
@@ -233,35 +230,24 @@ function DisconnectButton() {
   );
 }
 
-/** Once, after the Install page hands over: how to open the menu later, and how to manage it from here, or for a visitor
- * from another site the way back there. Also once the OP-XY went away. */
+/** Once, after the Install page hands over: on to Manage, or for a visitor from another site the way back there, and how
+ * to open XY Forever later. Also once the OP-XY went away. */
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
-  const client = useConnection((s) => s.client);
+  const connected = useConnection((s) => s.client !== null);
   const from = useFrom();
-  const uploading = useIsMutating() > 0;
-  const check = useQuery({
-    queryKey: ['recovery'],
-    enabled: installed && !!client && recoverySupported(client),
-    queryFn: () => checkRecovery(client!),
-  });
-  const missing = check.data && !(check.data.os && check.data.content) ? check.data : null;
   const close = () => {
     useConnection.setState({ installed: false });
     openManage();
   };
   return (
-    <Dialog open={installed} onOpenChange={(open) => !open && !uploading && close()}>
-      <DialogContent
-        data-testid="installed"
-        aria-describedby={undefined}
-        className={cn('max-h-[92dvh] gap-6 overflow-y-auto p-8', from ? 'sm:max-w-[620px]' : 'sm:max-w-[540px]')}
-      >
+    <Dialog open={installed} onOpenChange={(open) => !open && close()}>
+      <DialogContent data-testid="installed" aria-describedby={undefined} className="gap-6 p-8 sm:max-w-[540px]">
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <div className="flex flex-col gap-3">
           <p className="m-0">
             {from ? `Next, install ${from.name}.` : 'You’re all set.'}
-            {client && (
+            {from && connected && (
               <>
                 {' '}
                 Leave your <OpXy /> on and connected.
@@ -269,28 +255,18 @@ function InstalledDialog() {
             )}
           </p>
           <p className="m-0 text-muted-foreground">
-            Next time you want the XY Forever menu, hold <PlayKey /> while you switch it on.
-            {!from && ` Then connect USB and select ${FIND_MY_OP_XY} on this site to manage it.`}
+            To open XY Forever later, hold <PlayKey /> while you switch your <OpXy /> on.
           </p>
         </div>
-        {client && missing ? (
-          <div className="border-t border-line pt-5">
-            <RecoveryOffer setup client={client} status={missing} close={close} leave={from && <LeaveButton />} />
-          </div>
-        ) : (
-          <div className={cn('flex flex-wrap justify-end gap-2', from && 'max-sm:flex-col')}>
-            <Button variant={from ? 'outline' : 'default'} onClick={close}>
-              {!client
-                ? 'Close'
-                : from
-                  ? 'Manage device with XY Forever'
-                  : check.isFetching
-                    ? 'Skip for now'
-                    : 'Manage device'}
-            </Button>
+        <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col">
+          {from ? (
             <LeaveButton />
-          </div>
-        )}
+          ) : (
+            <Button variant="default" onClick={close}>
+              {connected ? 'Manage device' : 'Close'}
+            </Button>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );
