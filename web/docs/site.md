@@ -33,6 +33,12 @@ and reloads, and changes this, in the same tab:
 
 Leaving closes the connection first (`src/app/back.tsx`), so that the other site can open the port at once.
 
+## Links to Open-XY
+
+For every visitor, in Home's first lines and on the Firmware and Mods pages (`OpenXyLink` in `src/app/back.tsx`): to
+Open-XY's front page, or while an OP-XY is connected to its connect step, the connection closed first. The link is off
+while something is written to the OP-XY.
+
 ## The header
 
 Home and Install share one header (`src/components/site-header.tsx`): the logo to Home, the link's state, and one

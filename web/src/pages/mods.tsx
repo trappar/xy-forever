@@ -7,6 +7,7 @@ import { MAX_XYMOD, removeOldMods } from 'xy-forever/app';
 import type { InstalledMods, ModFile } from 'xy-forever';
 import type { OldMods } from 'xy-forever/app';
 import { confirmAction } from '@/app/ask.tsx';
+import { OpenXyLink } from '@/app/back.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { RadioGroup, RadioGroupPrimitive } from '@/components/ui/radio-group.tsx';
 import {
@@ -208,6 +209,12 @@ export default function ModsPage() {
   const listed = files.filter((mod) => modListed(filter, mod, settings.on, kept));
   const kinds = filter === 'all' || filter === 'on' || filter === 'off'; // the Kind column: a kind's own list is all one
 
+  const source = (
+    <p className="m-0 text-sm text-muted-foreground">
+      Get mods at <OpenXyLink className="underline underline-offset-4">open-xy.com</OpenXyLink>
+    </p>
+  );
+
   return (
     <div {...drop.handlers} className="relative flex-1" data-testid="mods">
       <PageTitle>Mods</PageTitle>
@@ -248,8 +255,10 @@ export default function ModsPage() {
             text={
               files.length ? 'Drop mods (.xymod) here to add them' : 'No mods yet. Drop some (.xymod) here to add them.'
             }
+            extra={files.length === 0 && source}
           />
         )}
+        {files.length > 0 && <div className="-mt-4">{source}</div>}
         <p role="status" data-testid="mods-status" className="m-0 empty:hidden">
           {done}
         </p>

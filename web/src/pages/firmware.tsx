@@ -28,6 +28,7 @@ import {
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
 import { takesLoader } from 'xy-forever/app';
+import { OpenXyLink } from '@/app/back.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { ArrowRightLeft } from '@/components/icons.tsx';
@@ -551,6 +552,12 @@ export default function FirmwarePage() {
               supportsInbox
                 ? 'Drop an OP-XY .tfw, Open-XY .zip or .ldr file here to add it'
                 : 'Drop an Open-XY .zip or .ldr file here to add it'
+            }
+            extra={
+              <p className="m-0 text-sm text-muted-foreground">
+                Get Open-XY and its mods at{' '}
+                <OpenXyLink className="underline underline-offset-4">open-xy.com</OpenXyLink>
+              </p>
             }
           />
         )}

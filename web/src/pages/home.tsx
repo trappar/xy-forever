@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { OpenXyLink } from '@/app/back.tsx';
 import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
@@ -339,8 +340,11 @@ export default function HomePage() {
               Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              Keep official releases, <NoBreak>Open-XY</NoBreak>, and your own builds side by side on your <OpXy />.
-              Switch between them whenever you like.
+              Keep official releases,{' '}
+              <NoBreak>
+                <OpenXyLink>Open-XY</OpenXyLink>
+              </NoBreak>{' '}
+              and its mods, and your own builds side by side on your <OpXy />. Switch between them whenever you like.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />

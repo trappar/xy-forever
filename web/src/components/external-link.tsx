@@ -1,5 +1,5 @@
 // A link that leaves the site: its words, then the external arrow. Every such link carries it, and nothing else does.
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { ArrowUpRight } from '@/components/icons.tsx';
 import { cn } from '@/lib/utils.ts';
 
@@ -10,6 +10,8 @@ export function ExternalLink({
   arrowClassName,
   newTab = false,
   label,
+  onClick,
+  disabled = false,
 }: {
   href: string;
   children: ReactNode;
@@ -20,12 +22,15 @@ export function ExternalLink({
   label?: string;
   /** A download or a page beside this one (the Install page keeps its place). */
   newTab?: boolean;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+  /** Dimmed, and leads nowhere. */
+  disabled?: boolean;
 }) {
   return (
     <a
-      href={href}
+      {...(disabled ? { role: 'link', 'aria-disabled': true } : { href, onClick })}
       aria-label={label}
-      className={cn('inline-flex items-center gap-1', className)}
+      className={cn('inline-flex items-center gap-1 aria-disabled:opacity-50', className)}
       {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
     >
       {children}
