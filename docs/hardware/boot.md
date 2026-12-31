@@ -83,7 +83,7 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8ac20000..0x8ac40000` | B's Mods page: Open-XY's mods as read, their switches, and settings.json's text (`menu/usb_menu_open_xy.cpp`); unused on A | the same |
 | `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md); unused on A | the same |
 | `0x8ac80000..0x8ac82000` | serial receive ring (B) | the same |
-| `0x8ac90000..0x8aca0000` | B's tutorial: its practice tables (`ui/tutorial.hpp`); unused on A | the same |
+| `0x8ac90000..0x8ac92000` | B's tutorial: its practice tables (`ui/tutorial.hpp`); unused on A | the same |
 | the rest from `0x8ac08000` to `0x8b000000` | unused | |
 | `0x8b000000..0x8b800000` | B's job region: 64 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
