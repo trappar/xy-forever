@@ -15,7 +15,7 @@ export const STOCK_121 = {
 /** te-boot's bl_version of the 1.2.1 bootloader (also shipped with 1.1.33), and of 1.2.5's (never supported). */
 const BOOTLOADER_121 = 20;
 const BOOTLOADER_125 = 23;
-/** teenage engineering's own 1.2.1 update: named exactly, never "the latest" (1.2.5 cannot be undone). */
+/** teenage engineering's own 1.2.1 update: named exactly, never "the latest": TE Boot would put its bootloader in too. */
 export const OFFICIAL_121_TFW = 'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw';
 /** The previous OS is adopted on first boot. Preserve a second copy of 1.2.1 separately if necessary. */
 export const PREVIOUS_PATH = 'previous-os.ldr';
@@ -54,8 +54,8 @@ export interface Verdict {
 
 const ok = (title: string, detail = ''): Verdict => ({ kind: 'ok', title, detail });
 const NOTHING = 'Nothing on your OP-XY was changed.';
-const NOT_125 =
-  "Use exactly this 1.2.1 file, not the newest update on teenage engineering's site: 1.2.5 cannot be undone, and XY Forever cannot run on it.";
+export const ONLY_121 =
+  'Use exactly this 1.2.1 file. A newer one installed with TE Boot cannot be undone, and XY Forever cannot run after it.';
 
 /** major.minor.patch from a version text such as 1.2.1+0@483bb625 or 1000.0.20+0; null when there is none. */
 function versionParts(text: string | undefined): [number, number, number] | null {
@@ -102,7 +102,7 @@ export function bootVerdict(identity: Readonly<Record<string, string>>): Verdict
     return {
       kind: 'update',
       title: 'Update to official OS 1.2.1 first',
-      detail: `This OP-XY runs ${os ? os.join('.') : 'an OS'} older than 1.2.1. Install teenage engineering's OS 1.2.1 with its own updater, then start again here. ${NOT_125}`,
+      detail: `This OP-XY runs ${os ? os.join('.') : 'an OS'} older than 1.2.1. Install teenage engineering's OS 1.2.1 with its own updater, then start again here. ${ONLY_121}`,
     };
   }
   if (!os || compare(os, [1, 2, 1]) !== 0) {

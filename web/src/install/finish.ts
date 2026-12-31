@@ -23,7 +23,7 @@ import {
 } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { orMissing } from 'xy-forever/app';
-import { STOCK_121 } from '@/install/checks.ts';
+import { ONLY_121, STOCK_121 } from '@/install/checks.ts';
 import type { Verdict } from '@/install/checks.ts';
 import { InstallStop } from '@/install/installer.ts';
 import type { ReleasePin } from '@/install/release.ts';
@@ -72,8 +72,8 @@ const NO_OS: Verdict = {
   detail:
     'Your OP-XY has no OS to add to its library: its upgrade/firmware/blackfin/bin/os.ldr ' +
     "is missing or not teenage engineering's OS 1.2.1, and no other OS was kept. Reinstall OS 1.2.1 with its own updater " +
-    '(te-boot\'s "1. upload firmware"), then start again here. Use exactly this 1.2.1 file, not the newest update on ' +
-    "teenage engineering's site: 1.2.5 cannot be undone.",
+    '(te-boot\'s "1. upload firmware"), then start again here. ' +
+    ONLY_121,
 };
 
 /**

@@ -61,11 +61,11 @@ describe('te-boot identity', () => {
     expect(kinds(bootVerdict(id('2.0.0', '1.2.1')))).toBe('refuse');
     expect(bootVerdict({ product: 'OP-XY' }).title).toBe('Unknown bootloader');
   });
-  it('guides an older OP-XY to official 1.2.1, never to 1.2.5', () => {
+  it('guides an older OP-XY to official 1.2.1, never to a newer one', () => {
     for (const v of [bootVerdict(id('1000.0.20+0', '1.1.33+0')), bootVerdict(id('1000.0.15+0', '1.0.9'))]) {
       expect(v.kind).toBe('update');
       expect(v.detail).toContain('1.2.1');
-      expect(v.detail).toMatch(/not the newest update.*1\.2\.5 cannot be undone/);
+      expect(v.detail).toMatch(/exactly this 1\.2\.1 file.*TE Boot cannot be undone/);
     }
     expect(OFFICIAL_121_TFW).toBe('https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw');
   });
