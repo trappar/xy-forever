@@ -125,7 +125,8 @@ mods.
 - After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every
   mod off. The page says so: turn off any mod you suspect, then choose **Let mods load again**.
 - **Delete** (the bin) turns a mod off and removes its file at once, after asking. It works for a damaged file too. Projects
-  that use the mod find it again if you add it back.
+  that use the mod find it again if you add it back. A mod you [marked on the OP-XY](menu.md#mods) is struck through until
+  Open-XY starts; **Keep** takes the mark away.
 
 An Open-XY installed before XY Forever may have left its mods' presets, screens and samples behind. When no firmware in
 your library uses them, a line at the bottom offers to remove them. Only files exactly as Open-XY published them go:

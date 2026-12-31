@@ -475,7 +475,7 @@ export interface ModPlan {
 
 /** Which of a build's mods to turn on, asked before any is sent: all but those that are on the OP-XY and off there (a
  * switch that waits for the next boot counted), which stay off unless turnOn names them. A mod that is off without its
- * file was deleted, and is turned on. Its file goes last: a cut after it would leave a mod that is there and off. */
+ * file, or marked to be deleted, was deleted, and is turned on. Its file goes last: a cut after it would leave a mod that is there and off. */
 export async function planMods(
   client: Client,
   mods: ReadonlyMap<string, Uint8Array>,
@@ -485,14 +485,14 @@ export async function planMods(
   const files = new Set((await orMissing(client.listDir(MODULES, options), [])).map(({ name }) => name));
   const { value } = parseSettings((await readStored(client, options)).from);
   const modules = isObject(value?.['modules']) ? value['modules'] : {};
-  const { mods: waiting } = await configGet(client, options);
+  const { mods: waiting, deleting } = await configGet(client, options);
   const chosen = new Set(turnOn);
   const isOff = (id: string): boolean => {
     const entry = Object.hasOwn(modules, id) ? modules[id] : null;
     return !(waiting.get(id) ?? !(isObject(entry) && entry['enabled'] === false));
   };
   const off = new Set([...mods.keys()].filter(isOff));
-  const there = (id: string): boolean => files.has(`${id}.xymod`);
+  const there = (id: string): boolean => files.has(`${id}.xymod`) && !deleting.has(id);
   const pick = (test: (id: string) => boolean) => new Map([...mods].filter(([id]) => test(id)));
   const late = (id: string): boolean => off.has(id) && !there(id);
   return {
@@ -554,7 +554,7 @@ export async function sendMods(
 }
 
 /** Turns mods (by ID) on or off in Open-XY's settings now, after their packages are there; every other mod and option
- * stays as it is. A switch of theirs that waits for the next boot (switchMods) goes. False: the settings are from a newer
+ * stays as it is. A switch of theirs that waits for the next boot (switchMods) goes, and so does a mark to delete one. False: the settings are from a newer
  * Open-XY and were left alone. */
 export async function setMods(
   client: Client,
@@ -565,8 +565,8 @@ export async function setMods(
   const changed = changeSettings(from, changes);
   if (!changed) return false;
   if (!stored || hex(stored) !== hex(changed)) await writeContract(client, SETTINGS, changed, copied, options);
-  const { mods: waiting } = await configGet(client, options);
-  const older = [...changes].filter(([id, on]) => waiting.has(id) && waiting.get(id) !== on);
+  const { mods: waiting, deleting } = await configGet(client, options);
+  const older = [...changes].filter(([id, on]) => (waiting.get(id) ?? on) !== on || deleting.has(id));
   if (older.length) await configSend(client, { mods: new Map(older) }, options);
   return true;
 }

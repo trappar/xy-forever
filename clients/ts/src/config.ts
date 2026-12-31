@@ -1,7 +1,7 @@
 // The saved inputs over USB: config.get reads them, config.set saves them. Nothing changes then:
 // the next boot of XY Forever converges to what is saved. Version 2 of both carries the
 // content packs: the names turned on (one choice for every base) and the delete marks (the next boot
-// applies them), and Open-XY's mods to turn on or off at that boot (since protocol 1.58).
+// applies them), and Open-XY's mods to turn on or off (since protocol 1.58) or delete (1.60) at that boot.
 import { patient } from './busy.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
@@ -26,6 +26,9 @@ export interface SavedInputs {
   readonly packs: PackInputs;
   /** Open-XY's mods the next boot turns on (true) or off, by ID. */
   readonly mods: ReadonlyMap<string, boolean>;
+  /** Those of Open-XY's mods whose files the next boot deletes, marked on the OP-XY's Mods page (protocol 1.60). A
+   * switch sent for one keeps it. */
+  readonly deleting: ReadonlySet<string>;
 }
 
 export interface InputsRequest {
@@ -54,6 +57,7 @@ export async function configGet(
 ): Promise<SavedInputs> {
   const { readMs = 60000, pollMs = 200, ...call } = options;
   const r = await patient(client, { readMs, pollMs, signal: call.signal }, () => readInputs(client, call));
+  const mods = r.mods.split(',').filter(Boolean);
   return {
     saved: r.record === 1,
     unverified: (r.flags & CONFIG_FLAGS.unverified) !== 0,
@@ -61,7 +65,8 @@ export async function configGet(
     base: r.base,
     generation: r.generation,
     packs: r.packs,
-    mods: new Map(r.mods.split(',').flatMap((item) => (item ? [[item.slice(1), item[0] === '+'] as const] : []))),
+    mods: new Map(mods.filter((item) => item[0] !== '!').map((item) => [item.slice(1), item[0] === '+'])),
+    deleting: new Set(mods.filter((item) => item[0] === '!').map((item) => item.slice(1))),
   };
 }
 

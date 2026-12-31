@@ -26,6 +26,7 @@ import { useLibrary } from '@/manage/data.ts';
 import { deleteMod, deletedName } from '@/manage/delete-mod.ts';
 import {
   MOD_FILTERS,
+  keepMod,
   modChanged,
   modListed,
   modsAdded,
@@ -323,8 +324,9 @@ export default function ModsPage() {
             <tbody>
               {listed.map((mod) => {
                 const on = settings.on.has(mod.id);
-                const problem = problems.get(mod.id);
-                const deleting = remove.isPending && remove.variables.id === mod.id;
+                const marked = data.deleting.has(mod.id); // on the OP-XY, for its next boot
+                const problem = marked ? undefined : problems.get(mod.id);
+                const deleting = marked || (remove.isPending && remove.variables.id === mod.id);
                 return (
                   <tr key={mod.id} data-mod={mod.id}>
                     <td className="py-2.5">
@@ -332,7 +334,7 @@ export default function ModsPage() {
                         on={on}
                         changed={modChanged(client, data, mod.id)}
                         label={`${mod.name} on`}
-                        disabled={working || newer || (!on && mod.problem !== null)}
+                        disabled={working || newer || marked || (!on && mod.problem !== null)}
                         onChange={(next) => {
                           if (filter === (next ? 'off' : 'on')) setKept((ids) => new Set(ids).add(mod.id));
                           switchMod(mod.id, next);
@@ -349,6 +351,11 @@ export default function ModsPage() {
                         {mod.name}
                       </span>
                       {mod.version && <span className="ml-3 text-sm text-muted-foreground">{mod.version}</span>}
+                      {marked && (
+                        <span className="block text-sm text-muted-foreground">
+                          Deleted the next time Open-XY starts.
+                        </span>
+                      )}
                       {problem && (
                         <span data-problem className="block text-sm text-destructive">
                           {problem}
@@ -358,13 +365,22 @@ export default function ModsPage() {
                     {kinds && <td className="py-2.5 text-muted-foreground">{KINDS[mod.kind] ?? mod.kind}</td>}
                     <td className="py-2.5">
                       <div className="flex justify-end">
-                        <IconButton
-                          icon="remove"
-                          tone="del"
-                          label={`Delete ${deletedName(mod)}`}
-                          disabled={working || newer}
-                          onClick={() => void askRemove(mod)}
-                        />
+                        {marked ? (
+                          <IconButton
+                            icon="keep"
+                            label={`Keep ${deletedName(mod)}`}
+                            disabled={working || newer}
+                            onClick={() => keepMod(mod.id)}
+                          />
+                        ) : (
+                          <IconButton
+                            icon="remove"
+                            tone="del"
+                            label={`Delete ${deletedName(mod)}`}
+                            disabled={working || newer}
+                            onClick={() => void askRemove(mod)}
+                          />
+                        )}
                       </div>
                     </td>
                   </tr>

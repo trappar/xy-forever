@@ -1083,6 +1083,24 @@ test('Mods: one deleted, on or damaged, asks first and goes with its setting; a 
     await expect.poll(ids).toEqual(['halo']);
     await expect.poll(waitingSwitches).toEqual([]);
 
+    // marked in the menu for its next boot: struck through with "Keep", which takes the mark away
+    const menuInput = async (line: string) => {
+      expect((await control(simControl, line))['ok']).toBe(true);
+      await advance(simControl, 100);
+    };
+    // (home's first row: knob 1 down two and pushed, then m2 on the only mod)
+    for (const line of ['knob 1 2', 'knob 1 2', 'realkey 10 1', 'realkey 10 0', 'realkey 7 1', 'realkey 7 0'])
+      await menuInput(line);
+    await expect.poll(async () => (await waitingSwitches()).join()).toMatch(/^![0-9a-f]{8}halo$/);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus'))); // the page's next look, at once
+    await expect(mods.locator('[data-mod=halo]')).toContainText('Deleted the next time Open-XY starts.');
+    await expect(mods.getByRole('switch', { name: 'Halo on' })).toBeDisabled();
+    await expect(mods.getByRole('button', { name: 'Delete Halo' })).toHaveCount(0);
+    await mods.getByRole('button', { name: 'Keep Halo' }).click();
+    await expect(mods.locator('[data-mod=halo]')).not.toContainText('Deleted');
+    await expect.poll(waitingSwitches).toEqual([]);
+    expect(saved()['modules']).toEqual({ halo: { enabled: true } });
+
     // its file can't go (a folder has its name by now): off, still there, and the notice says both
     rmSync(at('halo'));
     mkdirSync(at('halo'));

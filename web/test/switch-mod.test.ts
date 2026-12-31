@@ -7,7 +7,7 @@ import type { InstalledMods } from 'xy-forever';
 import { modSettings } from 'xy-forever/test/open-xy-build.ts';
 import { useConnection } from '@/link/connection.ts';
 import { queryClient } from '@/link/device.ts';
-import { modChanged, modsAdded, switchMod } from '@/manage/mods.ts';
+import { keepMod, modChanged, modsAdded, switchMod } from '@/manage/mods.ts';
 import { notice } from '@/app/notice.ts';
 
 vi.mock('@/app/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
@@ -54,6 +54,7 @@ function device(error?: XyfError, keeps = false) {
     files: [],
     settings,
     waiting: keeps ? new Map() : null,
+    deleting: new Set(),
     audio: null,
     gui: null,
     skipped: new Map(),
@@ -130,4 +131,21 @@ it("before Open-XY's first start only what was switched here is a change; after 
   expect(changed({ ...mods(), audio: { rows } } as unknown as InstalledMods)).toEqual(['dust', 'halo', 'silt']);
   modsAdded(client!, ['halo']); // its file added again, which turns it on
   expect(changed()).toEqual([]);
+});
+
+it('a mod marked to be deleted is kept by its own switch, sent as it is; one that waits goes on waiting', async () => {
+  const { writes, release } = device(undefined, true);
+  release();
+  const mods = () => queryClient.getQueryData<InstalledMods>(['mods'])!;
+  queryClient.setQueryData<InstalledMods>(['mods'], {
+    ...mods(),
+    settings: { state: 'ok', on: new Set(['dust', 'halo']) },
+    waiting: new Map([['halo', true]]),
+    deleting: new Set(['dust', 'halo', 'silt']),
+  });
+  for (const id of ['dust', 'halo', 'silt']) keepMod(id);
+  await vi.waitFor(() => expect(mods().deleting.size).toBe(0));
+  await settled();
+  expect(writes.flat()).toEqual(['+dust', '+halo', '-silt']);
+  expect([shown(), [...mods().waiting!]]).toEqual([['dust', 'halo'], [['halo', true]]]);
 });

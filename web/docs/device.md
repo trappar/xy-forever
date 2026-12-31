@@ -94,7 +94,8 @@ a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, 
   or a firmware is only marked for the next boot, and needs no question). A switch that waits to turn the mod on goes
   first, then its entry in `settings.json`, then its file; the row is struck through meanwhile. When the file can't go, the notice says that the mod is off and still there. A file
   with a problem is asked about by its own name: a misnamed copy has the name of the real one. Off with a newer Open-XY's
-  settings, as the switches are.
+  settings, as the switches are. A mod marked in the menu to be deleted (`InstalledMods.deleting`) is struck through, with
+  **Keep** in place of the bin (`keepMod`).
 - **Why a mod did not load** (`modProblems`) comes from both processors' status files, only for a mod that is on, refused
   or skipped, or left out because Open-XY started without mods or had no number for it. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote

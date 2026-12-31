@@ -43,7 +43,7 @@ import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 import { installedMods, modProblems } from '../src/open-xy-installed.ts';
-import { enableMods, keepNumbers, removeMods, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
+import { enableMods, keepNumbers, planMods, removeMods, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
 import { ldrImage, modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
 
 const sims = inject('sims');
@@ -1799,6 +1799,27 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect((await installedMods(client)).waiting).toEqual(new Map([['dust', true]]));
       await switchMods(client, new Map([['dust', false]]));
       expect((await installedMods(client)).waiting).toEqual(new Map());
+
+      // Marked in the menu to be deleted (config.get's `!id`): no switch; turning it on, or off, sends one, which keeps it
+      const call = client.call.bind(client) as (...args: unknown[]) => Promise<Record<string, unknown>>;
+      const sent: unknown[] = [];
+      const marks = vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
+        if (name === 'config.set_v2') sent.push((rest[0] as { mods: string }).mods);
+        const reply = await call(name, ...rest);
+        return name === 'config.get_v2' ? { ...reply, mods: '-dust,!dust,!halo' } : reply;
+      }) as typeof client.call);
+      try {
+        const marked = await installedMods(client);
+        expect([marked.waiting, marked.deleting]).toEqual([new Map([['dust', false]]), new Set(['dust', 'halo'])]);
+        expect([...marked.settings.on].sort()).toEqual(['halo', 'silt']);
+        await enableMods(client, ['halo', 'silt']);
+        expect(sent).toEqual(['+halo']);
+        // off and marked counts as deleted: a build that brings it turns it on, its file last
+        const { on, first, last } = await planMods(client, new Map([['dust', xymod('dust')]]), [], {});
+        expect([[...on], first.size, last.size]).toEqual([['dust'], 0, 1]);
+      } finally {
+        marks.mockRestore();
+      }
     } finally {
       rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
     }

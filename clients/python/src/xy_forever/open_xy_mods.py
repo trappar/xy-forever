@@ -398,8 +398,8 @@ def check(dev, mods):
 
 def plan(dev, mods):
     """Which of a build's mods to turn on, asked before any is sent: all but those that are on the OP-XY and off there (a
-    switch that waits for the next boot counted), which stay off. A mod that is off without its file was deleted, and is
-    turned on. Its file goes last: a cut after it would leave a mod that is there and off. As planMods
+    switch that waits for the next boot counted), which stay off. A mod that is off without its file, or marked to be
+    deleted, was deleted, and is turned on. Its file goes last: a cut after it would leave a mod that is there and off. As planMods
     (clients/ts/src/open-xy-mods.ts). ({ID: bytes} to turn on, to send before that, to send after it)."""
     code, entries = unless_busy(dev, lambda: dev.list_dir(MODULES))
     if code and code != P.ids.S_NOT_FOUND:
@@ -419,7 +419,7 @@ def plan(dev, mods):
         return isinstance(entry, dict) and entry.get('enabled') is False
 
     off = {i for i in mods if is_off(i)}
-    held = {i for i in off if (i + '.xymod').encode() in there}
+    held = {i for i in off if (i + '.xymod').encode() in there and '!' + i not in waiting}
     last = {i: mods[i] for i in off - held}
     return {i: d for i, d in mods.items() if i not in held}, {i: d for i, d in mods.items() if i not in last}, last
 
@@ -444,16 +444,16 @@ def send(dev, mods, modules=MODULES):
 
 
 def _waiting(dev):
-    """The menu's switches that wait for the next boot (config.get's mods, protocol 1.58): +ID or -ID each.
-    (status, switches)."""
+    """The menu's switches that wait for the next boot (config.get's mods, protocol 1.58): +ID or -ID each, and
+    since 1.60 !ID for a mod it deletes. (status, switches)."""
     code, body = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_GET, struct.pack('<I', 2)))
     return code, [] if code else body[20:].split(b'\0')[2].decode('ascii').split(',')
 
 
 def _drop_switches(dev, ids):
-    """Takes back the menu's switches that would turn ids off again at the next boot. (ok, line)."""
+    """Takes back what would turn ids off again, or delete them, at the next boot. (ok, line)."""
     code, waiting = _waiting(dev)
-    mods = ['+' + mod_id for mod_id in sorted(ids) if '-' + mod_id in waiting]
+    mods = ['+' + mod_id for mod_id in sorted(ids) if {'-' + mod_id, '!' + mod_id} & set(waiting)]
     if mods:
         request = struct.pack('<II', 2, 0) + b'\0' + ','.join(mods).encode('ascii') + b'\0\0'
         request += hashlib.sha256(request).digest()

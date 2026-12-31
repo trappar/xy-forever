@@ -22,11 +22,12 @@ export function useModsPage(enabled = true): boolean | undefined {
   return lib && loadsMods(startup, mods?.files.length);
 }
 
-/** How many mods are on, of how many (the sidebar's count): the Mods page's switches, those waiting for the next boot too. */
-export const modsOn = ({ files, settings }: Pick<InstalledMods, 'files' | 'settings'>) => ({
-  on: files.filter(({ id }) => settings.on.has(id)).length,
-  total: files.length,
-});
+/** How many mods are on, of how many (the sidebar's count): the Mods page's switches, those waiting for the next boot
+ * too, without the mods that boot deletes (as the menu counts them). */
+export const modsOn = ({ files, settings, deleting }: Pick<InstalledMods, 'files' | 'settings' | 'deleting'>) => {
+  const stay = files.filter(({ id }) => !deleting.has(id));
+  return { on: stay.filter(({ id }) => settings.on.has(id)).length, total: stay.length };
+};
 
 /** What Open-XY's old installs copied into content/: loaded only on the Mods page, after the mods. */
 export const oldModList = async (): Promise<OldModList> =>
@@ -75,12 +76,12 @@ export function modsInOrder(files: InstalledMods['files']): InstalledMods['files
 
 /** Switches shown and not sent yet, by mod. */
 let unsent = new Map<string, boolean>();
-type Switches = Pick<InstalledMods, 'settings' | 'waiting'>;
+type Switches = Pick<InstalledMods, 'settings' | 'waiting' | 'deleting'>;
 /** What was shown before the first switch in unsent: what the OP-XY has once every earlier save is done. */
 let unsentBefore: Switches | null = null;
 
-const showSwitches = ({ settings, waiting }: Switches): void => {
-  queryClient.setQueryData<InstalledMods>(['mods'], (mods) => mods && { ...mods, settings, waiting });
+const showSwitches = ({ settings, waiting, deleting }: Switches): void => {
+  queryClient.setQueryData<InstalledMods>(['mods'], (mods) => mods && { ...mods, settings, waiting, deleting });
 };
 
 async function sendUnsent(): Promise<void> {
@@ -137,12 +138,20 @@ export function switchMod(id: string, enabled: boolean): void {
         if (enabled) on.add(id);
         else on.delete(id);
         const waiting = shown.waiting && new Map(shown.waiting);
-        // back as it is in the settings: nothing waits
-        if (waiting && !waiting.delete(id) && shown.settings.on.has(id) !== enabled) waiting.set(id, enabled);
-        showSwitches({ settings: { state: 'ok', on }, waiting });
+        // back as it is in the settings: nothing waits; as it is shown (keepMod): what waits stays
+        if (waiting && shown.settings.on.has(id) !== enabled && !waiting.delete(id)) waiting.set(id, enabled);
+        const deleting = new Set(shown.deleting);
+        deleting.delete(id);
+        showSwitches({ settings: { state: 'ok', on }, waiting, deleting });
       }
       unsent.set(id, enabled);
     },
     () => void new MutationObserver(queryClient, { mutationFn: sendUnsent }).mutate().catch(() => {}), // (notice)
   );
+}
+
+/** Keeps a mod marked on the OP-XY to be deleted at its next boot: its own switch, sent again, takes the mark away. */
+export function keepMod(id: string): void {
+  const mods = queryClient.getQueryData<InstalledMods>(['mods']);
+  if (mods) switchMod(id, mods.settings.on.has(id));
 }

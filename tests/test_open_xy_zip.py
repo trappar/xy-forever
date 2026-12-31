@@ -519,6 +519,17 @@ class TestOpenXyZipSim(unittest.TestCase):
             # one that turns it off still waits; '+' goes once the menu has read the settings again
             self.assertEqual('-karplus' in open_xy_mods._waiting(dev)[1], switch == b'-karplus')
             self.assertEqual(open_xy_mods._drop_switches(dev, ['karplus']), (True, ''))
+        # one marked in the menu to be deleted counts as deleted: turned on, and the mark taken away by its switch
+        modules(karplus=False)
+        sent, call = [], dev.call
+        with (
+            mock.patch.object(open_xy_mods, '_waiting', lambda dev: (0, ['!karplus'])),
+            mock.patch.object(
+                dev, 'call', lambda cmd, body=b'', **kw: sent.append((cmd, body)) or call(cmd, body, **kw)
+            ),
+        ):
+            self.assertEqual(again()[0], {'karplus': True})
+        self.assertIn(b'+karplus', b''.join(body for cmd, body in sent if cmd == host.P.ids.CONFIG_SET))
 
         # Switch to it: automatic content switch installs its files
         ok, note = open_xy_zip._prepare(dev, entry_id)
