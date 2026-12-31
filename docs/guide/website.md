@@ -119,7 +119,7 @@ mods.
 - **All, On only, Off only, Synths, Drums, Samplers, Effects, Players, Extensions** pick what the list shows, sorted by
   kind, then name. A mod you turn off under On only, or on under Off only, stays listed until you pick another.
 - **On / off** waits for the next time Open-XY starts, and shows in orange until then. The OP-XY lists it on its
-  [changes](menu.md#changes), where you can undo it or apply it without booting.
+  [review](menu.md#review) page, where you can undo it or apply it without booting.
 - A mod that is on but didn't load the last time Open-XY started says why, for example that there wasn't enough memory
   beside the other mods. The reason goes away once you replace the file or change what it depends on.
 - After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every
@@ -137,7 +137,7 @@ turned on.
 
 ## Settings
 
-The same settings as the OP-XY's own Settings pages, under the same names, with a few words on each value (On listed first). A
+The same settings as the OP-XY's own Settings page, under the same names, with a few words on each value (On listed first). A
 pick applies at once and the OP-XY saves it by itself, as its knob does; a change made on the OP-XY shows here too.
 
 - **USB → USB mode → MTP** turns serial off, so the website asks first: after it, the website can connect again only once
@@ -154,4 +154,4 @@ read-only, and system takes folders at most six deep. If any file you select for
 in that folder, the page sends none of the files.
 
 While the XY Forever menu is open, the OP-XY also shows both storages to MTP apps such as OpenMTP (with
-**Settings → USB → USB mode** at **MTP + serial** or **MTP**).
+**Settings → USB mode** at **MTP + serial** or **MTP**).

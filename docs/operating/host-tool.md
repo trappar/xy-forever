@@ -27,16 +27,16 @@ upload checks the stored file by SHA-256. If it differs, move or remove the exis
 
 ### Sound packs
 
-Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on on the menu's Content page, or run
+Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on on the menu's Sound packs page, or run
 `uv run xyf-host packs enable NAME.tfw --yes`: that only saves the choice. The next boot from the menu
 imports it as a step of its plan (decrypts the archive, checks every file's CRC-32 and SHA-256, not the `.tfw`
 signature), turns it on and deletes the `.tfw`; from then on its folder is its name. `packs disable ID --yes` and
 `packs delete ID --yes` save too: the next boot unlinks it (its files stay), or deletes its folder and records and
 frees the blobs no other pack or firmware uses. Packs are one choice for every base: a base switch never turns
 one on or off. A pack marked for deletion keeps its on or off (taking the mark away puts it back as it was); on the
-device, m4 on the Content page marks one the same way, or takes the mark away. `packs keep ID --yes` takes it away
+device, m2 on the Sound packs page marks one the same way, or takes the mark away. `packs keep ID --yes` takes it away
 here. `packs saved` shows the packs turned on and the delete marks (`config.get` version 2); each change above is a
-`config.set` version 2 save, as the Content page and the web app make (`pack_change.save` sets them all at once).
+`config.set` version 2 save, as that page and the web app make (`pack_change.save` sets them all at once).
 
 `uv run xyf-host packs list` lists the sound packs in `/yaffs2/content/dlc/` (state `active`) and the retained
 imported packs in `/yaffs2/xy-forever/packs/` (state `retained`); an enabled one is `active`. An imported pack's
@@ -51,7 +51,7 @@ A manifest declaring the `xy-forever.package` schema belongs to the native packa
 Run `uv run xyf-host packs install ID --yes` to move the folder to `/yaffs2/content/dlc/ID/`.
 An occupied ID stops the install. Use `uv run xyf-host packs remove ID --yes` to remove an installed pack.
 Omit `--yes` to see the planned action.
-The menu's Content page lists every pack once, by its folder: the packs XY Forever imported, `.tfw` files in the
+The menu's Sound packs page lists every pack once, by its folder: the packs XY Forever imported, `.tfw` files in the
 inbox and plain ones in `content/dlc/` (put there some other way: on until turned off). A `.tfw` whose pack is on the
 device already gets no row of its own: the menu removes it from the inbox when idle. Such a plain pack turned off
 (on the page, or `packs disable`) is saved in the `off` list; the next boot takes it over first ([pack

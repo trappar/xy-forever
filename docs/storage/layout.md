@@ -19,7 +19,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   log/                      the menu's log (menu.txt), save-times.txt
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
   inbox/                    MTP drop folder for sound packs and firmware .tfw files
-  inbox-packs.json          what each sound pack in inbox/ holds, as the Content page read it: kept, so each is read once
+  inbox-packs.json          what each sound pack in inbox/ holds, as the Sound packs page read it: kept, so each is read once
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
   pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes, files), xyf-pack-v1.sha256
   tmp/pkg-v1-<token>/       host package transaction; -old: the old package of clients up to npm 0.4.0 and xyf 0.4.1 (entry-swap.md); both swept

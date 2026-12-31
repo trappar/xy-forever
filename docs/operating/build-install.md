@@ -23,7 +23,7 @@ fails with "Source changed since build": re-verify an old build from its own com
 Only the install's verify reply proves an install; a later successful boot does not.
 
 A build is named by its image: the first 8 hex digits of its candidate's SHA-256 (`builds/<image>/`,
-`xyf_dev/paths.py name_by_image`; HELLO `image=` on the device, the Info page). Nothing is bumped
+`xyf_dev/paths.py name_by_image`; HELLO `image=` on the device, the About page). Nothing is bumped
 per build: the same source gives the same image, and a doc-only commit leaves it unchanged. The
 release version (`xyf_dev/build/release.py`, from `0.1.0`; HELLO `version=`, the menu's corner) changes
 only in a release pull request. `check.py`'s receipt and `builds/<image>/check.json` map an image to

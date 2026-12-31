@@ -20,7 +20,7 @@ log names (`setup: step | i/6 | label`):
    step so its MiB count has its own bar.
 4. "Saving stock recovery files": the [stock recovery](stock-recovery.md) check, which saves OS 1.2.1 and its
    factory files (almost two minutes, most of the setup). Missing files do not prevent setup from finishing.
-5. "Reading content packs": the content packs on the device (the boot plan's pack scan).
+5. "Reading sound packs": the sound packs on the device (the boot plan's pack scan).
 6. "Saving settings": `config.json` with the default as its base (read back from the record, never a
    constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
    stays.
@@ -28,13 +28,13 @@ log names (`setup: step | i/6 | label`):
 While no client has said hello since the start, the screen shows "almost there" and sends the owner back to the install
 page in place of the progress (`mods_io.hpp` `page_waits`, `screen.hpp` `waiting`); the steps run the same behind it. It
 ends when a client says hello (the progress, wherever it is, or home once the setup ended), at m4 ("skip connecting"), and
-by itself when home has something to say: a failure, no OP-XY 1.2.1 found, a lost link. After the setup it stays (the
-screen saver comes as on home). Nothing is stored: a setup resumed after a cut waits again, and a page that was
+by itself when home has something to say: a failure, no OP-XY 1.2.1 found, a lost link. After the setup it stays.
+The screen saver never starts before the menu shows, and no key stops the setup. Nothing is stored: a setup resumed after a cut waits again, and a page that was
 connected ends that by itself. The menu log has its start and its end with the reason.
 
 It asks nothing: no `settings.json` is written, so Menu at power-on stays PLAY held and Ask before USB control off
 (their defaults). With that setting on (a `settings.json` already there), the computer connected during this boot is
-still not asked "Allow this computer?": its first connection is allowed at once, and once that cable is out the next
+still not asked "Let this computer control your OP-XY?": its first connection is allowed at once, and once that cable is out the next
 one is asked (`usb_menu_entry.cpp`).
 
 While `onboarding.json` says `running`, A reports `doubt_onboard` again and the menu runs the setup again: each

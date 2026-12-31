@@ -55,7 +55,7 @@ Decided by the maintainer; changing it needs the maintainer.
   (memory peek, key injection) stay in every build but are left out of the
   published documentation.
 - **Destructive host commands:** on-device confirmation is off by default, and owners who want it turn it on
-  (Settings → USB → ask before control). The web app targets Chrome.
+  (Settings → ask before control). The web app targets Chrome.
 - **MTP and file features:** allow anything recoverable without external
   hardware ([SAFETY.md](../SAFETY.md)).
 - **Keys on the device need no protection** (no peek exclusion, no key hiding in the
@@ -91,7 +91,7 @@ Decided by the maintainer; changing it needs the maintainer.
   content back before it boots (with Menu at power-on set to Always, the menu opens and m4 does it). A `.tfw` is
   deleted after install. Stock's `upgrade/` folder is never deleted automatically (showing its size and offering
   removal: not built).
-- **Per-firmware workspaces:** on by default (Settings → start-up → workspaces). When booting another
+- **Per-firmware workspaces:** on by default (Settings → workspaces). When booting another
   library entry (startup change or Boot Once), XY Forever parks `workspace.xy`, `workspace.oxy` and
   `workspace@players.oxy` from `/fat32/projects/` into `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
   duplication), journaled cut-safely in `/yaffs2/xy-forever/workspace-state.json`. Only those three workspace

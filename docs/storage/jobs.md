@@ -35,7 +35,7 @@ then `job.json`, so cleanup cannot resurrect older intent). The menu's converge 
 [state.md](state.md#saved-configuration)) retains intent
 through its configuration/default commit: a switch is always followed by the record and the default. If
 power is lost before the configuration is saved, its existing old record remains; recovery installs the
-intended content/default, and the menu's Changes row lists what differs: m4 converges to the record.
+intended content/default, and the menu's Review page lists what differs: m4 converges to the record.
 Both native and host collectors suspend blob deletion while any authoritative journal remains,
 including a malformed or newer one. Ordinary package publication/removal retains its existing
 rename transaction and disposable-scratch behavior.

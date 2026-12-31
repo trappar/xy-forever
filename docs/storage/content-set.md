@@ -55,6 +55,6 @@ An entry with `"content"` in its manifest is a base whose content is its own: us
 installed for it, and the content switch installs its `files.sha256`. The first start's set
 records the catalog as found, so stock boots with it. A catalog changed later, by another tool, is not kept: the switch
 takes the saved official copy or puts it back ([content state](content-state.md)).
-On the device's Firmware page knob 1's push or knob 2 picks the selected base as the startup firmware (on home, knob 2
+On the device's Firmware page knob 1's push or m3 picks the selected base as the startup firmware (on home, knob 2
 turned on the firmware row steps through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
 boots it with its content.

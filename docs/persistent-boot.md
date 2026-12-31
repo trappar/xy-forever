@@ -13,7 +13,7 @@ build's `candidate/` folder. Wait for the build to finish. A standalone folder c
 A single Open-XY `os.ldr` uses official content. An image that is not an Open-XY build boots as given: no content,
 packs or mods; the save leaves the content as it is, and a build that ships `content/` with one is refused. When
 the CLI can't tell (no `xyf stock-os` copy or `--sdk` profile), a bare image boots as given and one with `content/`
-is refused. The command never changes settings. With **Settings → start-up → menu at
+is refused. The command never changes settings. With **Settings → menu at
 power-on** set to **play held** (the default), an ordinary start boots the saved image without a computer, and holding
 PLAY opens the menu. With **always**, the menu opens at every power-on and boot (m4) starts the saved build; the CLI says so after
 the save. A deliberate [`xyf menu` request](operating/menu-restart.md) also opens the menu on supported operating systems.
@@ -30,12 +30,12 @@ that the running OS is stable. Try unfamiliar firmware once before saving it.
 
 ## Roll back or try something else
 
-- To switch back, hold PLAY at power-on, open **Firmware**, highlight the previous entry with knob 1, push it
-  to pick it as the startup firmware and press m4. The menu reinstalls the corresponding content. The previous selection is printed
+- To switch back, hold PLAY at power-on, open **Firmware**, highlight the previous entry with knob 1, press
+  m3 to make it the startup firmware and press m4. The menu reinstalls the corresponding content. The previous selection is printed
   during upload. Keep important build folders on your computer because later saves reuse older slots.
-- To delete a saved build, open **Firmware**, highlight it with knob 1 and press m4: it shows **delete**, and the
-  next boot deletes it and frees its space. Press m4 again, or m4 on its **Changes** row, to keep it. The startup
-  firmware and OP-XY 1.2.1 stay; m4 says why. The freed slot is reused by
+- To delete a saved build, open **Firmware**, highlight it with knob 1 and press m2: it turns red, and the
+  next boot deletes it and frees its space. Press m2 again, or m2 on its row under **review**, to keep it. OP-XY 1.2.1
+  stays; m2 says why. The freed slot is reused by
   a later `xyf dev --persist`.
 - To try another build once, run `xyf dev ../builds/mine-002` without `--persist`. The next plain power-on
   restores your saved build and its content.

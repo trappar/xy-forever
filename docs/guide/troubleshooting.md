@@ -10,14 +10,14 @@ and says why.
 
 ## The menu says something needs repair
 
-- **"… has a bad or missing file: add its .tfw again"**: add the same firmware `.tfw` on the website's Firmware
+- **"… is incomplete: add its .tfw again"**: add the same firmware `.tfw` on the website's Firmware
   page (or with `xyf add`), then boot (m4). It puts back what is missing. Your settings, packs and projects stay.
 - **"Installing content failed: boot again to repair it"**: boot again (m4); the same install repairs it.
 - **"… can't start: its content needs repair"** after a power cut while content was changing: boot again (m4) to
-  finish. **"The last content change isn't finished"** means the same. If it says "files are missing: m4 goes back
-  to …", m4 returns to that firmware.
-- **"Not enough space for the packs"**: turn a pack off, or delete one, then boot.
-- **"Too many content packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
+  finish. **"The last content change isn't finished"** means the same. If it says "Files are missing: m2 goes back
+  to …", m2 returns to that firmware.
+- **"Not enough space"**: turn a pack off, or delete one, then boot.
+- **"Too many sound packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
   some `.tfw` files from there (the website's Files page, or file transfer), then boot.
 - **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
   added is renamed to end in `.tfw.failed`. Delete it and add the original file again. A file still named `.tfw` is
@@ -39,8 +39,8 @@ says) until the line goes. **"Install failed: the old version is still installed
 - Use desktop Chrome or Edge, and a USB cable that carries data.
 - Open the XY Forever menu first (power on holding ▶ PLAY): the OP-XY's own OS doesn't talk to the website.
 - Close other apps that hold the OP-XY's USB connection (Field Kit, OpenMTP, Android File Transfer).
-- If the OP-XY asked "Allow this computer?", press m4 (allow).
-- If **Settings → USB → USB mode** is **MTP**, set it back to **MTP + serial**.
+- If the OP-XY asks "Let this computer control your OP-XY?", press m4 (allow).
+- If **Settings → USB mode** is **MTP**, set it back to **MTP + serial**.
 - If only the Device page shows, with **Update**, the OP-XY runs XY Forever 0.4.0 or older: update it first. The
   menu's uninstall still works.
 
@@ -48,7 +48,7 @@ says) until the line goes. **"Install failed: the old version is still installed
 
 Open **Settings → uninstall** on the OP-XY, or **Device → Uninstall** on
 the website. Check which OS the device offers before confirming. On the OP-XY,
-hold **m4** until the band fills to confirm. It then checks every file it needs before
+hold **m2** until the bar fills to confirm. It then checks every file it needs before
 changing anything. If one is damaged, it stops, says so and shows what it can restore instead.
 
 - **OP-XY 1.2.1** comes back with its original factory files. This
@@ -94,5 +94,5 @@ and reinstall the official OS 1.2.1 from there.
 ## Report a problem
 
 [Open an issue](https://github.com/trappar/xy-forever/issues/new?template=bug.yml). The form asks
-for your XY Forever version (Settings → about → XY Forever), the firmware that was booted, what the screen says and
+for your XY Forever version (Settings → about), the firmware that was booted, what the screen says and
 the steps. If you use [`xyf`](../develop/clients.md#xyf), power on holding ▶ (PLAY) and add what `xyf logs` prints.
