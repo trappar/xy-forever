@@ -835,10 +835,10 @@ uint32_t mods_step() {
     }
     const uint32_t code = usb_menu::mods_store(why);
     if (code == xyf::usbp::s_busy) return moved(false);
-    if (why) {
+    if (why && (code != xyf::usbp::s_not_found || stays())) {
         pack_changed(); // what is left of them, saved
         return fail(why);
-    }
+    } // (a file that can't be deleted stops no boot: its mod is off, and its mark stays)
     if (code != s_ok && code != xyf::usbp::s_not_found) return fail_code(code, unsaved_mods);
     if (code == s_ok) return job_begin(sv_mods_saving);
     return mods_done(); // the files are deleted, or a computer made the switches meanwhile
@@ -1450,7 +1450,7 @@ uint32_t converge_follow() {
         }
         return fail("Can't save the settings: the earlier setup stays.");
     }
-    case sv_once_mark: { // no fingerprint (the default is not converged): a plain power-on converges again
+    case sv_once_mark: { // no fingerprint (the default is not converged, or a mod not deleted): a plain power-on converges again
         if (usb_menu::page_claim()) return moved(false);
         const uint32_t code = usb_menu::mark_store(xc::plan_once_text, sizeof(xc::plan_once_text) - 1);
         if (code == xyf::usbp::s_busy) return moved(false);
@@ -1496,7 +1496,10 @@ uint32_t converge_follow() {
             sv.late = 0;
         }
         if (run.cancel) sv.stay = 1; // STOP in a step that went on: the menu, no boot
-        return mark();
+        if (!usb_menu::mods_kept()) return mark();
+        m::plan_complete(run); // a file still to delete: the next power-on tries again
+        sv.stage = sv_once_mark;
+        return 1;
     }
     case sv_marking: { // written or not, it boots: a fingerprint not stored converges again
         if (job_poll() == job_runs) return moved(false);

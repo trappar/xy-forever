@@ -35,10 +35,7 @@ void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
         p[at++] = 0;
     }
     if (version == 2) { // (version 1 had the mods XY Forever built)
-        for (U32 i = 0; i < v.mods_bytes && i < 2047; ++i) {
-            p[at++] = uint8_t(v.mods[i]);
-            if (v.mods[i] == '!' && (!i || v.mods[i - 1] == ',')) i += 8; // (which file: open_xy_mods.hpp switches)
-        }
+        at += xyf::open_xy::wire(v.mods, v.mods_bytes, reinterpret_cast<char*>(p) + at);
         p[at++] = 0;
         for (U32 i = 0; v.packs[i] && i != 1023; ++i) p[at++] = uint8_t(v.packs[i]);
     }

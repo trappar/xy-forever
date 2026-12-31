@@ -265,7 +265,7 @@ uint32_t row_of(Table& t, const char* id, uint32_t n, bool make) {
     r.id[n] = 0;
     copy(r.name, r.id, sizeof(r.name));
     r.version[0] = r.kind[0] = 0;
-    r.print = r.marked = 0;
+    r.print = r.marked = r.mark = 0;
     r.crc = r.size = r.needs = r.last_crc[0] = r.last_crc[1] = 0;
     r.other[0] = r.other[1] = no_row;
     r.reason[0] = r.reason[1] = r.refused = r.listed = r.flags = r.problem = 0;
@@ -306,7 +306,8 @@ uint32_t print_of(uint32_t inode, uint32_t size, const uint8_t* data, uint32_t n
 }
 void file_gone(Row& r) {
     r.flags &= uint8_t(~(f_file | f_crc | f_head));
-    r.print = r.marked = r.kept = 0;
+    r.print = r.kept = 0;
+    unmark(r);
     turn(r, (r.flags & f_saved) != 0);
 }
 void unread(Row& r) {
@@ -423,8 +424,11 @@ void read_settings(Table& t, const char* text, uint32_t n) {
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         const bool now = (r.flags & f_saved) != 0;
-        if (!(r.flags & f_seen) || fixed(t)) turn(r, now);
-        if (fixed(t)) r.marked = 0;
+        if (!(r.flags & f_seen) || fixed(t)) {
+            turn(r, now);
+            r.mark = uint8_t((r.mark & ~m_was) | (now ? m_was : 0)); // (a computer changed it since it was marked)
+        }
+        if (fixed(t)) unmark(r);
         r.flags &= uint8_t(~f_seen);
     }
 }
@@ -438,38 +442,62 @@ void settings_unread(Table& t) {
     t.settings = s_unread;
     for (uint32_t i = 0; i != t.count; ++i) {
         t.rows[i].flags &= uint8_t(~(f_on | f_saved));
-        t.rows[i].marked = 0;
+        unmark(t.rows[i]);
     }
 }
 void put_back(Table& t, bool additions) {
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         if (!additions || stays(r)) turn(r, (r.flags & f_saved) != 0);
-        if (!additions) r.marked = 0;
+        if (!additions) unmark(r);
     }
+}
+uint32_t wire(const char* text, uint32_t n, char* out) {
+    uint32_t o = 0;
+    for (uint32_t i = 0; i < n;) {
+        uint32_t end = i;
+        while (end < n && text[end] != ',') ++end;
+        const bool mark = text[i] == '!' && end - i > 10;
+        const uint32_t id = end - (mark ? i + 10 : i);
+        if (o + (mark ? 2 * id + 5 : id + 1) >= switches_bytes) break; // (switches has seen to it)
+        if (o) out[o++] = ',';
+        for (uint32_t twice = mark ? 2 : 1; twice--;) {
+            if (mark && twice) out[o++] = '-';
+            else if (mark) {
+                out[o++] = ',';
+                out[o++] = '!';
+                out[o++] = uint32_t(text[i + 1] - '0') & mark_on ? '+' : '-';
+            }
+            for (uint32_t k = end - id; k != end; ++k) out[o++] = text[k];
+        }
+        i = end + 1;
+    }
+    return o;
 }
 bool switches(Table& t, char* out) {
     static const char digits[] = "0123456789abcdef";
-    uint32_t n = 0;
+    uint32_t n = 0, sent = 0; // sent: its bytes as wire has it
     out[0] = 0;
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         if (!(r.flags & f_file)) {
             turn(r, (r.flags & f_saved) != 0);
-            r.marked = 0;
+            unmark(r);
         }
-        for (uint32_t mark = 0; mark != 2; ++mark) { // its switch, then its mark
-            if (!(mark ? gone(r) : edited(r))) continue;
-            if (n + xt::length(r.id) + (mark ? 11 : 3) > switches_bytes) return false; // a comma, the sign, the NUL
-            if (n) out[n++] = ',';
-            out[n++] = mark ? '!' : on(r) ? '+' : '-';
-            for (uint32_t k = 32; mark && k; k -= 4) out[n++] = digits[r.marked >> (k - 4) & 15u];
-            for (const char* c = r.id; *c; ++c) {
-                if (*c < ' ' || *c > '~' || *c == ',' || *c == '"' || *c == '\\') return false;
-                out[n++] = *c;
-            }
-            out[n] = 0;
+        if (!gone(r) && !edited(r)) continue;
+        const uint32_t id = xt::length(r.id);
+        sent += gone(r) ? 2 * id + 5 : id + 2;
+        if (n + id + (gone(r) ? 12 : 3) > switches_bytes || sent >= switches_bytes)
+            return false; // a comma, what is before the ID, the NUL
+        if (n) out[n++] = ',';
+        out[n++] = gone(r) ? '!' : on(r) ? '+' : '-';
+        if (gone(r)) out[n++] = digits[(on(r) ? mark_on : 0u) | (r.mark & (m_was | m_failed))];
+        for (uint32_t k = 32; gone(r) && k; k -= 4) out[n++] = digits[r.marked >> (k - 4) & 15u];
+        for (const char* c = r.id; *c; ++c) {
+            if (*c < ' ' || *c > '~' || *c == ',' || *c == '"' || *c == '\\') return false;
+            out[n++] = *c;
         }
+        out[n] = 0;
     }
     return true;
 }
@@ -477,17 +505,22 @@ void switch_mods(Table& t, const char* text, bool own) {
     while (*text) {
         uint32_t n = 0;
         while (text[n] && text[n] != ',') ++n;
-        const bool mark = own && *text == '!' && n > 9;
-        const uint32_t id = mark ? 9 : 1;
+        const bool marks = own && *text == '!' && n > 10;
+        const uint32_t id = marks ? 10 : 1;
         const uint32_t i =
-            n > 1 && (mark || *text == '+' || *text == '-') ? row_of(t, text + id, n - id, false) : no_row;
-        if (i != no_row && mark) {
+            n > 1 && (marks || *text == '+' || *text == '-') ? row_of(t, text + id, n - id, false) : no_row;
+        if (i != no_row) {
+            Row& r = t.rows[i];
             uint8_t b[4];
-            if (xt::hex_bytes(text + 1, 8, b, 4))
-                t.rows[i].marked = uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3];
-        } else if (i != no_row) {
-            turn(t.rows[i], *text == '+');
-            if (!own) t.rows[i].marked = 0;
+            const uint32_t digit = uint32_t(text[1] - '0');
+            if (!marks) {
+                turn(r, *text == '+');
+                if (!own) unmark(r);
+            } else if (digit < 8 && xt::hex_bytes(text + 2, 8, b, 4)) {
+                r.marked = uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3];
+                r.mark = uint8_t(digit & (m_was | m_failed));
+                turn(r, (digit & mark_on) != 0);
+            }
         }
         text += text[n] ? n + 1 : n;
     }
@@ -502,7 +535,7 @@ bool drop_marks(Table& t) {
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         if (!gone(r) || !r.print || r.print == r.marked) continue;
-        r.marked = 0;
+        unmark(r);
         any = true;
     }
     return any;

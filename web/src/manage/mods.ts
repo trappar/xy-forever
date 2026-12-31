@@ -140,7 +140,7 @@ export function switchMod(id: string, enabled: boolean): void {
         const waiting = shown.waiting && new Map(shown.waiting);
         // back as it is in the settings: nothing waits; as it is shown (keepMod): what waits stays
         if (waiting && shown.settings.on.has(id) !== enabled && !waiting.delete(id)) waiting.set(id, enabled);
-        const deleting = new Set(shown.deleting);
+        const deleting = new Map(shown.deleting);
         deleting.delete(id);
         showSwitches({ settings: { state: 'ok', on }, waiting, deleting });
       }

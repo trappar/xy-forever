@@ -605,15 +605,14 @@ const char* undo_all(bool& done) {
     for (uint32_t i = changes_list.count; i--;) { // the startup firmware last: a delete mark on the earlier one first
         if (!xch::keep(changes_list.rows[i])) continue;
         bool one = false;
-        const char* const said = undo_change(i, one);
-        if (one && changes_list.rows[i].kind == xch::k_mod_delete) usb_menu::mod_keep(changes_list.rows[i].ref, true);
+        const char* const said = undo_change(i, one, true);
         done = done || one;
         if (!one && said) why = said;
     }
     return why;
 }
 
-const char* undo_change(uint32_t row, bool& done) {
+const char* undo_change(uint32_t row, bool& done, bool all) {
     const xch::List& l = changes_list;
     done = false;
     if (row >= l.count || sv.stage != sv_idle) return 0;
@@ -647,7 +646,7 @@ const char* undo_change(uint32_t row, bool& done) {
         if (const char* why = usb_menu::mod_undo(r.ref, !r.on)) return why;
         break;
     case xch::k_mod_delete:
-        if (const char* why = usb_menu::mod_keep(r.ref, false)) return why;
+        if (const char* why = usb_menu::mod_keep(r.ref, all)) return why;
         break;
     case xch::k_startup: { // the base the last boot started, picked again (saved once quiet, as a pick)
         const char* was = last_startup();

@@ -50,8 +50,9 @@ no duplicates. `desired.off` (optional) names the packs in `content/dlc` without
 some other way) that were turned off: the next boot takes each over before turning it off, then drops the list.
 
 Open-XY's mods to switch or delete, optional: `desired.mod_switches`, an array of strings of at most 127 bytes that join with
-commas to `+halo,-dust,!0badcafetide` (on, off, delete; at most 2047 bytes). The 8 hex digits after `!` say which file was
-marked: the CRC-32 of its inode, its size and its first 4 KiB. The next boot of a firmware that loads mods makes them in Open-XY's
+commas to `+halo,-dust,!50badcafetide` (on, off, delete; at most 2047 bytes). After `!`: a digit, the sum of 4 (on once it is
+kept), 1 (on in `settings.json` when it was marked) and 2 (it could not be deleted: the next boot tries again), then 8 hex
+digits that say which file was marked: the CRC-32 of its inode, its size and its first 4 KiB. The next boot of a firmware that loads mods makes them in Open-XY's
 `settings.json`, deletes the files and drops them; for any other they stay. The host readers ignore the field. It doesn't count towards the
 field budget.
 

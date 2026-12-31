@@ -45,11 +45,14 @@ it('sorted by kind as the filters are, then name; a kind not known and a file no
 
 it("the sidebar's count: the files whose switch is on, of all of them", () => {
   const settings = { state: 'ok', on: new Set(['a_drum', 'a_synth', 'no_file']) } as const;
-  const deleting = new Set<string>();
+  const deleting = new Map<string, boolean>();
   expect(modsOn({ files: mods, settings, deleting })).toEqual({ on: 2, total: mods.length });
   expect(modsOn({ files: [], settings, deleting })).toEqual({ on: 0, total: 0 });
   // those the next boot deletes left out
-  expect(modsOn({ files: mods, settings, deleting: new Set(['a_drum']) })).toEqual({ on: 1, total: mods.length - 1 });
+  expect(modsOn({ files: mods, settings, deleting: new Map([['a_drum', true]]) })).toEqual({
+    on: 1,
+    total: mods.length - 1,
+  });
 });
 
 it("the names and their order are the menu's", () => {

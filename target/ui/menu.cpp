@@ -291,7 +291,8 @@ Action mods_key(State& s, uint32_t k) {
     if (open_xy::fixed(*s.mods)) s.mods_line = mods_fixed_line(*s.mods);
     else if (mark && !open_xy::gone(*r) && !r->print) s.mods_line = "Can't delete it: the file can't be read.";
     else if (mark) {
-        r->marked = open_xy::gone(*r) ? 0u : r->print;
+        if (open_xy::gone(*r)) open_xy::unmark(*r);
+        else open_xy::mark(*r);
         s.mods_edited = true;
     } else if (open_xy::gone(*r)) s.mods_line = note_marked;
     else if (to && r->problem)

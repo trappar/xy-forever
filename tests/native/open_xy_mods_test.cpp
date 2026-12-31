@@ -371,27 +371,46 @@ TEST_CASE("the files to delete, as text and back, and what the settings then hol
     m.settings(now);
     static char out[switches_bytes];
     const auto text = [&] { return switches(*m, out) ? std::string(out) : std::string("none fits"); };
-    m["ape"].marked = 0x0badcafe;
-    m["cow"].marked = 0xffffffff;
-    turn(m["cow"], true); // a switch that waits stays beside the mark
-    CHECK(text() == "!0badcafeape,+cow,!ffffffffcow");
+    const auto sent = [&] {
+        static char as[switches_bytes];
+        const std::string have = text();
+        return std::string(as, wire(have.data(), uint32_t(have.size()), as));
+    };
+    m["ape"].print = 0x0badcafe;
+    m["cow"].print = 0xffffffff;
+    turn(m["cow"], true); // a switch that waits
+    mark(m["ape"]);
+    mark(m["cow"]);
+    CHECK(text() == "!50badcafeape,!4ffffffffcow");
+    CHECK(sent() == "-ape,!+ape,-cow,!+cow");
     m.settings(now); // read again: they stay
-    CHECK(text() == "!0badcafeape,+cow,!ffffffffcow");
+    CHECK(text() == "!50badcafeape,!4ffffffffcow");
     // settings.json: ape off, its options and everything else byte for byte; cow never turned on
     std::string want = now;
     want.replace(want.find(" : true"), 7, " : false");
     CHECK(m.edit(now) == want);
     saved(*m);
     CHECK(!unsaved(*m));
-    CHECK(text() == "+ape,!0badcafeape,+cow,!ffffffffcow"); // undone now, ape would go on again
-    file_gone(m["ape"]);
-    CHECK(text() == "+cow,!ffffffffcow");
-    Mods n; // as the next start reads it
+    m["ape"].mark |= m_failed;
+    CHECK(text() == "!70badcafeape,!4ffffffffcow"); // ape was on, and is again when it is kept
+    Mods n; // as the next start reads it, ape off by now
     for (const char* id : {"ape", "bat", "cow"}) file(n, id, package(manifest(id)));
-    switch_mods(*n, "!0badcafeape,+cow,!ffffffffcow,!123bat,!0badcafgbat,!0badcafe,!0badcafenever", true);
+    n.settings(want);
+    switch_mods(*n, "!70badcafeape,!4ffffffffcow,!4123bat,!40badcafgbat,!80badcafebat,!40badcafe,!40badcafenever",
+                true);
     CHECK((n["ape"].marked == 0x0badcafe && n["cow"].marked == 0xffffffff && on(n["cow"]) && !gone(n["bat"])));
+    CHECK((on(n["ape"]) && !stays(n["ape"]) && n["ape"].mark == (m_was | m_failed) && !n["cow"].mark));
+    unmark(n["ape"]);
+    CHECK(edited(n["ape"]));
+    file_gone(m["ape"]);
+    CHECK(text() == "!4ffffffffcow");
+    // a computer turned it off meanwhile: off when it is kept
+    m["bat"].print = 1;
+    mark(m["bat"]);
+    m.settings(wrap("{\"bat\":{\"enabled\":false}}"));
+    CHECK(text() == "!000000001bat,!4ffffffffcow");
     // a computer can mark none, and its switch keeps the file
-    switch_mods(*n, "!0badcafebat,-ape", false);
+    switch_mods(*n, "!00badcafebat,-ape", false);
     CHECK((!gone(n["ape"]) && !gone(n["bat"]) && gone(n["cow"])));
     // a newer Open-XY's settings: nothing waits
     n.settings("{\"schema\":\"open-xy.settings\",\"schema_version\":2,\"modules\":{}}");
@@ -408,7 +427,8 @@ TEST_CASE("another file in a mod's place loses the mark") {
     Mods m;
     for (const char* id : {"ape", "bat", "cow"}) file(m, id, package(manifest(id)));
     list_end(*m);
-    m["ape"].marked = m["ape"].print = print;
+    m["ape"].print = print;
+    mark(m["ape"]);
     m["bat"].marked = print; // its file not looked at yet
     CHECK(!drop_marks(*m));
     m["ape"].print = print + 1;

@@ -55,13 +55,14 @@ export interface ModStatus {
 export interface InstalledMods {
   /** One for each .xymod file, in the OP-XY's order. */
   readonly files: readonly ModFile[];
-  /** With the switches in waiting made. */
+  /** With the switches in waiting made, and those in deleting as they are once they are kept. */
   readonly settings: ModSettings;
   /** The mods the OP-XY's next boot turns on (true) or off, by ID (switchMods); null: an XY Forever that keeps none, and
    * changes the settings at once. */
   readonly waiting: ReadonlyMap<string, boolean> | null;
-  /** The mods (by ID) the next boot deletes, marked on the OP-XY; a switch sent for one (switchMods) keeps it. */
-  readonly deleting: ReadonlySet<string>;
+  /** The mods (by ID) the next boot deletes, marked on the OP-XY, and whether each is on once it is kept; a
+   * switch sent for one (switchMods) keeps it. */
+  readonly deleting: ReadonlyMap<string, boolean>;
   /** @internal The audio and the GUI processor's status; null: not written yet, or unreadable. */
   readonly audio: ModStatus | null;
   /** @internal */
@@ -236,7 +237,7 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
   const waiting = modSwitchesSupported(client) ? saved.mods : null;
   const stored = readSettings((await readStored(client, options)).from);
   const turned = new Set(stored.on);
-  for (const [id, on] of (stored.state !== 'newer' && waiting) || [])
+  for (const [id, on] of stored.state !== 'newer' && waiting ? [...waiting, ...saved.deleting] : [])
     if (on) turned.add(id);
     else turned.delete(id);
   const settings = { ...stored, on: turned };

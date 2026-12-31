@@ -489,7 +489,7 @@ export async function planMods(
   const chosen = new Set(turnOn);
   const isOff = (id: string): boolean => {
     const entry = Object.hasOwn(modules, id) ? modules[id] : null;
-    return !(waiting.get(id) ?? !(isObject(entry) && entry['enabled'] === false));
+    return !(deleting.get(id) ?? waiting.get(id) ?? !(isObject(entry) && entry['enabled'] === false));
   };
   const off = new Set([...mods.keys()].filter(isOff));
   const there = (id: string): boolean => files.has(`${id}.xymod`) && !deleting.has(id);
@@ -624,8 +624,8 @@ export async function removeMods(client: Client, ids: Iterable<string>, options:
   const { from, copied } = await readStored(client, options);
   if (parseSettings(from).state === 'newer') return false;
   // a switch that waits to turn one on goes first: a file that comes back before the next boot would find it
-  const { mods: waiting } = await configGet(client, options);
-  const switched = gone.filter((id) => waiting.get(id));
+  const { mods: waiting, deleting } = await configGet(client, options);
+  const switched = gone.filter((id) => waiting.get(id) || deleting.get(id));
   if (switched.length) await switchMods(client, new Map(switched.map((id) => [id, false])), options);
   const left = dropEntries(from, gone);
   if (left) await writeContract(client, SETTINGS, left, copied, options);

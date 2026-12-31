@@ -70,6 +70,7 @@ enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_bo
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits)
 bool converging();
+bool stays(); // the running plan ends in the menu, not in a boot
 bool start_looked(); // the start looked for an unfinished plan (pump), or the saved configuration cannot be read
 bool settling(); // why_apply_stay's plan is done, the record and the packs are read again before the menu shows
 // converging, or this start has not decided yet whether the setup or a plan is due. A job a computer starts now
@@ -154,7 +155,7 @@ uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, co
 enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away
 uint32_t pack_save(uint32_t what, const char* name, bool found = false);
 // Open-XY's mods to turn on or off at the next boot (config.json desired.mod_switches), as text: "+halo,-dust", and to
-// delete, "!0badcafehalo"
+// delete, "!50badcafehalo"
 // (content/open_xy_mods.hpp switches). Saved as a pack_save is, its write a quiet moment later. The boot plan makes them in
 // Open-XY's settings.json when the firmware it starts loads mods; for any other they stay. The Mods page keeps them
 // (usb_menu_open_xy.cpp). known: config.json was read. mod_switches_save: false, config.json can't be read.
@@ -202,7 +203,8 @@ bool pack_found_off(const char* id);
 // done, and what stays ("Acid Rain stays off.", for the menu log: the row going is what
 // the user sees); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_menu
 // content_packs) has a row (its mark).
-const char* undo_change(uint32_t row, bool& done);
+// all: undo_all's, which also puts back a switch that waited beside a delete mark.
+const char* undo_change(uint32_t row, bool& done, bool all = false);
 // Every one of them that can be (menu Action::undo_all): why one could not (0: none), done: any was.
 const char* undo_all(bool& done);
 bool pack_changing(uint32_t index);

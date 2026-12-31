@@ -28,6 +28,9 @@ enum Flag : uint8_t {
     f_head = 128    // its header and manifest are read
 };
 enum Problem : uint8_t { p_none = 0, p_damaged, p_misnamed, p_unread };
+// A mark's own bits (Row.mark). m_was: settings.json had the mod on when it was marked, which the plan changes before it
+// deletes the file. m_failed: a plan could not delete it. m_look: the plan has still to see that it is the marked file.
+enum Mark : uint8_t { m_was = 1, m_failed = 2, m_look = 4 };
 struct Row {
     char id[32];      // the file's name without .xymod: the mod's ID in settings.json
     char name[32];
@@ -43,6 +46,7 @@ struct Row {
     uint8_t listed;            // bit per processor: its status names the mod
     uint8_t flags, problem;
     uint8_t kept;              // filter_on or filter_off while that lists it: stays there once switched; else 0
+    uint8_t mark;              // Mark, while marked
 };
 // What the Mods page lists: all, the mods that are on, those that are off, or one kind (filter_kinds + its place in the
 // order below).
@@ -72,6 +76,11 @@ static inline bool gone(const Row& r) { return r.marked != 0; } // the next boot
 static inline bool stays(const Row& r) { return on(r) && !gone(r); } // on after the next boot
 static inline bool due(const Row& r) { return stays(r) != ((r.flags & f_saved) != 0); } // settings.json has to change
 static inline bool fixed(const Table& t) { return t.settings == s_newer || t.settings == s_unread; } // nothing turns
+static inline void unmark(Row& r) { r.marked = r.mark = 0; }
+static inline void mark(Row& r) { // for deletion: the file it is now
+    r.marked = r.print;
+    r.mark = r.flags & f_saved ? m_was : 0;
+}
 static inline void turn(Row& r, bool to) { r.flags = uint8_t(to ? r.flags | f_on : r.flags & ~f_on); }
 
 void clear(Table& t);
@@ -103,12 +112,17 @@ uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32
 void saved(Table& t); // the text edit_settings made is written
 // The changes not saved yet put back (additions: only the mods turned on).
 void put_back(Table& t, bool additions);
-// The switches not made in settings.json yet as text, "+halo,-dust" (on, off), and the files to delete, "!", their print
-// in 8 hex digits and the ID ("!0badcafehalo"): how config.json has them.
+// The switches not made in settings.json yet as text, "+halo,-dust" (on, off), and the files to delete: how config.json
+// has them. "!30badcafehalo": a digit (mark_on, m_was and m_failed), the file's print in 8 hex digits, the ID. The digit
+// says how the mod is once its mark is taken away, also after a cut when settings.json has it off already.
+// wire: that text as config.get says it (docs/protocol): "-halo,!+halo" for a mark, so that a computer that knows no mark
+// sees a mod that the next boot turns off, and turns it on if it adds it. Into out (switches_bytes); its bytes, no NUL.
 // switches: t's, into out; false: they don't fit, or an ID can't be in the text. A mod without a file has none (its
 // switch goes). switch_mods: the mods text names switched, any other as it is. own: config.json's text; else a
 // computer's, which marks none, and whose switch keeps a file that was to be deleted.
 static const uint32_t switches_bytes = 2048; // the text and its NUL
+static const uint32_t mark_on = 4;
+uint32_t wire(const char* text, uint32_t n, char* out);
 bool switches(Table& t, char* out);
 void switch_mods(Table& t, const char* text, bool own);
 bool unsaved(const Table& t);

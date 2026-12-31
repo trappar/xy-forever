@@ -24,11 +24,11 @@ export interface SavedInputs {
   readonly generation: string;
   /** The content packs saved (config.get version 2). */
   readonly packs: PackInputs;
-  /** Open-XY's mods the next boot turns on (true) or off, by ID. */
+  /** Open-XY's mods the next boot turns on (true) or off, by ID, without those it deletes. */
   readonly mods: ReadonlyMap<string, boolean>;
-  /** Those of Open-XY's mods whose files the next boot deletes, marked on the OP-XY's Mods page (protocol 1.60). A
-   * switch sent for one keeps it. */
-  readonly deleting: ReadonlySet<string>;
+  /** Those of Open-XY's mods whose files the next boot deletes, marked on the OP-XY's Mods page (protocol 1.60), and
+   * whether each is on once it is kept. A switch sent for one keeps it. */
+  readonly deleting: ReadonlyMap<string, boolean>;
 }
 
 export interface InputsRequest {
@@ -57,7 +57,10 @@ export async function configGet(
 ): Promise<SavedInputs> {
   const { readMs = 60000, pollMs = 200, ...call } = options;
   const r = await patient(client, { readMs, pollMs, signal: call.signal }, () => readInputs(client, call));
-  const mods = r.mods.split(',').filter(Boolean);
+  const all = r.mods.split(',').filter(Boolean);
+  const switches = (items: string[]) => new Map(items.map((item) => [item.slice(1), item[0] === '+']));
+  // (a mod to delete comes twice: "-halo" for clients that know no mark, and "!+halo")
+  const deleting = switches(all.filter((item) => item[0] === '!').map((item) => item.slice(1)));
   return {
     saved: r.record === 1,
     unverified: (r.flags & CONFIG_FLAGS.unverified) !== 0,
@@ -65,8 +68,8 @@ export async function configGet(
     base: r.base,
     generation: r.generation,
     packs: r.packs,
-    mods: new Map(mods.filter((item) => item[0] !== '!').map((item) => [item.slice(1), item[0] === '+'])),
-    deleting: new Set(mods.filter((item) => item[0] === '!').map((item) => item.slice(1))),
+    mods: switches(all.filter((item) => item[0] !== '!' && !deleting.has(item.slice(1)))),
+    deleting,
   };
 }
 

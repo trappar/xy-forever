@@ -1800,17 +1800,23 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await switchMods(client, new Map([['dust', false]]));
       expect((await installedMods(client)).waiting).toEqual(new Map());
 
-      // Marked in the menu to be deleted (config.get's `!id`): no switch; turning it on, or off, sends one, which keeps it
+      // Marked in the menu to be deleted (config.get's `-id` and `!+id`): no switch; turning it on, or off, sends one, which keeps it
       const call = client.call.bind(client) as (...args: unknown[]) => Promise<Record<string, unknown>>;
       const sent: unknown[] = [];
       const marks = vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
         if (name === 'config.set_v2') sent.push((rest[0] as { mods: string }).mods);
         const reply = await call(name, ...rest);
-        return name === 'config.get_v2' ? { ...reply, mods: '-dust,!dust,!halo' } : reply;
+        return name === 'config.get_v2' ? { ...reply, mods: '-dust,!-dust,-halo,!+halo' } : reply;
       }) as typeof client.call);
       try {
         const marked = await installedMods(client);
-        expect([marked.waiting, marked.deleting]).toEqual([new Map([['dust', false]]), new Set(['dust', 'halo'])]);
+        expect([marked.waiting, marked.deleting]).toEqual([
+          new Map(),
+          new Map([
+            ['dust', false],
+            ['halo', true],
+          ]),
+        ]);
         expect([...marked.settings.on].sort()).toEqual(['halo', 'silt']);
         await enableMods(client, ['halo', 'silt']);
         expect(sent).toEqual(['+halo']);

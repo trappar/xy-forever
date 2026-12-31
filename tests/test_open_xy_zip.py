@@ -523,7 +523,7 @@ class TestOpenXyZipSim(unittest.TestCase):
         modules(karplus=False)
         sent, call = [], dev.call
         with (
-            mock.patch.object(open_xy_mods, '_waiting', lambda dev: (0, ['!karplus'])),
+            mock.patch.object(open_xy_mods, '_waiting', lambda dev: (0, ['-karplus', '!+karplus'])),
             mock.patch.object(
                 dev, 'call', lambda cmd, body=b'', **kw: sent.append((cmd, body)) or call(cmd, body, **kw)
             ),

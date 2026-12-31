@@ -413,13 +413,14 @@ def plan(dev, mods):
         raise Refused('the switches that wait could not be read (%s)' % device_jobs.plain(code))
 
     def is_off(mod_id):
-        if '+' + mod_id in waiting or '-' + mod_id in waiting:
-            return '-' + mod_id in waiting
+        for on, sign in (('!+', '!-'), '+-'):  # a mark first: a mod to delete has its -ID too
+            if on + mod_id in waiting or sign + mod_id in waiting:
+                return sign + mod_id in waiting
         entry = modules.get(mod_id)
         return isinstance(entry, dict) and entry.get('enabled') is False
 
     off = {i for i in mods if is_off(i)}
-    held = {i for i in off if (i + '.xymod').encode() in there and '!' + i not in waiting}
+    held = {i for i in off if (i + '.xymod').encode() in there and not {'!+' + i, '!-' + i} & set(waiting)}
     last = {i: mods[i] for i in off - held}
     return {i: d for i, d in mods.items() if i not in held}, {i: d for i, d in mods.items() if i not in last}, last
 
@@ -445,7 +446,7 @@ def send(dev, mods, modules=MODULES):
 
 def _waiting(dev):
     """The menu's switches that wait for the next boot (config.get's mods, protocol 1.58): +ID or -ID each, and
-    since 1.60 !ID for a mod it deletes. (status, switches)."""
+    since 1.60 -ID and !+ID or !-ID (on or off once it is kept) for a mod it deletes. (status, switches)."""
     code, body = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_GET, struct.pack('<I', 2)))
     return code, [] if code else body[20:].split(b'\0')[2].decode('ascii').split(',')
 
@@ -453,7 +454,7 @@ def _waiting(dev):
 def _drop_switches(dev, ids):
     """Takes back what would turn ids off again, or delete them, at the next boot. (ok, line)."""
     code, waiting = _waiting(dev)
-    mods = ['+' + mod_id for mod_id in sorted(ids) if {'-' + mod_id, '!' + mod_id} & set(waiting)]
+    mods = ['+' + mod_id for mod_id in sorted(ids) if '-' + mod_id in waiting]
     if mods:
         request = struct.pack('<II', 2, 0) + b'\0' + ','.join(mods).encode('ascii') + b'\0\0'
         request += hashlib.sha256(request).digest()

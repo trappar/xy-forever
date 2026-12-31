@@ -348,9 +348,8 @@ export async function checkDevice(): Promise<void> {
     if (baseChanged || marksChanged) void reread('firmware');
   }
   const mods = queryClient.getQueryData<InstalledMods>(['mods']);
-  const marked =
-    mods && (mods.deleting.size !== now.deleting.size || [...mods.deleting].some((id) => !now.deleting.has(id)));
-  if (mods?.waiting && (marked || !sameSwitches(mods.waiting, now.mods))) void reread('mods'); // one in its menu, or made by "apply"
+  if (mods?.waiting && !(sameSwitches(mods.waiting, now.mods) && sameSwitches(mods.deleting, now.deleting)))
+    void reread('mods'); // one in its menu, or made by "apply"
   if (deviceBusy()) return;
   checking.add(client);
   await checkSettings(client)

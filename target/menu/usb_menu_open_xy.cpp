@@ -64,6 +64,7 @@ struct Page {
     U32 fails; // the plan's reads that failed in a row
     U32 picked, rest; // the selected mod's row + 1 (0: none), since when
     U32 about; // the row + 1 that about_text is of (0: none)
+    U32 told; // the menu has said what the last start left
     U32 removed; // files are gone that the page still lists
 };
 Page page XYF_DATA = {};
@@ -257,25 +258,33 @@ U32 settings_with_switches(uint32_t& bytes, uint32_t& why) {
 }
 // The mods whose files the plan deletes, one step a call; s_not_found: none is left. check: before settings.json turns
 // them off, whether each is still the file that was marked. Else the next one is deleted, looked at once more. A file
-// put in its place, or one that can't be told, stays, and is a mod like any other.
+// put in its place, or one that can't be told, stays, and is a mod like any other. One that can't be deleted keeps its
+// mark: the next plan tries again.
 U32 remove_next(bool check) {
     ox::Table& t = table();
     for (U32 i = 0; i != t.count; ++i) {
         ox::Row& r = t.rows[i];
-        if (!ox::gone(r) || (check && r.print == r.marked)) continue;
+        if (!ox::gone(r) || (check ? !(r.mark & ox::m_look) : r.mark & ox::m_failed)) continue;
         char path[file_engine::max_path];
-        uint32_t got = 0;
-        U32 code = file_path(r, path) ? read_print(path, r.print, got) : U32(P::s_storage);
+        uint32_t got = 0, print = 0;
+        U32 code = file_path(r, path) ? read_print(path, print, got) : U32(P::s_storage);
         if (code == P::s_link || code == P::s_busy) return code;
+        r.mark &= uint8_t(~ox::m_look);
         if (code == P::s_not_found) ox::file_gone(r);
-        else if (r.print != r.marked) {
-            r.marked = 0;
+        else if (code != P::s_ok || print != r.marked) {
+            if (code == P::s_ok) r.print = print;
+            ox::unmark(r);
             menu_log_event("mods: kept, another file", r.id);
         } else if (!check) {
             const U32 touched = file_client::mods_touched;
             code = tree_change(0x25u, path); // unlink
-            if (code != P::s_ok && code != P::s_not_found) return code;
+            if (code == P::s_link || code == P::s_busy) return code;
             file_client::mods_touched = touched; // (the plan's own)
+            if (code != P::s_ok && code != P::s_not_found) {
+                r.mark |= ox::m_failed;
+                menu_log_event("mods: can't delete", r.id);
+                return P::s_ok;
+            }
             ox::file_gone(r);
             page.removed = 1;
             menu_log_event("mods: deleted", r.id);
@@ -283,6 +292,13 @@ U32 remove_next(bool check) {
         return P::s_ok;
     }
     return P::s_not_found;
+}
+// Why files that were to be deleted are still there; 0: none is.
+const char* kept() {
+    const ox::Table& t = table();
+    for (U32 i = 0; i != t.count; ++i)
+        if (ox::gone(t.rows[i]) && t.rows[i].mark & ox::m_failed) return note_kept;
+    return 0;
 }
 // More mods on than Open-XY reads: those turned on go off again, the rest stays. The line.
 const char* too_many() {
@@ -352,6 +368,13 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
         page.stale = page.at = 0;
     }
     if (page.stage == rd_done) page.asked = 0;
+    if (page.ready && page.switched && !page.told) { // the last start could not delete one: said once
+        page.told = 1;
+        if (const char* const why = kept()) {
+            line = why;
+            changed = true;
+        }
+    }
     const bool here = on_page || page.asked || s.screen == xmenu::Screen::main || s.screen == xmenu::Screen::changes;
     if (page.stage != rd_done && here && (!page.wait_ms || now() - page.wait_ms >= again_ms) &&
         (s.storage == xmenu::storage_ready || s.storage == xmenu::storage_unknown) && !mods_io::converging() &&
@@ -394,8 +417,9 @@ const char* mod_undo(uint32_t row, bool on) {
 const char* mod_keep(uint32_t row, bool switched) {
     ox::Table& t = table();
     if (row < t.count) {
-        t.rows[row].marked = 0;
-        if (switched) ox::turn(t.rows[row], (t.rows[row].flags & ox::f_saved) != 0);
+        // (not as settings.json has it: a plan may have turned it off for this)
+        if (switched) ox::turn(t.rows[row], (t.rows[row].mark & ox::m_was) != 0);
+        ox::unmark(t.rows[row]);
     }
     return switches_out();
 }
@@ -404,6 +428,7 @@ bool mods_marked() {
         if (ox::gone(table().rows[i])) return true;
     return false;
 }
+bool mods_kept() { return page.begun && kept(); }
 uint32_t mods_plan(uint32_t& count, uint32_t& deletes) {
     count = deletes = 0;
     if (!*mods_io::mod_switches()) return P::s_ok;
@@ -426,7 +451,7 @@ uint32_t mods_plan(uint32_t& count, uint32_t& deletes) {
         ox::Row& r = t.rows[i];
         deletes += ox::gone(r);
         count += ox::gone(r) || ox::edited(r);
-        if (ox::gone(r)) r.print = 0; // looked at again (remove_next)
+        if (ox::gone(r)) r.mark = uint8_t((r.mark & ~ox::m_failed) | ox::m_look);
     }
     return P::s_ok;
 }
@@ -441,7 +466,7 @@ uint32_t mods_store(const char*& why) {
     if (!bytes) { // settings.json has them all: the files next
         code = remove_next(false);
         if (code == P::s_ok) return P::s_busy;
-        if (code != P::s_not_found && code != P::s_busy && code != P::s_link) why = note_kept;
+        if (code == P::s_not_found) why = kept();
         return switches_out(), code;
     }
     return config_begin_large(reinterpret_cast<const uint8_t*>(text() + half), bytes, ox::settings_path);

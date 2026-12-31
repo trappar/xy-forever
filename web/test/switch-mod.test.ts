@@ -54,7 +54,7 @@ function device(error?: XyfError, keeps = false) {
     files: [],
     settings,
     waiting: keeps ? new Map() : null,
-    deleting: new Set(),
+    deleting: new Map(),
     audio: null,
     gui: null,
     skipped: new Map(),
@@ -133,19 +133,23 @@ it("before Open-XY's first start only what was switched here is a change; after 
   expect(changed()).toEqual([]);
 });
 
-it('a mod marked to be deleted is kept by its own switch, sent as it is; one that waits goes on waiting', async () => {
+it('a mod marked to be deleted is kept by its own switch, sent as it is', async () => {
   const { writes, release } = device(undefined, true);
   release();
   const mods = () => queryClient.getQueryData<InstalledMods>(['mods'])!;
   queryClient.setQueryData<InstalledMods>(['mods'], {
     ...mods(),
     settings: { state: 'ok', on: new Set(['dust', 'halo']) },
-    waiting: new Map([['halo', true]]),
-    deleting: new Set(['dust', 'halo', 'silt']),
+    waiting: new Map(),
+    deleting: new Map([
+      ['dust', true],
+      ['halo', true],
+      ['silt', false],
+    ]),
   });
   for (const id of ['dust', 'halo', 'silt']) keepMod(id);
   await vi.waitFor(() => expect(mods().deleting.size).toBe(0));
   await settled();
   expect(writes.flat()).toEqual(['+dust', '+halo', '-silt']);
-  expect([shown(), [...mods().waiting!]]).toEqual([['dust', 'halo'], [['halo', true]]]);
+  expect([shown(), [...mods().waiting!]]).toEqual([['dust', 'halo'], []]);
 });

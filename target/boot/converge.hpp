@@ -151,7 +151,7 @@ static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* di
 // and its resumable work in tmp/ outlives the startup sweep (usb_menu sweep_step). Its end writes the fingerprint
 // (success) or plan_failed_text (a failure ends the plan: a plain power-on converges again, the menu does not).
 // a boot once's plan (its pack steps) ends with plan_once_text: done, and still no fingerprint (the default was
-// not converged): a plain power-on converges, the menu does not resume.
+// not converged): a plain power-on converges, the menu does not resume. So does a plan that could not delete a mod.
 XYF_SHARED_CONST char plan_running_text[] =
     "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"running\"}\n",
                       plan_failed_text[] =
