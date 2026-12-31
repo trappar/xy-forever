@@ -145,6 +145,30 @@ class Startup(I.PackSetup):
         self.press(xyf_host.KEYS['knob2+'])
         self.written(STOCK)
 
+    def test_a_knob_turned_under_the_usb_question_changes_nothing(self):
+        """While the question shows, knob 2 (on Home: the startup firmware) and knob 1 move nothing on the page it
+        covers; once it is answered they do."""
+        self.dev.t.close()
+        self.sim.stop()
+        (self.root / 'xy-forever/settings.json').write_bytes(sim.settings_text(confirm=True, workspaces=False))
+        self.sim.ask = True
+        self.sim.start()
+        self.dev = self.connect()
+        picked = lambda: self.lines('frame: home firmware ')[-1]
+        real = lambda key: [self.sim.control('realkey %d %d' % (key, down)) for down in (1, 0)]
+        before, row = picked(), self.lines('menu: screen 0')[-1:]
+        self.assertEqual(self.dev.once(ids.JOB_STATUS, struct.pack('<I', 0))[0], ids.S_WAITING)
+        for knob in 'knob 2 2', 'knob 1 2':
+            self.assertTrue(self.sim.control(knob).get('ok'))
+            self.sim.advance(300)
+        self.until(lambda: self.lines('trust: its keys count'), 'the question read', 5)
+        real(F.M4)
+        self.until(lambda: self.lines('trust: answer allowed'), 'the answer', 5)
+        self.sim.advance(3000)
+        self.assertEqual((picked(), self.lines('menu: screen 0')[-1:]), (before, row))
+        self.sim.control('knob 2 2')
+        self.until(lambda: picked() != before, 'the other firmware', 5)
+
     def test_a_startup_firmware_that_cannot_boot_is_named(self):
         """A plain power-on whose startup firmware fails its check opens the menu, and its line names the firmware as
         the menu does (its name and version), never by its library id."""

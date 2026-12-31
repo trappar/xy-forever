@@ -222,6 +222,8 @@ void dispatch_key(uint32_t key, uint32_t pressed) {
 #else
 void dispatch(uint32_t key, uint32_t pressed) {
 #endif
+    // The question over the page: a turn of a knob and a held key's repeat end here (on_key took the keys).
+    if (xy_forever::usb_menu::confirm_key(key, 0, true)) return end_hold();
     if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return end_hold();
     if (xy_forever::mods_io::page_waits()) { // the waiting screen: m4 alone acts
         end_hold();
