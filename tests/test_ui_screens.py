@@ -209,6 +209,22 @@ class UiScreensTest(unittest.TestCase):
     def green(self, x, top, bottom):
         return sum(v >> 5 & 63 for v in self.fb[(P.WIDTH - 1 - x) * P.STRIDE :][top:bottom])
 
+    def test_a_circle_has_soft_edges_at_any_place(self):
+        """ui::circle: its light and its middle follow its size and place between pixels."""
+        for r in (4 * 16, 7 * 16 + 5, 11 * 16):
+            for a in range(100 * 16, 101 * 16, 5):
+                self.fb[:] = self.black
+                self.lib.ui_circle(self.fb, a, 100 * 16 + 3, r, 0xFFFF)
+                at = {
+                    (x, y): (self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] >> 5 & 63) / 63
+                    for x in range(85, 116)
+                    for y in range(85, 116)
+                }
+                light = sum(at.values())
+                self.assertAlmostEqual(light / (math.pi * (r / 16) ** 2), 1, delta=0.05)
+                self.assertAlmostEqual(sum((x + 0.5) * v for (x, _), v in at.items()) / light, a / 16, delta=0.05)
+                self.assertAlmostEqual(sum((y + 0.5) * v for (_, y), v in at.items()) / light, 100 + 3 / 16, delta=0.05)
+
     def test_the_hold_bar_fills_with_the_time(self):
         """The bar over what the buffer held of it is the bar on a black page, and only the columns it names changed; it
         fills by parts of a pixel, never less than before, and is full at the end."""

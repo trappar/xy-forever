@@ -12,6 +12,7 @@
 #include "target/ui/battery.hpp"
 #include "target/ui/crash_screen.hpp"
 #include "target/ui/gfx.hpp"
+#include "target/ui/circle.hpp"
 #include "target/ui/frame.hpp"
 #include "target/ui/pages.hpp"
 #include "target/ui/menu_view.hpp"
@@ -148,7 +149,10 @@ void bind_screens(nb::module_ m) {
         const gfx::Span s = ui::light(Frame(fb), usb ? ui::picture_usb : ui::picture_wait, ms, was);
         return uint64_t(s.dots[1]) << 32 | s.dots[0];
     });
-    // the hold's bar, over what is there
+    // a circle (1/16 px); the hold's bar, each over what is there
+    m.def("ui_circle", [](nb::handle fb, int x, int y, int r, unsigned color) {
+        ui::circle(Frame(fb), x, y, r, gfx::Color(color));
+    });
     m.def("ui_hold", [](nb::handle fb, unsigned held, bool fresh) {
         static ui::Hold h;
         if (fresh) h.on = 0;
