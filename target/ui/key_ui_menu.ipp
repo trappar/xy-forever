@@ -18,6 +18,10 @@ void menu_begin(Result& r, Menu& m) {
     set_leaving(false); // (a choice that could not boot comes back here)
     boot_entry = ~0u;
     boot_waits = 0;
+    if (lesson_shown()) { // a computer asked for that boot: Home says why it failed
+        xyf::tutorial::leave(lesson);
+        lesson_changed();
+    }
     xyf::menu::start(app, xy_forever::xyf_boot::catalog());
     app.storage = xy_forever::xyf_boot::storage_view(); // the first row waits for the library
     bool passes = false;

@@ -174,6 +174,20 @@ class Tutorial(AdoptBase):
         self.press(M4)
         self.wait(self.in_os, 'the OS')
 
+    @pytest.mark.gate
+    def test_a_boot_a_computer_asked_for_that_fails_ends_it(self):
+        """Home then says why, not covered by the tutorial."""
+        self.steps(2)
+        for image in (self.root / 'xy-forever/firmware').glob('*/os.ldr'):
+            data = bytearray(image.read_bytes())
+            data[-1] ^= 0xFF  # its CRC no longer matches its manifest
+            image.write_bytes(bytes(data))
+        self.assertEqual(self.dev.call(P.CONTINUE)[0], P.OK)
+        self.wait(lambda: 'its file is damaged' in self.lines('menu (home): ')[-1], 'the refusal')
+        self.sim.settle()
+        self.assertEqual((self.at()[0], self.shown()[-2:]), ('0', ['starting', 'menu']))
+        self.assertEqual(self.lines('menu: line: ')[-1].strip(), '')  # nothing over that reason
+
 
 if __name__ == '__main__':
     unittest.main()
