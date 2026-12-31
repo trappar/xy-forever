@@ -178,7 +178,7 @@ XYF_SHARED_CONST char ask_title[] = "Let this computer control your OP-XY?",
                       ask_yes[] = "allow";
 // A key event carries no time: the poll that brings a press only says that it was made since the poll before. So a press
 // answers only when the poll before it already came gate_ms after the question's picture was whole on the display. The
-// ones before are dropped.
+// ones before are dropped. (Home after the tutorial has a Gate of its own: key_ui_keys.ipp home_gate.)
 // unseen: no picture of it was sent; sending: the first is on its way; settling: it is on the display, since when.
 enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4, unseen = 5, sending = 6, settling = 7 };
 static const uint32_t gate_ms = 400;

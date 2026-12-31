@@ -46,3 +46,10 @@ found."), or "OP-XY 1.2.1 is in the library and starts next." with no previous O
 **The tutorial** ([menu guide](../guide/menu.md#the-tutorial), `ui/tutorial.hpp`) is offered each time a setup ends well,
 with or without OP-XY 1.2.1 found, and at no other time: `setup_ended` is its only trigger. On screen it comes after "almost there". Nothing is recorded, so a power cut on
 the offer skips it.
+
+- It ends by itself only for a lost storage link, storage that is gone, a change a computer has to repeat, or a boot a
+  computer asked for that failed: Home says which. A stuck USB link waits until it is over.
+- "done" on its last page and "boot" on Home are the same button. So, however it ended, a press that boots counts only
+  from 400 ms after Home is on the display, as an answer to the USB question does (`home_gate`). Earlier ones are dropped.
+- The USB question and an uninstall a computer started cover it and take the keys and turns. The step then comes back as
+  it was, without a hold of PLAY.

@@ -56,7 +56,8 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
   itself. A changed screen (a key, the next step) may go 10 ms into debt, which the moving pictures then wait for.
 - **Nothing in it waits for the display.** While a picture is being sent the next one is left out. Exceptions: the
   crash and fault screens, a start's screens, the last picture before a boot, and a question's first picture and the
-  first one after its answer. A press answers it only from 400 ms after its picture is on the display (`gate_ms`).
+  first one after its answer. A press answers it only from 400 ms after its picture is on the display (`gate_ms`),
+  and until it is answered no key or knob reaches the page beneath.
 - **Waits come first:** in the middle of B's own work a picture comes up to 20 ms later, so that B's next wait for A
   takes it. A loop that asks for pictures (`job_frame`) looks only every 2 ms.
 
