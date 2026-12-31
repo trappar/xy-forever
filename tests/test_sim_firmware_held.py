@@ -51,7 +51,7 @@ def next_start():
     return patch.object(firmware_tfw, '_unpack', return_value=(False, '', False))
 
 
-@pytest.mark.sim
+@pytest.mark.gate
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class Held(OfficialSetup):
     events = imports.FirmwareInbox.events
@@ -190,7 +190,7 @@ class Held(OfficialSetup):
         self.assertRegex(self.events(), r'file set aside \| new.tfw \| (%d|%d)\n' % (ids.S_CRC, ids.S_IMAGE))
 
 
-@pytest.mark.sim
+@pytest.mark.gate
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class SameSizeEdit(ArchiveSetup):
     """The original 1.2.1 while the only content list names an owner's edit of the original's size: its blob is held

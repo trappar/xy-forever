@@ -30,7 +30,7 @@ class Cut(OSError):
     pass
 
 
-@pytest.mark.sim  # the menu's sweep and collection between the cut and the recovery are the point
+@pytest.mark.gate  # the menu's sweep and collection between the cut and the recovery are the point
 @unittest.skipIf(sim.available(), sim.available())
 class EntrySwap(Driver, unittest.TestCase):
     old_content, new_content = {'display/a.svg': b'old'}, {'display/a.svg': b'new'}

@@ -20,7 +20,7 @@ from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
 
-@pytest.mark.sim
+@pytest.mark.gate
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class ImportNow(held.Held):
     until, report, key = (getattr(resume.ImportStopResume, name) for name in ('until', 'report', 'key'))
