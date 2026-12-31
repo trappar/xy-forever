@@ -71,7 +71,7 @@ volatile uint32_t usb_drawn XYF_DATA = 0;
 const char* volatile usb_drawn_line XYF_DATA = 0;
 const char* volatile image_drawn XYF_DATA = 0;
 volatile uint32_t menu_screen XYF_DATA = 0;
-volatile uint32_t trust_drawn XYF_DATA = 0; // the question on screen
+volatile uint32_t trust_drawn XYF_DATA = 0; // the question on screen (present: once it is sent)
 volatile uint32_t battery_drawn XYF_DATA = 0; // the battery's mark and warning on screen (battery.hpp view)
 // The marks looked at: whether one came or went. marks_blink: one only turned hollow or filled, which needs no whole page.
 bool marks_blink XYF_DATA = false;
@@ -80,9 +80,13 @@ bool marks_changed() {
     marks_blink = (differ & 12u) != 0;
     return (differ & 3u) != 0;
 }
+// The display does not show the question yet, or still does after its end: that picture goes at once, and again if its
+// transfer did not start.
+bool question_changed() {
+    return xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0) || xy_forever::usb_menu::question_unseen();
+}
 bool usb_view_changed() {
-    if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0) || xy_forever::usb_menu::question_unseen())
-        return true;
+    if (question_changed()) return true;
     if (xyf::battery::view() != battery_drawn) return true;
     return marks_changed() || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
            (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
@@ -266,9 +270,12 @@ void turn_knobs(uint32_t now_ms) {
 volatile uint32_t key_polling XYF_DATA = 0;
 uint32_t keys_at XYF_DATA = 0;
 void read_keys() {
+    namespace U = xy_forever::usb_menu;
+    const bool settled = U::question_waits() && U::question_settled(dma_runs());
     key_polling = 1;
     poll_keys();
     key_polling = 0;
+    if (settled) U::question_asks();
     keys_at = cycles_div1024();
     ++result.polls;
 #if defined(XYF_FRAME_LOG)

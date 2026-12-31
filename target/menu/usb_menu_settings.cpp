@@ -206,11 +206,19 @@ bool settings_load() {
     return true;
 }
 xs::Record& settings() { return settings_record; }
-xs::Gate confirm_gate XYF_DATA = {xs::idle};
+xs::Gate confirm_gate XYF_DATA = {xs::idle, 0};
 bool question_unseen() { return confirm_gate.state == xs::unseen; }
-void question_seen() { xs::gate_shown(confirm_gate); }
+void question_sent() { xs::gate_sent(confirm_gate, xyf::clock::ms()); }
+bool question_waits() { return confirm_gate.state >= xs::unseen; }
+bool question_settled(bool sending) { return xs::gate_settled(confirm_gate, sending, xyf::clock::ms()); }
+void question_asks() {
+    xs::gate_ask(confirm_gate);
+#if defined(XYF_SIM)
+    ::xyf_sim::log("trust: its keys count");
+#endif
+}
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected) {
-    if (confirm_gate.state != xs::pending && !question_unseen()) return false;
+    if (confirm_gate.state == xs::idle) return false; // (answered: until trust_turn takes the answer)
     xs::gate_key(confirm_gate, key, pressed, injected);
     return true;
 }

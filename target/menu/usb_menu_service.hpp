@@ -381,9 +381,14 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
 // place of the page). confirm_on: Ask before USB control as settings.json holds it (settings_load first; 1 until it
 // is read): HELLO confirm=. trust_word: HELLO trust= (none, asking, allowed, refused).
 bool trust_prompt();
-// Its picture is not on the display yet: every key is taken and none answers, until key_ui says it was sent.
+// Every key is taken from its request on, but none answers until its picture was on the display for a while (settings.hpp
+// Gate). unseen: no picture of it was sent yet; sent: key_ui started sending one. While it waits, each key poll asks
+// settled before (sending: a picture is on its way) and, if so, says asks after: the next poll's keys count.
 bool question_unseen();
-void question_seen();
+void question_sent();
+bool question_waits();
+bool question_settled(bool sending);
+void question_asks();
 // The USB bus resets so far (0 on the stock serial fallback, which tells none): a new count is a new connection.
 uint32_t usb_resets();
 uint32_t confirm_on();

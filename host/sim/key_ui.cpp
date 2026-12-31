@@ -196,7 +196,8 @@ void present(Picture picture) {
     f.checking = f.checking || ui_screen == 5;
     const xyf::screen::Kind kind = xyf::screen::kind(f); // held: no frame, the screen stays as it is
     if (kind == xyf::screen::held) return;
-    if (picture == changed && !(kind == xyf::screen::ask && xy_forever::usb_menu::question_unseen()) && !change_due())
+    const bool asks = kind == xyf::screen::ask ? xy_forever::usb_menu::question_unseen() : drawn == xyf::screen::ask;
+    if (picture == changed && !asks && !change_due()) // (as key_ui's)
         return owe_picture();
     presenting = 1;
     if (kind != drawn) xyf_sim::log("frame: %s at %u ms", xyf::screen::names[kind], device_ms());
@@ -245,7 +246,7 @@ void present(Picture picture) {
     }
     image_drawn = U::image_label();
     trust_drawn = U::trust_prompt();
-    if (kind == xyf::screen::ask) U::question_seen();
+    if (kind == xyf::screen::ask) U::question_sent();
     if (kind == xyf::screen::menu && xyf::menu::about_shown(app) && image_drawn != image_logged)
         xyf_sim::log("menu: info image: %s at %u ms", image_drawn, device_ms());
     image_logged = kind == xyf::screen::menu && xyf::menu::about_shown(app) ? image_drawn : 0;

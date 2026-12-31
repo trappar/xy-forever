@@ -166,22 +166,44 @@ XYF_SHARED_CONST char note_failed[] = "Settings not saved: change the value agai
 XYF_SHARED_CONST char note_link[] = "Settings not saved: storage doesn't answer.";
 
 // The question (usb_menu_entry.cpp): "Let this computer control your OP-XY?"; m4 = yes,
-// m1 = no, with no time limit. No key counts until the question is on the display (gate_shown): one that comes before was
-// meant for the page still there. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
+// m1 = no, with no time limit. No key counts until the question has been on the display for gate_ms: one that comes before was
+// meant for the page it covered. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
 // host can never answer for the user.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // menu.hpp Key (key_track1, key_track1 + 3)
 // the question's texts: only what the answer needs (Settings turns the question off)
 XYF_SHARED_CONST char ask_title[] = "Let this computer control your OP-XY?",
                       ask_line[] = "It can change everything in this menu until you unplug it.", ask_no[] = "refuse",
                       ask_yes[] = "allow";
-enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4, unseen = 5 };
+// A key event carries no time: the poll that brings a press only says that it was made since the poll before. So a press
+// answers only when the poll before it already came gate_ms after the question's picture was whole on the display. The
+// ones before are dropped.
+// unseen: no picture of it was sent; sending: the first is on its way; settling: it is on the display, since when.
+enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4, unseen = 5, sending = 6, settling = 7 };
+static const uint32_t gate_ms = 400;
 struct Gate {
-    uint32_t state;
+    uint32_t state, since;
 };
 static inline void gate_clear(Gate& g) { g.state = idle; }
 static inline void gate_open(Gate& g) { g.state = unseen; }
-static inline void gate_shown(Gate& g) {
-    if (g.state == unseen) g.state = pending;
+// A picture of the question is on its way now: the first, or a later one, which starts only once the first has ended.
+static inline void gate_sent(Gate& g, uint32_t now) {
+    if (g.state == sending) {
+        g.state = settling;
+        g.since = now;
+    }
+    if (g.state == unseen) g.state = sending;
+}
+// Right before a key poll (runs: a picture is still on its way): whether the keys of the polls after this one count.
+static inline bool gate_settled(Gate& g, bool runs, uint32_t now) {
+    if (g.state == sending && !runs) {
+        g.state = settling;
+        g.since = now;
+    }
+    return g.state == settling && now - g.since >= gate_ms;
+}
+// Right after that poll.
+static inline void gate_ask(Gate& g) {
+    if (g.state == settling) g.state = pending;
 }
 static inline void gate_key(Gate& g, uint32_t key, uint32_t pressed, bool injected) {
     if (g.state != pending || injected || !pressed) return;

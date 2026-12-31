@@ -68,7 +68,6 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
         else draw_message(fb, "XY Forever", picture_wrong, fault_title, fault_line, next, &still, 0);
         return xyf::gfx::whole;
     }
-    trust_drawn = xy_forever::usb_menu::trust_prompt();
     if (kind == xs::starting) {
         log_shown(ui_status);
         draw_starting(fb, starting_what, starting_stays);

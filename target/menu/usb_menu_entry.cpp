@@ -344,13 +344,13 @@ U32 trust_refuses(U32 type) {
 // Each pass: the question's answer (the keys came this pass).
 void trust_turn() {
     trust_check();
-    if (trust_state != trust_asking || confirm_gate.state == xs::pending || question_unseen()) return;
+    if (trust_state != trust_asking || (confirm_gate.state != xs::yes && confirm_gate.state != xs::no)) return;
     trust_state = confirm_gate.state == xs::yes ? trust_allowed : trust_refused;
     xs::gate_clear(confirm_gate);
 #if defined(XYF_SIM)
     ::xyf_sim::log("trust: answer %s", trust_word());
 #endif
-    key_ui::host_view(); // the page again
+    key_ui::host_view(); // the page again, at once
 }
 // USB mode MTP (serial_off): every request but hello is refused (serial_off), the MTP tunnel aside (diag.mtp: MTP,
 // as on its own interface). Checked per request, so a pick applies to the next one.

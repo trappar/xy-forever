@@ -225,6 +225,37 @@ class SettingsOverUsb(T.Driver, unittest.TestCase):
                 self.assertEqual(self.lines('trust: asks'), [''] if asks else [])
 
     @pytest.mark.sim
+    def test_only_a_press_made_after_the_question_was_read_answers_it(self):
+        """Kept: m4 meant for the page the question covers never allows the computer, nor m1 refuses it: a press counts
+        from 400 ms after the question is on the display, for each question anew."""
+        self.tearDown()
+        T.SimulatorTest.setUp(
+            self, settings=b'{"schema":"xy-forever.settings","schema_version":1,"confirm":true}\n', ask=True
+        )
+        ask = lambda dev: dev.once(P.ids.JOB_STATUS, struct.pack('<I', 0))[0]
+
+        def press(key):
+            pressed = len(self.lines('menu: real key'))
+            for down in 1, 0:
+                self.assertTrue(self.sim.control(f'realkey {key} {down}').get('ok'))
+            self.wait(lambda s: len(self.lines('menu: real key')) >= pressed + 2, 'the key')
+            self.sim.advance(20)
+
+        for turn, (key, answer) in enumerate(((9, 'allowed'), (6, 'refused')), 1):
+            dev = self.connect()
+            self.assertEqual(ask(dev), P.ids.S_WAITING)
+            press(key)
+            self.assertEqual((ask(dev), len(self.lines('trust: asks'))), (P.ids.S_WAITING, turn))
+            self.assertEqual(len(self.lines('trust: answer')), turn - 1)
+            self.wait(lambda s, n=turn: len(self.lines('trust: its keys count')) == n, 'the question read')
+            self.assertEqual(ask(dev), P.ids.S_WAITING)
+            press(key)
+            self.wait(lambda s, n=turn: len(self.lines('trust: answer')) == n, 'the answer')
+            self.assertEqual(self.lines('trust: answer')[-1].strip(), answer)
+            dev.t.close()
+            self.sim.control('unplug')
+
+    @pytest.mark.sim
     def test_usb_is_refused_until_the_settings_are_read_after_a_storage_repair(self):
         """Kept: while a start repairs storage, settings.json is not read yet: every request but hello is refused
         as not ready, with no "Let this computer control your OP-XY?" (the seed's Ask before control is off); once the repair ends and

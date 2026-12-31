@@ -2,7 +2,7 @@
 // the other. Included in place; tests/native/present_test.cpp includes it on a display of its own. The includer provides:
 //  - buffer(i): framebuffer 0 (the stock one) or 1; flush(i, from, to): its bytes from..to out of the cache;
 //  - dma_idle(ms), dma_runs(), wait_dma(), dma_busy(), clear_busy(), transfer(i): the stock display path;
-//  - screen_kind(), draw_screen(fb, kind, moving, d), owe_picture(), menu_drawn(), presenting;
+//  - screen_kind(), draw_screen(fb, kind, moving, d), owe_picture(), menu_drawn(), presenting, trust_drawn;
 //  - key_ui_pace.ipp: when a picture may be drawn.
 // The rules (docs/hardware/display.md): nothing is drawn into a buffer that is being sent, and every line drawn is flushed before the next picture.
 // An OS finds the last picture in buffer 0, where its display start sends from (display_finish).
@@ -62,7 +62,9 @@ void present(Picture picture) {
         ++r.present_skips;
         return;
     }
-    const bool asks = kind == xyf::screen::ask && xy_forever::usb_menu::question_unseen(); // at once: keys wait for it
+    // The question at once, as keys wait for it, and so the page after it, as the keys are that page's again.
+    const bool on_glass = drawn_in[shown].kind == uint32_t(xyf::screen::ask),
+               asks = kind == xyf::screen::ask ? xy_forever::usb_menu::question_unseen() : on_glass;
     if (picture == changed && !asks && !change_due()) return owe_picture();
     presenting = 1;
     if (!moving) ++page_now;
@@ -114,7 +116,8 @@ void present(Picture picture) {
     if (dma_busy()) { // it started: this buffer is the display's now
         shown = to;
         ++r.presents;
-        if (kind == xyf::screen::ask) xy_forever::usb_menu::question_seen(); // from here on a key can answer it
+        trust_drawn = xy_forever::usb_menu::trust_prompt();
+        if (kind == xyf::screen::ask) xy_forever::usb_menu::question_sent();
     }
     // A moving screen's pictures keep the display's rhythm: a little late once, the next one is not late too.
     const uint32_t apart = sent - presented_at;

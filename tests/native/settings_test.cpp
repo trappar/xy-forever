@@ -87,28 +87,97 @@ TEST_CASE("record, page and gate") {
            usb_row(0xffffffffu, 0) == rows));
     CHECK((page_rows == 7 && std::strcmp(row_names[row_confirm], "ask before control") == 0 &&
            std::strcmp(row_names[row_uninstall], "uninstall") == 0));
+}
+
+namespace {
+// The menu's key poll (key_ui_keys.ipp read_keys) over a queue of presses: each comes with the first poll after it was made.
+struct Asked {
     Gate g;
-    gate_clear(g);
-    CHECK(g.state == idle);
+    uint32_t now;
+    bool sending;
+    void poll(uint32_t ms, uint32_t key = 0) { // at ms, bringing a press made since the last poll
+        now = ms;
+        const bool settled = gate_settled(g, sending, now);
+        if (key) gate_key(g, key, 1, false);
+        if (settled) gate_ask(g);
+    }
+    void open(uint32_t ms) { // the question comes, its picture is sent at once and takes 15 ms
+        gate_open(g);
+        gate_sent(g, ms);
+        sending = true;
+        poll(ms + 5);
+        sending = false;
+        poll(ms + 15); // its end
+    }
+};
+} // namespace
+
+TEST_CASE("settings: the question's answer is a real press of m4 or m1") {
+    Gate g = {idle, 0};
+    gate_sent(g, 0);
+    CHECK((g.state == idle && !gate_settled(g, false, 1000))); // nothing asked
     gate_open(g);
-    gate_key(g, key_m4, 1, false); // meant for the page still on the display
+    gate_ask(g);
     CHECK(g.state == unseen);
-    gate_shown(g);
+    g.state = pending;
     gate_key(g, key_m4, 1, true); // injected: ignored
-    CHECK(g.state == pending);
     gate_key(g, key_m4, 0, false); // a release: ignored
+    gate_key(g, 7, 1, false); // another key
     CHECK(g.state == pending);
     gate_key(g, key_m4, 1, false);
     CHECK(g.state == yes);
     gate_key(g, key_m1, 1, false);
     CHECK(g.state == yes); // answered: kept
-    gate_open(g);
-    gate_shown(g);
-    gate_key(g, key_m1, 1, true);
-    gate_key(g, key_m1, 1, false);
-    CHECK(g.state == no);
     gate_clear(g);
     gate_key(g, key_m4, 1, false);
-    gate_shown(g);
-    CHECK(g.state == idle); // nothing asked
+    CHECK(g.state == idle);
+}
+
+TEST_CASE("settings: a press made before the question was on the display for 400 ms never answers it") {
+    for (uint32_t key : {key_m4, key_m1})
+        for (uint32_t from : {1000u, 0xffffff00u}) { // (also as the clock wraps)
+            const Answer answer = key == key_m4 ? yes : no;
+            Asked a = {{idle, 0}, 0, false};
+            a.open(from);
+            const uint32_t end = from + 15;
+            a.poll(end + 1, key); // made before the picture, delivered after it
+            a.poll(end + 399, key); // at 399 ms
+            CHECK(a.g.state == settling);
+            a.poll(end + 402, key); // since the poll at 399: it may be from before
+            CHECK(a.g.state == pending);
+            a.poll(end + 410); // and none of them was kept
+            CHECK(a.g.state == pending);
+            a.poll(end + 420, key); // after it
+            CHECK(a.g.state == answer);
+            // B away in its work from right after the end: what waited in the queue is old
+            a.open(from + 5000);
+            a.poll(from + 9000, key);
+            CHECK(a.g.state == pending);
+            a.poll(from + 9005, key);
+            CHECK(a.g.state == answer);
+            a.open(from + 10000); // the next question starts over
+            a.poll(from + 10020, key);
+            CHECK(a.g.state == settling);
+        }
+}
+
+TEST_CASE("settings: a question can be answered however late its picture gets out") {
+    Asked a = {{idle, 0}, 0, false};
+    gate_open(a.g);
+    for (uint32_t ms = 0; ms != 5000; ms += 5) a.poll(ms, key_m4); // refused transfers: not sent
+    CHECK(a.g.state == unseen);
+    gate_sent(a.g, 5000);
+    a.sending = true;
+    for (uint32_t ms = 5000; ms != 8000; ms += 5) a.poll(ms, key_m4); // a slow one
+    CHECK(a.g.state == sending);
+    gate_sent(a.g,
+              8000); // its picture moves: the next one starts as the first has ended, and one always runs at a poll
+    for (uint32_t ms = 8000; ms != 8400; ms += 5) {
+        gate_sent(a.g, ms);
+        a.poll(ms, key_m4);
+        REQUIRE(a.g.state == settling);
+    }
+    a.poll(8400);
+    a.poll(8405, key_m4);
+    CHECK(a.g.state == yes);
 }

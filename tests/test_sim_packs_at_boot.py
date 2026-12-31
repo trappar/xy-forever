@@ -118,6 +118,44 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.saved(), ('', None))  # the mark cleared
         self.assertEqual(self.space(), before)
 
+    @pytest.mark.gate
+    def test_keys_at_a_question_over_a_running_plan_never_reach_the_plan(self):
+        """A computer's request asks while a pack is imported: m1 (STOP on the progress screen) made too early answers
+        nothing, and one more m1 with the answer stops nothing; the progress screen is back at once."""
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.sim.stop()
+        head = b'{"schema":"xy-forever.settings","schema_version":1'
+        (self.root / 'xy-forever/settings.json').write_bytes(head + b',"confirm":true}\n')
+        self.sim.ask = True
+        self.sim.start()
+        self.dev = self.connect()
+        self.sim.settle()
+        self.sim.set('a_slow_ms', 20)
+        count = lambda line: len(self.lines(line))
+
+        def press(*keys):  # all in one key poll: the clock stands still while they come
+            self.sim.set('hold_clock', 1)
+            self.sim.advance(1)
+            for key in keys:
+                for down in (1, 0):
+                    self.assertTrue(self.sim.control(f'realkey {key} {down}').get('ok'))
+            self.sim.set('hold_clock', 0)
+
+        for key, down in ((SHIFT, 1), (M4, 1), (M4, 0), (SHIFT, 0)):  # apply, no boot
+            self.assertTrue(self.sim.control(f'realkey {key} {down}').get('ok'))
+        self.until(lambda: count('frame: progress'), 'the progress screen', 5)
+        self.assertEqual(self.dev.once(ids.JOB_STATUS, struct.pack('<I', 0))[0], ids.S_WAITING)
+        self.assertEqual(count('frame: ask'), 1)
+        press(M1)
+        self.until(lambda: count('trust: key 6 pressed'), 'the early m1', 5)
+        self.until(lambda: count('trust: its keys count'), 'the question read', 5)
+        self.assertEqual(count('trust: answer'), 0)
+        press(M1, M1)
+        self.until(lambda: count('trust: answer refused'), 'the answer', 5)
+        self.assertEqual((count('frame: progress'), count('progress: key 6')), (2, 0))
+        self.sim.set('a_slow_ms', 0)
+        self.until(lambda: self.live.exists(), 'the import', 100)
+
     def test_a_new_copy_of_a_pack_marked_for_deletion_replaces_it(self):
         """The pack marked for deletion, then its .tfw put in the inbox again and turned on (the web app's upload): the
         next start deletes the old copy and imports the new one, in one start."""

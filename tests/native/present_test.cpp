@@ -30,7 +30,8 @@ bool files_moving() { return transferring; }
 bool page_busy() { return job; }
 uint32_t menu_pause_us() { return pause_us; }
 bool question_unseen() { return unseen; }
-void question_seen() { unseen = false; }
+void question_sent() { unseen = false; }
+bool trust_prompt() { return false; }
 }
 }
 
@@ -62,7 +63,7 @@ struct Display {
         if (sending != 2 && !stuck && int32_t(now - ends) >= 0) sending = 2; // (busy stays, as with no interrupt)
     }
 } display;
-volatile uint32_t presenting;
+volatile uint32_t presenting, trust_drawn;
 bool owed, waited; // a picture was put off; something waited for the display meanwhile
 // What runs and shows (key_ui_keys.ipp), as the pace asks for it.
 bool working, page_waiting, uninstalling, transferring, job, unseen; // working: a plan runs
@@ -224,6 +225,18 @@ TEST_CASE("present: a question is drawn at once in any work, and counts as seen 
     CHECK((!owed && !unseen && display.sent == 2 && glass(0, 0) == page_now && !display.wrong));
     present(changed); // from then on as any other screen
     CHECK((owed && display.sent == 2));
+    // Answered: the page beneath at once too, again until its transfer starts, then as any other.
+    owed = false;
+    purse.credit = 2 * purse_owed;
+    display.kind = screen::progress;
+    display.refuses = true;
+    present(changed);
+    CHECK((!owed && display.sent == 2));
+    display.refuses = false;
+    present(changed);
+    CHECK((!owed && display.sent == 3 && glass(0, 0) == page_now && !display.wrong));
+    present(changed);
+    CHECK((owed && display.sent == 3));
 }
 
 TEST_CASE("present: a moving screen's pictures come a sixtieth of a second apart") {
