@@ -136,7 +136,7 @@ static const char* const* const options[rows] = {power_on_options, usb_options, 
                                                  workspaces_options};
 XYF_SHARED_CONST uint8_t option_counts[rows] = {2, usb_modes, 2, saver_modes, 2};
 static const char* const effects[rows][saver_modes] = {
-    {"Hold PLAY at power-on to open this menu.", "This menu opens at every power-on."},
+    {"Hold PLAY at power-on to open XY Forever.", "XY Forever opens at every power-on."},
     {"A computer can copy files and take control.", "A computer can only copy files.",
      "A computer can only take control."},
     {"A computer takes control without asking.", "A computer takes control only if you allow it."},
@@ -174,7 +174,7 @@ XYF_SHARED_CONST char note_link[] = "Settings not saved: storage doesn't answer.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // menu.hpp Key (key_track1, key_track1 + 3)
 // the question's texts: only what the answer needs (Settings turns the question off)
 XYF_SHARED_CONST char ask_title[] = "Let this computer control your OP-XY?",
-                      ask_line[] = "It can change everything in this menu until you unplug it.", ask_no[] = "refuse",
+                      ask_line[] = "It can change everything in XY Forever until you unplug it.", ask_no[] = "refuse",
                       ask_yes[] = "allow";
 // A key event carries no time: the poll that brings a press only says that it was made since the poll before. So a press
 // answers only when the poll before it already came gate_ms after the question's picture was whole on the display. The

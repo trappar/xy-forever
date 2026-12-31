@@ -515,7 +515,7 @@ class FitTest(unittest.TestCase):
     }
     # The lines under a message's title, in the small face.
     MESSAGES = (
-        'It can change everything in this menu until you unplug it.',
+        'It can change everything in XY Forever until you unplug it.',
         'This can take a moment after a power cut or file transfer.',
     )
 
