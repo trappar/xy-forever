@@ -40,7 +40,7 @@ with soft edges.
 - **Both buffers hold the same page:** a moving picture whose buffer holds an older page takes a copy of the other one,
   never a page drawn again, whose marks may be newer.
 - **Pace** (`key_ui_pace.ipp` `moving_pace`): a picture each 1/60 s where nothing else runs; at most every 20 ms while
-  a plan's progress moves and 40 ms while only its lamp pulses.
+  a plan's progress moves and 40 ms while only its lamp pulses. "almost there" keeps 1/60 s over the setup.
 - **Only what changed** is drawn and flushed, and a picture with nothing new isn't sent.
 - **The USB and MTP marks** blink about four times a second while a computer works: they are drawn over the page
   (`host_marks`), never the whole page for them.
@@ -54,6 +54,8 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 - **All pictures together get 2 percent of its time**, plus 5 ms saved up before it: drawing, flushing, sending, and
   0.2 ms a picture for the memory the transfer reads. The next one waits until that is earned, so the pace falls by
   itself. A changed screen (a key, the next step) may go 10 ms into debt, which the moving pictures then wait for.
+- **"almost there" is outside the limit** (`picture_first`): its owner is on the way to the computer, and nobody waits
+  for the setup. Once a computer says hello, or sends or reads files, the limit is back, with no debt.
 - **Nothing in it waits for the display.** While a picture is being sent the next one is left out. Exceptions: the
   crash and fault screens, a start's screens, the last picture before a boot, and a question's first picture and the
   first one after its answer. A press answers it only from 400 ms after its picture is on the display (`gate_ms`),
@@ -65,7 +67,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 |---|---|---|
 | progress | a plan's steps: pack import (B unpacks, A writes), copies, deletes, checks, content switch, records; a first start's setup; the uninstall | the menu loop's passes, B's waits for A, the import's and copy's checkpoints |
 | "checking storage" | A's mount with its full scan, then its check of the startup firmware | B's two waits for A's answer (`file_boot_b_link.ipp`, `file_boot_b_menu.ipp`); B has nothing else to do, so at full pace: the answer waits for one picture at most |
-| "almost there" | what the first start's setup still does; a computer connecting | the menu loop |
+| "almost there" | the first start's setup; a computer connecting | the menu loop, B's waits for A |
 | the empty pages, the USB question | reading the packs, a computer's requests and transfers, saves | the menu loop, B's waits for A |
 | the hold on Uninstall | reading the packs, a save of settings, the menu log's write | the menu loop, B's waits for A |
 | the tutorial: PLAY held | a computer's requests and transfers; its own practice needs no storage | the menu loop |
@@ -80,6 +82,9 @@ Measured on the OP-XY (medians; an 8 MiB pack, files of 4 and 16 MiB under "almo
 | the import step of a pack | +0.2 %, 24 pictures a second | +1.0 %, 56 a second |
 | a file to the OP-XY, serial / MTP | -0.2 % / -0.2 % speed, 17 a second | -3.1 % / -3.0 %, 41 a second |
 | a file from it, serial / MTP | +0.5 % / -0.2 % | -0.9 % / -2.9 % |
+
+"almost there" over a whole first setup: 33 to 48 pictures a second by step, a look at most every 25 ms. With the limit it had 5 to
+28, with gaps up to 0.7 s. The setup took 95, 99 and 103 s, not 94 (twice).
 
 A picture of dots takes 0.2 to 0.4 ms to draw and flush, a whole screen up to 6 ms. With nothing else running, in
 pictures a second: the heartbeat, "no sound packs" and PLAY held in the tutorial 60, the screen saver about 53, "no firmware" 47, "almost there" 43,

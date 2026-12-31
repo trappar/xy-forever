@@ -392,7 +392,7 @@ namespace {
 struct Ran {
     uint32_t pictures, drawing;
 };
-Ran run(uint32_t units, uint32_t turn, bool waits, uint32_t changed_every) {
+Ran run(uint32_t units, uint32_t turn, bool waits, uint32_t changed_every, uint32_t pace = motion::work) {
     working = true;
     const uint32_t drawn = display.drawing, sent = display.sent;
     uint32_t turns = 0;
@@ -404,7 +404,7 @@ Ran run(uint32_t units, uint32_t turn, bool waits, uint32_t changed_every) {
         if (owed) {
             owed = false;
             present(changed);
-        } else if (frame_due(motion::work, waits)) {
+        } else if (frame_due(pace, waits)) {
             display.place = uint16_t((display.place + 1) % 50);
             present(moves);
         }
@@ -472,6 +472,26 @@ TEST_CASE("pace: work gives its pictures a fiftieth of its time at most, and nev
     const uint32_t waiting = run(work_units, 40, true, 0).pictures, busy = run(work_units, 40, false, 0).pictures;
     INFO(waiting, " ", busy);
     CHECK((waiting > 485 && waiting <= 500 && busy > 240 && busy <= 250));
+}
+
+TEST_CASE("pace: \"almost there\" moves at full pace over the setup, never waits for the display and leaves no debt") {
+    for (bool waits : {false, true}) {
+        start();
+        present(must);
+        display.blank = true;
+        display.cost = 780; // 2 ms a picture: far past the share that work gives
+        ui::empty_page(buffer(0), ui::picture_packs, "", 0, 0, false); // a picture that moves
+        working = page_waiting = true;
+        const uint32_t pace = moving_pace();
+        const Ran r = run(390625, 780, waits, 0, pace); // a second, a chance to draw every 2 ms
+        INFO(waits, " ", r.pictures);
+        CHECK((pace == motion::full && r.pictures >= 45 && !waited && !display.wrong && purse.credit == purse_full));
+        working = true;
+        page_waiting = false; // a computer came: the setup's progress, at its own pace
+        CHECK(moving_pace() == motion::rest);
+        page_waiting = transferring = true; // files first
+        CHECK((moving_pace() == motion::dots && !picture_first()));
+    }
 }
 
 TEST_CASE(
