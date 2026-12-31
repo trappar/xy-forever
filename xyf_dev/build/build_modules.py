@@ -66,6 +66,8 @@ GC_MODULES = (
         'gfx',
         'menu',
         'menu_view',
+        'tutorial',
+        'tutorial_view',
         'manifest',
         'package_record',
         'recognise',

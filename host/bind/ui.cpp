@@ -18,6 +18,7 @@
 #include "target/ui/menu_view.hpp"
 #include "target/ui/mods_view.hpp"
 #include "target/ui/step_times.hpp"
+#include "target/ui/tutorial.hpp"
 #include "target/ui/saver.hpp"
 #include "target/records/settings.hpp"
 #include "target/records/store.hpp"
@@ -562,6 +563,39 @@ void bind_flow(nb::module_ m) {
 
 nb::object text_or_empty(const char* s) { return nb::bytes(s ? s : ""); }
 
+// The tutorial (tutorial.hpp), its practice tables in one block as on the device: page and step after a key, as key_ui
+// sends it (a turn: turn_key), and what a pass and a picture do at ms.
+tutorial::Practice practice;
+tutorial::State lesson = {&practice, 0, 0, 0, 0, false, false};
+void bind_tutorial(nb::module_ m) {
+    m.def("tutorial_offer", [] { tutorial::show_offer(lesson); });
+    m.def("tutorial_begin", [] { tutorial::begin(lesson); });
+    m.def("tutorial_key",
+          [](unsigned key, bool pressed, unsigned ms) { return tutorial::key(lesson, key, pressed, ms); });
+    m.def("tutorial_turn", [](unsigned knob, bool on, unsigned ms) {
+        return tutorial::key(lesson, menu::turn_key(knob, on), true, ms);
+    });
+    m.def("tutorial_pass", [](unsigned ms) { return tutorial::pass(lesson, ms); });
+    m.def("tutorial_state", [] {
+        return nb::make_tuple(unsigned(lesson.page), unsigned(lesson.step), lesson.blinks, lesson.holds,
+                              unsigned(practice.menu.screen), unsigned(practice.changes.count));
+    });
+    m.def("tutorial_draw", [](nb::handle fb, unsigned ms) {
+        static mods::Frame drawn;
+        drawn.drawn = 0;
+        tutorial::draw(Frame(fb), lesson, bridge_chrome, ms, drawn);
+        ui::Hold h;
+        h.on = 0;
+        if (lesson.page == tutorial::play && lesson.holds) tutorial::draw_play(Frame(fb), lesson, ms, h);
+    });
+    m.def("tutorial_fill", [](nb::handle fb, unsigned ms, bool fresh) { // PLAY's bar alone, over what fb holds
+        static ui::Hold h;
+        if (fresh) h.on = 0;
+        const gfx::Span s = tutorial::draw_play(Frame(fb), lesson, ms, h);
+        return nb::make_tuple(s.from, s.to);
+    });
+}
+
 // The progress screen (key_ui draws it while a boot plan or the uninstall runs).
 void bind_mods(nb::module_ m) {
     m.def("mods_reset", [] { std::memset(&run, 0, sizeof(run)); });
@@ -680,5 +714,6 @@ void bind_mods(nb::module_ m) {
 void bind_ui(nb::module_ m) {
     bind_screens(m);
     bind_flow(m);
+    bind_tutorial(m);
     bind_mods(m);
 }

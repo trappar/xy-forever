@@ -589,6 +589,7 @@ READ_BUFFER = (0x8AC10000, 0x8AC20000)  # B's read-ahead buffer (cold_layout.hpp
 MODS_LIST = (0x8AC20000, 0x8AC40000)  # B's Mods page (cold_layout.hpp)
 SECOND_FRAME = (0x8AC40000, 0x8AC7C000)  # B's second framebuffer (cold_layout.hpp)
 SERIAL_RING = (0x8AC80000, 0x8AC82000)  # the serial's receive ring on B (cold_layout.hpp)
+TUTORIAL = (0x8AC90000, 0x8ACA0000)  # B's practice tables (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -627,7 +628,7 @@ def check_memory_map():
         'Wide module + stack not protected from the OS',
     )
     # B's job region, A's table of blobs, B's read-ahead buffer, its Mods page's memory, its
-    # second framebuffer and its serial's ring, as the firmware's layout header states them, claimed by nothing else.
+    # second framebuffer, its serial's ring and its tutorial's tables, as the firmware's layout header states them, claimed by nothing else.
     header = target_source('cold_layout.hpp')
 
     def declared(name):
@@ -641,13 +642,23 @@ def check_memory_map():
         'cold_layout.hpp stack end differs from the memory map',
     )
     require(declared('JOB_REGION') == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
-    placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER, MODS_LIST, SECOND_FRAME, SERIAL_RING)
+    placed = (
+        (MODULE, WIDE_STACK_END),
+        STAGE2_WINDOW,
+        BLOB_TABLE,
+        READ_BUFFER,
+        MODS_LIST,
+        SECOND_FRAME,
+        SERIAL_RING,
+        TUTORIAL,
+    )
     for name, own in (
         ('BLOB_TABLE', BLOB_TABLE),
         ('READ_BUFFER', READ_BUFFER),
         ('MODS_LIST', MODS_LIST),
         ('SECOND_FRAME', SECOND_FRAME),
         ('SERIAL_RING', SERIAL_RING),
+        ('TUTORIAL', TUTORIAL),
     ):
         require(
             declared(name) == own
@@ -676,6 +687,7 @@ def check_boot_reservations(boot):
             MODS_LIST,
             SECOND_FRAME,
             SERIAL_RING,
+            TUTORIAL,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
         ):
@@ -1076,7 +1088,7 @@ def compile_module(jobs, mode):
     """Every source of the cold module but its descriptor and entry, in the order commands.json records."""
     cpp = jobs.cpp
     cpp('gfx', SOURCE / 'target/ui/gfx.cpp')
-    for name in ('pages', 'frame', 'menu', 'menu_view', 'catalog'):
+    for name in ('pages', 'frame', 'menu', 'menu_view', 'tutorial', 'tutorial_view', 'catalog'):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
     jobs.assembly('crc32_blackfin', SOURCE / 'target/platform/crc32_blackfin.s')
@@ -1149,6 +1161,8 @@ MODULE_OBJECTS = (
     'frame',
     'menu',
     'menu_view',
+    'tutorial',
+    'tutorial_view',
     'catalog',
     'store',
     'boot_services',

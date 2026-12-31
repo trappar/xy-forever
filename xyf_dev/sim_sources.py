@@ -33,6 +33,7 @@ TARGET_SOURCES = (
     'boot/stage2',
     'boot/stage2_main',
     'ui/menu',
+    'ui/tutorial',
     'ui/mods',
     'boot/mods_io',  # the menu's saved inputs and the boot plan
     'ui/pages',

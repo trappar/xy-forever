@@ -20,6 +20,8 @@ MODULES = (
     'content/open_xy_mods',
     'ui/menu',
     'ui/menu_view',
+    'ui/tutorial',
+    'ui/tutorial_view',
     'platform/crc32',
     'records/state',
     'records/state_write',

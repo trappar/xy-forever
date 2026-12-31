@@ -53,7 +53,7 @@ def png(path, rows, scale=2):
     image.resize((WIDTH * scale, HEIGHT * scale), Image.Resampling.NEAREST).save(path, 'PNG')
 
 
-KNOB1, KNOB2, M1, M2, M3, M4, SHIFT = 10, 11, 6, 7, 8, 9, 55  # menu Key
+KNOB1, KNOB2, M1, M2, M3, M4, PLAY, SHIFT = 10, 11, 6, 7, 8, 9, 51, 55  # menu Key
 PF_ON, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 4, 8, 16  # menu PackFlag
 STARTUP, DELETE, PACK, SETUP, BASE_DELETE, BASE_IMPORT, MOD, MOD_DELETE = range(1, 9)  # changes Kind
 DELETED = b'Deleted at the next boot: m2 undoes it.'
@@ -70,6 +70,59 @@ WEB_MENUS = {
     'open-xy': (WEB_ASSETS / 'firmware-open-xy.png', 2),
     'custom': (WEB_ASSETS / 'firmware-custom.png', 3),
 }
+
+
+def tutorial(lib, name):
+    """Take the tutorial to the picture `name` (tutorial_pictures); the time to draw it at."""
+    lib.tutorial_offer()
+    if name == 'offer':
+        return 0
+    lib.tutorial_begin()
+
+    def push(*keys):
+        for key in keys:
+            lib.tutorial_key(key, True, 0)
+
+    def turn(knob, on, rows=1):
+        for _ in range(rows):
+            lib.tutorial_turn(knob, on, 0)
+
+    parts = (
+        (lambda: turn(1, True), lambda: push(KNOB1)),
+        (lambda: push(KNOB1),),
+        (lambda: push(M1),),
+        (lambda: push(M1),),
+        (lambda: push(M2),),
+        (lambda: push(M1),),
+        (lambda: turn(1, False), lambda: turn(2, True)),
+        (lambda: turn(1, True, 2), lambda: push(KNOB1)),
+        (lambda: turn(2, True), lambda: push(KNOB2)),
+        (lambda: push(M4),),
+    )
+    for step, acts in enumerate(parts, 1):
+        for part, act in enumerate(acts):
+            if name == '%02d%s' % (step, '-b' * part):
+                return 0
+            act()
+    if name == 'making':
+        return 400
+    lib.tutorial_pass(700)
+    if name == 'starting':
+        return 700
+    lib.tutorial_pass(2300)
+    if name == '11-b':
+        lib.tutorial_key(PLAY, True, 2300)
+        return 2750  # half held
+    if name == 'end':
+        lib.tutorial_key(PLAY, True, 2300)
+        lib.tutorial_pass(3200)
+    return 2300
+
+
+def tutorial_pictures():
+    two = (1, 7, 8, 9, 11)  # steps in two parts
+    steps = ['%02d%s' % (n, part) for n in range(1, 12) for part in (('', '-b') if n in two else ('',))]
+    return ['offer', *steps[:-2], 'making', 'starting', *steps[-2:], 'end']
 
 
 def web_menu(lib, fb, firmware):
@@ -499,6 +552,10 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_key(M3)
     save('about.png')
     lib.flow_key(M1)
+    for name in tutorial_pictures():
+        ms = tutorial(lib, name)
+        lib.tutorial_draw(fb, ms)
+        keep(f'tutorial-{name}.png')
     # Uninstall: what it restores, why it can't, a short tap, the hold; its progress and its ends.
     lib.flow_turn(1, 1)
     lib.flow_key(M3)
