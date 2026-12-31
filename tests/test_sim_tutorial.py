@@ -21,6 +21,15 @@ class Tutorial(AdoptBase):
         self.wait(lambda: self.shown()[-1:] == ['tutorial'], 'the tutorial offered')
         self.sim.settle()
 
+    def from_settings(self):
+        self.offered()
+        self.skip_tutorial()
+        self.turn(1, 3)  # settings, the last row
+        self.real_key(KNOB1)
+        self.turn(1, 5)
+        self.real_key(KNOB1)
+        self.assertEqual(self.at(), '2 step 1')
+
     def turn(self, knob, rows):
         for _ in range(abs(rows)):  # one detent at a time, slowly: one row each
             self.sim.control('knob %d %d' % (knob, 2 if rows > 0 else -2))
@@ -87,13 +96,7 @@ class Tutorial(AdoptBase):
 
     @pytest.mark.gate
     def test_settings_start_it_and_the_screen_saver_goes_back_to_the_step(self):
-        self.offered()
-        self.skip_tutorial()
-        self.turn(1, 3)  # settings, the last row
-        self.real_key(KNOB1)
-        self.turn(1, 5)
-        self.real_key(KNOB1)
-        self.assertEqual(self.at(), '2 step 1')
+        self.from_settings()
         self.turn(1, 1)
         self.real_key(KNOB1)
         self.assertEqual(self.at(), '2 step 2')
@@ -125,6 +128,15 @@ class Tutorial(AdoptBase):
         self.press(M4)
         self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
         self.assertFalse(self.in_os())
+
+    def test_m4_right_behind_stop_starts_nothing(self):
+        """Both in one key poll: the display still shows the tutorial."""
+        self.from_settings()
+        self.press(STOP, M4)
+        self.wait(lambda: self.shown()[-1] == 'menu', 'home')
+        self.sim.advance(3000)
+        self.assertFalse(self.in_os())
+        self.assertEqual(self.shown()[-1], 'menu')
 
 
 if __name__ == '__main__':

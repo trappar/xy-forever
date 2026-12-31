@@ -57,18 +57,19 @@ xyf::tutorial::State lesson XYF_DATA = {};
 bool lesson_shown() { return xyf::tutorial::shown(lesson); }
 bool lesson_moves() { return xyf::tutorial::moves(lesson); }
 void lesson_log() { XYF_SIM_LOG("tutorial: page %u step %u", lesson.page, lesson.step + 1); }
+// m4 starts the firmware the menu last showed when it is pressed, or nothing: the startup firmware the last frame of Home,
+// Firmware or Review showed, and the one it was at the last m4 (id hashes, 0 none). action_step compares, right before the start.
+uint32_t firmware_drawn XYF_DATA = 0, firmware_asked XYF_DATA = 0;
 void lesson_start(bool offered) {
     lesson.practice = XYF_PTR(xyf::tutorial::Practice*, XYF_TUTORIAL_BEGIN);
     if (offered) xyf::tutorial::show_offer(lesson);
     else xyf::tutorial::begin(lesson);
     app.screen = xyf::menu::Screen::main; // what shows once it is over
+    firmware_drawn = 0; // m4 starts nothing until Home shows a firmware again
     dirty = 1;
     lesson_log();
 }
 uint32_t boot_waits XYF_DATA = 0; // a boot's action waiting for a save to be written
-// m4 starts the firmware the menu last showed when it is pressed, or nothing: the startup firmware the last frame of Home,
-// Firmware or Review showed, and the one it was at the last m4 (id hashes, 0 none). action_step compares, right before the start.
-uint32_t firmware_drawn XYF_DATA = 0, firmware_asked XYF_DATA = 0;
 void menu_drawn() { // each menu frame (present)
     using xyf::menu::Screen;
     if (app.screen == Screen::main || app.screen == Screen::firmware || app.screen == Screen::changes)
