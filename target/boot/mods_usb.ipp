@@ -16,6 +16,7 @@ uint32_t remote_set(uint32_t flags, const char* mods, const char*& reason) {
     return s_ok;
 }
 uint32_t remote_view(ConfigView& v) {
+    auto& b = buffers();
     if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
     if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
     uint32_t bytes = 0;
@@ -27,14 +28,15 @@ uint32_t remote_view(ConfigView& v) {
     v.saving = 0;
     v.base = base ? base : "";
     v.generation = "";
-    v.mods = switches_view;
-    v.mods_bytes = xyf_core::text::length(switches_view);
-    v.packs = pack_view; // as read just now, or a change not written yet
+    v.mods = b.switches_view;
+    v.mods_bytes = xyf_core::text::length(b.switches_view);
+    v.packs = b.pack_view; // as read just now, or a change not written yet
     v.packs_saving = pack_gave_up() ? 2u : ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u;
     return s_ok;
 }
 // config.set version 2: the pack inputs (the selection must be empty, as version 1's).
 uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, const char*& reason) {
+    auto& pack_view = buffers().pack_view;
     const uint32_t n = xyf_core::text::length(packs);
     if (!xpk::inputs_ok(packs, n)) return xyf::usbp::s_bad_request;
     const uint32_t code = remote_set(flags, mods, reason);

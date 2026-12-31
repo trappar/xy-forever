@@ -4,10 +4,6 @@
 // its folder, the delete marks cleared once the packs are deleted) sets pack_dirty: the record's next read keeps
 // pack_view until a write with it is done. packs_pick writes a pack_save at a quiet moment (as pick_step a flip).
 namespace xpk = xyf::packs;
-static const uint32_t pack_view_bytes = 1024;
-char pack_view[pack_view_bytes] XYF_DATA = {};
-char pack_next[pack_view_bytes] XYF_DATA = {}; // pack_edit's rewrite (not on B's stack)
-char pack_marks[pack_view_bytes] XYF_DATA = {}; // each_name's copy of the list
 uint32_t pack_dirty XYF_DATA = 0; // pack_view differs from config.json
 uint32_t ch_due XYF_DATA = 1, ch_units XYF_DATA = 0; // the changes list: compute it now; when it was
 struct PackPick {
@@ -35,9 +31,9 @@ void pack_changed() {
 }
 bool pack_gave_up() { return ppick.stage != 1 && ppick.failed_flips == ppick.flips && ppick.failed >= pack_tries; }
 char startup_next[32] XYF_DATA = {}; // the base picked in the menu, written with the next pack write, read back
-char switches_view[xyf::open_xy::switches_bytes] XYF_DATA = {}; // desired.mod_switches as text (mods_io.hpp)
 bool switches_known XYF_DATA = false; // the record was read (only this menu writes it: not read again)
 void switches_capture(const json::ConfigRecord* saved) {
+    auto& switches_view = buffers().switches_view;
     if (switches_known) return;
     switches_known = true;
     xg::Out o = {switches_view, switches_view + sizeof(switches_view) - 1, true};
@@ -51,6 +47,7 @@ void switches_capture(const json::ConfigRecord* saved) {
 // The record's pack lists (saved: 0 without a record) into pack_view, unless a change is not written yet: packs=a,b
 // when the record has the list, then deleted= and off= when they name any.
 void pack_capture(const json::ConfigRecord* saved) {
+    auto& pack_view = buffers().pack_view;
     if (pack_dirty) return;
     xg::Out o = {pack_view, pack_view + pack_view_bytes - 1, true};
     const json_t* const lists[3] = {saved ? saved->packs : nullptr, saved ? saved->deleted : nullptr,
@@ -70,6 +67,7 @@ void pack_capture(const json::ConfigRecord* saved) {
 }
 // The value of key (packs, deleted) in pack_view; n its bytes.
 const char* pack_value(const char* key, uint32_t& n) {
+    auto& pack_view = buffers().pack_view;
     const char* v = xg::value(pack_view, xyf_core::text::length(pack_view), key, n);
     return v ? v : "";
 }
@@ -77,7 +75,7 @@ const char* pack_value(const char* key, uint32_t& n) {
 template<class F> void each_name(const char* key, F name) {
     uint32_t n = 0;
     const char* const names = pack_value(key, n);
-    char* const list = pack_marks;
+    char* const list = buffers().pack_marks;
     for (uint32_t i = 0; i != n; ++i) list[i] = names[i];
     list[n] = 0;
     for (uint32_t at = 0; at < n;) {
@@ -98,7 +96,10 @@ const char* pack_off_list() {
     return pack_value("off", n);
 }
 // The packs turned on (n bytes), or null when none was ever saved (the enabled packs stay on).
-const char* pack_on_list(uint32_t& n) { return xg::value(pack_view, xyf_core::text::length(pack_view), "packs", n); }
+const char* pack_on_list(uint32_t& n) {
+    auto& pack_view = buffers().pack_view;
+    return xg::value(pack_view, xyf_core::text::length(pack_view), "packs", n);
+}
 // pack_view rewritten: on and off, name removed from the packs line, then (on) added to it (and on removed from
 // off=); mark, name added to deleted (the packs line kept, so the mark's undo, unmark_only, puts the pack back as
 // it was; the plan skips a marked pack); unmark: name removed from every line (a deleted pack, at the plan's end);
@@ -107,7 +108,8 @@ const char* pack_on_list(uint32_t& n) { return xg::value(pack_view, xyf_core::te
 // names no pack): name removed from the packs line and off=. False: it does not fit.
 enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename, pe_unmark_only, pe_off_found, pe_forget };
 bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
-    char* const next = pack_next;
+    auto& pack_view = buffers().pack_view;
+    char* const next = buffers().pack_next;
     const char key[] = "packs";
     xg::Out o = {next, next + pack_view_bytes - 1, true};
     bool had_marks = false, had_off = false;
@@ -180,7 +182,8 @@ bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
 }
 // pack_view without its line key= (line: "key=", n its bytes; empty: only when that line lists nothing).
 void pack_drop_line(const char* line, uint32_t n, bool empty) {
-    char* const next = pack_next;
+    auto& pack_view = buffers().pack_view;
+    char* const next = buffers().pack_next;
     xg::Out o = {next, next + pack_view_bytes - 1, true};
     const uint32_t length = xyf_core::text::length(pack_view);
     for (uint32_t at = 0; at < length;) {
@@ -196,6 +199,7 @@ void pack_drop_line(const char* line, uint32_t n, bool empty) {
 }
 // the boot plan's end: the packs turned off are ours now (taken over, then off as any pack): off= dropped.
 void pack_clear_off() {
+    auto& pack_view = buffers().pack_view;
     uint32_t n = 0;
     if (xg::value(pack_view, xyf_core::text::length(pack_view), "off", n)) pack_drop_line("off=", 4, false);
 }
