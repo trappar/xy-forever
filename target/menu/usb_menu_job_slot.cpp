@@ -752,6 +752,23 @@ static __attribute__((noinline)) void collect_due() {
                              xyf::blob::index_bytes, true);
     blob_collecting = 1;
 }
+// The first new name in blobs/ after a start makes yaffs read the header of every file there, about 1 s at 2,650 files
+// (storage_server_blobs.ipp load_blobs): read here instead, a slice a pass while the menu sits idle. A goes on where it
+// was, so whatever comes between costs nothing. It only reads.
+static U32 blobs_unread XYF_DATA = 1;
+static __attribute__((noinline)) bool blobs_turn() {
+    if (!blobs_unread || !boot_sweep || blob_collecting || cleanup_ask || job_running() || closing ||
+        uploading() XYF_OR_MTP_BUSY || cleanup_held() || xy_forever::mods_io::setup_or_plan())
+        return false;
+    if (file_client::mount_ready(mounted) != P::s_ok) {
+        blobs_unread = 0;
+        return false;
+    }
+    const file_client::Reply r = file_client::load_blobs();
+    if (r.outcome == file_client::link) mounted = file_client::mounted_stale;
+    if (r.outcome || r.value != 1) blobs_unread = 0;
+    return true;
+}
 void boot_sweep_turn() {
     if (mounted == file_client::mounted_stale) {
         if (boot_sweep == 2) return;
@@ -759,6 +776,7 @@ void boot_sweep_turn() {
         boot_sweep = 2;
         return;
     }
+    if (blobs_turn()) return;
     if (boot_sweep == 2) return cleanup_again();
     if (blob_collecting) return collect_turn();
     if (job_running()) {

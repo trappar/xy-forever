@@ -169,3 +169,52 @@ TEST_CASE("blob table: entries yaffs has not loaded, has not written, or that ar
     CHECK(bt::find(s, y, sha(2).c_str()) == lazy);
     CHECK(!bt::find(s, y, sha(3).c_str()));
 }
+
+TEST_CASE("blob table: the entries not loaded, each once") {
+    Yaffs y(700);
+    std::vector<uint32_t> lazy;
+    for (uint32_t i = 0; i != 650; ++i) {
+        const uint32_t at = y.add(sha(i));
+        if (i % 3) continue;
+        y.put(at, 0x100);
+        if (i % 2) y.put(at + bt::object_kind, bt::kind_hardlink);
+        lazy.push_back(at);
+    }
+    const uint32_t fresh = y.add(sha(1000));
+    y.put(fresh, 0x100);
+    y.put(fresh + bt::object_header, 0);
+    const auto walk = [&](uint32_t stop) { // as A: on from its place in the list until none are left
+        uint32_t at = y.word(folder + bt::folder_list), calls = 0;
+        std::vector<uint32_t> found;
+        while (at && found.size() != stop && ++calls != 2000)
+            if (const uint32_t object = bt::unloaded(at, y, folder)) {
+                y.put(object, 0);
+                found.push_back(object);
+            }
+        CHECK(calls < 2000);
+        return found;
+    };
+    CHECK(walk(100).size() == 100); // stopped by a change: the walk starts over, no file is read twice
+    CHECK(walk(~0u).size() == lazy.size() - 100);
+    CHECK(walk(~0u).empty());
+    y.put(lazy[5], 0x100); // one that can't be read stays so: passed by
+    uint32_t at = y.word(folder + bt::folder_list), found = 0;
+    for (uint32_t i = 0; at && i != 2000; ++i) found += bt::unloaded(at, y, folder) == lazy[5];
+    CHECK(!at);
+    CHECK(found == 1);
+}
+
+TEST_CASE("blob table: looking for one not loaded takes a bounded look, and ends at what is no file of the folder") {
+    Yaffs y(bt::look_most + 10);
+    const uint32_t deep = y.add(sha(0));
+    y.put(deep, 0x100);
+    for (uint32_t i = 1; i != bt::look_most + 5; ++i) y.add(sha(i));
+    uint32_t at = y.word(folder + bt::folder_list);
+    CHECK(!bt::unloaded(at, y, folder));
+    CHECK(at); // more to look at
+    CHECK(bt::unloaded(at, y, folder) == deep);
+    at = y.word(folder + bt::folder_list);
+    y.put(at - bt::object_link + 0x1c, 0); // another folder's now
+    CHECK(!bt::unloaded(at, y, folder));
+    CHECK(!at);
+}

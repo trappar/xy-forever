@@ -87,6 +87,7 @@ struct Shared {
     std::atomic<int32_t> rw_open, unsaved, unclean_mounts, scan_ms;
     std::atomic<int32_t> rw_at_reset; // rw_open as A's last reset found it (the next start may open it again)
     std::atomic<int32_t> object_stats; // stats A answered from a blob's object (its table of blobs)
+    std::atomic<int32_t> blob_loads; // files in blobs/ whose header yaffs read (once a mount each)
     std::atomic<int32_t> rw_mounts; // read-write mounts since the simulator started (window opens)
     // Test hook (control "swap PATH"): the next path or query executor on A finds PATH in the stock
     // path buffer, as if a second request's body had arrived between A's check and the executor.
@@ -299,6 +300,7 @@ void board_forget(int client);
 std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob, realkey, battery
 void psoc_message(uint32_t type, const uint8_t* payload, uint32_t length); // B to the PSoC (host/sim/key_ui.cpp)
 void link_cost(uint32_t bytes); // a link message's transfer time
+void header_cost(); // yaffs reads a file's header from the card
 void board_reset_flight(int which); // processor which stopped: its link messages are gone
 void host_start(); // processor start: this thread is main
 void host_poll(); // at host calls on the main thread (A's control stall)

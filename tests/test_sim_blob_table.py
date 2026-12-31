@@ -10,6 +10,7 @@ import pytest
 import test_simulator as S
 
 QUERY_CLASS, STAT = 0x11907388, 0x22
+LOAD = 0x424C4D52  # file_engine.hpp load_blobs
 ADOPT = 0x014D4205  # managed_blob_link.hpp: version, tag, adopt
 RENAME_FROM, RENAME_TO = 0x52464E52, 0x4F544E52  # file_engine.hpp
 BLOBS, LOG = '/yaffs2/xy-forever/blobs/', '/yaffs2/xy-forever/log/'
@@ -48,6 +49,15 @@ class BlobStats(unittest.TestCase):
     def stat(self, name):
         return self.a_request(QUERY_CLASS, STAT, path=BLOBS + name)
 
+    def load(self):
+        """The names yaffs has not loaded since the mount, loaded (as the idle menu asks: a search stops at one)."""
+        for _ in range(100):
+            more, error = self.a_request(S.PATH_CLASS, 0x21, LOAD, path=BLOBS[:-1])
+            self.assertIn((more, error), ((0, 0), (1, 0)))
+            if not more:
+                return
+        self.fail('it does not end')
+
     def look(self, there, gone=()):
         """A row of stats, each answered as the folder is; how many the table answered."""
         before = self.sim.status()['object_stats']
@@ -73,6 +83,10 @@ class BlobStats(unittest.TestCase):
         self.connect(startup_ready=True)
         self.write_entry()
         full = len(every) - (WORTH - 1)
+        self.load()
+        loads = self.sim.status()['blob_loads']
+        self.load()
+        self.assertEqual(self.sim.status()['blob_loads'], loads)  # each once
         self.assertEqual(self.look(every), full)
         self.assertEqual(self.look(every, ['0' * 64]), len(every))  # the table stays; a missing name asks yaffs
 
@@ -98,12 +112,14 @@ class BlobStats(unittest.TestCase):
         self.assertEqual(self.a_request(S.PARTITION_CLASS, 9), (3, 0))
         self.assertTrue(self.command(S.FILE_WRITE_ITEM))  # the write entry, its window not open yet
         self.assertEqual(self.a_request(S.PARTITION_CLASS, 8), (0, 0))
+        self.load()
         self.assertEqual(self.look(every), full)
         mounts = self.sim.status()['rw_mounts']
         self.sim.set('fail_mount', 2)  # the window opens by an unmount and a mount instead of a change in place
         self.assertEqual(self.a_request(S.PATH_CLASS, 0x29, 0x8301, path=LOG + 'link'), (-1, S.EACCES))
         self.sim.set('fail_mount', 0)
         self.assertGreater(self.sim.status()['rw_mounts'], mounts)
+        self.load()
         self.assertEqual(self.look(every), full)
 
 

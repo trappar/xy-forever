@@ -507,6 +507,16 @@ class FileEngineTest(unittest.TestCase):
         for op in (0x26, 0x27):
             self.assertNotEqual(self.request(PATH, op, word, BUFFER, '/yaffs2/bootloader.dev'), 'run_remove_marker')
 
+    def test_the_word_that_loads_the_stored_files_names_only_their_folder(self):
+        word = 0x424C4D52  # file_engine.hpp load_blobs
+        blobs = '/yaffs2/xy-forever/blobs'
+        self.assertEqual(self.request(PATH, 0x21, word, BUFFER, blobs), 'run_load_blobs')
+        self.assertEqual(self.request(PATH, 0x21, word, BUFFER, blobs, window=0), 'run_load_blobs')
+        self.assertEqual(self.request(PATH, 0x21, word, BUFFER, blobs, session=0), 'refuse_mount')
+        for path in (blobs + '/', blobs + '/a', '/yaffs2/xy-forever', '/fat32/xy-forever/blobs'):
+            self.assertEqual(self.request(PATH, 0x21, word, BUFFER, path), 'refuse_bad_path', path)
+        self.assertEqual(self.request(PATH, 0x21, 0, BUFFER, blobs), 'run_path')
+
     def test_brick_paths_are_refused_in_every_state(self):
         for path, (op, kind) in itertools.product(ROOTS + MARKERS, ((0x25, 'unlink'), (0x27, 'rmdir'))):
             for state in itertools.product((0, 1), repeat=6):

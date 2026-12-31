@@ -24,7 +24,7 @@ std::string status_json() {
         "\"a_bootloader\": %d, \"clock_ms\": %lld, "
         "\"b_sent_ms\": %lld, \"outstanding\": %d, \"a_delayed\": %zu, \"port\": %d, "
         "\"b_queue\": %d, \"b_queued\": %d, \"cut_body\": %d, "
-        "\"b_waits_a\": %d, \"rw_mounts\": %d, \"object_stats\": %d, "
+        "\"b_waits_a\": %d, \"rw_mounts\": %d, \"object_stats\": %d, \"blob_loads\": %d, "
         "\"stage2_opens\": %d, \"stage2_calls\": %d, \"a_silenced\": %d, \"b_clock_reads\": %u, \"needs_repair\": %d, \"led\": %d, \"rw_at_reset\": %d, %s}",
         procs[0].state.c_str(), procs[1].state.c_str(), procs[0].boots, procs[1].boots, power_ons,
         shared->b_listening.load(), shared->storage_ops.load(), shared->cuts.load(), shared->hold_after.load(),
@@ -35,7 +35,7 @@ std::string status_json() {
         shared->in_bootloader[0].load(), (long long)board_ms(), (long long)shared->b_sent_ms.load(),
         outstanding_count(), to_a.size(), shared->port, shared->b_queue.load(), shared->b_queued.load(),
         shared->cut_body.load(), shared->b_waits_a.load(), shared->rw_mounts.load(), shared->object_stats.load(),
-        shared->stage2_opens.load(), shared->stage2_calls.load(), shared->a_silenced.load(),
+        shared->blob_loads.load(), shared->stage2_opens.load(), shared->stage2_calls.load(), shared->a_silenced.load(),
         shared->clock_reads[1].load(), shared->needs_repair.load(), shared->led.load(), shared->rw_at_reset.load(),
         clock);
     return text;

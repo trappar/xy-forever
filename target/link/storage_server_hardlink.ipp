@@ -4,7 +4,7 @@ constexpr U32 yaffs_device_at = 0x08, yaffs_mode_at = 0x34;
 constexpr U32 yaffs_file = 1, yaffs_hardlink = 4;
 #if defined(XYF_SIM)
 // The simulator reserves a separate pool for its fake lookup objects.
-constexpr U32 object_low = 0x8aaa0000u, object_high = 0x8ab00000u;
+constexpr U32 object_low = 0x8aaa0000u, object_high = 0x8b000000u;
 #else
 constexpr U32 object_low = cold_heap::arena_base, object_high = cold_heap::arena_end;
 #endif

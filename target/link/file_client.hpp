@@ -172,6 +172,7 @@ uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uin
 // s_not_found: path's folder has no such name; s_storage: it has (a link to nothing, which stat calls missing).
 uint32_t missing(const char* path, volatile uint32_t& mounted);
 Reply statfs(const char* path, uint8_t* space);                     // space_bytes
+Reply load_blobs(); // file_engine::load_blobs: value 1 more are left, 0 none
 Reply opendir(const char* path);
 Reply readdir(uint32_t folder, uint8_t* entry);                     // entry_bytes
 Reply closedir(uint32_t folder);

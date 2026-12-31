@@ -88,13 +88,14 @@ STORAGE_CALLS = {
     '889fbffc',
     '889fa848',
     '88a0145e',
+    '88a00f26',
     '88a00c90',
     '88a00d00',
 }
-# The two of them that read one object (its stat record, its full name): only from storage_server::a_side's wrappers, for
+# The three of them that read one object (its stat record, its full name, its header): only from storage_server::a_side's wrappers, for
 # a blob A's table found (storage_server_blobs.ipp). CRC gate: the engine's spans (mtp_spans.hpp).
-A_OBJECT_CALLS = {'889fa848', '88a0145e'}
-A_OBJECT_CALLERS = ('11object_name', '11object_stat')
+A_OBJECT_CALLS = {'889fa848', '88a0145e', '88a00f26'}
+A_OBJECT_CALLERS = ('11object_name', '11object_stat', '11object_load')
 # File boot's staging/scratch reservation (outside the retained heap arena).
 FILE_STAGING = (0x8B800000, 0x8C000000)
 # Stock entry points reached from the key UI (all inside KEY_UI spans).

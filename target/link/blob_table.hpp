@@ -59,6 +59,18 @@ template<class Yaffs> void read_on(State& s, Yaffs& y) {
         s.next = y.word(s.next);
     }
 }
+// The next entry from at (a place in the folder's list) that yaffs has not loaded, at then past it: of any kind, as
+// yaffs's own search loads them (most blobs are hard links). 0: none within look_most entries, or none are left (at 0).
+static const uint32_t look_most = 256;
+template<class Yaffs> uint32_t unloaded(uint32_t& at, Yaffs& y, uint32_t folder) {
+    for (uint32_t left = look_most; left; --left) {
+        const uint32_t object = at - object_link;
+        if (at == folder + folder_list || !y.object(object, folder)) return at = 0;
+        at = y.word(at);
+        if ((y.byte(object + object_lazy) & 1u) && int32_t(y.word(object + object_header)) > 0) return object;
+    }
+    return 0;
+}
 #if defined(__bfin__)
 // name's address stays beside its call in the loop, where the builder's straight-line call audit resolves it.
 #define XYF_CALL_IN_LOOP __attribute__((noinline, optimize("no-move-loop-invariants")))

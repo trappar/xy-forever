@@ -69,6 +69,10 @@ static const uint32_t upload_tail = 18;                                   // the
 // The one way to remove the dev-menu marker: an unlink (0x25) of exactly /yaffs2/bootloader.dev with this argument word
 // (the stock unlink reads none). Only B's uninstall sends it, last, over a verified stock OS (docs/SAFETY.md).
 static const uint32_t remove_marker = 0x564d4d52u; // "RMMV" (LE)
+// An access of exactly blob_folder with this argument word: A has yaffs load the names in it that it has not loaded since
+// the mount, for a slice of time (storage_server_blobs.ipp). The value: 1 more are left, 0 none.
+static const uint32_t load_blobs = 0x424c4d52u; // "RMLB" (LE)
+static const char blob_folder[] = "/yaffs2/xy-forever/blobs";
 static const char marker_name[] = "/yaffs2/bootloader.dev";
 enum Operation : uint32_t {
     op_read = 1, // open for reading (flags 0)
@@ -148,7 +152,8 @@ enum Action : uint32_t {
     run_rename_from, // path 0x21 rename_from (A keeps the source; nothing runs)
     run_rename_to, // path 0x21 rename_to (A renames source -> this path: a change)
     run_rename_over, // path 0x21 rename_over (an upload replaces this path, or takes it: a change)
-    run_remove_marker // path 0x25 remove_marker (the uninstall's last change)
+    run_remove_marker, // path 0x25 remove_marker (the uninstall's last change)
+    run_load_blobs // path 0x21 load_blobs (reads only)
 };
 // A page of a folder in one request: B's readdir (sector 0x2f) with list_page set in its word +0x18, where the stock
 // one has 0, so the class, the op and the handle checks stay the stock request's. The word: list_page, list_last (B closes
@@ -168,7 +173,7 @@ struct State {
 // Every request: the raw layer first (whatever the state), then a selected boot partition (every
 // request refused, op 8 and op 9 too), then class and op, then the path policy for path
 // requests, then op 8 / op 9, then session, window, handles. argument = word +8
-// (open flags for 0x29, the handle for handle requests, rename_from / rename_to / rename_over / rename_upload for 0x21).
+// (open flags for 0x29, the handle for handle requests, rename_from / rename_to / rename_over / rename_upload / load_blobs for 0x21).
 // source: the armed rename source (op_rename with this path as its target; rename_upload: its own), else 0. Not exposed (refuse_op): truncate 0x36,
 // set times 0x35, fsync 0x34 / 0x28.
 Action decide_request(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t path_pointer, const char* path,

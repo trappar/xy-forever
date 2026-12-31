@@ -129,12 +129,13 @@ __attribute__((noinline)) int rename_object(const char* from, const char* to) {
     return stock<0x889fa834u, int>(from, to);
 }
 // A blob found by its object (storage_server_blobs.ipp; xyf_build.py A_OBJECT_CALLS): its full name (88a0145e, which
-// reads the header's page) and its stat record (889fa848, what a stat by path ends in). Both only read; the engine's
-// spans cover them.
+// reads the header's page), its stat record (889fa848, what a stat by path ends in) and its header loaded (88a00f26, what
+// both and a search for a name start with; a loaded object: nothing). All only read; the engine's spans cover them.
 __attribute__((noinline)) void object_name(U32 object, char* text) {
     stock<0x88a0145eu, int>(object, text, blob_table::name_room);
 }
 __attribute__((noinline)) int object_stat(U32 object, U32* record) { return stock<0x889fa848u, int>(object, record); }
+__attribute__((noinline)) void object_load(U32 object) { stock<0x88a00f26u, void>(object); }
 // the bootloader's eMMC sector calls (xyf_build.py A_FAT_CALLS: one sector 88a08558 / 88a08566, a run
 // 88a08574 / 88a08582; (sector, buffer[, count]), 0 done), on the user area, only for a run inside the /fat32 region
 // (native/fat_region.hpp) of at most 128 sectors (the driver's limit). The FAT layer's one way to the eMMC
@@ -482,6 +483,7 @@ void close_between(cold_storage::Stock121ReadOnlySession& storage) {
 }
 
 void drop_blobs(); // storage_server_blobs.ipp
+bool load_blobs();
 #include "storage_server_marker.ipp" // the marker checks, rename_now
 #include "storage_server_hardlink.ipp" // managed content links (content switch only)
 

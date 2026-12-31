@@ -38,7 +38,7 @@ std::string parent_of(const std::string& where) {
 // blobs/ and its files are kept as yaffs keeps them, for A's table of blobs: from A's first lookup of the folder until the
 // next mount one record each, in the folder's list (+0x68, each entry at its object's +0x20: next, back), a new
 // file's first. A deleted file's record is the next one used. Each mount puts them elsewhere.
-const uint32_t blobs_base = 0x8aaf0000u, blobs_end = 0x8ab00000u, blob_object_bytes = 0x70u;
+const uint32_t blobs_base = 0x8ac40000u, blobs_end = 0x8b000000u, blob_object_bytes = 0x70u; // (unused memory)
 struct BlobObjects {
     uint32_t folder = 0, used = 0, mounts = 0;
     timespec read = {0, 0}; // the host folder's change time as it was last read
@@ -69,11 +69,13 @@ void drop_blob_object(std::map<std::string, uint32_t>::iterator file) {
     if (at >= blobs_base) blob_objects.free.push_back(at); // else a record of object_paths (rename_found)
     blob_objects.files.erase(file);
 }
-void add_blob_object(const std::string& name, const std::string& where, uint32_t at = 0) {
+// lazy: yaffs has not loaded it since the mount (its +0x01, bit 0).
+void add_blob_object(const std::string& name, const std::string& where, uint32_t at = 0, bool lazy = false) {
     if (!at) at = new_blob_object();
     blob_objects.files[name] = at;
     const uint32_t folder = blob_objects.folder, head = folder + 0x68, next = r32(head);
     memset(host(at), 0, blob_object_bytes);
+    w32(at, lazy ? 0x100u : 0u);
     w32(at + 4, blob_sum(name));
     w32(at + 8, yaffs_device);
     w32(at + 0x1c, folder);
@@ -82,7 +84,10 @@ void add_blob_object(const std::string& name, const std::string& where, uint32_t
     w32(next + 4, at + 0x20);
     w32(head, at + 0x20);
     w32(at + 0x28, 1);
-    w32(at + 0x64, hardlink_of(where).empty() ? object_type(where) : 4u);
+    // After a mount a file with several names may be a link here, the file itself kept under another one.
+    struct stat st;
+    const bool other = lazy && !lstat(where.c_str(), &st) && S_ISREG(st.st_mode) && st.st_nlink > 1;
+    w32(at + 0x64, hardlink_of(where).empty() && !other ? object_type(where) : 4u);
 }
 timespec blobs_time() { // the host folder's last change
     struct stat st;
@@ -128,10 +133,27 @@ void blobs_read() {
         if (!now.count(at->first)) drop_blob_object(at);
     }
     for (const auto& file : now)
-        if (!blob_objects.files.count(file.first)) add_blob_object(file.first, blobs_path() + "/" + file.first);
+        if (!blob_objects.files.count(file.first))
+            add_blob_object(file.first, blobs_path() + "/" + file.first, 0, true);
+}
+void load_blob(uint32_t at) { // 88a00f26: its header read, once a mount
+    if (!(r32(at) & 0x100u)) return;
+    w32(at, 0);
+    ++shared->blob_loads;
+    header_cost();
+}
+// yaffs's search for a name (88a0175a): along the folder's list, each entry loaded, to the one that has it.
+void search_blobs(const std::string& where) {
+    if (!blob_objects.folder || parent_of(where) != blobs_path()) return;
+    const auto file = blob_objects.files.find(where.substr(where.rfind('/') + 1));
+    const uint32_t head = blob_objects.folder + 0x68, wanted = file == blob_objects.files.end() ? 0 : file->second;
+    for (uint32_t at = r32(head); at != head; at = r32(at)) {
+        load_blob(at - 0x20);
+        if (at - 0x20 == wanted) return;
+    }
 }
 void blobs_mounted() { // a mount or an unmount: every object is gone
-    if (blob_objects.folder) memset(host(blobs_base), 0xa5, blobs_end - blobs_base);
+    if (blob_objects.folder) memset(host(blobs_base), 0xa5, (7 + blob_objects.used) * blob_object_bytes);
     const uint32_t mounts = blob_objects.mounts + 1;
     blob_objects = BlobObjects();
     blob_objects.mounts = mounts;
@@ -185,6 +207,7 @@ uint32_t object_at(const std::string& where) {
     if (where == blobs_path() && type == 3) return blobs_folder();
     if (parent_of(where) == blobs_path() && type) {
         blobs_folder();
+        search_blobs(where);
         const auto blob = blob_objects.files.find(where.substr(where.rfind('/') + 1));
         if (blob != blob_objects.files.end()) {
             w32(blob->second + 0x34, st.st_mode);

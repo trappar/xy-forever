@@ -30,7 +30,8 @@
 //  - A step goes no further than the next known event (a processor's bounded wait's end too); it is 1 ms after
 //    any activity and doubles while nothing happens, up to max_step (max_rest_step with B at rest; the device's
 //    own timers are not known events, but for a held key's next repeat: they fire within that).
-//  - It also moves by a link message's transfer time (link_ns + link_byte_ns per byte) and, while a
+//  - It also moves by a link message's transfer time (link_ns + link_byte_ns per byte), a file's header read in
+//    blobs/ (header_ns) and, while a
 //    processor is busy (just after activity), by read_ns per clock read, so work takes device time.
 // A processor that is busy (computing, or waiting for the other) stops the clock: its slowness on a busy
 // host never reaches the device's time-outs, and a test's outcome does not depend on host load.
@@ -54,6 +55,7 @@ const uint32_t idle_reads = 32; // clock reads with nothing done between them: a
 // it, and this is most of what a step costs).
 const uint32_t step_reads = 8;
 const uint64_t read_ns = 1000, link_ns = 20000, link_byte_ns = 200; // ~5 MB/s link (docs/hardware/devices.md)
+const uint64_t header_ns = 370000; // a file's header (2,651 took 0.96 to 1.04 s, 2026-12-31)
 const uint64_t min_step = 1000000, quiet_limit = 60000000000ull; // 60 s of device time with nothing done: hung
 // A step's most: B's own timers fire at most that late. Waiting away from rest (B's own time-outs, polled) 10 ms;
 // at rest (its menu's timers: a retry, a mark's end) 100 ms, so a long advance takes few steps.
@@ -364,6 +366,7 @@ Turn clock_turn() {
     return Turn::stepped;
 }
 }
+void header_cost() { shared->clock_ns += header_ns; }
 void link_cost(uint32_t bytes) { shared->clock_ns += link_ns + link_byte_ns * bytes; }
 void board_reset_flight(int which) {
     uint32_t owner = uint32_t(which) + 1u;

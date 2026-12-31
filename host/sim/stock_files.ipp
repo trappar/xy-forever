@@ -165,6 +165,7 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
     if (path && strstr(path, "/xy-forever/stage2/")) ++shared->stage2_opens;          // test count
     if (!mounted()) return fail(19);
     if (!to_host(path, where)) return fail(2);
+    search_blobs(where);
     int error = 0;
     if ((write || create || truncate) && !media(error)) return fail(error);
     if ((create || truncate) && write_fault(0, error, false)) return fail(error);
@@ -330,6 +331,7 @@ int path_op(uint32_t op, const char* path) {          // mkdir 0x26, unlink 0x25
     std::string where;
     if (!mounted()) return fail(19);
     if (!to_host(path, where)) return fail(2);
+    search_blobs(where);
     if (op == 0x21) {
         struct stat st;
         return stat(where.c_str(), &st) ? fail(errno) : 0;
@@ -372,6 +374,8 @@ int rename_object(const char* from, const char* to) {
     std::string a, b;
     if (!mounted()) return failed(19);
     if (!to_host(from, a) || !to_host(to, b)) return failed(2);
+    search_blobs(a);
+    search_blobs(b); // is the name free?
     struct stat st;
     if (stat(a.c_str(), &st)) return failed(2);
     int error = 0;
@@ -415,6 +419,7 @@ int stat_record(const char* path, uint32_t* out) {
     // A's protection guard uses stat(dir/..) to follow resolved directory ancestors, as stock YAFFS does.
     // Only this local stat adapter admits those internal lookups; request executors retain strict paths.
     if (!to_host(path, where, true)) return fail(2);
+    search_blobs(where);
     struct stat st;
     if (stat(where.c_str(), &st)) return fail(errno);
     const uint32_t record[9] = {

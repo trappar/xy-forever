@@ -78,7 +78,8 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     if (writing ||
         (action != file_engine::run_open && action != file_engine::run_query && action != file_engine::run_read &&
          action != file_engine::run_file && action != file_engine::run_opendir && action != file_engine::run_readdir &&
-         action != file_engine::run_closedir && !(action == file_engine::run_path && op == 0x21u)))
+         action != file_engine::run_closedir && action != file_engine::run_load_blobs &&
+         !(action == file_engine::run_path && op == 0x21u)))
         drop_blobs();
     switch (action) {
     case file_engine::run_mount: {
@@ -123,6 +124,11 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         if (marker && !stat_into(marker_path, marker_record[1])) restore_marker(op);
         break;
     }
+    case file_engine::run_load_blobs:
+        session.reply(request, load_blobs() ? 1 : 0, 0);
+        ++r.executed;
+        note(op, action, 0);
+        return;
     case file_engine::run_remove_marker: stock<0x889f6feau, void>(request); break; // (never put back)
     case file_engine::run_rename_from: { // keep the source
         const bool ok = writable && write_root(path_copy);

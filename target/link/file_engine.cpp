@@ -223,6 +223,9 @@ Action decide_request(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t 
             if (argument != rename_to && !upload_size(source, size)) return refuse_tmp_path;
             run = argument == rename_to ? run_rename_to : run_rename_over;
             operation = op_rename;
+        } else if (op == 0x21 && argument == load_blobs) {
+            run = run_load_blobs;
+            operation = op_stat;
         } else if (op == 0x21) {
             run = run_path;
             operation = op_stat;
@@ -266,6 +269,7 @@ Action decide_request(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t 
                               decide_engine(op_rename, run != run_rename_from ? source : path, path);
         if (v != allow) return refusal(v);
         if (run == run_remove_marker && !exactly(path, marker_name)) return refuse_protected_path;
+        if (run == run_load_blobs && !exactly(path, blob_folder)) return refuse_bad_path;
         change = operation == op_write || operation == op_mkdir || operation == op_unlink || operation == op_rmdir ||
                  run == run_rename_to || run == run_rename_over || run == run_remove_marker;
     }

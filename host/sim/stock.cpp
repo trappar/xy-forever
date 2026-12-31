@@ -178,6 +178,7 @@ void irq_unregister(uint32_t id) {
 }
 
 void blob_changed(const std::string& where); // stock_find.ipp
+void search_blobs(const std::string& where);
 #include "stock_files.ipp"
 #include "stock_find.ipp"                              // A's final-link guard: the yaffs lookup
 #include "stock_fat.ipp"                               // /fat32's provider and eMMC
@@ -559,6 +560,11 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x88a0145eu: // an object's name
         if (role) crash("B called the yaffs name reader (A's only)");
         object_name(u(0), static_cast<char*>(p(1)), u(2));
+        return 0;
+    case 0x88a00f26u: // an object's header loaded
+        if (role) crash("B called the yaffs object loader (A's only)");
+        blob_name(u(0));
+        load_blob(u(0));
         return 0;
     case 0x889fa848u: // an object's stat record
         if (role) crash("B called the yaffs object stat (A's only)");

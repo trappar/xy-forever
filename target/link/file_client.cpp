@@ -327,6 +327,9 @@ Reply open(const char* path, uint32_t flags) {
 Reply mkdir(const char* path) { return path_request(path, file_engine::op_mkdir, 0x26, 0); }
 Reply unlink(const char* path) { return path_request(path, file_engine::op_unlink, 0x25, 0); }
 Reply rmdir(const char* path) { return path_request(path, file_engine::op_rmdir, 0x27, 0); }
+Reply load_blobs() {
+    return path_request(file_engine::blob_folder, file_engine::op_stat, 0x21, file_engine::load_blobs);
+}
 Reply opendir(const char* path) { return path_request(path, file_engine::op_list, 0x2e, 0); }
 Reply stat(const char* path, uint8_t* record) { return query(path, 0x22, record, record_bytes); }
 // A failed request's status. Past its bound (link) it stays out: A may still answer it (an open: a handle B never
