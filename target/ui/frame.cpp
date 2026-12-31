@@ -406,28 +406,39 @@ void band(uint16_t* fb, const Band& b) {
     const int top = band_top(b), y = (top + 191) >> 1, line = b.about ? 184 : 185;
     const Color bg = b.white ? white : tone::band;
     round(fb, 2, top, 476, 191 - top, bg);
-    const char number[2] = {char('0' + b.number), 0};
-    int x = 38;
-    if (b.control == control_turn) {
+    // The controls as the OP-XY's guide draws them, about x = 18: a knob with a ring in its middle, an arrow that follows
+    // its edge (turn) or a triangle above it (push); a key, a circle in it with the button's number or PLAY's sign.
+    if (b.control <= control_push) {
+        const int cy = (y + 2) * 16;
         const Color c = knob_grey[b.number - 1];
-        circle(fb, 25 * 16, y * 16, 9 * 16, c);
-        font::middle(fb, 25, y + 5, number, font::small, tone::fg, c);
-        shape(fb, shape_back, 7, y - 6, tone::ink);
-        shape(fb, shape_on, 36, y - 6, tone::ink);
-        x = 52;
-    } else if (b.control == control_push) {
-        const Color c = knob_grey[b.number - 1];
-        circle(fb, 18 * 16, (y + 3) * 16, 8 * 16, c);
-        font::middle(fb, 18, y + 8, number, font::small, tone::fg, c);
-        for (int i = 0; i != 4; ++i) fill(fb, 14 + i, y - 11 + i, 8 - 2 * i, 1, tone::ink);
-    } else if (b.control == control_button) {
-        circle(fb, 18 * 16, y * 16, 152, tone::ink);
-        circle(fb, 18 * 16, y * 16, 8 * 16, bg);
-        font::middle(fb, 18, y + 5, number, font::small, tone::ink, bg);
+        if (b.control == control_turn) {
+            circle(fb, 18 * 16, cy, 188, tone::ink);
+            circle(fb, 18 * 16, cy, 164, bg);
+            fill(fb, 6, y - 4, 24, 195 - y, bg);
+            for (int i = 0; i != 3; ++i) { // the arrow's heads, down from its ends
+                fill(fb, 6 + i, y - 6 + i, 5 - 2 * i, 1, tone::ink);
+                fill(fb, 25 + i, y - 6 + i, 5 - 2 * i, 1, tone::ink);
+            }
+        } else
+            for (int i = 0; i != 4; ++i) fill(fb, 14 + i, y - 11 + i, 8 - 2 * i, 1, tone::ink);
+        circle(fb, 18 * 16, cy, 8 * 16, c);
+        circle(fb, 18 * 16, cy, 64, tone::fg);
+        circle(fb, 18 * 16, cy, 46, c);
     } else {
-        circle(fb, 18 * 16, y * 16, 10 * 16, tone::ink);
-        play_sign(fb, 18, y, tone::fg);
+        const bool play = b.control == control_play; // PLAY's sign has an odd number of rows: the key with it
+        const int cy = y * 16 + (play ? 8 : 0);
+        round(fb, 8, y - 10, 20, play ? 21 : 20, tone::ink, 3);
+        round(fb, 9, y - 9, 18, play ? 19 : 18, bg, 2);
+        circle(fb, 18 * 16, cy, 120, tone::ink);
+        circle(fb, 18 * 16, cy, 104, bg);
+        if (play) play_sign(fb, 18, y, tone::ink);
+        else {
+            const char number[2] = {char('0' + b.number), 0};
+            // the 1 and the 4 a column left: their ink is heavy on the right
+            font::middle(fb, 18 - (b.number != 2), y + 4, number, font::tiny, tone::ink, bg);
+        }
     }
+    const int x = 38;
     char count[12];
     char* const at = number_text(count, b.step);
     *at = '/';
@@ -449,15 +460,13 @@ Color covered(Color now, bool light) {
     const uint32_t a = (now >> 5 & 63u) * 273u >> 6; // the text's coverage, of 256
     return blend_at(black, tone::red, a > 256u ? 0u : 256u - a);
 }
-// The bar over columns left + h.full (h.part of 16) to left + w / 16, rows top on; where the light band's PLAY sign is, it
-// stays as it is.
+// The bar over columns left + h.full (h.part of 16) to left + w / 16, rows top on.
 gfx::Span advance(uint16_t* fb, int left, int columns, int top, int rows, uint32_t w, bool light, Hold& h) {
     const uint32_t full = w >> 4, part = w & 15u;
     const gfx::Span span = {left + int(h.full), left + int(full), {0, 0}};
     for (uint32_t x = h.full; x <= full && x != uint32_t(columns); ++x) { // the last column as far as it is
         uint16_t* const column = fb + (width - 1 - left - int(x)) * column_stride + top;
         for (int y = 0; y != rows; ++y) {
-            if (light && x >= 13 && x < 21 && y >= 8 && y < 17) continue;
             if (h.part && x == h.full) column[y] = h.under[y];
             const Color now = column[y], over = covered(now, light);
             if (x == full) h.under[y] = now;

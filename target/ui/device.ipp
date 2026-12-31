@@ -30,17 +30,18 @@ void op_xy(uint16_t* fb, int x, int y, Lit lit) {
         for (int i = 0; i != 2; ++i) {
             const int cx = x + ((device_knobs[i][0] + 8) >> 4), cy = y + ((device_knobs[i][1] + 8) >> 4);
             const char number[2] = {char('1' + i), 0};
-            disc(fb, cx, cy, 11 * 16, on);
-            disc(fb, cx, cy, 152, knob_grey[i]);
-            font::middle(fb, cx, cy + 5, number, font::small, tone::fg, knob_grey[i]);
+            circle(fb, cx * 16, cy * 16 + 8, 11 * 16, on);
+            circle(fb, cx * 16, cy * 16 + 8, 152, knob_grey[i]);
+            // the 1 a column left: its ink is heavy on the right
+            font::middle(fb, cx - !i, cy + 6, number, font::small, tone::fg, knob_grey[i]);
         }
         for (int i = 1; i != 5; ++i) circle(fb, x * 16 + device_keys[i][0], y * 16 + device_keys[i][1], 88, on);
         return;
     }
     const int px = x + ((device_keys[0][0] + 8) >> 4), py = y + ((device_keys[0][1] + 8) >> 4),
               sx = x + device_switch[0], sy = y + device_switch[1];
-    disc(fb, px, py, 11 * 16, black);
-    disc(fb, px, py, 10 * 16, on);
+    circle(fb, px * 16, py * 16 + 8, 11 * 16, black); // (the sign's rows are py - 4 to py + 4)
+    circle(fb, px * 16, py * 16 + 8, 10 * 16, on);
     play_sign(fb, px, py, black);
     fill(fb, px - 46, py, 33, 1, on);
     font::right(fb, px - 50, py + 4, "hold PLAY", font::small, tone::fg);

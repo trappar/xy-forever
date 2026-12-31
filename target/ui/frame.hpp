@@ -65,9 +65,7 @@ enum Shape : uint32_t {
     shape_x,      // the next boot deletes it
     shape_check,
     shape_arrow,
-    shape_chevron,
-    shape_back, // 7 x 12: the arrows beside a knob to turn (band)
-    shape_on
+    shape_chevron
 };
 void shape(uint16_t* fb, Shape s, int x, int y, gfx::Color c);
 // The top bar of a page, on a black screen: its title, one fact at the right (detail, 0: none; bad: in red), the marks.
