@@ -189,11 +189,13 @@ void place(const char* path) {
 
 // A partition-class request built and submitted (done), or why not.
 volatile U32 mounts_sent XYF_DATA = 0;   // mount_epoch
+volatile U32 sealed_open XYF_DATA = 0;   // blob_open
 Reply partition_out(Stock121PeerSession*& session, U32 op, U32 a0, U32 a1, U32 a2) {
     Reply why;
     U32* request = claim(session, why, op);
     if (!request) return why;
     if (op == 8 || op == 9) mounts_sent = mounts_sent + 1;              // A's handles for B may change (mount_epoch)
+    if (op == 9) sealed_open = 0;
     stock<0x889f87d4u, void>(request, op, a0, a1, a2);                  // partition class
     return submit(*session, op);
 }
@@ -457,13 +459,16 @@ Reply close_blob() {
     namespace ml = managed_blob_link;
     const Reply r =
         path_request("/yaffs2", file_engine::op_stat, 0x21, ml::version << 24 | ml::tag | ml::close, 0, 0, change_ms);
+    if (!r.outcome) sealed_open = 0;
     return r;
 }
+bool blob_open() { return sealed_open != 0; }
 Reply create_blob(const char* path) {
     namespace ml = managed_blob_link;
     if (!ml::scratch_path(path)) return outcome(refused);
     const Reply r =
         path_request(path, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::create, 0, 0, change_ms);
+    if (!r.outcome && r.value == xyf::usbp::s_ok) sealed_open = 1;
     return r;
 }
 Reply put_blob(const uint8_t* data, uint32_t count) { return write(int(managed_blob_link::put_handle), data, count); }

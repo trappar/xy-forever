@@ -42,8 +42,9 @@ namespace xy_forever { namespace usb_menu {
 // During a job only while a boot plan runs (its lines are the ones a cut must keep): at each step's first pass
 // with a window open, then every plan_ms (in steps over passes, see menu_log_steps), riding the
 // write window the plan's job already holds (writes_due; nothing left out between its passes): no window of its own,
-// no close, no command item but the write entry (a_serving's would end the job's window). Never during a pack import:
-// A keeps its managed-blob state between the import's requests, and the import answers every other request busy;
+// no close, no command item but the write entry (a_serving's would end the job's window). Never while a job writes a
+// stored file (file_client::blob_open: A refuses the log's requests; a later pass has it closed), nor during a pack
+// import: A keeps its managed-blob state between the import's requests, and the import answers every other request busy;
 // its step's line is kept by the next step's write. Other jobs add no flash
 // writes; their lines become durable after them. A write's .part and rename follow the config job's cut rules: a cut
 // leaves the old file, or only the .part, which load() takes.
@@ -301,7 +302,7 @@ static void menu_log_files() {
     if (plan_steps_now && writes_due && job_running()) { // a plan's job holds its window (see above)
         if (!pack_import_active && mlog().loaded && mlog().durable != mlg::end(mlog()) && !closing &&
             mounted != file_client::mounted_stale && menu_link::usb_idle() && !uploading() XYF_AND_NOT_MTP_BUSY &&
-            !file_client::left_out() &&
+            !file_client::left_out() && !file_client::blob_open() &&
             t - menu_log_flush_ms >= (menu_log_failed                     ? menu_log_retry_ms :
                                       plan_step_now != menu_log_plan_step ? 0u :
                                                                             menu_log_plan_ms)) {

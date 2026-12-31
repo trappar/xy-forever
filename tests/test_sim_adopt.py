@@ -351,13 +351,14 @@ class Onboarding(AdoptBase):
     @pytest.mark.gate  # a whole first start
     def test_slow_answers_do_not_end_the_recovery_copy(self):
         """The card can take a second for one request: the next part of a file, read ahead, is then still on its way
-        when the part before it is to be written."""
+        when the part before it is to be written. The menu log's write waits until no copy is open."""
         copying = self.copying()
         self.sim.set('a_slow_ms', 700)
         self.sim.until(lambda: not copying(), 'the copy done')
         self.sim.set('a_slow_ms', 0)
         self.set_up()
         self.assertEqual((self.root / 'xy-forever/recovery/content.sha256').read_bytes(), official_list())
+        self.assertNotIn('log: menu.txt not written, status | 7', self.menu_log())
 
     @pytest.mark.gate  # a whole first start
     def test_a_recovery_copy_that_storage_ends_leaves_the_setup_going(self):
