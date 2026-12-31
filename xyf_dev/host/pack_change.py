@@ -181,12 +181,11 @@ def saved(dev):
 
 
 def save_request(f, on, deleted, off=None):
-    """config.set version 2 for config.get version 2's fields f (its flags, selection and base sent back as reported)
-    with the pack inputs on and deleted, and off (None: f's, kept)."""
+    """config.set version 2 for config.get version 2's fields f (its flags and base sent back as reported; the
+    mods that wait stay without being named) with the pack inputs on and deleted, and off (None: f's, kept)."""
     off = f.get('off', ()) if off is None else off
     body = struct.pack('<II', 2, f['flags']) + b''.join(
-        text.encode('ascii') + b'\0'
-        for text in (f['base'], ','.join(f['mods']), config_records.pack_text(on, deleted, off))
+        text.encode('ascii') + b'\0' for text in (f['base'], '', config_records.pack_text(on, deleted, off))
     )
     return body + hashlib.sha256(body).digest()
 
