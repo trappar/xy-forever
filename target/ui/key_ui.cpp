@@ -25,6 +25,7 @@
 #include "ui/crash_screen.hpp"      // the crash screen's lines (key_ui_crash.ipp)
 #include "ui/saver.hpp"         // the screen saver
 #include "ui/motion.hpp"        // the pace of a moving screen
+#include "ui/tutorial.hpp"
 #include "ui/screen.hpp"        // which screen a frame shows
 #include "records/state_write.hpp" // id_hash
 // B's exception vector while the menu has the screen (key_ui_crash.ipp, asm).

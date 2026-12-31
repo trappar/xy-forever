@@ -33,6 +33,8 @@ xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
     if (ui::moves())
         span = ui::light(fb, checking_for ? checking_for : xyf::clock::ms()); // (the heartbeat from its start)
     else if (kind == xyf::screen::menu && app.hold) span = xyf::menu::draw_hold(fb, app, d.hold);
+    else if (kind == xyf::screen::tutorial && lesson.holds)
+        span = xyf::tutorial::draw_play(fb, lesson, ms_since(result.start_cycles), d.hold);
     const uint32_t hollow = xy_forever::usb_menu::host_marks() & 12u;
     if (hollow != d.hollow) {
         const xyf::gfx::Span marks = ui::host_marks(fb, (hollow & 4u) != 0, (hollow & 8u) != 0);
@@ -108,6 +110,12 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
         const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false,
                               false,          0,     0, false, false}; // no marks
         return xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, progress_way, d.mods);
+    } else if (kind == xs::tutorial) {
+        const xyf::gfx::Span span = xyf::tutorial::draw(fb, lesson, chrome, ms_since(result.start_cycles), d.mods);
+        if (lesson.page == xyf::tutorial::making) {
+            d.page = 0; // (its own record, d.mods)
+            return span;
+        }
     } else {
         const char* status = ui_status;
         if (!status || !*status || (status[0] == ' ' && !status[1])) status = xy_forever::xyf_boot::status();

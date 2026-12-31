@@ -51,6 +51,20 @@ volatile uint32_t last_key_ms XYF_DATA = 0;
 // the action it returns.
 xyf::menu::State app XYF_DATA = {};
 volatile uint32_t app_action XYF_DATA = 0;
+// The tutorial over the menu's pages (tutorial.hpp). While it shows, app gets no key: whatever is pressed ends in lesson.
+static_assert(sizeof(xyf::tutorial::Practice) <= XYF_TUTORIAL_END - XYF_TUTORIAL_BEGIN, "the practice tables' room");
+xyf::tutorial::State lesson XYF_DATA = {};
+bool lesson_shown() { return xyf::tutorial::shown(lesson); }
+bool lesson_moves() { return xyf::tutorial::moves(lesson); }
+void lesson_log() { XYF_SIM_LOG("tutorial: page %u step %u", lesson.page, lesson.step + 1); }
+void lesson_start(bool offered) {
+    lesson.practice = XYF_PTR(xyf::tutorial::Practice*, XYF_TUTORIAL_BEGIN);
+    if (offered) xyf::tutorial::show_offer(lesson);
+    else xyf::tutorial::begin(lesson);
+    app.screen = xyf::menu::Screen::main; // what shows once it is over
+    dirty = 1;
+    lesson_log();
+}
 uint32_t boot_waits XYF_DATA = 0; // a boot's action waiting for a save to be written
 // m4 starts the firmware the menu last showed when it is pressed, or nothing: the startup firmware the last frame of Home,
 // Firmware or Review showed, and the one it was at the last m4 (id hashes, 0 none). action_step compares, right before the start.
@@ -116,6 +130,7 @@ xyf::screen::Facts screen_facts() {
     f.checking = measured == 2;
     f.converging = xy_forever::mods_io::converging();
     f.progress = xy_forever::mods_io::progress_shown();
+    f.tutorial = lesson_shown();
     return f;
 }
 // the storage check's screen (screen 5): how long it has shown (ms, from 1; 0: not shown)
@@ -153,6 +168,7 @@ void dispatch(uint32_t key, uint32_t pressed);
 volatile uint32_t key_injected XYF_DATA = 0;
 // m2's hold on the Uninstall page ends with nothing done: something else has the keys, so its release would be missed.
 void end_hold() {
+    if (xyf::tutorial::end_hold(lesson)) dirty = 1;
     if (!app.hold) return;
     app.hold = false;
     dirty = 1;
@@ -223,6 +239,13 @@ void dispatch(uint32_t key, uint32_t pressed) {
         if (effect != xyf::mods::effect_none) {
             XYF_SIM_ONLY(log_progress());
             dirty = 1;
+        }
+        return;
+    }
+    if (lesson_shown()) { // practice: nothing past here sees the key
+        if (xyf::tutorial::key(lesson, key, pressed != 0, ms_since(result.start_cycles))) {
+            dirty = 1;
+            lesson_log();
         }
         return;
     }

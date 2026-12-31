@@ -78,6 +78,7 @@ struct {
     bool on;
 } saver;
 bool uninstall_runs() { return uninstalling; }
+bool lesson_moves() { return false; }
 void owe_picture() { owed = true; }
 enum Picture { moves, changed, must };
 

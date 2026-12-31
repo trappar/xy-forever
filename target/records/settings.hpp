@@ -109,7 +109,7 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // or at once when the page is left (usb_menu settings_view: the config job, so settings.json always holds a whole
 // record). A power cut before that loses only that change.
 // settings.set (usb_menu_settings.cpp) takes the same path as a knob (usb_menu settings_set).
-// The page's rows: the settings (their value: setting_value in menu State), then the pages About and Uninstall.
+// The page's rows: the settings (their value: setting_value in menu State), then the tutorial and the pages About and Uninstall.
 enum Row : uint32_t {
     row_power_on = 0,
     row_usb,
@@ -117,12 +117,14 @@ enum Row : uint32_t {
     row_saver,
     row_workspaces,
     rows,
-    row_about = rows,
+    row_tutorial = rows,
+    row_about,
     row_uninstall,
     page_rows
 };
-static const char* const row_names[page_rows] = {"menu at power-on", "USB mode", "ask before control", "screen saver",
-                                                 "workspaces",       "about",    "uninstall"};
+static const char* const row_names[page_rows] = {
+    "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
+    "tutorial",         "about",    "uninstall"};
 // A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and the line
 // on what each does.
 static const char* const power_on_options[] = {"play held", "always"};

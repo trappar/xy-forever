@@ -18,11 +18,13 @@
 #include "ui/knob_input.hpp"
 #include "ui/saver.hpp"
 #include "ui/motion.hpp"
+#include "ui/tutorial.hpp"
 #include "ui/screen.hpp"
 #include "ui/pages.hpp"
 #include "menu/usb_menu.hpp"
 #include "boot/boot.hpp"
 #include "boot/mods_io.hpp"
+#include "boot/cold_layout.hpp"
 #include "boot/converge.hpp" // doubt_catalog, named in the power-on line
 #include "platform/clock.hpp"
 #include "records/state_write.hpp" // id_hash
@@ -377,12 +379,13 @@ uint64_t due_cycles(uint32_t ms) {
     return units <= since ? now : ((now >> 10) + (units - since)) << 10;
 }
 // The end of a pass (key_ui_menu.ipp): its state logged, then B waits for USB data or its next timer (a held key's next
-// repeat, home's passing line, the m2 hold's end): the clock's steps stop there (host/sim/clock.cpp).
+// repeat, home's passing line, the m2 hold's end, the tutorial's next page): the clock's steps stop there (host/sim/clock.cpp).
 void pass_pause(bool) {
     log_menu();
     uint32_t due = held.key != xyf::key_repeat::none ? held.due_ms : 0;
     if (const uint32_t passing = xyf::menu::passing_due(app)) due = due && due < passing ? due : passing;
     if (const uint32_t hold = xyf::menu::hold_due(app)) due = due && due < hold ? due : hold;
+    if (const uint32_t next = xyf::tutorial::due(lesson)) due = due && due < next ? due : next;
     xyf_sim::cdc_wait(1, due ? due_cycles(due) : 0);
 }
 

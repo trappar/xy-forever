@@ -201,7 +201,7 @@ Action browse(const State& s, uint32_t& at, uint32_t count, uint32_t k) {
 }
 
 // Settings: knob 1 the row, knob 2 its value (clamped); m3 or either knob's push the next value (wrapping), or opens
-// About or Uninstall.
+// About or Uninstall, or starts the tutorial.
 Action settings_key(State& s, uint32_t k) {
     uint32_t& at = s.settings_selected;
     const uint32_t knob = turned(k);
@@ -209,6 +209,7 @@ Action settings_key(State& s, uint32_t k) {
     if (knob ? knob != 2 : (k != m3 || s.shift_held) && k != key_knob1 && k != key_knob1 + 1) return Action::none;
     if (at >= settings::rows) {
         if (knob) return Action::none;
+        if (at == settings::row_tutorial) return Action::tutorial;
         s.screen = at == settings::row_about ? Screen::about : Screen::uninstall;
         return Action::redraw;
     }

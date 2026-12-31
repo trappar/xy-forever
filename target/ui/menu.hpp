@@ -57,7 +57,8 @@ enum class Action : uint32_t {
     mark_base, // m2 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
     apply_stay, // SHIFT + m4 while m4 would change something first (applies): apply's plan, then the menu
     boot_once, // m4 on a firmware that isn't the startup one (State::once): apply's plan, then that firmware, one time
-    boot_applied // the caller's own: a boot once whose plan is done
+    boot_applied, // the caller's own: a boot once whose plan is done
+    tutorial // Settings' row: the caller starts it (tutorial.hpp)
 };
 // An action that applies what waits, or boots.
 inline bool boots(Action a) {

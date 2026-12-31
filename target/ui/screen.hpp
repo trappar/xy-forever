@@ -8,15 +8,29 @@
 // home, or from its progress screen, straight to the OS.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace screen {
-enum Kind : uint32_t { held = 0, menu, starting, crash, ask, uninstall, saver, fault, progress, checking, waiting };
-static const char* const names[] = {"held",  "menu",  "starting", "crash",    "ask",    "uninstall",
-                                    "saver", "fault", "progress", "checking", "waiting"};
+enum Kind : uint32_t {
+    held = 0,
+    menu,
+    starting,
+    crash,
+    ask,
+    uninstall,
+    saver,
+    fault,
+    progress,
+    checking,
+    waiting,
+    tutorial
+};
+static const char* const names[] = {"held",  "menu",  "starting", "crash",    "ask",     "uninstall",
+                                    "saver", "fault", "progress", "checking", "waiting", "tutorial"};
 struct Facts {
     bool crash, starting, leaving;       // the crash screen; the starting screen; the menu left for a boot
     bool checking;                       // before the menu: a start waits on a long storage check
     bool ask, uninstall, saver, fault;   // the trust question; the uninstall; the screen saver; "can't start"
     bool waiting;                        // a first start waits for the install page to connect
     bool converging, progress;           // a plan runs; its progress screen shows
+    bool tutorial;                       // over the menu's pages (tutorial.hpp): anything above covers it
 };
 static inline Kind kind(const Facts& f) {
     if (f.crash) return crash;
@@ -29,7 +43,7 @@ static inline Kind kind(const Facts& f) {
     if (f.fault) return fault;
     if (f.waiting) return waiting;
     if (f.converging) return f.progress ? progress : held;
-    return menu;
+    return f.tutorial ? tutorial : menu;
 }
 }}
 #endif

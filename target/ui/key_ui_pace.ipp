@@ -17,7 +17,7 @@ uint32_t moving_pace() {
     if (uninstall_runs() || (plan && !waits))
         pace =
             progress_way.on && xyf::clock::ms() - progress_way.since < motion::glide_ms ? motion::work : motion::rest;
-    else if (app.hold || saver.on || xyf::ui::moves()) pace = plan ? motion::work : motion::full;
+    else if (app.hold || saver.on || xyf::ui::moves() || lesson_moves()) pace = plan ? motion::work : motion::full;
     if (measured_pace == 4) return motion::still;
     if (measured_pace == 5 && pace != motion::still) return motion::full;
     if (pace == motion::still || !xy_forever::usb_menu::files_moving()) return pace;

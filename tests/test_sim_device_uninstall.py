@@ -27,7 +27,7 @@ from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
 from xyf_dev.build import xyf_build
 
-M1, M2, M4, KNOB1, KNOB2 = 6, 7, 9, 10, 11  # menu Key: m1, m2, m4, knobs 1 and 2's push
+M1, M2, M4, KNOB1, KNOB2, STOP = 6, 7, 9, 10, 11, 52  # menu Key: m1, m2, m4, knobs 1 and 2's push, STOP
 UNINSTALL_PAGE = 10  # menu Screen::uninstall
 # Shaped as OS 1.2.1's catalog: only lists, each `]` on a line of its own, indented with spaces or a tab.
 STOCK = (
@@ -108,6 +108,9 @@ class UninstallBase(AdoptBase):
             ),
             'the setup done',
         )
+        for pressed in (1, 0):  # the tutorial it offers: skipped
+            self.assertTrue(self.sim.control(f'realkey {STOP} {pressed}').get('ok'))
+        self.sim.settle()
         self.quiet()
         copy_tree(self.root, kept / 'yaffs2')
         for name in ('bootpart.bin', 'log.txt'):
@@ -192,7 +195,7 @@ class UninstallBase(AdoptBase):
             ('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10')),
             ('menu: screen 3 ', lambda: self.press(KNOB1)),
             ('menu: screen 3 row 3 setting 4', lambda: self.sim.control('knob 1 3 4')),  # (four rows at most a pass)
-            ('menu: screen 3 row 3 setting 6', lambda: self.sim.control('knob 1 3 4')),
+            ('menu: screen 3 row 3 setting 7', lambda: self.sim.control('knob 1 3 4')),
             (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1)),
         ):
             self.until_more(marker, act)

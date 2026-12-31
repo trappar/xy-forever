@@ -237,6 +237,22 @@ class AdoptBase(Driver, unittest.TestCase):
         path = self.root / SETUP
         return path.read_bytes() if path.exists() else None
 
+    def shown(self):
+        """The screens drawn, in order."""
+        return [line.split(' at ')[0] for line in self.lines('frame: ') if ' at ' in line]
+
+    def real_key(self, key):
+        """The key pressed on the OP-XY: a host's (KEY) would greet the menu first."""
+        for pressed in (1, 0):
+            self.sim.control('realkey %d %d' % (key, pressed))
+        self.sim.settle()
+
+    def skip_tutorial(self):
+        """The tutorial, offered once a first setup ended: STOP."""
+        self.wait(lambda: self.shown()[-1:] == ['tutorial'], 'the tutorial offered')
+        self.real_key(STOP)
+        self.assertEqual(self.shown()[-1], 'menu')
+
     def finished(self, seen=0, settings=None):
         """The setup ended (after seen ends), asking nothing: its record "done", no plan in job.status, and no
         settings.json written (power-on: PLAY held for the menu), or the one there before (settings) as it was."""
@@ -252,6 +268,7 @@ class AdoptBase(Driver, unittest.TestCase):
         )
         path = self.root / 'xy-forever/settings.json'
         self.assertEqual(path.read_bytes() if path.exists() else None, settings)
+        self.skip_tutorial()
 
     def refused(self, stock, error, line):
         self.start(stock, play=False)
@@ -352,16 +369,6 @@ class Onboarding(AdoptBase):
         self.wait(lambda: self.lines('menu: line: ')[-1:] == UNSAVED[1:], 'the second line, last')
         self.assertEqual([x for x in self.lines('menu: line: ') if 'Recovery' in x], UNSAVED)
 
-    def shown(self):
-        """The screens drawn, in order."""
-        return [line.split(' at ')[0] for line in self.lines('frame: ') if ' at ' in line]
-
-    def real_key(self, key):
-        """The key pressed on the OP-XY: a host's (KEY) would greet the menu first."""
-        for pressed in (1, 0):
-            self.sim.control('realkey %d %d' % (key, pressed))
-        self.sim.settle()
-
     def waits_set_up(self):
         """A first start nobody connects to: the setup done behind the waiting screen."""
         self.start(play=False, seed=seeder({}))
@@ -390,7 +397,10 @@ class Onboarding(AdoptBase):
         self.sim.advance(61_000)
         self.assertEqual(self.shown()[-1], 'waiting')  # the setup's page too: no screen saver
         self.connect()
-        self.wait(lambda: self.shown()[-1] == 'menu', 'home')
+        self.wait(lambda: self.shown()[-1] == 'tutorial', 'the tutorial offered')
+        self.sim.advance(61_000)
+        self.assertEqual(self.shown()[-1], 'tutorial')  # no screen saver on the offer either
+        self.skip_tutorial()
         note = 'OP-XY 1.2.1 is in the library and starts next.'
         self.assertEqual(self.lines('menu: line gone: '), [])  # home's line starts its time only now
         self.wait(lambda: [x for x in self.lines('menu: line gone: ') if x.startswith(note)], 'the line gone', most=500)
@@ -405,6 +415,8 @@ class Onboarding(AdoptBase):
         self.assertEqual(self.shown()[-1], 'waiting')
         self.assertFalse(self.in_os())
         self.real_key(M4)
+        self.assertEqual(self.shown()[-1], 'tutorial')
+        self.real_key(M1)  # skip
         self.assertEqual(self.shown()[-1], 'menu')
         self.real_key(M4)  # home's: the startup firmware
         self.wait(self.in_os, 'both in the OS')
@@ -455,6 +467,8 @@ class Onboarding(AdoptBase):
                 self.wait(lambda line=line: self.lines(line), 'the line')
                 self.sim.settle()
                 self.assertIn('waiting', self.shown())
+                if stock == 'missing':
+                    self.skip_tutorial()
                 self.assertEqual(self.shown()[-1], 'menu')
 
     @pytest.mark.gate  # the sweep cuts the setup everywhere

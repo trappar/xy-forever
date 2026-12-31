@@ -534,7 +534,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     # Settings: each row, its lines.
     start()
     row(2)
-    for i in range(7):
+    for i in range(8):
         save(f'settings-{i + 1}.png')
         lib.flow_turn(1, 1)
     lib.flow_turn(1, -9)
@@ -548,7 +548,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
         lib.flow_settings(note)
         save(f'settings-{name}.png')
     lib.flow_settings(b'')
-    lib.flow_turn(1, 5)
+    lib.flow_turn(1, 6)
     lib.flow_key(M3)
     save('about.png')
     lib.flow_key(M1)

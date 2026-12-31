@@ -85,7 +85,7 @@ TEST_CASE("record, page and gate") {
     CHECK((usb_row(0, 2) == rows && usb_row(1, usb_modes) == rows && usb_row(2, 2) == rows &&
            usb_row(3, saver_modes) == rows && usb_row(4, 2) == rows && usb_row(5, 0) == rows &&
            usb_row(0xffffffffu, 0) == rows));
-    CHECK((page_rows == 7 && std::strcmp(row_names[row_confirm], "ask before control") == 0 &&
+    CHECK((page_rows == 8 && std::strcmp(row_names[row_confirm], "ask before control") == 0 &&
            std::strcmp(row_names[row_uninstall], "uninstall") == 0));
 }
 
