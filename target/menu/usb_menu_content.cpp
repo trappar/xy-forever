@@ -278,8 +278,10 @@ void content_pump() {
             }
             if (c.verify_stock || c.restore_stock) {
                 ++c.job.steps;
-                if (c.restore_stock) restore_tick(c.job, c.io);
-                else recovery_tick(c.job, c.io);
+                if (c.job.stage < xc::st_done) {
+                    if (c.restore_stock) restore_tick(c.job, c.io);
+                    else recovery_tick(c.job, c.io);
+                }
                 if (c.verify_stock && c.check_space && c.job.stage == xc::st_done && recovery_os && recovery_content) {
                     c.verify_stock = false; // the list it verified, now for its size
                     c.restore_stock = true;
@@ -288,6 +290,12 @@ void content_pump() {
                     c.job.folder[0] = 0;
                 }
                 ph = xc::phase(c.job);
+                // Reclaim any prepared files before closing this job's write window.
+                // On success the restore takes them, but an incomplete check may offer another OS.
+                if (ph >= xc::phase_done && (c.check_space || c.restore_stock) && c.copies.bytes &&
+                    (ph == xc::phase_failed || !recovery_content || restore_short) && !c.io.lost() &&
+                    c.copies.discard(c.io))
+                    ph = xc::phase_inputs;
             } else ph = xc::step(c.job, c.io);
         } while (ph < xc::phase_done && now() - start < slice);
         if (ph >= xc::phase_done) { // op 9: A rescans, B fetches the catalog

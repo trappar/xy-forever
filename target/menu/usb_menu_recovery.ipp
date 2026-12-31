@@ -165,8 +165,41 @@ static ma::Result recovery_save(ma::Asset& a, ContentIo& io) {
     return ma::more;
 }
 
+// Stage large files while verifying their source. Leave small ones to the ordinary
+// restore: at 32 KiB the stock list needs 442 temporary names for 97% of the bytes.
+// A repair, a short volume or a preview can always use the ordinary two passes.
+static bool prepare_copy(xc::Job& j, ContentIo& io, const uint8_t* hex) {
+    auto& copies = cslot().copies;
+    ma::File file;
+    if (io.stat_asset(j.path, file) || !file.blob || file.size < 32768u || file.size > official_bytes() - copies.bytes)
+        return false;
+    copies.sizes[j.index] = file.size;
+    copies.name(j.part, j.index);
+    uint8_t expected[32];
+    auto& c = j.asset.copy;
+    if (!xt::hex_bytes(reinterpret_cast<const char*>(hex), 64, expected, 32) ||
+        !xyf::blob::begin_restore(c, j.path, j.part, "", expected) || io.unlink(j.part) < 0) {
+        copies.sizes[j.index] = 0;
+        return false;
+    }
+    copies.count = j.index + 1;
+    copies.bytes += file.size;
+    return true;
+}
+
 static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
-    enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_begin, asset_save, pin_check, pin_save, list_save };
+    enum : U32 {
+        os_scan,
+        os_save,
+        list_scan,
+        asset_scan,
+        asset_begin,
+        asset_save,
+        pin_check,
+        pin_save,
+        list_save,
+        copying
+    };
     if (uninstall_check_closed() &&
         (j.leg == os_scan || j.leg == list_scan || j.leg == asset_scan || j.leg == pin_check)) { // only reads
         xc::abandon(j, io);
@@ -211,6 +244,13 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         const U32 r = recovery_list(j, io);
         if (r == xc::x_missing) j.stage = xc::st_done;
         if (r != xc::x_done) return;
+        if (cslot().check_space && !uninstall_job.preview && recovery_os && !j.candidate &&
+            j.official_count <= xo::path_count) {
+            U32 kib, room;
+            // Keep the existing exact checks too. Allow space for YAFFS overhead before
+            // committing to any early writes, including the remaining small files.
+            cslot().copies.enabled = !system_free(kib, &room) && room >= official_bytes() + stock_bytes() + (9u << 20);
+        }
         j.done = stock_bytes(); // the OS is over, found or not
         xc::note(j, "Checking factory files");
         j.leg = asset_scan;
@@ -248,9 +288,31 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     const xc::Ref& f = j.official_refs[j.index];
     const auto* hex = j.official.data + f.hash;
     const U32 sources = f.hash == j.official_catalog ? 3u : 2u;
+    auto& copies = cslot().copies;
+    if (j.leg == copying) {
+        const auto r = stock_copy(j.asset.copy, io, j.part, true);
+        if (r == ma::more) return;
+        j.leg = asset_scan;
+        if (r == ma::ready) {
+            j.done += copies.sizes[j.index++];
+            return;
+        }
+        if (r != ma::source || io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, 0, j.part);
+        // Retry the ordinary check: it can repair a damaged blob from another source.
+        copies.bytes -= copies.sizes[j.index];
+        copies.sizes[j.index] = 0;
+        copies.enabled = false;
+        return;
+    }
     if (j.leg == asset_scan) {
         // The blob itself, read in full: a sealed one with the right bytes is kept as it is.
-        if (!j.sub) ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
+        if (!j.sub) {
+            ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
+            if (cslot().check_space && copies.enabled && prepare_copy(j, io, hex)) {
+                j.leg = copying;
+                return;
+            }
+        }
         const U32 r = recovery_hash(j, io);
         if (r == xc::x_more) return;
         if (io.lost()) return xc::fail(j, xc::e_link, 0, j.path);

@@ -44,6 +44,7 @@ enum UninstallStep : U32 {
     un_leftovers,
     un_sync,
     un_done,
+    un_discard,
     un_failed
 };
 struct UninstallJob {

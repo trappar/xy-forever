@@ -19,7 +19,34 @@ enum ContentStage : U32 {
     cs_clean_close
 };
 extern const char window_folder[];
+// Only a confirmed uninstall can prepare these copies. Index and size refer to the
+// pinned stock list. The two content jobs share this table until the restore ends.
+struct StockCopies {
+    U32 sizes[xo::path_count], bytes, count; // zero size: not staged; count: one past the last staged index
+    bool enabled;
+    void reset() {
+        enabled = false;
+        count = bytes = 0;
+        for (U32& size : sizes) size = 0;
+    }
+    void name(char* path, U32 index) const { file_engine::upload_name(path, sizes[index], 0x12100000u + index); }
+    // A failed job discards only its own names. After a cut the upload sweep takes them.
+    bool discard(ContentIo& io) {
+        while (count) {
+            const U32 index = --count;
+            if (!sizes[index]) continue;
+            char path[file_engine::upload_bytes];
+            name(path, index);
+            if (io.unlink(path) < 0) break;
+            bytes -= sizes[index];
+            sizes[index] = 0;
+            return true;
+        }
+        return false;
+    }
+};
 struct ContentSlot {
+    StockCopies copies;
     xc::Job job;
     ContentIo io;
     U32 id, started_ms, ended_ms, longest_ms, stage, menu, said_ms, said_phase, line_seq;

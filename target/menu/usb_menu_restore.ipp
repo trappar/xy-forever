@@ -77,7 +77,11 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     if (j.leg == space && j.index == j.official_count) {
         U32 kib, room;
         if (system_free(kib, &room)) return xc::fail(j, xc::e_read, 0, "Free space");
-        restore_short = room >= j.bytes ? 0u : j.bytes - room;
+        // Space already occupied by this job's private copies need not be free a second time.
+        const U32 staged = cslot().copies.bytes;
+        if (staged > j.bytes - restore_reserve) return xc::fail(j, xc::e_size, 0, sr::list);
+        const U32 needed = j.bytes - staged;
+        restore_short = room >= needed ? 0u : needed - room;
         if (cslot().check_space) {
             j.stage = xc::st_done;
             return;
@@ -132,6 +136,11 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
             io.unlink(c.temporary);
             return xc::fail(j, xc::e_verify, 0, j.path);
         }
+        if (j.index < xo::path_count) {
+            auto& copies = cslot().copies;
+            copies.bytes -= copies.sizes[j.index];
+            copies.sizes[j.index] = 0;
+        }
         ++j.index;
         j.done += j.offset;
         j.leg = j.index == j.official_count ? finish : prepare;
@@ -152,11 +161,16 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         ++j.index;
         return;
     }
-    xyf::blob::scratch_name(j.part, file.size);
+    const auto& copies = cslot().copies;
+    const U32 staged = j.index < xo::path_count ? copies.sizes[j.index] : 0;
+    if (staged) copies.name(j.part, j.index);
+    else xyf::blob::scratch_name(j.part, file.size);
     uint8_t expected[32];
-    if (!xt::hex_bytes(hex, 64, expected, 32) || io.unlink(j.part) < 0 ||
+    if (!xt::hex_bytes(hex, 64, expected, 32) || (staged ? staged != file.size : io.unlink(j.part) < 0) ||
         !xyf::blob::begin_restore(c, j.key, j.part, j.path, expected))
         return xc::fail(j, xc::e_write, 0, j.path);
+    // Read back the entire scratch file immediately before its atomic rename.
+    if (staged) c.stage = xyf::blob::open_readback;
     j.offset = file.size;
     j.leg = copy;
 }

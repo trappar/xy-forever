@@ -137,9 +137,15 @@ static void uninstall_fail(U32 code, const char* detail) {
     u.code = code;
     u.ended = now();
     result.put_ok = put_expected = 0;
+    job_kind = uninstall_kind;
+    if (cslot().copies.bytes && !u.io.lost() && !cslot().io.lost() && !closing && !uninstall_close_failed &&
+        mounted != file_client::mounted_stale && file_client::mount_ready(mounted) == P::s_ok &&
+        enter_writes() == P::s_ok) {
+        job_state = job_busy;
+        return uninstall_stage(un_discard, detail);
+    }
     settle_begin();
     job_state = job_ended;
-    job_kind = uninstall_kind;
     uninstall_stage(un_failed, detail);
 }
 U32 uninstall_begin(bool preview, U32 token, bool look) {
@@ -155,6 +161,7 @@ U32 uninstall_begin(bool preview, U32 token, bool look) {
     auto& u = uninstall_job;
     u.id = ++job_counter;
     u.started = now();
+    cslot().copies.reset();
     u.preview = preview;
     u.look = preview && look && !look_doubted;
     u.complete = u.closed = u.os = u.back = u.page = false;
@@ -635,6 +642,12 @@ static void uninstall_step(UninstallJob& u) {
         return uninstall_fail(P::s_cancelled, "Check stopped");
     }
     switch (u.step) {
+    case un_discard:
+        if (cslot().copies.discard(u.io)) return;
+        settle_begin();
+        job_state = job_ended;
+        u.step = un_failed;
+        return;
     case un_root:
     case un_tmp: return uninstall_list(u);
     case un_check: {

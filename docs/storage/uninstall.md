@@ -35,6 +35,13 @@ rename. A uses the [stock copy](stock-recovery.md) with a new writable scratch f
 (exclusive create, mode 0644), with no link to the sealed blob. The device makes no attempt to recreate timestamps, inode numbers or a historical
 permission mask.
 
+When the confirmed check finds a verified stock OS and list and ample free space, it copies each sealed
+blob of at least 32 KiB to writable scratch while hashing the source. The 442 names include the list index,
+so equal files still get independent copies. The restore counts their space only once and hashes each new
+file on read-back just before rename. A damaged source goes through the normal repair check. Smaller files,
+tight space and previews use separate passes. Only this job remembers which copies it made. On failure it
+discards them, and after a cut the upload sweep removes leftovers.
+
 The content state says `switching` until every file has been published. After a power loss,
 return to the menu and check again. A retry needs enough free space for the full operation.
 
