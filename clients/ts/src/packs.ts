@@ -1,10 +1,10 @@
-// Content packs: the sound packs on the OP-XY as its Content page lists them, and the changes to them. A
+// Content packs: the sound packs on the OP-XY as its Sound packs page lists them, and the changes to them. A
 // pack is one of (target/content/pack_plan.hpp): a .tfw in xy-forever/inbox/ not imported yet (its file name is its name
 // until then), retained (xy-forever/packs/<folder>/, off) or enabled (content/dlc/<folder>/, on), each with our records
 // in xy-forever/pack-records/<folder>/; or found: in content/dlc/ without our records (put there by teenage
 // engineering's updater), on until turned off. Packs are global: the same whatever firmware boots.
 //
-// A change is saved at once as the device's Content page saves one (config.set version 2: the names turned on, the
+// A change is saved at once as the device's Sound packs page saves one (config.set version 2: the names turned on, the
 // delete marks, the found packs turned off) and the next start applies it. A .tfw sent here lands in the inbox and is
 // imported at the next start.
 import { hex } from './client.ts';
@@ -188,7 +188,7 @@ export interface PackList {
 }
 
 /**
- * Every sound pack on the OP-XY, as its Content page lists them: content/dlc's and the retained ones by name, then the
+ * Every sound pack on the OP-XY, as its Sound packs page lists them: content/dlc's and the retained ones by name, then the
  * inbox's .tfw files not imported yet. A .tfw whose pack is on the device already (imported from it, or the same
  * folder) is left out: the OP-XY removes it.
  */

@@ -1,4 +1,4 @@
-"""Ask before USB control, for host tools (xyf_host.py Device.call): while the device asks "Allow this computer to
+"""Ask before USB control, for host tools (xyf_host.py Device.call): while the device asks "Let this computer
 control your OP-XY?" every request but hello answers `waiting`; the host says so once and sends it again every
 RETRY_S, with no time limit (the device has none), unless XYF_ASK_LIMIT_S is set (xyf_dev/sim.py Simulator.start
 sets 30 for the tests): then a TimeoutError after that long. After Don't allow every request answers `declined`:
@@ -14,7 +14,7 @@ import time
 
 from xy_forever import usb_proto_ids as ids
 
-ASK = 'Allow on your OP-XY: it asks "Allow this computer to control your OP-XY?" (m4 allows)'
+ASK = 'Allow on your OP-XY: it asks "Let this computer control your OP-XY?" (m4 allows)'
 NOT_ALLOWED = (
     "not allowed: Don't allow was chosen on the OP-XY; unplug the USB cable and plug it in again to be asked again"
 )

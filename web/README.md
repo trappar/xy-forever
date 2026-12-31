@@ -72,7 +72,7 @@ user (`storage.space`, `freeSpace`) and the link with Disconnect; the Device pag
 
 ## Uninstall
 
-On the OP-XY: Settings → uninstall, then hold m4 until the band fills. In the web app:
+On the OP-XY: Settings → uninstall, then hold m2 until the bar fills. In the web app:
 **Uninstall** on the **Device** page (XY Forever 0.5.0 or later). On builds with a restore preview,
 the OP-XY checks what it can restore and offers to [add the original firmware](../docs/guide/website.md#stock-recovery)
 if needed. After confirmation the OP-XY restores the chosen OS, removes its XY Forever library and

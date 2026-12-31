@@ -30,7 +30,7 @@ On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `lin
 #### `config.get` version 2
 
 Version 2 adds the content packs: the packs turned on (since 1.39 one list for every base) and the delete marks. The same request with `version` 2; the
-selection ends in a NUL, and `saving` covers a pack change too (one saved on the Content page or by `config.set`).
+selection ends in a NUL, and `saving` covers a pack change too (one saved on the Sound packs page or by `config.set`).
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|
@@ -75,7 +75,7 @@ On an error: every field (zero where not reached). Errors: `bad_request`, `unsup
 #### `config.set` version 2
 
 Since 1.49 delete marks may include any firmware id, including the startup firmware. Version 2 saves the content packs with the selection, both or neither: the
-packs turned on and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Content
+packs turned on and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Sound packs
 page; since 1.39 one choice for every base: a base switch never changes the packs). `base` binds the request to the base `config.get` reported: another one
 saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not `packs=`, `deleted=` or `off=` with
 pack names (a `packs:<base>=` line too, since 1.39) is `bad_request`, lists over 1023 bytes `refused`. Since 1.42, one keeping the saved selection and flags

@@ -27,7 +27,7 @@ xy-forever`, whose `.d.ts` files are the same version's.
 | For | Call |
 |---|---|
 | Finding the OP-XY | `connectWebSerial({ choose: false })` when the page opens, `connectWebSerial()` from a click |
-| "Allow this computer?" on the OP-XY | `client.onAsk(listener)`: the call that made it ask waits for the answer |
+| "Let this computer control your OP-XY?" on the OP-XY | `client.onAsk(listener)`: the call that made it ask waits for the answer |
 | The library, and what starts | `libraryBases(client)`; `(await configGet(client)).base` is the startup firmware's `id` |
 | The Open-XY in it | `findOpenXy(client)`: the one that loads mods from files, or `undefined`. Its `version` is the build's, with ` beta` for a beta. Older all-in-one builds (`loader` is `no`) are firmwares of their own |
 | Mods, which are on, and why one didn't load | `installedMods(client)`, `modProblems(mods)` |

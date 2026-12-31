@@ -433,7 +433,7 @@ export class Client {
   }
 
   /**
-   * The device asks "Allow this computer to control your OP-XY?" (true: show ASK_TEXT, the call waits for the
+   * The device asks "Let this computer control your OP-XY?" (true: show ASK_TEXT, the call waits for the
    * answer and sends again) or no longer does for that call (false); returns the unsubscribe function.
    */
   onAsk(listener: (asking: boolean) => void): () => void {
