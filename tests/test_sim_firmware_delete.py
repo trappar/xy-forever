@@ -9,6 +9,7 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
+import test_sim_startup as startup
 
 from xy_forever import dev_entry, menu_log
 from xy_forever.usb_proto import ids
@@ -16,6 +17,7 @@ from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
 M1, M2, M4 = (xyf_host.KEYS[k] for k in ('m1', 'm2', 'm4'))
+SHIFT = 55
 KNOB1 = 10  # its push (menu key_knob1)
 KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']
 SLOT = 'xyf-keep-a'
@@ -102,6 +104,29 @@ class FirmwareDelete(I.PackSetup):
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*')), [])
         self.assertEqual(self.saved()[1], None)
         self.assertTrue((self.root / 'xy-forever/firmware/opxy-121/os.ldr').exists())
+
+    @pytest.mark.gate
+    def test_the_startup_firmware_marked_starts_nothing(self):
+        """m4 while the next boot would delete the startup firmware: refused on Firmware and on Home. SHIFT + m4 deletes
+        it and stays; m4 is still refused."""
+        self.seen = {}
+        self.assertEqual(startup.Startup.pick(self, SLOT), ids.S_OK)
+        startup.Startup.written(self, SLOT)
+        self.press(*self.home_row('firmware'), M2)  # (opens on the startup one)
+        self.assertEqual(self.logged('firmware: '), 'delete | ' + SLOT)
+        self.marked(SLOT)
+        for page in ((), (M1,)):
+            self.press(*page, M4)
+        self.sim.settle()
+        live = '\n'.join(menu_log.live(self.dev)[3])
+        self.assertNotIn('plan: ', live)
+        self.assertNotIn('leave: ', live)
+        self.assertTrue((self.root / 'xy-forever/firmware' / SLOT / 'os.ldr').exists())
+        self.key(SHIFT, 1)
+        self.press(M4)
+        self.key(SHIFT, 0)
+        self.marked(None)
+        self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
 
     def version(self):
         return hashlib.sha256(sim.STOCK_OS.read_bytes()).hexdigest()[:12]

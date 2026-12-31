@@ -69,8 +69,9 @@ TEST_CASE("Home: knob 1 the rows, its push opens one, knob 2 the startup firmwar
     REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.firmware == &cat.items[0]));
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_startup && s.firmware == &cat.items[2] &&
              !strcmp(s.picked, cat.items[2].id)));
-    s.base_marks = 1u << 2; // marked for deletion: stepped past, never picked
-    REQUIRE(turn(s, 2, 1) == Action::none);
+    s.base_marks = 1u << 2; // marked for deletion: never picked, and no startup firmware: from the first again
+    REQUIRE((turn(s, 2, 1) == Action::pick_startup && s.firmware == &cat.items[0]));
+    REQUIRE((turn(s, 2, 1) == Action::none && s.firmware == &cat.items[0])); // stepped past
     s.base_marks = 0;
     s.firmware = &cat.items[2];
     // the mods row only while an Open-XY that loads them starts next: a selection on it moves to the row before it
@@ -300,8 +301,27 @@ TEST_CASE("Review: m2 undoes a row, m3 every one; refusals before anything start
     REQUIRE(press(s, m4) == Action::apply);
     s.refusal_disk = "Not enough space: free 12 MiB more.";
     REQUIRE((press(s, m4) == Action::redraw && s.note == s.refusal_disk && menu::cannot_boot(s) == s.refusal_disk));
-    s.pending = false; // nothing to change: it boots as it is
+    REQUIRE((shift(s, m4) == Action::redraw && s.note == s.refusal_disk)); // SHIFT + m4 too
+    // the startup firmware marked for deletion: none is left to boot, on every page, until another is chosen
+    s.refusal_disk = 0;
+    s.base_marks = 1u << 0;
+    REQUIRE((!menu::next_startup(s) && menu::saved_startup(s) == &cat.items[0]));
+    for (Screen page :
+         {Screen::main, Screen::changes, Screen::firmware, Screen::content, Screen::mods, Screen::settings}) {
+        s.screen = page;
+        REQUIRE((press(s, m4) == Action::redraw && s.screen == page &&
+                 !strcmp(menu::page_note(s), "Choose a startup firmware.") && !menu::informs(s.note)));
+        REQUIRE(shift(s, m4) == Action::apply_stay); // the changes alone (room for a firmware)
+    }
+    s.base_marks = 0;
+    s.pending = false;
     REQUIRE(press(s, m4) == Action::continue_boot);
+}
+
+TEST_CASE("the status box: what a line is, by its text") {
+    REQUIRE((menu::informs("OP-XY 1.2.1 is kept for recovery.") && menu::informs(menu::note_marked_first)));
+    REQUIRE((menu::waits("Busy: try again.") && menu::waits("Settings are still being read.")));
+    REQUIRE((!menu::informs("Can't save the change.") && !menu::waits("Can't save the change.")));
 }
 
 TEST_CASE("Firmware: knob 1 moves, m3 or its push makes one the startup firmware, m2 deletes") {

@@ -234,7 +234,13 @@ void bind_flow(nb::module_ m) {
     });
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // xyf::menu::StorageView
     m.def("flow_packs_wait", [](bool wait) { flow_state.packs_wait = wait; }); // storage is there, the packs unread
-    m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
+    static std::string passing_text; // flow_passing's: that status line is only for information
+    m.def("flow_passing", [](CStr line) { passing_text = line.p; });
+    m.def("flow_draw", [](nb::handle fb, CStr status) {
+        flow_state.passing = !passing_text.empty() && passing_text == status.p ? status.p : nullptr;
+        menu::draw(Frame(fb), flow_state, status, &bridge_chrome);
+        flow_state.passing = nullptr;
+    });
     // no startup firmware chosen, with a setup saved; the catalog's first n entries only; the disk refusal; the lines a
     // key's save or refusal leaves on Review, Mods and Sound packs (as menu_state and the pages set them).
     m.def("flow_unchosen", [] {

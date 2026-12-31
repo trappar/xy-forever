@@ -3,7 +3,11 @@
 #include "records/store.hpp"
 namespace xyf { namespace menu {
 const char note_hold[] = "Hold m2 to uninstall.", note_import[] = "To cancel, delete it under firmware.",
-           note_marked[] = "Deleted at the next boot: m2 undoes it.", note_kept[] = "OP-XY 1.2.1 is kept for recovery.";
+           note_marked[] = "Deleted at the next boot: m2 undoes it.", note_kept[] = "OP-XY 1.2.1 is kept for recovery.",
+           note_stays[] = "This firmware can't be deleted.",
+           note_marked_first[] = "It's marked for deletion: undo that first.",
+           note_applies[] = "Nothing to undo: the next boot applies it.",
+           note_packs_unread[] = "The sound packs are not read yet.";
 
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
     uint32_t at = 0;
@@ -73,6 +77,13 @@ uint32_t bases(const State& s, uint32_t* rows) { // every firmware that boots al
 
 bool base_marked(const State& s, uint32_t entry) { return entry < 32 && (s.base_marks >> entry & 1u); }
 
+const catalog::Item* next_startup(const State& s) {
+    const catalog::Item* const f = saved_startup(s);
+    for (uint32_t i = 0; f && s.base_marks && s.catalog && i != s.catalog->count; ++i)
+        if (f == &s.catalog->items[i] && base_marked(s, i)) return 0;
+    return f;
+}
+
 const char* cannot_boot(const State& s) {
     if (storage_down(s) || !s.catalog) return 0; // (Home says what storage does)
     if (!next_startup(s)) {
@@ -92,8 +103,26 @@ const char* page_note(const State& s) {
     default: return s.note ? s.note : s.settings_note;
     }
 }
-bool informs(const char* note) {
-    return note == note_hold || note == note_import || note == note_marked || note == note_kept;
+namespace {
+bool begins(const char* line, const char* with) {
+    while (*with && *line == *with) ++line, ++with;
+    return !*with;
+}
+bool one_of(const char* line, const char* const* lines, uint32_t n) {
+    for (uint32_t i = 0; i != n; ++i)
+        if (begins(line, lines[i])) return true;
+    return false;
+}
+}
+bool informs(const char* line) {
+    static const char* const lines[] = {note_hold,  note_import,       note_marked, note_kept,
+                                        note_stays, note_marked_first, note_applies};
+    return one_of(line, lines, sizeof(lines) / sizeof(lines[0]));
+}
+bool waits(const char* line) {
+    static const char* const lines[] = {"Busy: ", settings::note_loading, note_packs_unread,
+                                        "Checking the files to restore", "Installing content"};
+    return one_of(line, lines, sizeof(lines) / sizeof(lines[0]));
 }
 
 AllMods all_mods(const State& s) {
@@ -253,10 +282,13 @@ Action boot(State& s) {
         s.screen = Screen::main;
         return Action::redraw;
     }
-    if (!s.shift_held && !s.pending && !s.unchosen && !s.mods_edited && !s.pack_op && (next_startup(s) || !s.catalog))
-        return Action::continue_boot;
-    s.note = cannot_boot(s); // refused up front, nothing starts
-    return s.note ? Action::redraw : s.shift_held ? Action::apply_stay : Action::apply;
+    // refused up front, nothing starts (the changes alone need no startup firmware)
+    if (const char* const why = s.shift_held ? s.refusal_disk : cannot_boot(s)) {
+        s.note = why;
+        return Action::redraw;
+    }
+    if (s.shift_held) return Action::apply_stay;
+    return s.pending || s.mods_edited || s.pack_op ? Action::apply : Action::continue_boot;
 }
 // knob 2 turned on home's firmware row: the next (or previous) base that can boot and isn't marked for deletion,
 // clamped, picked as Firmware's m3 picks one (pick_startup).
@@ -265,7 +297,7 @@ Action startup_step(State& s, bool down) {
     const int n = int(bases(s, rows)), step = down ? 1 : -1;
     int at = down ? -1 : n;
     for (int i = 0; i != n; ++i)
-        if (s.firmware == &s.catalog->items[rows[i]]) at = i;
+        if (next_startup(s) == &s.catalog->items[rows[i]]) at = i;
     for (int i = at + step; i >= 0 && i < n; i += step)
         if (startable(s, rows[i]) && !base_marked(s, rows[i])) return pick(s, rows[i]);
     return Action::none;
@@ -305,7 +337,7 @@ Action home_key(State& s, uint32_t k) {
         const uint32_t count = bases(s, entries);
         s.base_selected = 0;
         for (uint32_t i = 0; i != count; ++i)
-            if (next_startup(s) == &s.catalog->items[entries[i]]) s.base_selected = i;
+            if (saved_startup(s) == &s.catalog->items[entries[i]]) s.base_selected = i;
         s.screen = Screen::firmware;
         break;
     }

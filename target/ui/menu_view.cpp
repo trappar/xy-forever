@@ -65,7 +65,11 @@ Said page_says(const State& s, char* room) {
         if (s.base_selected >= n || base_marked(s, rows[s.base_selected])) return nothing;
         const bool ready =
             s.catalog->items[rows[s.base_selected]].flags & (catalog::flag_usable | catalog::flag_content_missing);
-        return {ready ? 0 : "Can't boot this firmware: delete it, then add it again.", ui::says_wrong};
+        return {ready ? 0 :
+                s.base_deletable >> rows[s.base_selected] & 1u ?
+                        "Can't boot this firmware: delete it, then add it again." :
+                        "Can't boot this firmware: add its .tfw again.", // (OP-XY 1.2.1: its .tfw replaces it)
+                ui::says_wrong};
     }
     if (s.screen == Screen::content) {
         if (!s.pack_ready) return {"Reading the sound packs, one moment.", ui::says_busy};
@@ -79,7 +83,7 @@ Said page_says(const State& s, char* room) {
         return {at == 6            ? "Some factory files may not be original." :
                 at == 3 || at == 5 ? "OP-XY 1.2.1's files are missing or damaged." :
                                      0,
-                ui::says_info};
+                at == 6 ? ui::says_info : ui::says_wrong};
     }
     const open_xy::Table* const t = s.mods;
     if (s.screen != Screen::mods) return nothing;
@@ -92,8 +96,9 @@ Said page_says(const State& s, char* room) {
     if (held) return {open_xy::held_line, ui::says_wrong};
     if (open_xy::fixed(*t)) return {mods_fixed_line(*t), ui::says_wrong};
     if (t->settings == open_xy::s_damaged) return {"Open-XY's settings are damaged: every mod is off.", ui::says_wrong};
-    return {t->more ? "Too many mod files: some are not shown." : 0, ui::says_info};
+    return {t->more ? "Too many mod files: some are not shown." : 0, ui::says_wrong};
 }
+ui::Says says(const char* line) { return informs(line) ? ui::says_info : waits(line) ? ui::says_busy : ui::says_wrong; }
 // There is one box, so the nearest goes first: what must not be missed, storage, the answer to a press, what is wrong
 // with the selection, the page, the next boot, then the cable and what a computer is doing.
 Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room) {
@@ -104,8 +109,8 @@ Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room
     if (s.storage == storage_unavailable)
         return {line && home ? line : "Storage not available: turn the OP-XY off and on.", ui::says_wrong};
     if (storage_waits(s.storage)) return {storage_text(s.storage), ui::says_busy};
-    if (const char* const note = page_note(s)) return {note, informs(note) ? ui::says_info : ui::says_wrong};
-    if (home && line) return {line, s.line_runs ? ui::says_busy : s.passing == line ? ui::says_info : ui::says_wrong};
+    if (const char* const note = page_note(s)) return {note, says(note)};
+    if (home && line) return {line, s.line_runs ? ui::says_busy : s.passing == line ? ui::says_info : says(line)};
     if (home && s.packs_wait) return {storage_text(storage_checking), ui::says_busy};
     const Said page = page_says(s, room);
     if (page.text) return page;
@@ -127,7 +132,7 @@ void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const ch
     const Color boot = cant ? tone::dim : wait ? tone::amber : tone::fg;
     if (s.shift_held) {
         ui::label(fb, 2, all);
-        if (applies(s)) ui::label(fb, 3, "apply", cant ? tone::dim : tone::amber);
+        if (applies(s)) ui::label(fb, 3, "apply", s.refusal_disk ? tone::dim : tone::amber);
         return;
     }
     ui::label(fb, 0, "back");
@@ -249,7 +254,7 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t count = change_count(s);
     const bool cant = cannot_boot(s) || s.undo_offer;
     if (s.shift_held) {
-        if (applies(s)) ui::label(fb, 3, "apply", cant ? tone::dim : tone::amber);
+        if (applies(s)) ui::label(fb, 3, "apply", s.refusal_disk ? tone::dim : tone::amber);
         return;
     }
     if (count) ui::label(fb, 0, "review", tone::amber, count);
@@ -435,28 +440,30 @@ void draw_changes(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* ch
     const bool fixed = s.changes_selected < n && !changes::keep(s.changes->rows[s.changes_selected]);
     labels(fb, s, n ? "undo" : 0, fixed ? tone::dim : tone::fg, n ? "undo all" : 0, tone::fg);
 }
-// Settings: knob 1's rows, knob 2's value beside them; the line at the bottom says what the selected value does.
+// Settings: knob 1's rows, knob 2's value beside them; the line under them says what the selected value does. Its rows
+// are closer together than a list's, for that line.
 void draw_settings(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
     namespace st = settings;
+    const int pitch = 21, high = 21;
     ui::head(fb, "settings", 0, false, chrome, s.shift_held);
     const uint32_t at = s.settings_selected, k = boxed ? 6 : 7, from = top(list_settings, st::page_rows, at, k);
     for (uint32_t i = from; i != st::page_rows && i != from + k; ++i) {
-        const int y = first_y + int(i - from) * step;
+        const int y = first_y + int(i - from) * pitch;
         const bool selected = i == at;
-        if (selected) ui::outline(fb, 3, y, 166, row_h, tone::fg);
+        if (selected) ui::outline(fb, 3, y, 166, high, tone::fg);
         const int end =
-            font::draw(fb, 9, y + 17, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
+            font::draw(fb, 9, y + 16, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
         if (i >= st::rows) {
-            ui::shape(fb, ui::shape_chevron, end + 8, y + 6, selected ? tone::fg : tone::grey);
+            ui::shape(fb, ui::shape_chevron, end + 8, y + 5, selected ? tone::fg : tone::grey);
             continue;
         }
         const char* const value = st::option_text(i, setting_value(s, i));
-        if (selected) ui::round(fb, 176, y, font::width(value, body) + 14, row_h, tone::fill);
-        font::draw(fb, 183, y + 17, value, body, selected ? tone::fg : tone::grey, selected ? tone::fill : gfx::black);
+        if (selected) ui::round(fb, 176, y, font::width(value, body) + 14, high, tone::fill);
+        font::draw(fb, 183, y + 16, value, body, selected ? tone::fg : tone::grey, selected ? tone::fill : gfx::black);
     }
-    rail(fb, 477, 31, int(k) * step - 3, st::page_rows, from, k);
+    rail(fb, 477, 31, int(k) * pitch - 3, st::page_rows, from, k);
     const uint32_t value = setting_value(s, at);
-    if (!boxed) font::draw(fb, 183, 186, st::effect(at, value), small, tone::grey, gfx::black, 290); // beside uninstall
+    if (!boxed) font::draw(fb, 9, 189, st::effect(at, value), small, tone::grey, gfx::black, 460);
     labels(fb, s, 0, 0,
            at >= st::rows     ? "open" :
            !st::is_switch(at) ? "change" :

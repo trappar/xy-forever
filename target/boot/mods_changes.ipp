@@ -40,7 +40,7 @@ const char* base_kept(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (c && i < c->count && xg::same(c->items[i].id, adopt_id) && !(c->items[i].flags & xyf::catalog::flag_pending))
         return xyf::menu::note_kept;
-    return !c || i >= c->count || !xyf::store::valid_id(c->items[i].id) ? "This firmware can't be deleted." : 0;
+    return !c || i >= c->count || !xyf::store::valid_id(c->items[i].id) ? xyf::menu::note_stays : 0;
 }
 // Library entry i is marked for deletion and the next boot deletes it.
 bool base_doomed(uint32_t i) {
@@ -98,7 +98,7 @@ void changes_compute(const char* base, uint32_t ops) {
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);
     const xyf::open_xy::Table* const mods = usb_menu::open_xy_mods();
-    if (!mods || !xyf::menu::loads_mods(c && b < c->count ? &c->items[b] : 0, mods))
+    if (!mods || !xyf::menu::loads_mods(c && b < c->count && !base_doomed(b) ? &c->items[b] : 0, mods))
         return; // (their changes wait for an Open-XY that loads them)
     for (uint32_t i = 0; i != mods->files; ++i) {
         const xyf::open_xy::Row& r = mods->rows[mods->order[i]];

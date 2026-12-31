@@ -213,11 +213,15 @@ enum class AllMods : uint32_t { none, on, off };
 AllMods all_mods(const State& s);
 // The filter chosen: what it lists now, its own row selected.
 void show_mods(State& s, uint32_t filter);
-// The firmware the next boot starts (0: none chosen), as home's firmware row names it.
-inline const catalog::Item* next_startup(const State& s) {
+// The next boot deletes that catalog entry.
+bool base_marked(const State& state, uint32_t entry);
+// The startup firmware as saved (0: none chosen).
+inline const catalog::Item* saved_startup(const State& s) {
     if (s.firmware || s.unchosen) return s.firmware;
     return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
 }
+// The firmware the next boot starts, as home's firmware row names it; 0: none chosen, or the next boot deletes it.
+const catalog::Item* next_startup(const State& state);
 // Whether firmware loads mods from files: an Open-XY whose record says so; one whose record doesn't say (added before it
 // could, or by xyf dev) while there are mod files (mods: 0 not read yet).
 inline bool loads_mods(const catalog::Item* firmware, const open_xy::Table* mods, bool any = false) { // any: a file
@@ -285,13 +289,15 @@ uint32_t bases(const State& state, uint32_t* rows);
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
 // Why the next boot can't happen: nothing to boot, none chosen, the disk refusal, the saved setup's; 0: it can. Every page
 // says it, and m4 there.
+// (SHIFT + m4 applies the changes without a startup firmware too: only the disk refuses it.)
 const char* cannot_boot(const State& state);
-// The selected page's answer to a press (0: none), and whether it only informs (nothing is wrong).
+// The selected page's answer to a press (0: none), and what a line is (its text decides): it only informs (nothing is
+// wrong), or something still runs and it ends by itself.
 const char* page_note(const State& state);
-bool informs(const char* note);
-extern const char note_hold[], note_import[], note_marked[], note_kept[];
-// The next boot deletes that catalog entry.
-bool base_marked(const State& state, uint32_t entry);
+bool informs(const char* line);
+bool waits(const char* line);
+extern const char note_hold[], note_import[], note_marked[], note_kept[], note_stays[], note_marked_first[],
+    note_applies[], note_packs_unread[];
 // Settings and its pages.
 inline bool in_settings(Screen screen) {
     return screen == Screen::settings || screen == Screen::about || screen == Screen::uninstall;

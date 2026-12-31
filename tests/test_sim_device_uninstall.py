@@ -724,6 +724,7 @@ class DeviceUninstall(UninstallBase):
         self.uninstall_page()
         self.hold_m2(full=False)
         self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.assertFalse(self.lines('menu: uninstall: '))  # let go early: no uninstall
         for path in (sim.STOCK_UPGRADE, 'xy-forever/firmware/opxy-121/os.ldr', 'xy-forever/recovery/os.ldr'):
             (self.root / path).write_bytes(b'wrong')
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, bytes(4))[0], ids.S_BAD_REQUEST)

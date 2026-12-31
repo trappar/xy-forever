@@ -619,7 +619,7 @@ const char* undo_change(uint32_t row, bool& done) {
     case xch::k_delete: {
         const char* const* names = 0;
         const xpk::Actual* a = usb_menu::content_packs(names);
-        if (!a || r.ref >= a->count) return "The sound packs are not read yet.";
+        if (!a || r.ref >= a->count) return xyf::menu::note_packs_unread;
         const xpk::Pack& k = a->packs[r.ref];
         uint32_t code = s_ok;
         if (r.kind == xch::k_delete) { // unmarked (by either name): its on or off as saved before
@@ -645,12 +645,12 @@ const char* undo_change(uint32_t row, bool& done) {
         const char* was = last_startup();
         const uint32_t i = was ? index_of(was) : ~0u;
         if (i == ~0u) return "Can't find the earlier firmware.";
-        if (pack_marked(was)) return "It's marked for deletion: undo that first.";
+        if (pack_marked(was)) return xyf::menu::note_marked_first;
         startup_pick(i);
         break;
     }
     case xch::k_base_import: return xyf::menu::note_import;
-    default: return "Nothing to undo: the next boot applies it.";
+    default: return xyf::menu::note_applies;
     }
     done = true;
     return undo_say(r);
