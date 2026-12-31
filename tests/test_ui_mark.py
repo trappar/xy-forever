@@ -1,4 +1,5 @@
-"""The infinity mark's masks (scripts/gen/mark_mask.py): the generated target/ui/mark_*.ipp are current, and the
+"""The infinity mark's masks (scripts/gen/mark_mask.py) and the menu's shapes (menu_shapes.py): the generated
+target/ui/mark_*.ipp and shapes.ipp are current, and the
 curve is a smooth, even-width stroke filling its box (no bump at the crossing)."""
 
 import importlib.util
@@ -6,12 +7,23 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('mark_mask', ROOT / 'scripts/gen/mark_mask.py')
-M = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(M)
+
+
+def generator(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / f'scripts/gen/{name}.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+M = generator('mark_mask')
 
 
 class MarkMaskTest(unittest.TestCase):
+    def test_shapes_are_current(self):
+        shapes = generator('menu_shapes').source()
+        self.assertEqual((ROOT / 'target/ui/shapes.ipp').read_text(), shapes, 'run: uv run scripts/gen/menu_shapes.py')
+
     def test_masks_are_current_and_fill_their_box(self):
         for name, (width, height, stroke) in M.MASKS.items():
             with self.subTest(name):
