@@ -315,7 +315,7 @@ function reasonText(row: StatusRow, file: ModFile, offers: string, nameOf: (id: 
     case 25:
       return 'Open-XY started without mods.';
     case 26:
-      return "Open-XY's mod numbers are damaged.";
+      return 'Open-XY had no number for it.';
     case 28:
       return 'There was not enough memory beside the other mods.';
     case 29:

@@ -59,7 +59,7 @@ test('why a mod did not load, in plain words; resting, loaded and off ones say n
   expect(said(mods(['a', 'b'], { a: [0, '', crc('a')], b: ok, c: [22, 'not-enabled'] }))).toEqual({});
   expect(said(mods(['a', 'b'], { a: [25, 'no-modules'], b: [26, 'no-number'], c: [25, 'no-modules'] }))).toEqual({
     a: 'Open-XY started without mods.',
-    b: "Open-XY's mod numbers are damaged.",
+    b: 'Open-XY had no number for it.',
   });
   expect(why(12, 'damaged')).toBe('The file is damaged.');
   expect(why(21, 'missing-capability:service.x')).toBe('It needs a newer Open-XY.');

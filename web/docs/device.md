@@ -96,7 +96,7 @@ a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, 
   with a problem is asked about by its own name: a misnamed copy has the name of the real one. Off with a newer Open-XY's
   settings, as the switches are.
 - **Why a mod did not load** (`modProblems`) comes from both processors' status files, only for a mod that is on, refused
-  or skipped, or left out because Open-XY started without mods or its mod numbers are damaged. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
+  or skipped, or left out because Open-XY started without mods or had no number for it. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote
   them, so a reason stays after a switch to another Open-XY build until that one has started.
 - **Every mod kept off** (`modsHeld`): `logs/starting.json` or `logs/starting-gui.json` (one for each processor) counts
