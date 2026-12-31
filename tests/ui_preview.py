@@ -426,6 +426,12 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_changes([(MOD, 1, b'Loose Ends')], -1)
     lib.flow_turn(1, -9)
     save('review-one.png')
+    lib.flow_changes([], -1)
+    save('review-empty.png')
+    with_shift('review-empty-shift.png')
+    lib.flow_changes_note(b"Can't save the pack change.")
+    save('review-empty-refused.png')
+    lib.flow_changes_note(b'')
     # Settings: each row, its lines.
     start()
     row(2)

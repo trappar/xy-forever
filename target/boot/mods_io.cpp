@@ -260,9 +260,6 @@ bool menu_state(xyf::menu::State& a) {
     const char* const last = last_startup();
     a.change_was = last ? &c->items[index_of(last)] : 0;
     if (a.changes_selected >= l.count) a.changes_selected = l.count ? l.count - 1 : 0;
-    // the last change undone: nothing is left to review
-    if (rows_moved && !xch::total(l) && a.screen == xyf::menu::Screen::changes && !a.changes_note)
-        a.screen = xyf::menu::Screen::main;
     a.pending = waiting || ops || io.config_error || xch::total(l); // a pack change too, a mod's
     // why a boot is refused, known before any step: the packs to unpack do not fit on the disk (the Content
     // page's figure).

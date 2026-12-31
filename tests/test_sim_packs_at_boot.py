@@ -22,7 +22,7 @@ from xyf_dev.host import xyf_host
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
-M1, M2, M3, M4 = (xyf_host.KEYS[k] for k in ('m1', 'm2', 'm3', 'm4'))
+M1, M2, M3, M4, SHIFT = (xyf_host.KEYS[k] for k in ('m1', 'm2', 'm3', 'm4', 'shift'))
 MANIFEST = b'{"folder":"fixture","name":"Fixture Pack","version":"1.2.3","author":"Tester"}'
 
 
@@ -390,6 +390,47 @@ class PacksAtBoot(I.PackSetup):
         self.os_runs()
         self.assertEqual(self.lines('menu: boots the default '), [BASE])
         self.assertEqual(self.lines('frame: progress'), [])
+
+    def test_review_stays_once_nothing_is_left_on_it(self):
+        """Its last change undone, by m2, m3 or a computer, it shows that nothing changes; a change that comes in is
+        listed there again. m1 leaves it, and opens it only once there is a change; SHIFT + m4 leaves it for Home."""
+        press = self.press
+        changes = lambda want: self.until(lambda: self.lines('] menu: changes ')[-1:] == [want], want, 100)
+        pages = lambda: [line.split()[0] for line in self.lines('] menu: screen ')]
+        changes('No changes:')
+        on = 'Changes: 1: test.tfw=on'
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        changes(on)
+        press(M1)
+        for undo in (lambda: press(M2), lambda: press(M3), lambda: self.change('disable', 'test.tfw')):
+            undo()
+            changes('No changes:')
+            press(M2, M3)  # nothing to undo
+            self.assertEqual(pages()[-1], '7')
+            self.sim.settle()
+            self.save('enable', 'test.tfw', ('test.tfw', None))
+            changes(on)  # listed on the page that stayed: m2 and m3 undo it
+        press(M2)
+        changes('No changes:')
+        press(M1)
+        self.until(lambda: pages()[-1] == '0', 'Home', 100)
+        seen = len(pages())
+        press(M1)
+        self.sim.settle()
+        self.assertEqual(pages()[seen:], [])
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        changes(on)
+        press(M1)
+        self.until(lambda: pages()[-1] == '7', 'Review', 100)
+        self.key(SHIFT, 1)
+        press(M4)
+        self.key(SHIFT, 0)
+        self.until(lambda: self.lines('menu: plan ended, the menu stays'), 'the plan', 100)
+        changes('No changes:')
+        seen = len(pages())
+        press(M1)  # on Home: nothing to leave or to open
+        self.sim.settle()
+        self.assertEqual(pages()[seen:], [])
 
     def test_a_pack_teenage_engineering_installed_counts_as_installed(self):
         """A pack folder in content/dlc without our records (teenage engineering's updater put it there) is installed

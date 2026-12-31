@@ -377,6 +377,7 @@ void picture(uint16_t* fb, Picture p, int top, uint32_t step) {
             uint32_t a = 0;
             if (p == picture_usb) a = usb_dot(x, y, step);
             else if (p == picture_wait) a = y == 5 ? (uint32_t(x) == step ? 63u : 19u) : 0u;
+            else if (p == picture_same) a = v == 2 && u <= 6 ? 63u : 0u;
             else if (p == picture_wrong && u <= 5 && v <= 4) {
                 const bool edge = (u == 5) != (v == 4), sign = !u && y > 2 && y < 8 && y != 6;
                 a = edge || sign ? 63u : 0u;
@@ -403,7 +404,7 @@ void pair(uint16_t* fb, int y, const char* says, const char* site) {
 void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed) {
     picture(fb, p, boxed ? 33 : 42, no_step);
     font::middle(fb, 240, boxed ? 141 : 153, title, font::body, tone::fg);
-    pair(fb, boxed ? 163 : 177, says, site);
+    if (says) pair(fb, boxed ? 163 : 177, says, site);
 }
 
 void message(uint16_t* fb, Picture p, const char* title, const char* why, const char* next, const char* site,

@@ -398,12 +398,13 @@ void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrom
                   all == AllMods::off ? "all off" :
                                         0);
 }
-// Review: every change the next boot makes, from what is to what will be.
+// Review: every change the next boot makes, from what is to what will be. It stays open once the last one is undone.
 void draw_changes(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrome) {
     const uint32_t n = s.changes ? s.changes->count : 0, k = boxed ? 5 : 6, total = change_count(s);
     Text detail;
-    detail.add(total).add(total == 1 ? " change" : " changes");
+    if (n) detail.add(total).add(total == 1 ? " change" : " changes");
     ui::head(fb, "review", detail.text, false, chrome, s.shift_held);
+    if (!n) ui::empty_page(fb, ui::picture_same, "nothing changes at the next boot", 0, 0, boxed);
     const uint32_t from = top(list_changes, n, s.changes_selected, k);
     for (uint32_t i = from; i < n && i != from + k; ++i) {
         const changes::Row& c = s.changes->rows[i];

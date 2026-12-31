@@ -124,7 +124,7 @@ The menu never deletes one. If a newer Open-XY wrote the mod settings, the page 
 ## Review
 
 **m1** on Home, while the next boot changes something. It lists the firmware to switch to, firmware and packs to delete, packs
-and mods to turn on or off. **m2** undoes the selected change, **m3** all of them. Mods are listed only while the startup firmware
+and mods to turn on or off. **m2** undoes the selected change, **m3** all of them; the page then says that nothing changes. Mods are listed only while the startup firmware
 is an Open-XY. If a boot was stopped part way, only what's left is listed.
 
 ## Booting and progress

@@ -72,9 +72,17 @@ void label(uint16_t* fb, uint32_t i, const char* text, gfx::Color c = tone::fg, 
 enum Says : uint32_t { says_wrong = 0, says_info, says_busy };
 void notice(uint16_t* fb, const char* text, Says kind);
 // The pictures in dots; wrong: the chip in red with a "!"; usb: a computer and the OP-XY; wait: one dot that moves
-// along the middle.
-enum Picture : uint32_t { picture_packs = 0, picture_mods, picture_firmware, picture_wrong, picture_usb, picture_wait };
-// An empty page: the picture, what is missing, and where it comes from (says, then the address). boxed: the status box
+// along the middle; same: an equals sign.
+enum Picture : uint32_t {
+    picture_packs = 0,
+    picture_mods,
+    picture_firmware,
+    picture_wrong,
+    picture_usb,
+    picture_wait,
+    picture_same
+};
+// An empty page: the picture, what is missing, and where it comes from (says, then the address; 0: nowhere). boxed: the status box
 // shows.
 void empty_page(uint16_t* fb, Picture p, const char* title, const char* says, const char* site, bool boxed);
 // A message: the picture, what is so, why, and what to do next (0: nothing), an address after it (0: none). step: the
