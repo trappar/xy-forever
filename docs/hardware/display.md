@@ -71,17 +71,21 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 
 A works on a memory of its own, so a picture slows it only where it waits for B.
 
-Measured on the OP-XY (means of 5 or 6; an 8 MiB pack, a 16 MiB file under "almost there"), against nothing moving:
+Measured on the OP-XY (medians; an 8 MiB pack, files of 4 and 16 MiB under "almost there"), against nothing moving:
 
 | Work | With the limit | At full pace without it |
 |---|---|---|
-| the import step of a pack | +0.3 %, 23 pictures a second | +1.0 %, 56 a second |
-| a file to the OP-XY, serial / MTP | -1.2 % / -0.3 % speed, 6 a second | -3.1 % / -3.0 %, 41 a second |
-| a file from it, serial / MTP | -0.1 % / -0.3 % | -0.9 % / -2.9 % |
+| the import step of a pack | +0.2 %, 24 pictures a second | +1.0 %, 56 a second |
+| a file to the OP-XY, serial / MTP | -0.2 % / -0.2 % speed, 17 a second | -3.1 % / -3.0 %, 41 a second |
+| a file from it, serial / MTP | +0.5 % / -0.2 % | -0.9 % / -2.9 % |
 
-A picture of dots takes 0.2 to 0.5 ms to draw and flush, a whole screen up to 4.2 ms. With nothing else running: the
-heartbeat 54 to 60 pictures a second, the screen saver about 53, "almost there" 41 (none while nothing in it changes:
-0.49 s at the end of its loop). Not measured: "checking storage" during a full scan.
+A picture of dots takes 0.2 to 0.4 ms to draw and flush, a whole screen up to 6 ms. With nothing else running, in
+pictures a second: the heartbeat and "no sound packs" 60, the screen saver about 53, "no firmware" 47, "almost there" 43,
+"no mods" 40, the USB question 23 (none while nothing in them changes). Not measured: "checking storage" during a full
+scan.
+
+A single answer from A sometimes takes 0.7 to 1 s, or eight in a row 70 ms each, with moving and still screens alike (3 of
+60 files each): compare medians.
 
 ## The refresh signal
 
