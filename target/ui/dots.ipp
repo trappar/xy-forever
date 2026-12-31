@@ -1,11 +1,11 @@
-// Part of frame.cpp: the pictures made of dots, 59 x 11 of them, 8 px apart. A dot never leaves the grid nor changes its
-// shape: what moves is the light, dots fade in and out where they are.
+// Part of frame.cpp: the pictures made of dots, 59 x 11 of them (picture_done: 59 x 8), 8 px apart. A dot never leaves the
+// grid nor changes its shape: what moves is the light, dots fade in and out where they are.
 //
 // A picture that moves is a function here, "how bright is this dot at t ms into the loop", and its loop's length: a new one
 // is a line in moving_dot and one in loop_ms (in the order of Picture). A page drawn with it then moves by itself.
 // Light is of 256. Whole numbers only: B links no libgcc, so there is no division either.
 namespace {
-const int across = 59, down = 11, picture_top = 42;
+const int across = 59, down = 11, done_down = 8, picture_top = 42; // done_down: picture_done's rows
 struct Dot {
     int x, y, u, v; // u, v: how far from the middle
     int own; // the picture's light there at rest (0: only the grid's)
@@ -35,10 +35,9 @@ int still_dot(Picture p, const Dot& d) {
     if (p == picture_usb || p == picture_ask) return share(uint32_t(usb_dot(d, p == picture_usb ? 36 : 47)));
     if (p == picture_wait) return 0; // (its light: the trace)
     if (p == picture_same) return d.v == 2 && d.u <= 6 ? share(63) : 0;
-    if (p == picture_done) { // two strokes, each two or three dots wide
-        const int down_ = d.x - d.y - 18, up = d.x + d.y - 36;
-        return (d.x < 27 ? down_ >= -1 && down_ <= 1 && d.x + d.y >= 30 :
-                           up >= -1 && up <= 1 && d.x <= 35 && d.y >= 1 && d.y <= 9) ?
+    if (p == picture_done) { // two strokes, each two dots wide
+        const int down_ = d.x - d.y, up = d.x + d.y;
+        return d.y >= 1 && d.y <= 6 && (d.x < 28 ? d.x >= 25 && (down_ == 21 || down_ == 22) : up == 33 || up == 34) ?
                    share(63) :
                    0;
     }
@@ -180,7 +179,7 @@ Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
     Span span = nothing;
     Dot d;
     for (d.x = 0; d.x != across; ++d.x)
-        for (d.y = 0; d.y != down; ++d.y) {
+        for (d.y = 0; d.y != (p == picture_done ? done_down : down); ++d.y) {
             d.u = d.x < 29 ? 29 - d.x : d.x - 29;
             d.v = d.y < 5 ? 5 - d.y : d.y - 5;
             d.own = still_dot(p, d);

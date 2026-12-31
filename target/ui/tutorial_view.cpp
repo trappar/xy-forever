@@ -28,10 +28,11 @@ void draw_play_page(uint16_t* fb, const ui::Chrome& chrome, const ui::Band& band
 void draw_end(uint16_t* fb, const ui::Chrome& chrome) {
     ui::page_start(fb);
     ui::head(fb, "tutorial", 0, false, &chrome, false);
-    ui::picture(fb, ui::picture_done, 34);
-    font::middle(fb, middle, 143, "that's XY Forever", font::body, tone::fg);
-    ui::pair(fb, 165, "Mods:", ui::mods_website);
-    ui::pair(fb, 186, "Firmware and sound packs:", ui::website);
+    ui::picture(fb, ui::picture_done, 32);
+    font::middle(fb, middle, 115, "that's XY Forever", font::body, tone::fg);
+    font::middle(fb, middle, 140, "To set up your device with new firmware,", font::body, tone::grey);
+    font::middle(fb, middle, 159, "sound packs, or mods, visit", font::body, tone::grey);
+    font::middle(fb, middle, 182, ui::website, font::body, tone::fg);
     ui::label(fb, 0, "again");
     ui::label(fb, 3, "done");
 }
