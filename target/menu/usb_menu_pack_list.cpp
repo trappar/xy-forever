@@ -389,13 +389,14 @@ bool content_rows(xmenu::State& s) {
         U32 at = xt::length(disk);
         for (const char* t = short_kib ? " short" : " free"; *t && at + 1 < sizeof(disk); ++t) disk[at++] = *t;
         disk[at] = 0;
+        if (short_kib && !disk_refusal()) disk[0] = 0; // deleted packs still free space: not known until they are gone
     }
     if (!xt::same(disk, c.disk)) {
         content_copy(c.disk, disk, sizeof(c.disk));
         changed = true;
     }
     s.disk_text = c.disk;
-    s.disk_short = c.refusal[0] != 0;
+    s.disk_short = disk_refusal() != nullptr; // (as m4 is refused)
     return changed;
 }
 }}
