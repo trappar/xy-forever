@@ -108,6 +108,13 @@ bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever:
 void dispatch(uint32_t key, uint32_t pressed);
 // Set while inject_key runs (the host's KEY command): an injected key never answers a confirm prompt.
 volatile uint32_t key_injected XYF_DATA = 0;
+// m2's hold on the Uninstall page ends with nothing done: something else has the keys, so its release would be missed.
+void end_hold() {
+    if (!app.hold) return;
+    app.hold = false;
+    dirty = 1;
+    XYF_SIM_LOG("menu: hold ended");
+}
 void on_key(uint32_t key, uint32_t pressed) {
     Result& r = result;
     const uint32_t ms = ms_since(r.start_cycles);
@@ -134,6 +141,7 @@ void on_key(uint32_t key, uint32_t pressed) {
     }
     if (xy_forever::usb_menu::confirm_key(key, pressed, key_injected != 0)) { // a prompt has the keys
         XYF_SIM_LOG("trust: key %u %s (%s)", key, pressed ? "pressed" : "released", key_injected ? "injected" : "real");
+        end_hold();
         if (!pressed) xyf::key_repeat::event(held, key, false, ms); // a held - / + stops repeating
         return;
     }
@@ -152,8 +160,9 @@ void dispatch_key(uint32_t key, uint32_t pressed) {
 #else
 void dispatch(uint32_t key, uint32_t pressed) {
 #endif
-    if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return;
+    if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return end_hold();
     if (xy_forever::mods_io::page_waits()) { // the waiting screen: m4 alone acts
+        end_hold();
         if (key != xyf::menu::key_track1 + 3 || !pressed) return;
         xy_forever::mods_io::page_wait_end("m4");
         dirty = 1;
@@ -161,6 +170,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
     }
     // m1 stops the progress screen, as STOP.
     if (xy_forever::mods_io::converging()) { // the progress screen (STOP stops the running step)
+        end_hold();
         const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
         const xyf::mods::Effect effect = xy_forever::mods_io::progress_key(stop, pressed != 0);
         XYF_SIM_LOG("progress: key %u %s: %s", key, pressed ? "pressed" : "released", effect ? "acts" : "nothing");

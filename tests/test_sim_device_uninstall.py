@@ -840,6 +840,24 @@ class DeviceUninstall(UninstallBase):
         self.wait(lambda: self.lines('menu: boots the default '), 'the boot after the save')
 
     @pytest.mark.gate
+    def test_a_question_over_the_page_ends_the_hold(self):
+        """A computer's first request asks its question while m2 is held: the release goes to the question, and the bar
+        went on to its end and uninstalled."""
+        self.sim.stop()
+        settings = {'confirm': True, 'power_on': 'play', 'usb': 'mtp_serial', 'saver': '1', 'workspaces': False}
+        (self.root / 'xy-forever/settings.json').write_bytes(native_json.record('xy-forever.settings', settings))
+        self.power_on(self.otp, ask=True)
+        self.uninstall_page()
+        self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'verified stock')
+        self.assertTrue(self.sim.control(f'realkey {M2} 1').get('ok'))
+        self.wait(lambda: self.lines('menu: hold 1 of '), 'the bar started')
+        code, _ = self.dev.once(ids.JOB_STATUS, struct.pack('<I', 0))
+        self.assertEqual((code, self.lines('trust: asks')), (ids.S_WAITING, ['']))
+        self.assertTrue(self.sim.control(f'realkey {M2} 0').get('ok'))
+        self.sim.advance(3000)
+        self.assertEqual(self.lines('menu: uninstall: '), [])
+
+    @pytest.mark.gate
     def test_first_connection_during_settings_uninstall_keeps_the_stock_stage(self):
         extra = self.root / 'xy-forever/stage2'
         extra.mkdir(exist_ok=True)

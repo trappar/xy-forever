@@ -52,6 +52,11 @@ void settings_step(Menu& m) {
 // the OS the Uninstall page names, checked as the uninstall checks it.
 void held_step(Result& r) {
     if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
+    // only on the Uninstall page as it shows: anything over it, or no OS to go back to any more, ends the hold
+    if (app.hold && (xy_forever::usb_menu::trust_prompt() || xy_forever::mods_io::converging() ||
+                     xy_forever::mods_io::page_waits() || uninstall_runs() || saver.on ||
+                     app.screen != xyf::menu::Screen::uninstall || !app.can_uninstall()))
+        end_hold();
     {
         const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
         if (held != xyf::menu::Action::none)
