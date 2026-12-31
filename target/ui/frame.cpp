@@ -1,5 +1,6 @@
 #include "ui/frame.hpp"
 #include "platform/hw.hpp"
+#include "ui/motion.hpp"
 // What the menu's pages are drawn with (frame.hpp), in device pixels.
 namespace xyf { namespace ui {
 namespace {
@@ -218,7 +219,7 @@ void middle(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Colo
 }
 
 namespace {
-// The picture on the page drawn last, when it moves (light), and its top; picture_wrong: none.
+// The picture on the page drawn last (picture_wrong: none, or one that stays as it is) and its top.
 Picture moving XYF_DATA = picture_wrong;
 int moving_top XYF_DATA = 0;
 }
@@ -402,59 +403,9 @@ void dot(uint16_t* fb, int x, int y, Color c) {
     fill(fb, x + 1, y + dot_px - 1, dot_px - 2, 1, c);
 }
 
+#include "dots.ipp"
+
 namespace {
-const int across = 59, down = 11;
-// How bright a dot is at rest, of 256 (the tables have 63 steps): the grid's own, and with its picture.
-uint32_t share(uint32_t of_63) { return of_63 * 65u >> 4; }
-int from_middle(int x) { return x < 29 ? 29 - x : x - 29; }
-uint32_t grid_dot(int x) { return share(picture_rest[from_middle(x)] & 63u); }
-uint32_t usb_dot(int x, int y) { // a computer, its cable, the OP-XY; dimmer where the light comes to it
-    const int a = x < 13 ? 13 - x : x - 13, b = x < 44 ? 44 - x : x - 44;
-    if (a <= 6 && y >= 1 && y <= 7) { // its screen
-        const bool side = a == 6, edge = y == 1 || y == 7;
-        return side != edge ? 47u : 0u;
-    }
-    if (y == 9 && a <= 8) return 47;
-    if (b <= 9 && y >= 2 && y <= 8) {
-        const bool side = b == 9, edge = y == 2 || y == 8, odd = x & 1;
-        if (side || edge) return side != edge ? 30u : 0u;
-        return (y == 4 && ((x > 36 && x < 42) || (x > 44 && !odd))) || (y == 6 && !odd) ? 19u : 0u;
-    }
-    return y == 5 && x > 20 && x < 34 ? 19u : 0u;
-}
-uint32_t still_dot(Picture p, int x, int y) {
-    const int u = from_middle(x), v = y < 5 ? 5 - y : y - 5;
-    if (p == picture_usb || p == picture_ask) return share(usb_dot(x, y));
-    if (p == picture_wait) return 0; // (its light: the trace)
-    if (p == picture_same) return v == 2 && u <= 6 ? share(63) : 0u;
-    if (p == picture_wrong) p = picture_firmware; // (dimmer, its middle red: picture)
-    return share(picture_dots[(uint32_t(p) * 6 + uint32_t(v)) * 30 + uint32_t(u)] & 63u);
-}
-const int picture_top = 42;
-Color shade(Color c, uint32_t w) { return blend_at(black, c, w); }
-void picture_dot(uint16_t* fb, int x, int y, Color c) { // the dot of column x whose top is at y
-    fill(fb, 7 + x * 8, y, 2, 4, c);
-    fill(fb, 6 + x * 8, y + 1, 4, 2, c);
-}
-void picture(uint16_t* fb, Picture p, int top) {
-    for (int y = 0; y != down; ++y)
-        for (int x = 0; x != across; ++x) {
-            const int u = from_middle(x), v = y < 5 ? 5 - y : y - 5;
-            const uint32_t rest = grid_dot(x);
-            uint32_t a = still_dot(p, x, y);
-            Color c = tone::fg;
-            if (p == picture_wrong) {
-                a = a * 39u >> 6;
-                if (u <= 5 && v <= 4) {
-                    a = (u == 5) != (v == 4) || (!u && y > 2 && y < 8 && y != 6) ? share(63) : 0u; // its edge, the sign
-                    if (a) c = tone::red;
-                }
-            }
-            picture_dot(fb, x, top + y * 8, shade(c, a < rest ? rest : a));
-        }
-    moving = p < picture_wrong ? p : picture_wrong;
-    moving_top = top;
-}
 // What to do, then the address: centred together.
 void pair(uint16_t* fb, int y, const char* says, const char* site) {
     const int w = font::width(says, font::small) + 6, x = (frame_w - w - font::width(site, font::body)) >> 1;
@@ -476,159 +427,6 @@ void message(uint16_t* fb, Picture p, const char* title, const char* why, const 
     font::middle(fb, 240, more ? 163 : 174, why, font::small, tone::grey, black, 464);
     if (site) pair(fb, 185, next, site);
     else if (more) font::middle(fb, 240, 182, next, font::small, tone::fg, black, 464);
-}
-
-namespace {
-// ---- the pictures that move: each is a function, how bright (of 256) is the dot at x, y at t ms into its loop; still:
-// this dot never changes. own: the dot at rest (0: only the grid's).
-// The rule for all of them (frame.hpp): dots fade in and out where they are.
-const int still = -1;
-Color lit(uint32_t w) {
-    return Color(((w * 30u + 128u) >> 8) * 0x0841u);
-} // a grey of the display's: a fade keeps its tone
-// The light at t of something lit at `at`: it fades in over the time before, then out with the square of what is left
-// (in, out: 65536 * 256 / the ms each takes).
-int flash(int t, int at, int in, int out) {
-    const int d = t - at, left = 256 - (d < 0 ? -d * in : d * out) / 65536;
-    return left <= 0 ? 0 : d < 0 ? left : left * left >> 8;
-}
-// From 0 to 256, slow at both ends, from `at` on (speed: 262144 / the ms it takes).
-int rise(int t, int at, int speed) {
-    const int k = t <= at ? 0 : (t - at) * speed >> 10;
-    return k >= 256 ? 256 : k * k * (768 - 2 * k) >> 16;
-}
-int most(int a, int b) { return a > b ? a : b; }
-
-// "almost there": the button on the computer's screen brightens, dips as it is clicked and flashes; the light runs from it
-// down the cable; the OP-XY lights up from the cable's end, its outline both ways round, and goes dark again. ms in it:
-const int clicked = 750, sent = 950, arrived = 1634, darkens = 2750;
-int signal_dot(int x, int y, int t, int own) {
-    const int up = y < 5 ? 5 - y : y - 5;
-    if (up == 0 && x >= 16 && x <= 34) return flash(t, sent + (x - 16) * 36, 390168, 23967);
-    if (x >= 10 && x <= 16 && y >= 3 && y <= 5 && (y == 4 || (x != 10 && x != 16))) { // the button
-        if (t < clicked) return 82 + (rise(t, 0, 477) >> 1);
-        if (t >= sent) return most(flash(t, sent, 0, 18641), 82);
-        const int u = (t - clicked) * 1311 >> 10; // (u (3 - u u) / 2: a sine's first quarter)
-        return 210 - (u * (196608 - u * u) >> 18);
-    }
-    if (x < 35 || !own) return still;
-    const bool outline = x == 35 || x == 53 || y == 2 || y == 8;
-    const int far = x == 35 ? up : x == 53 ? 23 - up : x - 33, at = arrived + (far * 461 >> 4);
-    int w = own;
-    if (t > at - 80) {
-        const int on = t < at ? (t - at + 80) * 205 >> 6 : 256;
-        w = most(own + (((outline ? 218 : 174) - own) * on >> 8), flash(t, at, 335544, 33554));
-    }
-    return w - ((w - own) * rise(t, darkens, 375) >> 8);
-}
-// The USB question: the computer knocks. Twice the light runs to the OP-XY and stops at its edge: it waits for the answer.
-int knock_dot(int x, int y, int t, int own) {
-    const bool cable = y == 5 && x > 20 && x < 34, edge = own && x > 34 && (x == 35 || x == 53 || y == 2 || y == 8);
-    if (!cable && !edge) return still;
-    const int far = x == 35 ? (y < 5 ? 5 - y : y - 5) : x - 32, near = far < 11 ? 256 - (far * 1489 >> 6) : 0;
-    int w = own;
-    for (int k = 250; k != 1050; k += 400)
-        w = most(w, cable ? flash(t, k + (x - 20) * 30, 419430, 49345) :
-                            flash(t, k + 450 + far * 22, 335544, 27962) * near >> 8);
-    return w;
-}
-int sine(uint32_t turn) { // -256..256; a turn is 1024 (a parabola, bent to the sine: 0.1 percent off)
-    const int k = int(turn & 511u), p = k * (512 - k) >> 8, s = p * (198 + (p * 58 >> 8)) >> 8;
-    return turn & 512u ? -s : s;
-}
-// No sound packs: the wave plays. Every second column is a bar, its height two slow waves of different lengths (1.3 s and
-// 0.83 s, each a turn of 1024); its end fades with the height, so it moves softly.
-int wave_dot(int x, int y, uint32_t t, int) {
-    const int u = from_middle(x), v = y < 5 ? 5 - y : y - 5;
-    const uint8_t* const column = picture_dots + u; // (picture_packs is the first)
-    int tall = 5;
-    while (tall && !(column[tall * 30] & 63u)) --tall;
-    if (u & 1 || !(column[0] & 63u)) return still;
-    const int waves =
-        sine((t * 51622u >> 16) - (uint32_t(x) * 3855u >> 6)) + sine((t * 80853u >> 16) + (uint32_t(x) * 7282u >> 6));
-    int in = ((tall * 256 + 154) * (2560 + 3 * waves) >> 12) + 154 - v * 256; // how far the bar reaches into the dot
-    in = in < 0 ? 0 : in > 256 ? 256 : in;
-    return int(share(column[0] & 63u)) * in >> 8;
-}
-// No firmware: light runs down the chip's legs into it, one leg after the other; its middle fills and empties again.
-int chip_dot(int x, int y, int t, int own) {
-    const int u = from_middle(x), v = y < 5 ? 5 - y : y - 5, first = 750, next = 260;
-    if (u <= 2 && v <= 1) {
-        int full = 0;
-        for (int k = 0; k != 6; ++k) full += rise(t, first + next * k, 1192);
-        return 41 + (((full * 10923 >> 16) * (256 - rise(t, 2750, 403)) >> 8) * 215 >> 8);
-    }
-    if (u < 6 || !own || !(y == 3 || y == 5 || y == 7)) return still;
-    static const uint8_t turn[2][3] = {{4, 0, 2}, {1, 3, 5}};
-    const int at = first + next * turn[x > 29][(y - 3) >> 1] - (u - 5) * 34, bright = own * 7 >> 1;
-    return most(own * 141 >> 8, flash(t, at, 335544, 55924) * (bright > 256 ? 256 : bright) >> 8);
-}
-// No mods: the "+" glows, a tile appears around it, and the light passes on to the tiles beside it.
-int tile_dot(int x, int y, int t, int own) {
-    const int u = from_middle(x), v = y < 5 ? 5 - y : y - 5;
-    if ((!v && u <= 2) || (!u && v <= 2)) return 115 + ((rise(t, 0, 437) * (256 - rise(t, 1300, 202)) >> 8) * 141 >> 8);
-    if ((u == 4 && v <= 2) || (v == 3 && u <= 3))
-        return (rise(t, 450, 749) * (256 - rise(t, 1350, 262)) >> 8) * 230 >> 8;
-    if (u < 6 || !own) return still;
-    const int low = own * 3 >> 2, high = own * 435 >> 8;
-    return low + (((high > 256 ? 256 : high) - low) * flash(t, u <= 13 ? 1150 : 1450, 76260, 16777) >> 8);
-}
-// "checking storage", one beat of the heart: of each column the first row the pen passes, how many (<< 4), and whether it
-// goes up (128). Row 5 is the middle.
-const uint8_t beat[29] = {0x15, 0x15, 0x15, 0x15, 0x15, 0x14, 0x14, 0x15, 0x15, 0x15, 0x16, 0xb5, 0xb2, 0x51, 0x36,
-                          0x19, 0xa8, 0x16, 0x15, 0x15, 0x14, 0x13, 0x13, 0x14, 0x15, 0x15, 0x15, 0x15, 0x15};
-const uint8_t part_of[6] = {0, 0, 128, 85, 64, 51}; // of 256: a column's time for each of its rows
-int heart_dot(int x, int y, int t, int) {
-    const uint32_t b = beat[x < 1  ? 28 :
-                            x < 30 ? x - 1 :
-                                     x - 30],
-                   rows = b >> 4 & 7u, first = b & 15u, k = b & 128u ? first - uint32_t(y) : uint32_t(y) - first;
-    if (k >= rows) return still;
-    // The pen passes the dot at `at` (in 1/256 column): it fades in over the column before, then out over 46 columns with the
-    // square of what is left.
-    const uint32_t at = uint32_t(x) * 256u + k * part_of[rows],
-                   pen = uint32_t(t) * 8140u >> 10; // 59 columns in the loop
-    const uint32_t round = uint32_t(across) * 256u, d = pen >= at ? pen - at : pen + round - at;
-    if (d > round - 256u) return int(d - (round - 256u));
-    if (d >= 46u * 256u) return 0;
-    const uint32_t left = 256u - (d * 1425u >> 16); // (d / 46)
-    return int(left * left >> 8);
-}
-// The list: a picture's loop in ms (0: none, its waves run on) and its function, in the order of Picture. (Calls, not
-// pointers to them: the build refuses a call through a register.)
-const uint16_t loop_ms[picture_wrong] = {0, 3200, 3600, 3800, 3000, 1900};
-int moving_dot(Picture p, int x, int y, uint32_t t, int own) {
-    const int in = int(t);
-    if (p == picture_packs) return wave_dot(x, y, t, own);
-    if (p == picture_mods) return tile_dot(x, y, in, own);
-    if (p == picture_firmware) return chip_dot(x, y, in, own);
-    if (p == picture_usb) return signal_dot(x, y, in, own);
-    if (p == picture_ask) return knock_dot(x, y, in, own);
-    return heart_dot(x, y, in, own);
-}
-}
-
-bool moves() { return moving != picture_wrong; }
-
-gfx::Span light(uint16_t* fb, uint32_t ms) {
-    gfx::Span span = gfx::nothing;
-    if (!moves()) return span;
-    if (const uint32_t loop = loop_ms[moving]) { // (no division: B links no libgcc)
-        while (ms >= loop * 1024) ms -= loop * 1024;
-        while (ms >= loop) ms -= loop;
-    }
-    for (int x = 0; x != across; ++x)
-        for (int y = 0; y != down; ++y) {
-            const uint32_t rest = grid_dot(x);
-            const int w = moving_dot(moving, x, y, ms, int(still_dot(moving, x, y)));
-            if (w == still) continue;
-            const Color c = uint32_t(w) > rest ? lit(uint32_t(w)) : shade(tone::fg, rest);
-            const int top = moving_top + y * 8;
-            if (fb[(width - 9 - x * 8) * column_stride + top + 1] == c) continue; // (fb holds this shade)
-            picture_dot(fb, x, top, c);
-            span.dots[x >> 5] |= 1u << (x & 31);
-        }
-    return span;
 }
 
 const char* plain(char* out, uint32_t bytes, const char* s) {

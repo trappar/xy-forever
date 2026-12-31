@@ -28,11 +28,13 @@ static inline uint32_t eased(uint32_t ms) {
     const uint32_t rest = glide_ms - ms;
     return 256u - (rest * rest >> 8);
 }
+// 0 to 256, slow at both ends (u 0..256).
+static inline uint32_t smooth(uint32_t u) { return u * u * (768u - 2u * u) >> 16; }
 // A slow pulse's level at ms: 0 at the start, 256 half a period on, softly between.
 static const uint32_t pulse_ms = 1024;
 static inline uint32_t pulse(uint32_t ms) {
-    const uint32_t at = ms & (pulse_ms - 1), u = (at < pulse_ms / 2 ? at : pulse_ms - at) >> 1;
-    return u * u * (768u - 2u * u) >> 16;
+    const uint32_t at = ms & (pulse_ms - 1);
+    return smooth((at < pulse_ms / 2 ? at : pulse_ms - at) >> 1);
 }
 // A value that glides to its goal: never past it, never back while the goal only grows.
 struct Glide {
