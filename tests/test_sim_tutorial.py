@@ -11,7 +11,7 @@ from test_sim_adopt import M1, M4, PLAY, SETUP_DONE, STOP, AdoptBase, seeder
 from xy_forever import usb_proto as P
 from xyf_dev import sim
 
-M2, KNOB1, KNOB2 = M1 + 1, 10, 11
+M2, KNOB1 = M1 + 1, 10
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -62,15 +62,14 @@ class Tutorial(AdoptBase):
     def acts(self):
         """What each step asks for."""
         return (
+            lambda: self.turn(1, 2),
+            lambda: self.turn(1, -2),
+            lambda: self.turn(2, 1),
             lambda: (self.turn(1, 1), self.real_key(KNOB1)),
             lambda: self.real_key(KNOB1),
             lambda: self.real_key(M1),
             lambda: self.real_key(M1),
-            lambda: self.real_key(M2),
-            lambda: self.real_key(M1),
-            lambda: (self.turn(1, -1), self.turn(2, 1)),
-            lambda: (self.turn(1, 2), self.real_key(KNOB1)),
-            lambda: (self.turn(2, 1), self.real_key(KNOB2)),
+            lambda: (self.turn(1, 1), self.real_key(M2)),
             lambda: self.real_key(M4),
         )
 
@@ -82,14 +81,14 @@ class Tutorial(AdoptBase):
         for step, act in enumerate(self.acts(), 1):
             self.assertEqual(self.at(), '2 step %d' % step)
             act()
-        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.sim.control('realkey %d 1' % PLAY)
         self.sim.advance(400)
         self.sim.control('realkey %d 0' % PLAY)  # let go too early
         self.sim.advance(2000)
-        self.assertEqual(self.at(), '5 step 11')
+        self.assertEqual(self.at(), '4 step 10')
         self.sim.control('realkey %d 1' % PLAY)
-        self.wait(lambda: self.at().startswith('6 '), 'the last page')
+        self.wait(lambda: self.at().startswith('5 '), 'the last page')
         self.sim.control('realkey %d 0' % PLAY)
         self.real_key(M4)
         self.assertEqual(self.shown()[-1], 'menu')
@@ -110,11 +109,11 @@ class Tutorial(AdoptBase):
         self.assertEqual((self.at(), self.shown()[-1]), ('2 step 1', 'tutorial'))
         for act in self.acts():
             act()
-        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.sim.advance(idle)
-        self.assertEqual((self.at(), self.shown()[-1]), ('5 step 11', 'tutorial'))
+        self.assertEqual((self.at(), self.shown()[-1]), ('4 step 10', 'tutorial'))
         self.sim.control('realkey %d 1' % PLAY)
-        self.wait(lambda: self.at().startswith('6 '), 'the last page')
+        self.wait(lambda: self.at().startswith('5 '), 'the last page')
         self.sim.control('realkey %d 0' % PLAY)
         self.sim.advance(idle)
         self.assertEqual(self.lines('saver: on'), [])
@@ -133,14 +132,14 @@ class Tutorial(AdoptBase):
     @pytest.mark.gate
     def test_a_stuck_usb_link_does_not_end_it(self):
         """The step that asks for m4: the tutorial gone by itself, that m4 would start the firmware."""
-        self.steps(10)
+        self.steps(9)
         self.sim.set('stall_replies', 1)
         self.dev.t.write(P.encode(P.STATUS, 7, b''))
         self.wait(lambda: 'USB is stuck: reconnect the cable.' in str(self.lines('menu: usb line: ')), 'the stuck link')
         self.sim.advance(1000)
-        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 10', 'tutorial'))
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 9', 'tutorial'))
         self.press(M4)
-        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.assertFalse(self.in_os())
 
     def test_m4_right_behind_stop_starts_nothing(self):
@@ -156,11 +155,11 @@ class Tutorial(AdoptBase):
     def test_a_press_that_boots_counts_once_home_was_read(self):
         """m4 (done) pressed twice, or m4 soon after STOP, starts nothing, also not later; once Home was on the
         display for 400 ms it starts the firmware."""
-        self.steps(10)
+        self.steps(9)
         self.real_key(M4)
-        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.sim.control('realkey %d 1' % PLAY)
-        self.wait(lambda: self.at().startswith('6 '), 'the last page')
+        self.wait(lambda: self.at().startswith('5 '), 'the last page')
         self.sim.control('realkey %d 0' % PLAY)
         self.sim.advance(100)
 
@@ -228,23 +227,21 @@ class Tutorial(AdoptBase):
         self.sim.settle()
         self.open_settings()
         acts = self.acts()
-        for act in acts[:6]:
+        for act in acts[:2]:
             act()
-        self.turn(1, -1)
-        self.assertEqual(self.at(), '2 step 7')
+        self.assertEqual(self.at(), '2 step 3')
         self.asked()
         self.turn(2, 1)
         self.answered()
-        self.assertEqual(self.at(), '2 step 7')
-        self.turn(2, 1)
-        for act in acts[7:9]:
+        self.assertEqual(self.at(), '2 step 3')
+        for act in acts[2:8]:
             act()
-        self.assertEqual(self.at(), '2 step 10')
+        self.assertEqual(self.at(), '2 step 9')
         self.asked()
         self.answered()
-        self.assertEqual(self.at(), '2 step 10')
+        self.assertEqual(self.at(), '2 step 9')
         self.real_key(M4)
-        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.sim.control('realkey %d 1' % PLAY)
         self.sim.advance(200)
         self.asked()
@@ -253,26 +250,26 @@ class Tutorial(AdoptBase):
         self.sim.advance(5000)
         self.sim.control('realkey %d 0' % PLAY)
         self.sim.advance(300)
-        self.assertEqual((self.at(), self.shown()[-1]), ('5 step 11', 'tutorial'))
+        self.assertEqual((self.at(), self.shown()[-1]), ('4 step 10', 'tutorial'))
         self.assertFalse(self.in_os())
 
     @pytest.mark.gate
     def test_an_uninstall_a_computer_started_covers_the_step(self):
         """Its screen has the keys; one that fails leaves the step as it was."""
-        self.steps(2)
+        self.steps(5)
         self.sim.set('a_slow_ms', 300)
         self.assertEqual(self.dev.call(P.ids.UNINSTALL_START, struct.pack('<I', 1))[0], P.OK)
         self.wait(lambda: self.shown()[-1] == 'uninstall', 'its screen')
         self.press(KNOB1)
         self.sim.advance(100)
-        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 2', 'uninstall'))
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 5', 'uninstall'))
         self.sim.set('a_slow_ms', 0)
         self.wait(lambda: self.lines('menu: uninstall end: '), 'its end')
         self.press(M1)
         self.wait(lambda: self.shown()[-1] == 'tutorial', 'the step again')
-        self.assertEqual(self.at(), '2 step 2')
+        self.assertEqual(self.at(), '2 step 5')
         self.real_key(KNOB1)
-        self.assertEqual(self.at(), '2 step 3')
+        self.assertEqual(self.at(), '2 step 6')
 
 
 if __name__ == '__main__':

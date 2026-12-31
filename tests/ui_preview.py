@@ -88,15 +88,14 @@ def tutorial(lib, name):
             lib.tutorial_turn(knob, on, 0)
 
     parts = (
+        (lambda: turn(1, True, 2),),
+        (lambda: turn(1, False, 2),),
+        (lambda: turn(2, True),),
         (lambda: turn(1, True), lambda: push(KNOB1)),
         (lambda: push(KNOB1),),
         (lambda: push(M1),),
         (lambda: push(M1),),
-        (lambda: push(M2),),
-        (lambda: push(M1),),
-        (lambda: turn(1, False), lambda: turn(2, True)),
-        (lambda: turn(1, True, 2), lambda: push(KNOB1)),
-        (lambda: turn(2, True), lambda: push(KNOB2)),
+        (lambda: turn(1, True), lambda: push(M2)),
         (lambda: push(M4),),
     )
     for step, acts in enumerate(parts, 1):
@@ -104,25 +103,22 @@ def tutorial(lib, name):
             if name == '%02d%s' % (step, '-b' * part):
                 return 0
             act()
-    if name == 'making':
-        return 400
-    lib.tutorial_pass(700)
     if name == 'starting':
-        return 700
-    lib.tutorial_pass(2300)
-    if name == '11-b':
-        lib.tutorial_key(PLAY, True, 2300)
-        return 2750  # half held
+        return 0
+    lib.tutorial_pass(1600)
+    if name == '10-b':
+        lib.tutorial_key(PLAY, True, 1600)
+        return 2050  # half held
     if name == 'end':
-        lib.tutorial_key(PLAY, True, 2300)
-        lib.tutorial_pass(3200)
-    return 2300
+        lib.tutorial_key(PLAY, True, 1600)
+        lib.tutorial_pass(2500)
+    return 1600
 
 
 def tutorial_pictures():
-    two = (1, 7, 8, 9, 11)  # steps in two parts
-    steps = ['%02d%s' % (n, part) for n in range(1, 12) for part in (('', '-b') if n in two else ('',))]
-    return ['offer', *steps[:-2], 'making', 'starting', *steps[-2:], 'end']
+    two = (4, 8, 10)  # steps in two parts
+    steps = ['%02d%s' % (n, part) for n in range(1, 11) for part in (('', '-b') if n in two else ('',))]
+    return ['offer', *steps[:-2], 'starting', *steps[-2:], 'end']
 
 
 def web_menu(lib, fb, firmware):

@@ -1,6 +1,5 @@
 #include "ui/tutorial.hpp"
 #include "ui/menu_view.hpp"
-#include "ui/mods_view.hpp"
 // The tutorial's pages: the practice ones are menu_view's, with the band.
 namespace xyf { namespace tutorial {
 namespace {
@@ -38,11 +37,8 @@ void draw_end(uint16_t* fb, const ui::Chrome& chrome) {
 }
 }
 
-gfx::Span draw(uint16_t* fb, State& t, const ui::Chrome& menu_chrome, uint32_t now, mods::Frame& progress) {
-    if (t.page == offer) {
-        draw_offer(fb, menu_chrome);
-        return gfx::whole;
-    }
+void draw(uint16_t* fb, State& t, const ui::Chrome& menu_chrome) {
+    if (t.page == offer) return draw_offer(fb, menu_chrome);
     ui::Chrome chrome; // of what the real pages say only the version, the image and the battery, and its own mark
     chrome.version = menu_chrome.version;
     chrome.image = menu_chrome.image;
@@ -51,13 +47,6 @@ gfx::Span draw(uint16_t* fb, State& t, const ui::Chrome& menu_chrome, uint32_t n
     chrome.activity = chrome.power = 0;
     chrome.tutorial = true;
     Practice& p = *t.practice;
-    if (t.page == making) { // the bar full a little before the end, so that it is seen full
-        const uint32_t gone = now - t.since, full = making_ms - 60;
-        p.run.ms = now;
-        p.run.bar = gone < full ? ui::scale(mods::bar_full, gone, full) : mods::bar_full;
-        p.run.job_done = gone < full ? ui::scale(p.run.job_total, gone, full) : p.run.job_total;
-        return mods::draw_progress(fb, p.run, &chrome, p.way, progress);
-    }
     set_band(t);
     if (t.page == starting) {
         char name[64];
@@ -65,7 +54,6 @@ gfx::Span draw(uint16_t* fb, State& t, const ui::Chrome& menu_chrome, uint32_t n
     } else if (t.page == play) draw_play_page(fb, chrome, p.band);
     else if (t.page == end) draw_end(fb, chrome);
     else menu::draw(fb, p.menu, 0, &chrome);
-    return gfx::whole;
 }
 
 gfx::Span draw_play(uint16_t* fb, const State& t, uint32_t now, ui::Hold& h) {

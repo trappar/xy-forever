@@ -8,7 +8,7 @@ namespace {
 tutorial::Practice practice;
 tutorial::State lesson = {&practice, 0, 0, 0, 0, false, false};
 uint32_t now_ms;
-const uint32_t m1 = menu::key_track1, m2 = m1 + 1, m4 = m1 + 3, knob1 = menu::key_knob1, knob2 = knob1 + 1;
+const uint32_t m1 = menu::key_track1, m2 = m1 + 1, m4 = m1 + 3, knob1 = menu::key_knob1;
 void press(uint32_t k) {
     tutorial::key(lesson, k, true, now_ms);
     tutorial::key(lesson, k, false, now_ms);
@@ -21,46 +21,40 @@ void later(uint32_t by) {
     tutorial::pass(lesson, now_ms);
 }
 // The asked keys, up to stop'th.
-const uint32_t moves = 16;
+const uint32_t moves = 12;
 void go(uint32_t stop) {
     now_ms = 1000;
     tutorial::begin(lesson);
     for (uint32_t i = 0; i != stop; ++i) {
         switch (i) {
-        case 0: turn(1, 1); break;
-        case 1: press(knob1); break;
-        case 2: press(knob1); break;
-        case 3: press(m1); break;
-        case 4: press(m1); break;
-        case 5: press(m2); break;
+        case 0: turn(1, 2); break;
+        case 1: turn(1, -2); break;
+        case 2: turn(2, 1); break;
+        case 3: turn(1, 1); break;
+        case 4: press(knob1); break;
+        case 5: press(knob1); break;
         case 6: press(m1); break;
-        case 7: turn(1, -1); break;
-        case 8: turn(2, 1); break;
-        case 9: turn(1, 2); break;
-        case 10: press(knob1); break;
-        case 11: turn(2, 1); break;
-        case 12: press(knob2); break;
-        case 13: press(m4); break;
-        case 14: later(tutorial::making_ms); break;
-        case 15: later(tutorial::starting_ms); break;
+        case 7: press(m1); break;
+        case 8: turn(1, 1); break;
+        case 9: press(m2); break;
+        case 10: press(m4); break;
+        case 11: later(tutorial::starting_ms); break;
         }
     }
 }
 }  // namespace
 
 TEST_CASE("the tutorial: each step ends with what it asks for, on the practice copies") {
-    static const uint8_t step[moves + 1] = {0, 0, 1, 2, 3, 4, 5, 6, 6, 7, 7, 8, 8, 9, 9, 9, 10};
+    static const uint8_t step[moves + 1] = {0, 1, 2, 3, 3, 4, 5, 6, 7, 7, 8, 8, 9};
     for (uint32_t i = 0; i <= moves; ++i) {
         CAPTURE(i);
         go(i);
         CHECK(lesson.step == step[i]);
-        CHECK(lesson.page == (i == 14 ? tutorial::making :
-                              i == 15 ? tutorial::starting :
-                              i == 16 ? tutorial::play :
-                                        tutorial::steps));
+        CHECK(lesson.page == (i == 11 ? tutorial::starting : i == 12 ? tutorial::play : tutorial::steps));
         CHECK_FALSE(lesson.blinks);
     }
-    CHECK(practice.changes.count == 2); // Open-XY and the mod
+    REQUIRE(practice.changes.count == 1); // the firmware; the sound pack is undone
+    CHECK(practice.changes.rows[0].kind == changes::k_startup);
     tutorial::key(lesson, menu::key_play, true, now_ms);
     later(tutorial::play_ms - 1);
     CHECK((lesson.page == tutorial::play && tutorial::moves(lesson)));
@@ -82,14 +76,53 @@ TEST_CASE("the tutorial: each step ends with what it asks for, on the practice c
     CHECK((lesson.page == tutorial::steps && lesson.step == 0 && !practice.changes.count));
 }
 
+namespace {
+bool asks(uint32_t step, uint8_t control, uint8_t number) {
+    tutorial::set_band(lesson);
+    return lesson.step == step && practice.band.control == control && practice.band.number == number;
+}
+}
+TEST_CASE("the tutorial: whoever turns past a row can turn back") {
+    go(0);
+    turn(1, 9); // past settings
+    CHECK(asks(1, ui::control_turn, 1));
+    turn(1, -9);
+    CHECK(asks(2, ui::control_turn, 2));
+    turn(1, 1); // off the firmware's row: back to it first
+    CHECK(asks(2, ui::control_turn, 1));
+    turn(2, 1);
+    CHECK((asks(2, ui::control_turn, 1) && lesson.blinks));
+    turn(1, -1);
+    turn(2, 9);
+    CHECK(asks(3, ui::control_turn, 1));
+    turn(1, 2);
+    CHECK(asks(3, ui::control_turn, 1));
+    turn(1, -1);
+    CHECK(asks(3, ui::control_push, 1));
+    press(knob1);
+    turn(1, 2); // another pack: not the one the steps are about
+    CHECK(asks(4, ui::control_turn, 1));
+    press(knob1);
+    CHECK((asks(4, ui::control_turn, 1) && practice.changes.count == 1));
+    turn(1, -2);
+    CHECK(asks(4, ui::control_push, 1));
+    press(knob1);
+    press(m1);
+    press(m1);
+    CHECK((asks(7, ui::control_turn, 1) && practice.changes.count == 2)); // the firmware is selected
+    press(m2);
+    CHECK((asks(7, ui::control_turn, 1) && practice.changes.count == 2));
+    turn(1, 9);
+    CHECK(asks(7, ui::control_button, 2));
+}
+
 TEST_CASE("the tutorial: every other key only makes the band blink, STOP leaves from everywhere") {
     static uint32_t keys[80], count = 0;
     for (uint32_t k = 0; k != 64; ++k) keys[count++] = k;
     for (uint32_t knob = 1; knob != 5; ++knob)
         for (int on = 0; on != 2; ++on) keys[count++] = menu::turn_key(knob, on != 0);
-    // what works besides the step's own key: knob 1 on a page with a list, knob 2 in the list of mods
-    static const uint32_t asked[moves + 1] = {0,  knob1, knob1,         m1, m1, m2, m1, 0, 0, 0, knob1, 0, knob2, m4,
-                                              99, 99,    menu::key_play};
+    // what works besides the step's own key: knob 1, which moves through the rows
+    static const uint32_t asked[moves + 1] = {0, 0, 0, 0, knob1, knob1, m1, m1, 0, m2, m4, 99, menu::key_play};
     for (uint32_t i = 0; i <= moves; ++i)
         for (uint32_t n = 0; n != count; ++n) {
             const uint32_t k = keys[n];

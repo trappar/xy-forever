@@ -581,9 +581,7 @@ void bind_tutorial(nb::module_ m) {
                               unsigned(practice.menu.screen), unsigned(practice.changes.count));
     });
     m.def("tutorial_draw", [](nb::handle fb, unsigned ms) {
-        static mods::Frame drawn;
-        drawn.drawn = 0;
-        tutorial::draw(Frame(fb), lesson, bridge_chrome, ms, drawn);
+        tutorial::draw(Frame(fb), lesson, bridge_chrome);
         ui::Hold h;
         h.on = 0;
         if (lesson.page == tutorial::play && lesson.holds) tutorial::draw_play(Frame(fb), lesson, ms, h);

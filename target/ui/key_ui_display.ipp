@@ -111,11 +111,7 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
                               false,          0,     0, false, false}; // no marks
         return xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, progress_way, d.mods);
     } else if (kind == xs::tutorial) {
-        const xyf::gfx::Span span = xyf::tutorial::draw(fb, lesson, chrome, ms_since(result.start_cycles), d.mods);
-        if (lesson.page == xyf::tutorial::making) {
-            d.page = 0; // (its own record, d.mods)
-            return span;
-        }
+        xyf::tutorial::draw(fb, lesson, chrome);
     } else {
         const char* status = ui_status;
         if (!status || !*status || (status[0] == ' ' && !status[1])) status = xy_forever::xyf_boot::status();

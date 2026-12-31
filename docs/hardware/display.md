@@ -68,7 +68,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 | "almost there" | what the first start's setup still does; a computer connecting | the menu loop |
 | the empty pages, the USB question | reading the packs, a computer's requests and transfers, saves | the menu loop, B's waits for A |
 | the hold on Uninstall | reading the packs, a save of settings, the menu log's write | the menu loop, B's waits for A |
-| the tutorial: its progress, PLAY held | a computer's requests and transfers; its own practice needs no storage | the menu loop |
+| the tutorial: PLAY held | a computer's requests and transfers; its own practice needs no storage | the menu loop |
 | screen saver | the same as on the empty pages; a job, a plan or a computer's request ends it | the menu loop only |
 
 A works on a memory of its own, so a picture slows it only where it waits for B.

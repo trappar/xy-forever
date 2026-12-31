@@ -10,7 +10,7 @@ class TutorialPictures(unittest.TestCase):
         """What each picture adds while PLAY is held, against the page drawn whole at that time."""
         lib = P.build()
         held, whole = P.framebuffer(lib), P.framebuffer(lib)
-        P.tutorial(lib, '11')
+        P.tutorial(lib, '10')
         lib.tutorial_draw(held, 3000)
         lib.tutorial_key(P.PLAY, True, 3000)
         for ms in range(3000, 3900, 17):

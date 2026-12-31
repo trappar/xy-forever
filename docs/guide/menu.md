@@ -14,7 +14,8 @@ To have the menu at every power-on, set **Settings → menu at power-on** to **a
 ## The tutorial
 
 After the first setup the OP-XY asks **learn XY Forever?** The tutorial takes about a minute: a light band says what to press or
-turn, and only that works. You practice on examples, so your own setup stays as it is, and nothing boots. **STOP** ends it
+turn, and only that works. You move through Home, pick a firmware, turn on a sound pack, review and undo a change, boot, and
+hold PLAY to come back. You practice on examples, so your own setup stays as it is, and nothing boots. **STOP** ends it
 at any time. Start it again from **Settings → tutorial**.
 
 ## Keys and knobs
