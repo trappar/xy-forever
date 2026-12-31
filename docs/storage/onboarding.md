@@ -49,7 +49,7 @@ the offer skips it.
 
 - It ends by itself only for a lost storage link, storage that is gone, a change a computer has to repeat, or a boot a
   computer asked for that failed: Home says which. A stuck USB link waits until it is over.
-- The Install page follows it: `menu.tutorial` says how far it is, and can end it as STOP does (the page's **Skip**).
+- The Install page follows it: `menu.tutorial` says how far it is, and can end it as STOP does (the page's **Skip the tutorial**).
   Asked within the last 10 s (`follow_ms`), its last page says "Continue on your computer." first, and names the website for later.
   The request counts as no USB use: no USB mark, and the battery's `usb_quiet` goes on.
 - Its last page also ends once a computer sends data, so that Home shows it (`lesson_step`). Not while the Install page

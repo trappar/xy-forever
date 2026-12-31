@@ -26,8 +26,7 @@ holds the only addresses this site leads back to; any other name is dropped. It 
 and reloads, and changes this, in the same tab:
 
 - Install says so at the top, without the Stable/Canary choice and the header's Connect device.
-- "XY Forever is installed" has **Configure and install Open-XY** (also beside the offer of original firmware, in place of Skip
-  for now). XY Forever there already: a dialog with the same button at once. Older than this site: the Device page's
+- "XY Forever is installed" has **Configure and install Open-XY** as its button. XY Forever there already: a dialog with the same button at once. Older than this site: the Device page's
   update, then the button.
 - Manage has **Back to Open-XY** in its sidebar.
 - Open-XY's name in Home's first lines is a link there, and the Firmware and Mods pages each have a line with one. For
@@ -38,8 +37,8 @@ nothing leaves while something is written to the OP-XY.
 
 ## The header
 
-Home and Install share one header (`src/components/site-header.tsx`): the logo to Home, the link's state, and one
-button ("Connect device", or "Open my OP-XY" once this browser has connected). Connected, it leads to Manage; else it
+Home and Install share one header (`src/components/site-header.tsx`): the logo to Home, the link's state (on Install only once connected), and one
+button ("Connect device", or "Open my OP-XY" once this browser has connected). Install has the button at its first step only. Connected, it leads to Manage; else it
 connects in place: an OP-XY this browser was given that answers, otherwise a dialog with what to do at the device and
 **Find my OP-XY** (the browser's chooser; `src/components/connect-dialog.tsx`). The app's shell holds that
 dialog, so it stays when a page that was still loading at the click arrives; going to another page closes it. While

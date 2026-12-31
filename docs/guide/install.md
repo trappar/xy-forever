@@ -5,8 +5,9 @@
 ## What you need
 
 - **An OP-XY on OS 1.2.1**, or running an Open-XY build installed over 1.2.1. Its bootloader must be the 1.2.1 one.
-- **Never update to OS 1.2.5.** Its bootloader can't be taken back to 1.2.1, and XY Forever can't run on it. If your
-  OP-XY is older than 1.2.1, update it with teenage engineering's 1.2.1 update first, not the newest one.
+- **Never install OS 1.2.5 or later with TE Boot.** It replaces the bootloader, which can't be undone, and XY Forever
+  can't run after it. If your OP-XY is older than 1.2.1, update it with teenage engineering's 1.2.1 update first, not
+  the newest one. XY Forever adds newer versions without TE Boot.
 - **Desktop Chrome or Edge** on macOS or Windows (the website talks to the OP-XY over USB from the browser).
 - **A USB data cable.** Some cables only charge.
 - **A backup of your projects.** XY Forever keeps them, but back up first anyway.
@@ -20,21 +21,22 @@ ticks each step as it sees it happen:
    no "3. dev menu", choose **Switch on the dev menu**, then press 8 and 8 again on the OP-XY to refresh TE Boot. If your
    browser asks about MIDI, allow it: that's how the page reaches the OP-XY. Once you see "3. dev menu", say so on the
    page.
-2. **Open file transfer, then install.** Press 3 (dev menu), then 2 (Mac) or 3 (Windows). On a Mac, choose **Install XY Forever**: the page checks the OS files, keeps a copy of your previous firmware and
-   verifies each copy. For manual file transfer, first save the top-level `os.ldr` and `previous-os.ldr` on
-   your computer if present. Rename the original `os.ldr` to `previous-os.ldr` on the OP-XY, moving an older
-   backup to your computer first if necessary. Keep a copy of `upgrade/firmware/blackfin/bin/os.ldr` too if
-   present. Leave `upgrade` untouched. Drag the downloaded `os.ldr` to the top level.
+2. **Copy XY Forever.** Press 3 (dev menu), then 2 (Mac) or 3 (Windows). On a Mac, choose **Copy XY Forever**: the page
+   keeps a copy of your previous firmware and verifies each copy. On Windows, rename an `os.ldr` that is there already
+   to `previous-os.ldr`, then download `os.ldr` and drag it to the top folder. Leave the `upgrade` folder untouched.
 3. **Write XY Forever.** Press 2 to leave file transfer, then 5 to write. Wait for "firmware written ok!" and say so on
-   the page, which can't see it.
-4. **Switch your OP-XY off and on.** Hold no key this time, then choose **It’s back on**.
-5. **Connect to your OP-XY.** Choose **Connect**, then pick the OP-XY in the browser's list: "OP-XY (XY Forever)" or
-   "OP-XY Boot". A browser that connected to it before does this by itself.
-6. **XY Forever sets itself up.** The page shows how far it is.
-7. **Learn XY Forever.** Your OP-XY asks if you want to learn the controls: the [tutorial](menu.md#the-tutorial) takes
-   about a minute. The page goes on when it ends. **Skip** on the page ends it too.
+   the page, which can't see it. TE Boot sometimes freezes here: switch the OP-XY off, hold COM and switch it on, then
+   press 3 and 5. Don't open file transfer this time. **It's stuck** on the page shows the same.
+4. **Switch your OP-XY off and on.** Hold no key this time. When it says "almost there", choose **Connect**, then pick the
+   OP-XY in the browser's list: "OP-XY (XY Forever)" or "OP-XY Boot". A browser that connected to it before does this by
+   itself.
+5. **XY Forever sets itself up.** The page shows how far it is. While you wait, you can get OP-XY 1.2.6, teenage
+   engineering's newest OS: download it with the page's link, then choose the file. XY Forever adds it to your library
+   beside 1.2.1, and your startup firmware stays the same. **Skip 1.2.6** goes on without it.
+6. **Learn XY Forever.** Your OP-XY asks if you want to learn the controls: the [tutorial](menu.md#the-tutorial) takes
+   about a minute. OP-XY 1.2.6 is added meanwhile. **Skip the tutorial** on the page ends the tutorial too.
 
-If a step takes a while, the page opens help for it by itself.
+Each step has a **Need help?** for when something doesn't look right.
 
 ## The first start
 
@@ -51,11 +53,6 @@ computer, press m4 (**skip connecting**).
 When the tutorial ends, the menu stays open and the website shows “XY Forever is installed”. If Open-XY’s site sent you here,
 **Configure and install Open-XY** takes you back to it. If you have no firmware yet, use [Firmware](website.md#firmware) to add one and choose it for
 startup.
-
-On builds with [stock recovery](website.md#stock-recovery), setup also checks for OS 1.2.1 and its factory
-files. If anything is missing, choose the original 1.2.1 `.tfw` to make a future return to stock possible.
-You can **Skip for now** and supply it later through **Device → Uninstall**. If all the files are already
-there, you won’t see this question.
 
 From then on, a plain power-on starts your firmware as before. To open the menu, **hold ▶ (PLAY)
 and switch the OP-XY on**.
