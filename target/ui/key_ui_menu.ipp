@@ -99,11 +99,11 @@ void held_step(Result& r) {
 }
 
 // The tutorial's own pass. What covers it takes the keys, so PLAY's hold ends. It ends for what Home has to say: storage that
-// is gone, a change a computer has to repeat.
+// is gone, a change a computer has to repeat. A stuck USB link waits for Home.
 void lesson_step(bool lost) {
     namespace U = xy_forever::usb_menu;
     if (!lesson_shown()) return;
-    if (lost || app.storage == xyf::menu::storage_unavailable || U::host_alarm(U::host_activity())) {
+    if (lost || app.storage == xyf::menu::storage_unavailable || U::must_repeat()) {
         xyf::tutorial::leave(lesson);
         dirty = 1;
         return lesson_log();

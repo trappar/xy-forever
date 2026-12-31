@@ -7,6 +7,8 @@ import pytest
 from sim_base import UNAVAILABLE, tree
 from test_sim_adopt import M1, M4, PLAY, SETUP_DONE, STOP, AdoptBase, seeder
 
+from xy_forever import usb_proto as P
+
 M2, KNOB1, KNOB2 = M1 + 1, 10, 11
 
 
@@ -31,26 +33,36 @@ class Tutorial(AdoptBase):
         """Every file on the OP-XY but the menu's log."""
         return {path: data for path, data in tree(self.root).items() if not path.startswith('xy-forever/log/')}
 
+    def press(self, *keys):
+        """Keys in one key poll: the clock stands still while they come."""
+        self.sim.set('hold_clock', 1)
+        self.sim.advance(1)
+        for key in keys:
+            for down in (1, 0):
+                self.assertTrue(self.sim.control('realkey %d %d' % (key, down)).get('ok'))
+        self.sim.set('hold_clock', 0)
+
+    def acts(self):
+        """What each step asks for."""
+        return (
+            lambda: (self.turn(1, 1), self.real_key(KNOB1)),
+            lambda: self.real_key(KNOB1),
+            lambda: self.real_key(M1),
+            lambda: self.real_key(M1),
+            lambda: self.real_key(M2),
+            lambda: self.real_key(M1),
+            lambda: (self.turn(1, -1), self.turn(2, 1)),
+            lambda: (self.turn(1, 2), self.real_key(KNOB1)),
+            lambda: (self.turn(2, 1), self.real_key(KNOB2)),
+            lambda: self.real_key(M4),
+        )
+
     @pytest.mark.gate
     def test_a_first_setup_offers_it_and_all_of_it_changes_nothing(self):
         self.offered()
         before, status = self.held(), self.sim.status()
         self.real_key(M4)
-        for step, act in enumerate(
-            (
-                lambda: (self.turn(1, 1), self.real_key(KNOB1)),
-                lambda: self.real_key(KNOB1),
-                lambda: self.real_key(M1),
-                lambda: self.real_key(M1),
-                lambda: self.real_key(M2),
-                lambda: self.real_key(M1),
-                lambda: (self.turn(1, -1), self.turn(2, 1)),
-                lambda: (self.turn(1, 2), self.real_key(KNOB1)),
-                lambda: (self.turn(2, 1), self.real_key(KNOB2)),
-                lambda: self.real_key(M4),
-            ),
-            1,
-        ):
+        for step, act in enumerate(self.acts(), 1):
             self.assertEqual(self.at(), '2 step %d' % step)
             act()
         self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
@@ -92,6 +104,27 @@ class Tutorial(AdoptBase):
         self.assertEqual(self.at(), '2 step 3')
         self.real_key(STOP)
         self.assertEqual(self.shown()[-1], 'menu')
+
+    def steps(self, last):
+        """The tutorial offered, taken, and its steps before last done."""
+        self.offered()
+        self.real_key(M4)
+        for act in self.acts()[: last - 1]:
+            act()
+        self.assertEqual(self.at(), '2 step %d' % last)
+
+    @pytest.mark.gate
+    def test_a_stuck_usb_link_does_not_end_it(self):
+        """The step that asks for m4: the tutorial gone by itself, that m4 would start the firmware."""
+        self.steps(10)
+        self.sim.set('stall_replies', 1)
+        self.dev.t.write(P.encode(P.STATUS, 7, b''))
+        self.wait(lambda: 'USB is stuck: reconnect the cable.' in str(self.lines('menu: usb line: ')), 'the stuck link')
+        self.sim.advance(1000)
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 10', 'tutorial'))
+        self.press(M4)
+        self.wait(lambda: self.at() == '5 step 11', 'the page about PLAY')
+        self.assertFalse(self.in_os())
 
 
 if __name__ == '__main__':
