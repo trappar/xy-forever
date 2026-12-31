@@ -18,7 +18,7 @@
 // saver the menu's other redraws wait for the wake (key_ui: one full redraw then). A frame after the first redraws only
 // the mark's old and new boxes (draw: the columns it touched, for the cache flush).
 // While the OP-XY powers the computer (battery.hpp) nobody may look at the menu for hours, so the saver says it too: two
-// lines under the mark, in the menu's accent colour, which move with it as one box, so no pixel stays lit.
+// lines under the mark, in the menu's red (something is wrong), which move with it as one box, so no pixel stays lit.
 namespace xyf { namespace saver {
 static const uint32_t frame_ms = 33, none = 0xffffffffu;
 static const int step = 1;
@@ -150,7 +150,7 @@ inline Span draw(uint16_t* fb, State& s) {
     for (int i = 0; s.warns && i != 2; ++i) {
         namespace font = ui::font;
         font::draw(fb, s.x + ((w - font::width(warning_lines[i], font::body)) >> 1), s.y + mark_h + 22 + i * 21,
-                   warning_lines[i], font::body, gfx::accent, gfx::black);
+                   warning_lines[i], font::body, ui::tone::red, gfx::black);
     }
     s.drawn = 1;
     s.drawn_x = s.x;
