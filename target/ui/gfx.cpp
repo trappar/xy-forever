@@ -49,18 +49,19 @@ inline uint32_t faded(uint32_t x, uint32_t a) { return (x * a * 273u + 2048u) >>
 }
 
 const Mask logo_mark = {63, 35, mark_logo_alpha};
-static_assert(sizeof(mark_logo_alpha) == 63 * 35, "logo mask size");
+static_assert(sizeof(mark_logo_alpha) == 32 * 18, "logo mask size");
 
 void draw_mask(uint16_t* fb, int x, int y, const Mask& mask, Color color) {
     Color shade[16];
     const uint32_t r = color >> 11, g = color >> 5 & 63u, b = color & 31u;
     for (uint32_t a = 0; a != 16; ++a) shade[a] = Color(faded(r, a) << 11 | faded(g, a) << 5 | faded(b, a));
     const uint8_t* alpha = mask.alpha;
-    for (int j = 0; j != mask.h; ++j)
-        for (int i = 0; i != mask.w; ++i) {
-            const uint32_t a = *alpha++ & 15u;
-            if (a) put(fb, x + i, y + j, shade[a]);
-        }
+    const int right = mask.w - 1, bottom = mask.h - 1;
+    for (int j = 0; 2 * j <= bottom; ++j)
+        for (int i = 0; 2 * i <= right; ++i)
+            if (const uint32_t a = *alpha++ & 15u)
+                for (int k = 0; k != 4; ++k)
+                    put(fb, x + (k & 1 ? right - i : i), y + (k & 2 ? bottom - j : j), shade[a]);
 }
 
 void clear(uint16_t* fb, Color color) {

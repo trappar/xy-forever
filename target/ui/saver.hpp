@@ -26,7 +26,7 @@ static const uint32_t none = 0xffffffffu;
 static const int step = 1;
 #include "mark_large.ipp"
 static const int mark_w = 96, mark_h = 53;   // the logo's mark, 1.5x (scripts/gen/mark_mask.py large)
-static_assert(sizeof(mark_large_alpha) == mark_w * mark_h, "saver mask size");
+static_assert(sizeof(mark_large_alpha) == ((mark_w + 1) >> 1) * ((mark_h + 1) >> 1), "saver mask size");
 static const gfx::Mask mark = {mark_w, mark_h, mark_large_alpha};
 // What moves: the mark, or the mark with the warning's lines (wide enough for both, tests/native/saver_test.cpp).
 static const int warning_w = 208, warning_h = mark_h + 49;
