@@ -94,6 +94,10 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertEqual(re.findall(r'port\.start\((\w+)\)', driver), ['kCompositeFlags'])
         self.assertEqual(len(re.findall(r'port\.stop\(kStopKeepTimer\)', driver)), 1)
         self.assertLess(begin.index('register_driver'), begin.index('port.start(kCompositeFlags)'))
+        leave = re.search(r'\nvoid leave\(\) \{(.*?)\n\}', driver, re.S).group(
+            1
+        )  # the ring out of the cache, once USB stopped
+        self.assertLess(leave.index('port.stop('), leave.index('cache_lines(XYF_SERIAL_RING_BEGIN, kSerialRing, true)'))
         service = usb_menu_text()
         self.assertNotIn('start_serial', service)
         boot = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1)

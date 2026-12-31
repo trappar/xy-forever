@@ -2,7 +2,9 @@
 // stock callbacks only push urbs and counters into single-producer rings (serial OUT: bytes into a RAM
 // ring). Main-loop side: pump(), bounded per pass; serial_read / serial_write.
 #include "usb/mtp_usb.hpp"
+#include "boot/cold_layout.hpp"
 #include "platform/copy.hpp"
+#include "platform/hw.hpp"
 
 namespace xyf { namespace mtp_usb {
 namespace {
@@ -82,7 +84,12 @@ volatile bool configured_bus = false, suspended = false;
 // and lets the stack re-queue it (return 1, as the stock CDC); with no room, or while any urb is held, it
 // holds the urb (return 0) in held[], in order: pump() copies it once there is room and recycles it (the
 // host meanwhile gets NAKs: flow control). IN: one urb in flight, recognised by its pointer in urb_sent.
+#if defined(__bfin__) // outside the module, whose window is small; what it holds at the start is never read
+uint8_t* const serial_ring = reinterpret_cast<uint8_t*>(XYF_SERIAL_RING_BEGIN);
+static_assert(XYF_SERIAL_RING_END - XYF_SERIAL_RING_BEGIN == kSerialRing, "the serial ring's size");
+#else
 uint8_t serial_ring[kSerialRing] __attribute__((aligned(32))) = {};
+#endif
 volatile uint32_t sring_head = 0, sring_tail = 0;
 const uint32_t kHeld = 8;                           // > kSerialOutUrbs + the stack's own
 Urb* volatile held[kHeld] = {};
@@ -440,6 +447,9 @@ void leave() {
     free_ours(ring_head, held_head); // everything: USB is stopped
     g_state = State::off;
     g_port = 0;
+#if defined(__bfin__) // no late write-back of it over an OS image that loads there
+    xyf::hw::cache_lines(XYF_SERIAL_RING_BEGIN, kSerialRing, true);
+#endif
 }
 
 uint32_t serial_available() { return sring_head - sring_tail; }
