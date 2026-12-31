@@ -258,11 +258,11 @@ class UiScreensTest(unittest.TestCase):
             (x, y): x + k / len(rows) for x in range(59) for rows in [beat[(x + 28) % 29]] for k, y in enumerate(rows)
         }
         self.lib.ui_render_checking(self.fb, 0)
-        resting = {x: self.dots()[x, 10] for x in range(59)}  # a row no beat reaches
+        resting = self.dots()
         for ms, dots in self.light(self.lib.ui_render_checking, range(0, 3900, 171)):
             pen = ms / 1900 * 59 % 59
             for (x, y), shade in dots.items():
-                want = rest = resting[x]
+                want = rest = resting[x, 10]  # a row no beat reaches
                 if (x, y) in when:
                     d = (pen - when[x, y]) % 59
                     want = max(rest, d - 58 if d > 58 else (1 - d / 46) ** 2 if d < 46 else 0)
