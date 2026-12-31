@@ -243,7 +243,14 @@ bool menu_state(xyf::menu::State& a) {
     if (ch_due || cycles_div1024() - ch_units >= redraw_units) { // at most every redraw_ms, and at once after a change
         ch_due = 0;
         ch_units = cycles_div1024();
+        const bool review = a.screen == xyf::menu::Screen::changes;
+        xch::Row selected, asked; // Review's selection, and the row a key just asked to undo, stay on their change
+        xch::hold(selected, changes_list, a.changes_selected);
+        xch::hold(asked, changes_list, a.entry);
         changes_compute(base, pick_planned(in, act, read, ops));
+        const uint32_t to = xch::where(changes_list, selected);
+        if (to != ~0u) a.changes_selected = to;
+        if (review) a.entry = xch::where(changes_list, asked); // (gone: nothing to undo)
     }
     const xch::List& l = changes_list;
     const uint32_t sum = xch::sum(l);

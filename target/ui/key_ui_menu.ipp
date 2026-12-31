@@ -40,7 +40,18 @@ void menu_begin(Result& r, Menu& m) {
 // Once A serves: the rows, marks, the save on leaving; a settings line becomes the status.
 void settings_step(Menu& m) {
     const char* line = 0;
+    const bool saving = app.pack_op != 0;
     if (xy_forever::usb_menu::settings_view(app, line)) dirty = 1;
+    if (saving && !app.pack_op && app.pack_result) { // a pack change not saved: said on the page shown, and no boot
+        XYF_SIM_LOG("menu: pack change not saved: %s", app.pack_result);
+        if (xyf::menu::boots(xyf::menu::Action(app_action))) app_action = 0;
+        boot_waits = 0;
+        if (app.screen != xyf::menu::Screen::content) {
+            app.note = app.pack_result;
+            app.pack_result = 0;
+        }
+        dirty = 1;
+    }
     if (line) {
         m.status = line;
         m.status_runs = false;
@@ -312,13 +323,13 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
         }
         if (app.mods_edited || app.pack_op) { // turned in this pass: saved first (settings_step)
             boot_waits = action;
-            return pass_next;
+            return pass_on; // (the screen goes on meanwhile)
         }
         if (xy_forever::usb_menu::settings_waiting()) { // a setting saved now, in this boot
             xy_forever::usb_menu::settings_now();
             XYF_SIM_LOG("menu: boot waits for a setting's save");
             boot_waits = action;
-            return pass_next;
+            return pass_on;
         }
     }
     if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes

@@ -59,6 +59,29 @@ static inline const Row* find(const List& l, uint8_t kind, uint32_t ref) {
         if (l.rows[i].kind == kind && l.rows[i].ref == ref) return &l.rows[i];
     return 0;
 }
+// The row at in l, kept while l is made anew (its kind 0: none), and where the same change is then (~0: gone): by kind and
+// name, for a pack's index changes with each reading (of two with one name, the one with its ref).
+static inline void hold(Row& out, const List& l, uint32_t at) {
+    out.kind = 0;
+    if (at >= l.count) return;
+    const Row& r = l.rows[at];
+    out.kind = r.kind;
+    out.ref = r.ref;
+    for (uint32_t k = 0; k != name_bytes; ++k) out.name[k] = r.name[k];
+}
+static inline uint32_t where(const List& l, const Row& was) {
+    uint32_t to = ~0u;
+    for (uint32_t i = 0; was.kind && i != l.count; ++i) {
+        const Row& r = l.rows[i];
+        if (r.kind != was.kind) continue;
+        uint32_t k = 0;
+        while (was.name[k] && r.name[k] == was.name[k]) ++k;
+        if (r.name[k] != was.name[k] && r.kind != k_startup) continue;
+        if (r.ref == was.ref) return i;
+        if (to == ~0u) to = i;
+    }
+    return to;
+}
 // The row's title and its new value as the row shows them (a base row: "firmware", the new base's name).
 static inline const char* title(const Row& r) {
     switch (r.kind) {

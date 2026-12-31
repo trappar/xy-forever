@@ -318,6 +318,43 @@ TEST_CASE("Review: m2 undoes a row, m3 every one; refusals before anything start
     REQUIRE(press(s, m4) == Action::continue_boot);
 }
 
+TEST_CASE("Firmware and Review: the selection stays on its item when the list changes") {
+    static catalog::Catalog before, after;
+    before.count = 3;
+    before.default_index = 0;
+    const char* const ids[] = {"a", "b", "c"};
+    for (uint32_t i = 0; i != 3; ++i) {
+        strcpy(before.items[i].id, ids[i]);
+        before.items[i].kind = store::kind_custom;
+        before.items[i].flags = catalog::flag_usable;
+    }
+    after = before;
+    after.items[0] = before.items[2]; // "a" went, "c" is first now
+    after.count = 2;
+    menu::State s;
+    menu::start(s, &before);
+    s.storage = menu::storage_ready;
+    REQUIRE((press(s, knob1) == Action::redraw && turn(s, 1, 1) == Action::redraw && turn(s, 1, 1) == Action::redraw));
+    menu::rescan(s, &after);
+    REQUIRE(s.base_selected == 0);
+    REQUIRE((press(s, m2) == Action::mark_base && !strcmp(after.items[s.entry].id, "c")));
+    after.count = 0; // gone: none
+    menu::rescan(s, &after);
+    REQUIRE((s.base_selected == 0 && press(s, m2) == Action::none));
+    // Review: by kind and name, a pack's index moves with each reading
+    static changes::List l;
+    changes::Row was;
+    changes::clear(l);
+    changes::add(l, changes::k_pack, true, 0, "x");
+    changes::add(l, changes::k_pack, true, 4, "y");
+    changes::hold(was, l, 1);
+    changes::clear(l);
+    changes::add(l, changes::k_pack, true, 3, "y");
+    REQUIRE(changes::where(l, was) == 0);
+    changes::clear(l);
+    REQUIRE(changes::where(l, was) == ~0u);
+}
+
 TEST_CASE("the status box: what a line is, by its text") {
     REQUIRE((menu::informs("OP-XY 1.2.1 is kept for recovery.") && menu::informs(menu::note_marked_first)));
     REQUIRE((menu::waits("Busy: try again.") && menu::waits("Settings are still being read.")));

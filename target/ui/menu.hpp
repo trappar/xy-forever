@@ -181,7 +181,9 @@ struct State {
     // bases()).
     // base_marks, base_deletable (the caller's, every pass): a bit per catalog entry marked for deletion (the next boot
     // deletes it), and one per entry m2 can mark; base_note: the page's line (why m2 or m3 did nothing).
+    // base_id: the selected one's, so that the selection stays on it when the library changes (rescan).
     uint32_t base_selected, base_marks, base_deletable;
+    char base_id[sizeof(catalog::Item::id)];
     const char* base_note;
 };
 // Holding + or - moves through lists.
@@ -260,7 +262,8 @@ inline bool storage_down(const State& s) { return s.storage != storage_unknown &
 // Start screen: the main menu, everything else cleared.
 void start(State& state, const catalog::Catalog* catalog);
 // A rescan (the library read again: a USB job's end, a pack save's own write): the new catalog; the refused key's line
-// goes, and the sound packs are read again on their page (pack_reload) while its rows stay. Everything else stays as it is,
+// goes, and the sound packs are read again on their page (pack_reload) while its rows stay; Firmware's selection stays on
+// its firmware (gone: the row now there). Everything else stays as it is,
 // the page shown and the keys held among it; the caller sets what follows from the catalog (mods_io menu_state).
 void rescan(State& state, const catalog::Catalog* catalog);
 // SHIFT + m4 does something (its label "apply"): m4 would change something before the boot, and the status

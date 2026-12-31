@@ -81,6 +81,9 @@ bool content_scan(xmenu::State& s) {
     if (code == P::s_busy) return false;
     if (code && ++c.tries < scan_tries) return false; // A may only have been slow: read again, nothing said yet
     c.tries = 0;
+    c.free_known = !system_free(c.free_kib); // the free disk now (storage.space's figure); no wait after the switch:
+                                             // a key in it would find the old rows over the new packs
+    c.follow = s.pack_ready && s.pack_selected < s.pack_count ? &shown_packs().packs[c.shown[s.pack_selected]] : 0;
     c.front ^= 1u;
     xpk::Actual& actual = shown_packs();
     c.scanned = true;
@@ -94,7 +97,6 @@ bool content_scan(xmenu::State& s) {
         c.folders[i] = c.rows[i].folder;
     }
     content_carry(c.lists[c.front ^ 1u], actual);
-    c.free_known = !system_free(c.free_kib); // the free disk now (storage.space's figure)
     return true;
 }
 // An imported pack's facts: its manifest (what teenage engineering's sound packs carry) and its record.
@@ -330,13 +332,19 @@ void short_text(U32 short_kib) {
         for (const char* t = parts[k]; *t && at + 1 < sizeof(c.refusal); ++t) c.refusal[at++] = *t;
     c.refusal[at] = 0;
 }
-// The rows as the menu shows them (every pass: a save shows at once), the disk figure.
+// The rows as the menu shows them (every pass: a save shows at once), the disk figure. The selection stays on its pack
+// (gone: the row now there, and a change not saved yet is not made to that one).
 bool content_rows(xmenu::State& s) {
     namespace mi = xy_forever::mods_io;
     ContentPage& c = content;
     xpk::Cost costs[xpk::max_packs];
-    U32 count = 0, n = 0;
+    U32 count = 0, n = 0, at_id = ~0u, at_source = ~0u;
     bool changed = false;
+    const xpk::Pack* const selected = c.follow ? c.follow :
+                                      s.pack_ready && s.pack_selected < s.pack_count ?
+                                                 &shown_packs().packs[c.shown[s.pack_selected]] :
+                                                 0;
+    c.follow = 0;
     for (U32 i = 0; i != shown_packs().count; ++i) {
         const xpk::Pack& p = shown_packs().packs[i];
         c.gone[i] = p.kind != xpk::k_firmware && (mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source)));
@@ -366,12 +374,23 @@ bool content_rows(xmenu::State& s) {
         c.shown[count] = i;
         c.flags[count] = f;
         c.names[count] = c.rows[i].name;
+        if (selected && xt::same(selected->id, p.id)) at_id = count;
+        else if (selected && (xt::same(selected->id, p.source) || xt::same(selected->source, p.id)))
+            at_source = count; // imported since
         ++count;
     }
     if (count != s.pack_count || !s.pack_ready || s.pack_failed != c.failed) changed = true;
     s.pack_count = count;
     s.pack_failed = c.failed;
     s.pack_ready = true;
+    const U32 to = at_id != ~0u ? at_id : at_source;
+    if (to != ~0u) {
+        if (s.pack_selected != to) changed = true;
+        s.pack_selected = to;
+    } else if (selected && s.pack_op && s.pack_op != xmenu::pack_op_all) {
+        s.pack_op = xmenu::pack_op_none;
+        s.pack_result = pack_not_saved;
+    }
     if (s.pack_selected >= count) s.pack_selected = count ? count - 1 : 0;
     s.pack_names = c.names;
     s.pack_flags = c.flags;
