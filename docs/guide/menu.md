@@ -152,9 +152,9 @@ If the packs to unpack won't fit, m4 refuses and says how much space is missing:
 
 ## Settings
 
-Knob 1 picks the setting, knob 2 changes its value; **m3** goes to the next one. The page says what the value does. It applies at
-once and is saved by itself; nothing restarts. The same settings can be changed from the website's [Settings page](website.md#settings) and with
-`xyf settings`; a change made there shows here at once.
+Knob 1 picks the setting, knob 2 changes its value; **m3** goes to the next one. The text beside the list says what the
+selected value does. A change applies at once and is saved by itself; nothing restarts. The same settings
+can be changed from the website's [Settings page](website.md#settings) and with `xyf settings`; a change made there shows here at once.
 
 With **workspaces** on, switching firmware puts the current workspace (`projects/workspace.xy`, `workspace.oxy`
 and `workspace@players.oxy`) aside and brings back the one the other firmware last used, so stock and Open-XY

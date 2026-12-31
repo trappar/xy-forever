@@ -30,9 +30,9 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gf
 int right(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black, int max = 0);
 void middle(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black,
             int max = 0);
-// s (0: none) in the small face, wrapped at its spaces to max px, in k lines 16 px apart from y; the last one ends in an
-// ellipsis when there is more. A word wider than a line is broken.
-void paragraph(uint16_t* fb, int x, int y, const char* s, int max, uint32_t k, gfx::Color fg);
+// s (0: none) wrapped at its spaces to max px, in k lines from y, 16 px apart (the body face's 22); the last one ends in
+// an ellipsis when there is more. A word wider than a line is broken.
+void paragraph(uint16_t* fb, int x, int y, const char* s, int max, uint32_t k, gfx::Color fg, Face face = small);
 #if !defined(__bfin__)
 // (host only) for the previews' checks: the texts cut to fit or past the screen's edge; the status texts too long for
 // the body face; the texts that touch another one since the last clear (page_start).

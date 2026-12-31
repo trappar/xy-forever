@@ -539,6 +539,32 @@ class FitTest(unittest.TestCase):
             self.assertFalse(from_source(said, texts))
         self.assertEqual({n: c for n, c in cuts.items() if c}, self.CUT_ON_PURPOSE)
 
+    def test_every_settings_help_fits(self):
+        """The text beside Settings' list is whole for every value of every row, also over the box of a page's note."""
+        lib = P.build()
+        fb = P.framebuffer(lib)
+        lib.flow_start(1)
+        lib.flow_settings_rows(0, 0, 0)
+        lib.flow_turn(1, 9)
+        lib.flow_key(P.KNOB1)
+        lib.flow_turn(1, -9)
+        seen = set()
+        lib.ui_cuts(), lib.ui_touches()
+        for row in range(8):
+            lib.flow_turn(2, -5)
+            for _ in range(5):  # the screen saver's values, the most
+                self.assertEqual(lib.flow_setting()[0], row)
+                shown = lib.flow_setting()[::2]
+                seen.add(shown)
+                for note in b'', b'Settings not saved: change the value again.':
+                    lib.flow_settings(note)
+                    lib.flow_draw(fb, b'')
+                    self.assertEqual((lib.ui_cuts(), lib.ui_touches()), (0, 0), (shown, note))
+                lib.flow_turn(2, 1)
+            lib.flow_turn(1, 1)
+        lib.flow_settings(b'')
+        self.assertEqual(len(seen), 2 + 3 + 2 + 5 + 2 + 3)
+
     def test_messages_keep_one_style(self):
         """Every text of the firmware's that can reach the screen: "can't" (never cannot, could not, unable), no "!", no
         FAILED, "failed: why" in small letters, no second sentence, "firmware" (never "firmwares" or "OSes"), MiB; and a

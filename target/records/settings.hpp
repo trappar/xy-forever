@@ -104,7 +104,7 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
     return w.end();
 }
 
-// The Settings page: one list, knob 1 the row, knob 2 its value; the line under it says what the value does. A value is
+// The Settings page: one list, knob 1 the row, knob 2 its value; the text beside it says what the value does. A value is
 // set at once: B's copy, saved on its own at a quiet moment, quiet_ms after the last change (quick changes: one write),
 // or at once when the page is left (usb_menu settings_view: the config job, so settings.json always holds a whole
 // record). A power cut before that loses only that change.
@@ -125,8 +125,8 @@ enum Row : uint32_t {
 static const char* const row_names[page_rows] = {
     "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
     "tutorial",         "about",    "uninstall"};
-// A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and the line
-// on what each does.
+// A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and what
+// each does (effects); page_effects: what the rows without a value open.
 static const char* const power_on_options[] = {"play held", "always"};
 static const char* const usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
 static const char* const confirm_options[] = {"off", "on"};
@@ -143,6 +143,8 @@ static const char* const effects[rows][saver_modes] = {
     {"Starts after 1 minute.", "Starts after 2 minutes.", "Starts after 5 minutes.", "Starts after 10 minutes.",
      "The screen stays on."},
     {"Every firmware shares one workspace.", "Each firmware keeps its own workspace."}};
+static const char* const page_effects[page_rows - rows] = {
+    "Practice the controls on examples.", "The version of XY Forever.", "Removes XY Forever from your OP-XY."};
 // Whether it is a switch: two values, off and on.
 static inline bool is_switch(uint32_t row) { return row == row_confirm || row == row_workspaces; }
 // settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its
@@ -156,7 +158,8 @@ static inline const char* option_text(uint32_t row, uint32_t value) {
     return row < rows && value < option_counts[row] ? options[row][value] : "";
 }
 static inline const char* effect(uint32_t row, uint32_t value) {
-    return row < rows && value < option_counts[row] ? effects[row][value] : "";
+    if (row >= rows) return row < page_rows ? page_effects[row - rows] : "";
+    return value < option_counts[row] ? effects[row][value] : "";
 }
 static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
 // The pages' notes, and the lines about a save (quiet_ms after the last change, as mods_io.hpp quiet_ms).

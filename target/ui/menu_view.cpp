@@ -460,30 +460,30 @@ void draw_changes(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome
     const bool fixed = s.changes_selected < n && !changes::keep(s.changes->rows[s.changes_selected]);
     labels(fb, s, n ? "undo" : 0, fixed ? tone::dim : tone::fg, n ? "undo all" : 0, tone::fg);
 }
-// Settings: knob 1's rows, knob 2's value beside them; the line under them says what the selected value does. Its rows
-// are closer together than a list's, for that line.
+// Settings: knob 1's rows, knob 2's value beside them, and in a column of its own what the selected value does.
 void draw_settings(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     namespace st = settings;
-    const int pitch = 21, high = 21;
     ui::head(fb, "settings", 0, false, chrome, s.shift_held);
     const uint32_t at = s.settings_selected, k = 7 - boxed, from = top(list_settings, st::page_rows, at, k);
     for (uint32_t i = from; i != st::page_rows && i != from + k; ++i) {
-        const int y = first_y + int(i - from) * pitch;
+        const int y = first_y + int(i - from) * step;
         const bool selected = i == at;
-        if (selected) ui::outline(fb, 3, y, 166, high, tone::fg);
+        if (selected) ui::outline(fb, 3, y, 166, row_h, tone::fg);
         const int end =
-            font::draw(fb, 9, y + 16, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
+            font::draw(fb, 9, y + 17, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
         if (i >= st::rows) {
-            ui::shape(fb, ui::shape_chevron, end + 8, y + 5, selected ? tone::fg : tone::grey);
+            ui::shape(fb, ui::shape_chevron, end + 8, y + 6, selected ? tone::fg : tone::grey);
             continue;
         }
         const char* const value = st::option_text(i, setting_value(s, i));
-        if (selected) ui::round(fb, 176, y, font::width(value, body) + 14, high, tone::fill);
-        font::draw(fb, 183, y + 16, value, body, selected ? tone::fg : tone::grey, selected ? tone::fill : gfx::black);
+        if (selected) ui::round(fb, 176, y, font::width(value, body) + 14, row_h, tone::fill);
+        font::draw(fb, 183, y + 17, value, body, selected ? tone::fg : tone::grey, selected ? tone::fill : gfx::black);
     }
-    rail(fb, 477, 31, int(k) * pitch - 3, st::page_rows, from, k);
+    const int h = int(k) * step - 3;
+    gfx::fill(fb, 307, 31, 2, h, tone::line);
+    rail(fb, 307, 31, h, st::page_rows, from, k);
     const uint32_t value = setting_value(s, at);
-    if (!boxed) font::draw(fb, 9, 189, st::effect(at, value), small, tone::grey, gfx::black, 460);
+    font::paragraph(fb, 315, first_y + 17, st::effect(at, value), 157, k, tone::fg, body);
     labels(fb, s, 0, 0,
            at >= st::rows     ? "open" :
            !st::is_switch(at) ? "change" :

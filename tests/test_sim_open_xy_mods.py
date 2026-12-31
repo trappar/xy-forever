@@ -572,12 +572,16 @@ class ModsPage(I.PackSetup):
     def test_a_cut_while_deleting_is_finished_by_the_next_start(self):
         """At each write of the plan. The mod is off before its file goes, and never a file without its mark."""
         ends = set()
+        config, tide = self.root / 'xy-forever/config.json', self.root / FOLDER / 'tide.xymod'
+        kept = self.root.with_name('kept')  # the very file: its mark is for no other
+        os.link(tide, kept)
         self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(NEXT, NEXT, M2, M1)
+        self.waits('!tide')
+        self.sim.settle()
+        marked = config.read_bytes()
         for step in range(1, 12):
-            self.page(9, 3, 'glass')
-            self.press(NEXT, NEXT, M2, M1)
-            self.waits('!tide')
-            self.sim.settle()
             cuts, ended = self.sim.status()['cuts'], len(self.lines('menu: plan ended, the menu stays'))
             self.sim.set('cut_after', step)
             self.key(SHIFT, 1)
@@ -599,13 +603,15 @@ class ModsPage(I.PackSetup):
             self.assertEqual((sorted(self.on()), len(self.files())), (['paper', 'quiet'], 8))
             self.assertEqual(self.state.read_bytes(), b'{"mine":"open-xy"}')
             self.waits()
-            if not cut:
+            if not cut or step == 11:
                 break
             self.sim.control('power off')
-            (self.root / FOLDER / 'tide.xymod').write_bytes(mod_package('Tide Organ', 'tide', 'synth'))
+            os.link(kept, tide)
             self.settings.write_bytes(mod_settings(STARTED))
+            config.write_bytes(marked)
             self.power_play(startup_ready=True)
-            self.open_mods()
+            self.changes('Changes: 1: Tide Organ=delete')
+            self.sim.settle()
         # before the settings, between them and the file, between it and the record, and none
         self.assertGreaterEqual(ends, {(True, True, True), (True, False, True), (True, False, False)})
 

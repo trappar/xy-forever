@@ -69,16 +69,18 @@ TEST_CASE("record, page and gate") {
             CHECK((n && n <= max_text && back.power_on == p && back.usb == u && !back.newer));
         }
     CHECK(format(out, 10, w) == 0); // does not fit
-    // the option lists, in value order (an option's index is the value it sets), each with its line.
+    // the option lists, in value order (an option's index is the value it sets), each with its help text.
     CHECK((std::strcmp(option_text(row_power_on, power_play), "play held") == 0 &&
            std::strcmp(power_on_text(power_always), "always") == 0));
     CHECK((option_counts[row_usb] == 3 && std::strcmp(option_text(row_usb, usb_mtp_serial), "MTP + serial") == 0 &&
            std::strcmp(option_text(row_usb, usb_mtp_only), "MTP") == 0 &&
            std::strcmp(option_text(row_usb, usb_serial), "serial") == 0));
     CHECK((std::strcmp(option_text(row_confirm, 1), "on") == 0 && *option_text(row_confirm, 2) == 0));
-    CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "A computer can only copy files.") == 0 && !*effect(rows, 0)));
+    CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "A computer can only copy files.") == 0 &&
+           !*effect(row_usb, usb_modes) && !*effect(page_rows, 0)));
     for (uint32_t r = 0; r != rows; ++r)
         for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));
+    for (uint32_t r = rows; r != page_rows; ++r) CHECK(*effect(r, ~0u)); // the rows without a value
     // settings.set's setting and value: power_on, usb, confirm, saver, each only with a value it has.
     CHECK((usb_settings == 5 && usb_row(0, power_always) == row_power_on && usb_row(1, usb_serial) == row_usb &&
            usb_row(2, 0) == row_confirm && usb_row(3, saver_off) == row_saver && usb_row(4, 0) == row_workspaces));
