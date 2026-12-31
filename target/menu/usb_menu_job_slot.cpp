@@ -760,7 +760,7 @@ static __attribute__((noinline)) bool blobs_turn() {
     if (!blobs_unread || !boot_sweep || blob_collecting || cleanup_ask || job_running() || closing ||
         uploading() XYF_OR_MTP_BUSY || cleanup_held() || xy_forever::mods_io::setup_or_plan())
         return false;
-    if (file_client::mount_ready(mounted) != P::s_ok) {
+    if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok) {
         blobs_unread = 0;
         return false;
     }
