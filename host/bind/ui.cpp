@@ -359,7 +359,9 @@ void bind_flow(nb::module_ m) {
             static ox::Table table;
             ox::clear(table);
             ox::read_settings(table, settings.c_str(), uint32_t(settings.size()));
+            uint32_t i = 0;
             for (nb::handle h : files) {
+                ++i;
                 const nb::tuple f = nb::cast<nb::tuple>(h);
                 const nb::bytes id = nb::cast<nb::bytes>(f[0]), data = nb::cast<nb::bytes>(f[1]);
                 const std::string name = std::string(id.c_str(), id.size()) + ".xymod";
@@ -368,6 +370,7 @@ void bind_flow(nb::module_ m) {
                 ox::Row& r = table.rows[ox::row_of(table, id.c_str(), uint32_t(id.size()), false)];
                 if (!ox::head(r, reinterpret_cast<const uint8_t*>(data.c_str()), uint32_t(data.size()), at, bytes))
                     ox::unread(r);
+                r.print = ox::print_of(i, r.size, 0, 0);
             }
             ox::list_end(table);
             ox::read_status(table, 0, audio.c_str(), uint32_t(audio.size()));
@@ -397,6 +400,15 @@ void bind_flow(nb::module_ m) {
         flow_state.mods_about = text;
         flow_state.mods_about_row = flow_state.mods->list[flow_state.mods_selected] + 1u;
         return nb::bytes(text, std::strlen(text));
+    });
+    // the mods the next boot deletes, by ID
+    m.def("flow_mods_marked", [] {
+        nb::list ids;
+        for (uint32_t i = 0; i != flow_state.mods->files; ++i) {
+            const open_xy::Row& r = flow_state.mods->rows[flow_state.mods->order[i]];
+            if (open_xy::gone(r)) ids.append(nb::bytes(r.id, std::strlen(r.id)));
+        }
+        return ids;
     });
     m.def("flow_mods_state", [] {
         nb::list on;

@@ -102,7 +102,8 @@ void changes_compute(const char* base, uint32_t ops) {
         return; // (their changes wait for an Open-XY that loads them)
     for (uint32_t i = 0; i != mods->files; ++i) {
         const xyf::open_xy::Row& r = mods->rows[mods->order[i]];
-        if (xyf::open_xy::edited(r)) xch::add(l, xch::k_mod, xyf::open_xy::on(r), mods->order[i], r.name);
+        if (xyf::open_xy::gone(r)) xch::add(l, xch::k_mod_delete, false, mods->order[i], r.name);
+        else if (xyf::open_xy::edited(r)) xch::add(l, xch::k_mod, xyf::open_xy::on(r), mods->order[i], r.name);
     }
 }
 // An undo's line: the row's title and what stays, as a sentence ("Acid Rain stays off.").

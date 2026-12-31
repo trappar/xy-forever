@@ -12,7 +12,8 @@ namespace xy_forever { namespace usb_menu {
 // settings.json) are saved in config.json as a pack's on/off is (mods_io mod_switches_save), and the boot plan makes them
 // (mods_plan, mods_store). settings.json (or, with it missing or damaged, the copy an interrupted send left) is read anew
 // for that, so what a host changed meanwhile stays, and a switch it made itself is none any more. Nothing else in that
-// folder is ever written, and nothing deleted.
+// folder is ever written. m2 marks a mod's file for deletion: that waits with the switches, and the plan deletes it once
+// settings.json has the mod off (remove_next). The mod's options, and its number in state.json, stay.
 namespace ox = xyf::open_xy;
 namespace {
 const char folder[] = "/yaffs2/open-xy/modules";
@@ -23,6 +24,7 @@ const char* const starting_path = "/yaffs2/open-xy/logs/starting.json"; // the a
 const char* const starting_gui_path = "/yaffs2/open-xy/logs/starting-gui.json";
 const char* const crash_path = "/yaffs2/open-xy/crash.json";
 const char note_failed[] = "Can't save the change.";
+const char note_kept[] = "Can't delete a mod: undo it on Review.";
 const char note_many[] = "Too many mods on: turn others off first.";
 // The memory (cold_layout.hpp): the table, the switches' text, a mod's description, then one text: a file as read, or for a
 // save settings.json as it is in the first half and as it will be in the second.
@@ -62,6 +64,7 @@ struct Page {
     U32 fails; // the plan's reads that failed in a row
     U32 picked, rest; // the selected mod's row + 1 (0: none), since when
     U32 about; // the row + 1 that about_text is of (0: none)
+    U32 removed; // files are gone that the page still lists
 };
 Page page XYF_DATA = {};
 
@@ -93,14 +96,35 @@ bool list_page(bool& again) {
     ox::list_end(table());
     return true;
 }
+bool file_path(const ox::Row& r, char* path) {
+    char name[sizeof(r.id) + 8];
+    return join(name, r.id, ".xymod", "") && join(path, folder, "/", name);
+}
+// Which file path is now (open_xy_mods.hpp print_of; 0: it can't be told), and its first piece into the text, got bytes.
+U32 read_print(const char* path, uint32_t& print, uint32_t& got) {
+    uint8_t record[file_client::record_bytes];
+    uint8_t* const p = reinterpret_cast<uint8_t*>(text());
+    print = got = 0;
+    U32 code = file_client::mount_ready(mounted); // (stat is a raw request)
+    if (code != P::s_ok) return code;
+    const file_client::Reply st = file_client::stat(path, record);
+    if (st.outcome) return P::s_link;
+    if (st.value) return st.error == file_client::enoent ? P::s_not_found : P::s_storage;
+    code = file_client::read_file(path, 0, true, p, head_piece, got, mounted);
+    if (code != P::s_ok) got = 0; // (a file that can't be read: by its inode and size)
+    if (code != P::s_link && code != P::s_busy && code != P::s_not_found)
+        print = ox::print_of(P::get32(record + 4), P::get32(record + 0x1c), p, got);
+    return code;
+}
 // One file's header and manifest: nearly always its first piece holds both. False: again later. about: its description
 // too, into about_bytes (none for a file whose manifest can't be read).
 bool read_head(ox::Row& r, char* about = 0) {
-    char path[file_engine::max_path], name[sizeof(r.id) + 8];
+    char path[file_engine::max_path];
     uint8_t* const p = reinterpret_cast<uint8_t*>(text());
     uint32_t got = 0, at = 0, bytes = 0;
-    if (!join(name, r.id, ".xymod", "") || !join(path, folder, "/", name)) return ox::unread(r), true;
-    U32 code = file_client::read_file(path, 0, true, p, head_piece, got, mounted);
+    if (!file_path(r, path)) return ox::unread(r), true;
+    U32 code =
+        about ? file_client::read_file(path, 0, true, p, head_piece, got, mounted) : read_print(path, r.print, got);
     if (code == P::s_ok) {
         const bool done = ox::head(r, p, got, at, bytes);
         if (!done) {
@@ -122,11 +146,13 @@ bool read_head(ox::Row& r, char* about = 0) {
 void publish(xmenu::State& s) {
     ox::Table& t = table();
     const U32 was = page.ready && s.mods_selected < t.shown ? t.list[s.mods_selected] : ox::no_row;
+    const U32 old = s.mods_selected;
     ox::sort(t);
     U32 at = 0;
     while (at != t.shown && t.list[at] != was) ++at;
-    s.mods_selected = at != t.shown ? at : 0;
+    s.mods_selected = at != t.shown ? at : old < t.shown ? old : t.shown ? t.shown - 1u : 0u; // (deleted: the next one)
     page.ready = 1;
+    page.removed = 0;
     page.about = 0; // (its file may be another now)
     menu_log_event("mods: read");
 #if defined(XYF_SIM)
@@ -151,6 +177,7 @@ bool read_step(xmenu::State* s) {
             ++page.at;
         if (page.at != t.count) return read_head(t.rows[page.at]);
         page.stage = rd_done;
+        if (ox::drop_marks(t)) switches_out();
         publish(*s);
         return true;
     }
@@ -192,7 +219,7 @@ bool read_step(xmenu::State* s) {
 void switches_in() {
     if (page.switched || page.stage <= rd_list || !mods_io::mod_switches_known()) return;
     if (table().settings == ox::s_unread) return;
-    if (!ox::fixed(table())) ox::switch_mods(table(), mods_io::mod_switches());
+    if (!ox::fixed(table())) ox::switch_mods(table(), mods_io::mod_switches(), true);
     page.switched = 1;
     switches_out();
 }
@@ -205,7 +232,7 @@ const char* switches_out() {
     }
     if (page.switched && ox::switches(t, switches_text()) && mods_io::mod_switches_save(switches_text())) return 0;
     ox::put_back(t, false);
-    if (page.switched) ox::switch_mods(t, mods_io::mod_switches());
+    if (page.switched) ox::switch_mods(t, mods_io::mod_switches(), true);
     return note_failed;
 }
 // settings.json read anew, and with every switch made in it in the text's second half: bytes of it, 0 when none is left
@@ -227,6 +254,35 @@ U32 settings_with_switches(uint32_t& bytes, uint32_t& why) {
     else ox::read_settings(t, in, n);
     if (ox::unsaved(t)) bytes = ox::edit_settings(t, in, n, in + half, half, why);
     return P::s_ok;
+}
+// The mods whose files the plan deletes, one step a call; s_not_found: none is left. check: before settings.json turns
+// them off, whether each is still the file that was marked. Else the next one is deleted, looked at once more. A file
+// put in its place, or one that can't be told, stays, and is a mod like any other.
+U32 remove_next(bool check) {
+    ox::Table& t = table();
+    for (U32 i = 0; i != t.count; ++i) {
+        ox::Row& r = t.rows[i];
+        if (!ox::gone(r) || (check && r.print == r.marked)) continue;
+        char path[file_engine::max_path];
+        uint32_t got = 0;
+        U32 code = file_path(r, path) ? read_print(path, r.print, got) : U32(P::s_storage);
+        if (code == P::s_link || code == P::s_busy) return code;
+        if (code == P::s_not_found) ox::file_gone(r);
+        else if (r.print != r.marked) {
+            r.marked = 0;
+            menu_log_event("mods: kept, another file", r.id);
+        } else if (!check) {
+            const U32 touched = file_client::mods_touched;
+            code = tree_change(0x25u, path); // unlink
+            if (code != P::s_ok && code != P::s_not_found) return code;
+            file_client::mods_touched = touched; // (the plan's own)
+            ox::file_gone(r);
+            page.removed = 1;
+            menu_log_event("mods: deleted", r.id);
+        }
+        return P::s_ok;
+    }
+    return P::s_not_found;
 }
 // More mods on than Open-XY reads: those turned on go off again, the rest stays. The line.
 const char* too_many() {
@@ -306,6 +362,10 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
         changed = changed || page.stage == rd_done;
     }
     s.mods = page.ready ? &table() : 0;
+    if (page.removed && page.ready) {
+        publish(s);
+        changed = true;
+    }
     if (about_step(s)) changed = true;
     s.mods_about = page.about ? about_text() : 0;
     s.mods_about_row = page.about;
@@ -320,7 +380,7 @@ uint32_t mods_switch(const char* switches, const char*& reason) {
     }
     ox::Table& t = table();
     if (ox::fixed(t)) return reason = xmenu::mods_fixed_line(t), uint32_t(P::s_refused);
-    ox::switch_mods(t, switches);
+    ox::switch_mods(t, switches, false);
     turned();
     const char* const why = switches_out();
     if (why) reason = why;
@@ -331,8 +391,21 @@ const char* mod_undo(uint32_t row, bool on) {
     if (row < t.count) ox::turn(t.rows[row], on);
     return switches_out();
 }
-uint32_t mods_plan(uint32_t& count) {
-    count = 0;
+const char* mod_keep(uint32_t row, bool switched) {
+    ox::Table& t = table();
+    if (row < t.count) {
+        t.rows[row].marked = 0;
+        if (switched) ox::turn(t.rows[row], (t.rows[row].flags & ox::f_saved) != 0);
+    }
+    return switches_out();
+}
+bool mods_marked() {
+    for (U32 i = 0; page.begun && i != table().count; ++i)
+        if (ox::gone(table().rows[i])) return true;
+    return false;
+}
+uint32_t mods_plan(uint32_t& count, uint32_t& deletes) {
+    count = deletes = 0;
     if (!*mods_io::mod_switches()) return P::s_ok;
     begin();
     if (page.stage == rd_done && (page.stale || file_client::mods_touched)) {
@@ -349,16 +422,28 @@ uint32_t mods_plan(uint32_t& count) {
     }
     switches_in();
     ox::Table& t = table();
-    for (U32 i = 0; i != t.count; ++i) count += ox::edited(t.rows[i]);
+    for (U32 i = 0; i != t.count; ++i) {
+        ox::Row& r = t.rows[i];
+        deletes += ox::gone(r);
+        count += ox::gone(r) || ox::edited(r);
+        if (ox::gone(r)) r.print = 0; // looked at again (remove_next)
+    }
     return P::s_ok;
 }
 uint32_t mods_store(const char*& why) {
     uint32_t bytes = 0, error = 0;
     why = 0;
-    const U32 code = settings_with_switches(bytes, error);
+    U32 code = remove_next(true);
+    if (code != P::s_not_found) return code == P::s_ok ? U32(P::s_busy) : code;
+    code = settings_with_switches(bytes, error);
     if (code != P::s_ok) return code;
     if (error == ox::e_too_many || error == ox::e_room) return why = too_many(), uint32_t(P::s_too_large);
-    if (!bytes) return switches_out(), uint32_t(P::s_not_found);
+    if (!bytes) { // settings.json has them all: the files next
+        code = remove_next(false);
+        if (code == P::s_ok) return P::s_busy;
+        if (code != P::s_not_found && code != P::s_busy && code != P::s_link) why = note_kept;
+        return switches_out(), code;
+    }
     return config_begin_large(reinterpret_cast<const uint8_t*>(text() + half), bytes, ox::settings_path);
 }
 void mods_stored() {

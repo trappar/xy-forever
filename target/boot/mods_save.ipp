@@ -69,7 +69,8 @@ struct Save {
     uint32_t fresh, settle_units; // why_apply_stay's end: home's state read again (settle), since when it waits
     uint32_t unrepaired; // the target's upload that stays queued: why its import failed (a status)
     char late_id[32];
-    uint32_t mods; // Open-XY's mods to switch in this plan
+    uint32_t mods; // Open-XY's mods to switch or delete in this plan
+    uint32_t mod_deletes; // those of them to delete
     // the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
@@ -536,7 +537,7 @@ uint32_t pack_scan_step() {
     if (pk_actual.overflow) return fail("Too many sound packs: remove one on the website.");
     const uint32_t boots = index_of(sv.target); // the mods' switches: only for a firmware that loads mods
     if (boots != ~0u && xyf::menu::loads_mods(&xyf_boot::catalog()->items[boots], 0, true)) {
-        const uint32_t read = usb_menu::mods_plan(sv.mods);
+        const uint32_t read = usb_menu::mods_plan(sv.mods, sv.mod_deletes);
         if (read == xyf::usbp::s_busy) return moved(false);
         if (read != s_ok) return fail_code(read, "Can't read the mods.");
     }
@@ -809,8 +810,16 @@ uint32_t pack_step() {
     sv.stage = sv_pack_running;
     return 1;
 }
-// The mods' switches made in Open-XY's settings.json, by the config job: one write, so it goes on to its end. The record
-// without them follows; a cut between the two finds them made (mods_plan).
+uint32_t mods_done() {
+    run.job_done = run.job_total;
+    moved(false);
+    run.save_stage = sv.mods = 0;
+    sv.stage = sv.next;
+    return 1;
+}
+// The mods' switches made in Open-XY's settings.json, by the config job: one write, so it goes on to its end. Then the
+// files to delete, whose mods are off by now. The record without them follows; a cut before it finds what is done
+// (mods_plan) and does the rest.
 uint32_t mods_step() {
     if (usb_menu::page_claim()) return moved(false);
     if (run.cancel && !sv.stay) { // STOP since the pack steps, as at sv_switch
@@ -818,6 +827,12 @@ uint32_t mods_step() {
         sv.stay = 1;
     }
     const char* why = 0;
+    if (run.save_stage != 2) {
+        plan_step(sv.mod_deletes == sv.mods ? "Deleting mods" : "Switching mods", xyf::step_times::record_ms);
+        run.save_stage = 2;
+        run.job_done = 0;
+        run.job_total = sv.mods;
+    }
     const uint32_t code = usb_menu::mods_store(why);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (why) {
@@ -825,24 +840,16 @@ uint32_t mods_step() {
         return fail(why);
     }
     if (code != s_ok && code != xyf::usbp::s_not_found) return fail_code(code, unsaved_mods);
-    plan_step("Switching mods", xyf::step_times::record_ms);
-    run.save_stage = 2;
-    run.job_done = 0;
-    run.job_total = sv.mods;
     if (code == s_ok) return job_begin(sv_mods_saving);
-    sv.mods = 0; // a computer made them meanwhile
-    sv.stage = sv.next;
-    return 1;
+    return mods_done(); // the files are deleted, or a computer made the switches meanwhile
 }
 uint32_t mods_saving() {
     const JobNow job = job_poll();
     if (job == job_runs) return moved(false);
     if (job != job_done) return fail(unsaved_mods);
     usb_menu::mods_stored();
-    run.job_done = run.job_total;
-    moved(false);
-    run.save_stage = sv.mods = 0;
-    sv.stage = sv.next;
+    if (!usb_menu::mods_marked()) return mods_done();
+    sv.stage = sv_mods;
     return 1;
 }
 // A firmware upload's import failed (status). The startup's stops the plan, unless it is installed: then it starts as it

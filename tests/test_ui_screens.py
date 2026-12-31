@@ -205,6 +205,7 @@ class FitTest(unittest.TestCase):
 
     CUT_ON_PURPOSE = {'mods-121.png': 7, 'mods-long.png': 1}  # a name in the middle column
     CUT_ON_PURPOSE |= {'uninstall-long.png': 1}  # and in the left one
+    CUT_ON_PURPOSE |= {'mods-long-boxed.png': 2}  # and a description under a status box
     CUT_ON_PURPOSE |= {
         f'all-{page}{shift}.png': cuts
         for page, cuts in (('home', 1), ('mods', 6), ('review', 2))

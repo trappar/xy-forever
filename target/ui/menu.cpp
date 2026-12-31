@@ -151,6 +151,7 @@ AllMods all_mods(const State& s) {
     bool any = false;
     for (uint32_t i = 0; i != s.mods->shown; ++i) {
         const open_xy::Row& r = s.mods->rows[s.mods->list[i]];
+        if (open_xy::gone(r)) continue;
         if (open_xy::on(r)) any = true;
         else if (!r.problem) return AllMods::on;
     }
@@ -263,7 +264,7 @@ Action content_key(State& s, uint32_t k) {
     return Action::redraw;
 }
 // Mods: knob 1 the filter, knob 2 the mod; m3 or knob 2's push turns it on or off, or says why not (its file's own
-// problem stops turning it on only); SHIFT + m3 every mod listed on, or off when all are on.
+// problem stops turning it on only); m2 marks its file for deletion, or takes the mark away; SHIFT + m3 every mod listed on, or off when all are on.
 Action mods_key(State& s, uint32_t k) {
     if (!s.mods || !s.mods->files) return Action::none;
     if (turned(k) == 1) {
@@ -278,15 +279,21 @@ Action mods_key(State& s, uint32_t k) {
         if (all == AllMods::none) return Action::none;
         for (uint32_t i = 0; i != s.mods->shown; ++i) {
             open_xy::Row& r = s.mods->rows[s.mods->list[i]];
-            if (all == AllMods::off || !r.problem) open_xy::turn(r, all == AllMods::on);
+            if (!open_xy::gone(r) && (all == AllMods::off || !r.problem)) open_xy::turn(r, all == AllMods::on);
         }
         s.mods_edited = true;
         return Action::redraw;
     }
     open_xy::Row* const r = selected_mod(s);
-    if (!r || (k != m3 && k != key_knob1 + 1)) return Action::none;
+    const bool mark = k == m2 && !s.shift_held;
+    if (!r || (!mark && k != m3 && k != key_knob1 + 1)) return Action::none;
     const bool to = !open_xy::on(*r);
     if (open_xy::fixed(*s.mods)) s.mods_line = mods_fixed_line(*s.mods);
+    else if (mark && !open_xy::gone(*r) && !r->print) s.mods_line = "Can't delete it: the file can't be read.";
+    else if (mark) {
+        r->marked = open_xy::gone(*r) ? 0u : r->print;
+        s.mods_edited = true;
+    } else if (open_xy::gone(*r)) s.mods_line = note_marked;
     else if (to && r->problem)
         s.mods_line = open_xy::problem(*s.mods, s.mods->list[s.mods_selected], false, s.mods_text);
     else {

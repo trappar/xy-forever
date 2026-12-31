@@ -348,17 +348,22 @@ void settings_now();
 // The same before a restart, which leaves no pass for it: written before this returns.
 void settings_flush();
 // The Mods page (usb_menu_open_xy.cpp): Open-XY's mods as read (0 until then); mod_undo: row's on/off as an undo puts it,
-// saved as a turn of its knob (0, or why not); mods_switch: a computer's (config.set), s_busy until they are read, or s_refused and why.
+// saved as a turn of its knob (0, or why not); mod_keep: its file is not deleted (switched: nor is it turned on or off);
+// mods_switch: a computer's (config.set), s_busy until they are read, or s_refused and why.
 const xyf::open_xy::Table* open_xy_mods();
 const char* mod_undo(uint32_t row, bool on);
+const char* mod_keep(uint32_t row, bool switched);
 uint32_t mods_switch(const char* switches, const char*& reason);
-// The boot plan's part of the saved switches (mods_io mod_switches). mods_plan: how many it has to make, their files and
+// The boot plan's part of the saved switches (mods_io mod_switches). mods_plan: how many mods it has to change, how many
+// of them it deletes, their files and
 // settings.json read for that (s_busy: call again). mods_store: settings.json with them, its write begun (the config
-// job; then mods_stored: none is left); s_not_found: none was left to make; s_too_large and why: more mods on than
+// job; then mods_stored); once it has them the files to delete go, one a call (s_busy: call again; mods_marked: any are
+// left); s_not_found: nothing is left to do; s_too_large and why: more mods on than
 // Open-XY reads (those to turn on are dropped).
-uint32_t mods_plan(uint32_t& count);
+uint32_t mods_plan(uint32_t& count, uint32_t& deletes);
 uint32_t mods_store(const char*& why);
 void mods_stored();
+bool mods_marked();
 // the setup ended (mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
 // opens at every start and the setup runs again. No question: power-on stays as settings.json says (absent:
 // PLAY held for the menu).

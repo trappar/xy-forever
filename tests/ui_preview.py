@@ -55,7 +55,8 @@ def png(path, rows, scale=2):
 
 KNOB1, KNOB2, M1, M2, M3, M4, SHIFT = 10, 11, 6, 7, 8, 9, 55  # menu Key
 PF_ON, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 4, 8, 16  # menu PackFlag
-STARTUP, DELETE, PACK, SETUP, BASE_DELETE, BASE_IMPORT, MOD = range(1, 8)  # changes Kind
+STARTUP, DELETE, PACK, SETUP, BASE_DELETE, BASE_IMPORT, MOD, MOD_DELETE = range(1, 9)  # changes Kind
+DELETED = b'Deleted at the next boot: m2 undoes it.'
 MIB = 1 << 20
 
 
@@ -164,6 +165,7 @@ CHANGES = [
     (DELETE, 0, b'Old pack'),
     (PACK, 1, b'Douglas Carr'),
     (PACK, 0, b'snaps'),
+    (MOD_DELETE, 0, b'Grit Box'),
     (MOD, 1, b'Loose Ends'),
     (SETUP, 1, b''),
 ]
@@ -386,6 +388,9 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     about(lib, ABOUT)
     save('mods.png')
     with_shift('mods-shift.png')
+    lib.flow_key(M2)
+    save('mods-delete.png')
+    lib.flow_key(M2)
     lib.flow_turn(2, 1)
     about(lib, LONG_ABOUT)
     save('mods-not-loaded.png')

@@ -103,6 +103,7 @@ settings stay as they are meanwhile. For a build added before XY Forever noted t
 
 - **Knob 1** picks what is listed. The page opens again on the one you left.
 - **Knob 2** moves through the mods. The right side shows the selected mod: its kind, version, size and description.
+- **m2** deletes the selected mod at the next boot; until then **m2** again keeps it.
 - **m3**, or a push on knob 2, turns the selected mod on or off.
 - **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.
 
@@ -118,13 +119,16 @@ After two starts it didn't finish, Open-XY starts once without mods; after two c
 off. The page says so, and Home says **paused**. Turn off any mod you suspect, then let the rest load again on the
 [website](website.md#mods).
 
-To add or delete mods, use the [website](website.md#mods); you can also copy files into `open-xy/modules/` on the OP-XY.
-The menu never deletes one. If a newer Open-XY wrote the mod settings, the page shows them but changes nothing.
+Deleting a mod turns it off and removes its file. Its options stay, and so does the number your projects know it by: they find
+it again if you add it back. If you put another file in its place before the boot, that file stays.
+
+To add mods, use the [website](website.md#mods); you can also copy files into `open-xy/modules/` on the OP-XY.
+If a newer Open-XY wrote the mod settings, the page shows them but changes nothing.
 
 ## Review
 
 **m1** on Home, while the next boot changes something. It lists the firmware to switch to, firmware and packs to delete, packs
-and mods to turn on or off. **m2** undoes the selected change, **m3** all of them; the page then says that nothing changes. Mods are listed only while the startup firmware
+and mods to delete, turn on or turn off. **m2** undoes the selected change, **m3** all of them; the page then says that nothing changes. Mods are listed only while the startup firmware
 is an Open-XY. If a boot was stopped part way, only what's left is listed.
 
 ## Booting and progress

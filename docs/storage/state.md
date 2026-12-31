@@ -53,7 +53,7 @@ switches content if it differs. After the switch it publishes the record and com
 `config_store`. First it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
 (`target/content/pack_plan.hpp`, run by `usb_menu_pack_plan.cpp`): delete, free space, take over (a pack in
 `desired.off`), unlink, link, import. Then, when the firmware it starts loads mods, it makes the switches in
-`desired.mod_switches` in Open-XY's `settings.json` ([mod files](../operating/open-xy-zip.md#mod-files)).
+`desired.mod_switches` in Open-XY's `settings.json` and deletes the mods marked there ([mod files](../operating/open-xy-zip.md#mod-files)).
 `job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
 has a `plan:` line per step.
 

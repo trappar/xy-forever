@@ -90,7 +90,7 @@ Said page_says(const State& s, char* room) {
     if (!t) return {"Reading the mods, one moment.", ui::says_busy};
     const bool held = t->held && t->files;
     if (const open_xy::Row* const r = selected_mod(s))
-        if (r->problem || !held)
+        if (!open_xy::gone(*r) && (r->problem || !held))
             if (const char* const why = open_xy::problem(*t, t->list[s.mods_selected], open_xy::unchanged(*t), room))
                 return {why, ui::says_wrong};
     if (held) return {open_xy::held_line, ui::says_wrong};
@@ -238,9 +238,9 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             }
             value = s.pack_count ? "" : "none yet";
         } else if (row == item_mods && s.mods && !open_xy::fixed(*s.mods)) {
-            of = s.mods->files;
+            of = open_xy::count(*s.mods);
             are_on = open_xy::count_on(*s.mods);
-            value = of ? "" : "none yet";
+            value = s.mods->files ? "" : "none yet";
             if (s.mods->held && are_on) {
                 value = "paused";
                 c = tone::red;
@@ -347,7 +347,7 @@ void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrom
     const open_xy::Table* const t = s.mods;
     const uint32_t k = boxed ? 6 : 7;
     Text detail;
-    if (t && t->files) detail.add(open_xy::count_on(*t)).add(" of ").add(t->files).add(" on");
+    if (t && t->files) detail.add(open_xy::count_on(*t)).add(" of ").add(open_xy::count(*t)).add(" on");
     ui::head(fb, "mods", detail.text, false, chrome, s.shift_held);
     if (!t || !t->files) {
         if (t) ui::empty_page(fb, ui::picture_mods, "no mods yet", "Install them from", ui::mods_website, boxed);
@@ -373,8 +373,14 @@ void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrom
         const open_xy::Row& m = t->rows[t->list[i]];
         char why[open_xy::problem_bytes];
         const bool is_on = open_xy::on(m);
-        const bool wrong = m.problem || (!t->held && open_xy::problem(*t, t->list[i], same, why));
-        const Row r(m.name, wrong ? (is_on ? bad_on : bad) : is_on ? on : off, loads && open_xy::edited(m), t->held, 0);
+        const bool deleted = open_xy::gone(m),
+                   wrong = m.problem || (!t->held && open_xy::problem(*t, t->list[i], same, why));
+        const Row r(m.name,
+                    deleted ? gone :
+                    wrong   ? (is_on ? bad_on : bad) :
+                    is_on   ? on :
+                              off,
+                    loads && open_xy::edited(m), t->held, 0);
         draw_row(fb, r, 120, first_y + int(i - from) * step, 182, i == s.mods_selected, true, false);
     }
     rail(fb, 307, 31, h, t->shown, from, k);
@@ -394,7 +400,8 @@ void draw_mods(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* chrom
     if (two) font::draw(fb, 315, 57, size, tiny, tone::grey);
     font::paragraph(fb, 315, two ? 76 : 62, selected_about(s), 157, (boxed ? 7u : 9u) - (two ? 1u : 0u), tone::fg);
     const AllMods all = all_mods(s);
-    switch_labels(fb, s, false, open_xy::on(*mod), !open_xy::fixed(*t) && (open_xy::on(*mod) || !mod->problem), false,
+    switch_labels(fb, s, open_xy::gone(*mod), open_xy::on(*mod),
+                  !open_xy::fixed(*t) && (open_xy::on(*mod) || !mod->problem), !open_xy::fixed(*t),
                   all == AllMods::on  ? "all on" :
                   all == AllMods::off ? "all off" :
                                         0);
@@ -413,13 +420,13 @@ void draw_changes(uint16_t* fb, const State& s, bool boxed, const ui::Chrome* ch
         if (i == s.changes_selected) ui::outline(fb, 3, y, 472, 24, tone::fg);
         const bool startup = c.kind == changes::k_startup;
         ui::shape(fb,
-                  c.kind == changes::k_mod                                 ? ui::shape_mods :
-                  c.kind == changes::k_pack || c.kind == changes::k_delete ? ui::shape_packs :
-                  c.kind == changes::k_setup                               ? ui::shape_settings :
-                                                                             ui::shape_firmware,
+                  c.kind == changes::k_mod || c.kind == changes::k_mod_delete ? ui::shape_mods :
+                  c.kind == changes::k_pack || c.kind == changes::k_delete    ? ui::shape_packs :
+                  c.kind == changes::k_setup                                  ? ui::shape_settings :
+                                                                                ui::shape_firmware,
                   12, y + 4, tone::grey);
         const char* const name = startup ? "startup" : changes::title(c);
-        if (c.kind == changes::k_delete || c.kind == changes::k_base_delete) {
+        if (c.kind == changes::k_delete || c.kind == changes::k_base_delete || c.kind == changes::k_mod_delete) {
             struck(fb, 40, base, name, 350);
             font::right(fb, right, base, "delete", body, tone::red);
             continue;

@@ -4,7 +4,7 @@
 #include "content/pack_plan.hpp"
 // The changes list: what the next boot changes, one row per input that differs from what is applied, each
 // with its new value. Every input counts, the base included (a base change and the add-ons it turns off fit the
-// same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, Open-XY's mods on or off, in that
+// same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, Open-XY's mods on, off or deleted, in that
 // order. The saved
 // inputs are config.json (config.hpp), the pack inputs (pack_plan.hpp) and the mods' switches; what is applied is the
 // firmware the default boots, Open-XY's settings.json for its mods (listed only while an Open-XY that loads them starts
@@ -15,7 +15,7 @@
 // changes()). Pure and header-only: static functions (an inline, weak function is a
 // register call on Blackfin).
 namespace xyf { namespace changes {
-enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k_base_import, k_mod };
+enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k_base_import, k_mod, k_mod_delete };
 static const uint32_t max_rows = 40, name_bytes = 32; // (a firmware row: name and version)
 struct Row {
     uint8_t kind, on;  // on: the new value (a pack: on)
@@ -96,6 +96,7 @@ static inline const char* keep(const Row& r) {
     switch (r.kind) {
     case k_startup: return " goes back.";
     case k_delete:
+    case k_mod_delete:
     case k_base_delete: return " is kept.";
     case k_mod:
     case k_pack: return r.on ? " stays off." : " stays on.";
@@ -106,6 +107,7 @@ static inline const char* value(const Row& r) {
     switch (r.kind) {
     case k_startup: return r.name;
     case k_delete:
+    case k_mod_delete:
     case k_base_delete: return "delete";
     case k_setup: return "apply";
     case k_base_import: return "install";

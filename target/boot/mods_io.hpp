@@ -153,7 +153,8 @@ uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, co
 // (the plan takes it over, then turns it off), on takes it out again.
 enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away
 uint32_t pack_save(uint32_t what, const char* name, bool found = false);
-// Open-XY's mods to turn on or off at the next boot (config.json desired.mod_switches), as text: "+halo,-dust"
+// Open-XY's mods to turn on or off at the next boot (config.json desired.mod_switches), as text: "+halo,-dust", and to
+// delete, "!0badcafehalo"
 // (content/open_xy_mods.hpp switches). Saved as a pack_save is, its write a quiet moment later. The boot plan makes them in
 // Open-XY's settings.json when the firmware it starts loads mods; for any other they stay. The Mods page keeps them
 // (usb_menu_open_xy.cpp). known: config.json was read. mod_switches_save: false, config.json can't be read.

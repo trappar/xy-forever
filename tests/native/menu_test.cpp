@@ -425,7 +425,12 @@ TEST_CASE("Mods: knob 1 the filter, knob 2 the mod, m3 or its push turns it, SHI
     REQUIRE((press(s, m3) == Action::redraw && s.mods_edited && open_xy::on(t.rows[t.list[0]]) == !was));
     REQUIRE((press(s, knob2) == Action::redraw && open_xy::on(t.rows[t.list[0]]) == was));
     REQUIRE((turn(s, 2, 1) == Action::redraw && s.mods_selected == 1 && turn(s, 2, 1) == Action::none));
-    REQUIRE((press(s, m2) == Action::none && press(s, knob1) == Action::none)); // nothing deletes a mod here
+    REQUIRE((press(s, knob1) == Action::none && press(s, m2) == Action::redraw && s.mods_line)); // a file not known
+    open_xy::Row& beta = t.rows[t.list[1]];
+    beta.print = 7;
+    s.mods_edited = false;
+    REQUIRE((press(s, m2) == Action::redraw && s.mods_edited && beta.marked == 7 && !s.mods_line));
+    REQUIRE((press(s, m2) == Action::redraw && !beta.marked));
     REQUIRE((turn(s, 1, 1) == Action::redraw && t.filter == 1 && turn(s, 1, -1) == Action::redraw && !t.filter &&
              s.mods_selected == 1)); // each filter keeps its row
     REQUIRE((shift(s, m3) == Action::redraw && open_xy::count_on(t) == 2));

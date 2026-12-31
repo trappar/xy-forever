@@ -44,7 +44,7 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual(self.listed(), (b'all', b'bus tide paper water grit quiet clock loose glass'))
         self.assertEqual((lib.flow_turn(2, -1), lib.flow_turn(2, 4), lib.flow_key(M3)), (NONE, REDRAW, REDRAW))
         self.assertEqual(self.state(), (4, sorted([*ON, b'grit']), True, b''))
-        self.assertEqual((lib.flow_key(M2), lib.flow_key(KNOB1), lib.flow_turn(3, 1)), (NONE, NONE, NONE))
+        self.assertEqual((lib.flow_key(KNOB1), lib.flow_turn(3, 1)), (NONE, NONE))
         self.assertEqual((lib.flow_key(KNOB2), self.state()[1]), (REDRAW, ON))
         self.assertEqual((lib.flow_turn(2, 20), self.state()[0]), (NONE, 8))  # the last row
         self.assertEqual(lib.flow_key(M3), REDRAW)  # a damaged file can't be turned on
@@ -53,6 +53,37 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual((lib.flow_turn(2, -1), self.state()[0]), (REDRAW, 2))  # six rows
         lib.flow_hold(SHIFT, 0)
         self.assertEqual((lib.flow_key(M1), lib.flow_screen()), (REDRAW, 0))
+
+    def test_delete(self):
+        lib = self.lib
+        mods_example(lib)
+        plain = self.drawn()
+        self.assertEqual(lib.flow_key(M2), REDRAW)
+        self.assertEqual((lib.flow_mods_marked(), self.state()), ([b'bus'], (0, ON, True, b'')))  # its switch as it was
+        marked = self.drawn()
+        self.assertNotEqual(marked, plain)
+        self.assertEqual((lib.flow_key(M3), self.state()), (REDRAW, (0, ON, True, P.DELETED)))
+        self.assertEqual((lib.flow_key(KNOB2), self.state()[1]), (REDRAW, ON))
+        lib.flow_hold(SHIFT, 1)
+        lib.flow_key(M2)  # (the line goes)
+        self.assertEqual((lib.flow_key(M2), lib.flow_mods_marked()), (NONE, [b'bus']))
+        # SHIFT + m3 leaves it out: every other one on, then off
+        everything = sorted([*ON, b'water', b'grit', b'clock'])
+        self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, everything))
+        self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, [b'bus']))
+        lib.flow_hold(SHIFT, 0)
+        mods_example(lib)
+        self.assertEqual((lib.flow_key(M2), lib.flow_key(M2), lib.flow_mods_marked()), (REDRAW, REDRAW, []))
+        self.assertEqual(self.drawn(), plain)
+        # a damaged file too, and then its problem is not said
+        lib.flow_turn(2, 20)
+        bad = self.drawn()
+        self.assertEqual((lib.flow_key(M2), lib.flow_mods_marked()), (REDRAW, [b'glass']))
+        self.assertNotEqual(self.drawn(), bad)
+        # settings that nothing changes: no mod is deleted
+        mods_example(lib, settings=mod_settings(['tide'], version=2))
+        self.assertEqual((lib.flow_key(M2), lib.flow_mods_marked()), (REDRAW, []))
+        self.assertEqual(self.state()[2:], (False, b"Open-XY's settings are from a newer version."))
 
     def test_description(self):
         lib = self.lib

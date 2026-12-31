@@ -340,7 +340,7 @@ TEST_CASE("the switches not made yet, as text and back") {
     static char out[switches_bytes];
     const auto text = [&] { return switches(*m, out) ? std::string(out) : std::string("none fits"); };
     CHECK(text() == "");
-    switch_mods(*m, "-ape,+cow,+bat,-gone,+never,,x,+"); // bat is on; gone and never have no file
+    switch_mods(*m, "-ape,+cow,+bat,-gone,+never,,x,+", true); // bat is on; gone and never have no file
     CHECK((!on(m["ape"]) && on(m["cow"]) && on(m["bat"])));
     CHECK(text() == "-ape,+cow");
     m.settings(now); // read again: they stay
@@ -349,7 +349,7 @@ TEST_CASE("the switches not made yet, as text and back") {
     CHECK(text() == "+cow");
     turn(m["cow"], false);
     CHECK((text() == "" && !unsaved(*m)));
-    switch_mods(*m, "+ape");
+    switch_mods(*m, "+ape", true);
     m.settings(wrap("{}", ",\"schema_version\":2")); // damaged: starts afresh, the switch stays
     file(m, "a,b", package(manifest("a,b")));
     list_end(*m);
@@ -360,6 +360,64 @@ TEST_CASE("the switches not made yet, as text and back") {
     }
     put_back(*m, false);
     CHECK(text() == "");
+}
+
+TEST_CASE("the files to delete, as text and back, and what the settings then hold") {
+    Mods m;
+    for (const char* id : {"ape", "bat", "cow"}) file(m, id, package(manifest(id)));
+    list_end(*m);
+    const std::string now = wrap("{\"ape\": {\"enabled\" : true, \"x\":[1.50]}, \"bat\":{\"enabled\":true}}",
+                                 ",\"options\":{\"ape\": {\"a\":1.0}}");
+    m.settings(now);
+    static char out[switches_bytes];
+    const auto text = [&] { return switches(*m, out) ? std::string(out) : std::string("none fits"); };
+    m["ape"].marked = 0x0badcafe;
+    m["cow"].marked = 0xffffffff;
+    turn(m["cow"], true); // a switch that waits stays beside the mark
+    CHECK(text() == "!0badcafeape,+cow,!ffffffffcow");
+    m.settings(now); // read again: they stay
+    CHECK(text() == "!0badcafeape,+cow,!ffffffffcow");
+    // settings.json: ape off, its options and everything else byte for byte; cow never turned on
+    std::string want = now;
+    want.replace(want.find(" : true"), 7, " : false");
+    CHECK(m.edit(now) == want);
+    saved(*m);
+    CHECK(!unsaved(*m));
+    CHECK(text() == "+ape,!0badcafeape,+cow,!ffffffffcow"); // undone now, ape would go on again
+    file_gone(m["ape"]);
+    CHECK(text() == "+cow,!ffffffffcow");
+    Mods n; // as the next start reads it
+    for (const char* id : {"ape", "bat", "cow"}) file(n, id, package(manifest(id)));
+    switch_mods(*n, "!0badcafeape,+cow,!ffffffffcow,!123bat,!0badcafgbat,!0badcafe,!0badcafenever", true);
+    CHECK((n["ape"].marked == 0x0badcafe && n["cow"].marked == 0xffffffff && on(n["cow"]) && !gone(n["bat"])));
+    // a computer can mark none, and its switch keeps the file
+    switch_mods(*n, "!0badcafebat,-ape", false);
+    CHECK((!gone(n["ape"]) && !gone(n["bat"]) && gone(n["cow"])));
+    // a newer Open-XY's settings: nothing waits
+    n.settings("{\"schema\":\"open-xy.settings\",\"schema_version\":2,\"modules\":{}}");
+    CHECK(!gone(n["cow"]));
+}
+
+TEST_CASE("another file in a mod's place loses the mark") {
+    const uint8_t data[] = "XYMD some bytes";
+    const uint32_t print = print_of(7, 900, data, 15);
+    for (const uint32_t other : {print_of(8, 900, data, 15), print_of(7, 901, data, 15), print_of(7, 900, data, 14),
+                                 print_of(7, 900, data + 1, 14), print_of(900, 7, data, 15)})
+        CHECK(other != print);
+    CHECK((print && print_of(7, 900, data, 15) == print));
+    Mods m;
+    for (const char* id : {"ape", "bat", "cow"}) file(m, id, package(manifest(id)));
+    list_end(*m);
+    m["ape"].marked = m["ape"].print = print;
+    m["bat"].marked = print; // its file not looked at yet
+    CHECK(!drop_marks(*m));
+    m["ape"].print = print + 1;
+    CHECK(drop_marks(*m));
+    CHECK((!gone(m["ape"]) && gone(m["bat"])));
+    list_begin(*m); // cow is left
+    REQUIRE(list_file(*m, "cow.xymod", 9, 100));
+    list_end(*m);
+    CHECK(!gone(m["bat"]));
 }
 
 TEST_CASE("state.json after a test build: as it was, with the numbers of the mods it did not have") {

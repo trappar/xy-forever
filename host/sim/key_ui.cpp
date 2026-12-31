@@ -313,9 +313,10 @@ void log_menu() {
             snprintf(now, sizeof(now), "mods page: %u mods, %u on, settings %u, %s %u|%s|%s|%s|%s|%s|%s",
                      app.mods->files, ox::count_on(*app.mods), app.mods->settings, ox::filter_names[app.mods->filter],
                      app.mods->shown, r ? r->id : "", r ? r->name : "", r ? r->kind : "",
-                     !r         ? "" :
-                     ox::on(*r) ? "on" :
-                                  "off",
+                     !r           ? "" :
+                     ox::gone(*r) ? "delete" :
+                     ox::on(*r)   ? "on" :
+                                    "off",
                      bad ? bad : "", line);
         mods_page.log(now);
         const char* const about = xyf::menu::selected_about(app);
