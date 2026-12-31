@@ -452,7 +452,8 @@ void draw_changes(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome
                                                   "none";
         int x = font::right(fb, right, base, change_value(s, c), body, tone::amber, gfx::black, 175) - 22;
         ui::shape(fb, ui::shape_arrow, x - 1, base - 11, tone::grey);
-        x = font::right(fb, x - 8, base, before, body, tone::grey, gfx::black, 130);
+        const int room = startup ? x - 60 - font::width(name, body) : 130; // (a firmware's name can be long)
+        x = font::right(fb, x - 8, base, before, body, tone::grey, gfx::black, room);
         font::draw(fb, 40, base, name, body, tone::fg, gfx::black, x - 52);
     }
     rail(fb, 477, 31, int(k) * 26 - 3, n, from, k);
