@@ -19,7 +19,7 @@ uint32_t moving_pace() {
     namespace motion = xyf::motion;
     const bool plan = xy_forever::mods_io::converging(), waits = xy_forever::mods_io::page_waits();
     uint32_t pace = motion::still;
-    if (uninstall_runs() || (plan && !waits))
+    if (uninstall_runs() || (plan_covers() && !waits))
         pace =
             progress_way.on && xyf::clock::ms() - progress_way.since < motion::glide_ms ? motion::work : motion::rest;
     else if (app.hold || saver.on || xyf::ui::moves() || lesson_moves())

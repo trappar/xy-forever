@@ -12,6 +12,7 @@ import test_sim_firmware_held as held
 import test_sim_mtp_session as mtp
 import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
+import test_sim_tutorial as tutorial
 
 from xy_forever import device_jobs, firmware_tfw, host_write, transport
 from xy_forever.common import Refused
@@ -24,6 +25,15 @@ from xyf_dev.host import xyf_host
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class ImportNow(held.Held):
     until, report, key = (getattr(resume.ImportStopResume, name) for name in ('until', 'report', 'key'))
+    acts, at, open_settings, turn = (
+        getattr(tutorial.Tutorial, name) for name in ('acts', 'at', 'open_settings', 'turn')
+    )
+    shown = adopt.AdoptBase.shown
+
+    def real_key(self, key):
+        for pressed in (1, 0):
+            self.sim.control('realkey %d %d' % (key, pressed))
+        self.sim.advance(100)  # (not until all is quiet: the import runs on)
 
     def setUp(self):
         super().setUp()
@@ -336,6 +346,32 @@ class ImportNow(held.Held):
         (entry / 'content.sha256').chmod(0)
         self.addCleanup((entry / 'content.sha256').chmod, 0o644)
         self.assertEqual(self.dev.read_all('/yaffs2/xy-forever/firmware/opxy-126/content.sha256')[0], ids.S_STORAGE)
+
+    def test_the_tutorial_stays_in_front_of_it(self):
+        """Drawn, with the keys, the knobs and PLAY's hold; once it is over, the import's progress shows."""
+        self.queued.write_bytes(held.archive(self.wanted))
+        self.menu_again(startup_ready=True)
+        self.open_settings()
+        before = self.shown()
+        self.assertEqual(before[-1], 'tutorial')
+        self.sim.set('a_slow_ms', 800)
+        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+        for act in self.acts():
+            act()
+        self.until(lambda: self.at() == '4 step 10', 'the page about PLAY')
+        self.sim.control('realkey %d 1' % adopt.PLAY)
+        self.until(lambda: self.at().startswith('5 '), 'the last page')
+        self.sim.control('realkey %d 0' % adopt.PLAY)
+        self.sim.advance(1000)
+        self.assertEqual((self.report()['state'], self.shown()), (1, before))
+        self.real_key(adopt.M4)
+        self.until(lambda: self.shown()[-1] == 'progress', 'its progress')
+        self.assertEqual(self.report()['state'], 1)
+        self.sim.set('a_slow_ms', 0)
+        self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.sim.settle()
+        self.imported()
+        self.assertEqual(self.shown()[-1], 'menu')
 
     def test_stop_leaves_it_for_the_next_start(self):
         self.begin()

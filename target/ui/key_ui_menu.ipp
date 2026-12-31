@@ -111,18 +111,18 @@ void held_step(Result& r) {
 
 // The tutorial's own pass. What covers it takes the keys, so PLAY's hold ends. It ends for what Home has to say: storage that
 // is gone, a change a computer has to repeat. Its last page also ends once a computer sends something: Home's USB mark
-// shows that. A stuck USB link waits for Home.
+// shows that. Not while the install page follows it, whose upload that is. A stuck USB link waits for Home.
 void lesson_step(bool lost) {
     namespace U = xy_forever::usb_menu;
     if (!lesson_shown()) return;
+    const uint32_t t = ms_since(result.start_cycles);
     if (lost || app.storage == xyf::menu::storage_unavailable || U::must_repeat() ||
-        (lesson.page == xyf::tutorial::end && (U::host_marks() & 4u))) {
+        (lesson.page == xyf::tutorial::end && (U::host_marks() & 4u) && !xyf::tutorial::asks(lesson, t))) {
         xyf::tutorial::leave(lesson);
         return lesson_changed();
     }
-    if (U::trust_prompt() || uninstall_runs() || xy_forever::mods_io::converging() || xy_forever::mods_io::page_waits())
-        end_hold();
-    if (xyf::tutorial::pass(lesson, ms_since(result.start_cycles))) lesson_changed();
+    if (U::trust_prompt() || uninstall_runs() || plan_covers() || xy_forever::mods_io::page_waits()) end_hold();
+    if (xyf::tutorial::pass(lesson, t)) lesson_changed();
 }
 
 // home answers every USB command; CONTINUE leaves home to boot the default. True: it left.
@@ -174,7 +174,7 @@ void storage_step() {
 // The boot plan's and the content switch's work: the progress screen, pending, the first row, the status line.
 void jobs_step(Menu& m) {
     if (const uint32_t redraw = xy_forever::mods_io::pump()) // the progress screen
-        if (xy_forever::mods_io::converging()) {
+        if (plan_covers()) {
             XYF_SIM_ONLY(redraw == 1 ? log_progress() : void());
             dirty = 1;
         }

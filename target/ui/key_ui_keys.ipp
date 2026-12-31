@@ -57,6 +57,10 @@ xyf::tutorial::State lesson XYF_DATA = {};
 xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 bool lesson_shown() { return xyf::tutorial::shown(lesson); }
 bool lesson_moves() { return xyf::tutorial::moves(lesson); }
+// A plan has the screen and the keys: any but a firmware's import a computer asked for, which runs under the tutorial.
+bool plan_covers() {
+    return xy_forever::mods_io::converging() && !(lesson_shown() && xy_forever::mods_io::importing());
+}
 // Home after the tutorial, however that ended: a press that boots counts only once Home was on the display for a while, as an
 // answer to the USB question does (settings.hpp Gate; menu_drawn, read_keys). "done" is the same key.
 xyf::settings::Gate home_gate XYF_DATA = {xyf::settings::idle, 0};
@@ -140,7 +144,7 @@ xyf::screen::Facts screen_facts() {
     f.saver = saver.on != 0;
     f.waiting = xy_forever::mods_io::page_waits() || measured == 1;
     f.checking = measured == 2;
-    f.converging = xy_forever::mods_io::converging();
+    f.converging = plan_covers();
     f.progress = xy_forever::mods_io::progress_shown();
     f.tutorial = lesson_shown();
     return f;
@@ -245,7 +249,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
         return;
     }
     // m1 stops the progress screen, as STOP.
-    if (xy_forever::mods_io::converging()) { // the progress screen (STOP stops the running step)
+    if (plan_covers()) { // the progress screen (STOP stops the running step)
         end_hold();
         const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
         const xyf::mods::Effect effect = xy_forever::mods_io::progress_key(stop, pressed != 0);
@@ -283,7 +287,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
 // Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (knob n turns column n on
 // the redesigned pages; the others read any knob as - / +).
 void turn_knobs(uint32_t now_ms) {
-    const bool job = xy_forever::mods_io::converging() || xy_forever::mods_io::page_waits();
+    const bool job = plan_covers() || xy_forever::mods_io::page_waits();
     const uint32_t frames = xy_forever::knob_input::result.frames;
     int32_t moves[4];
     xy_forever::knob_input::pass(now_ms, !job, moves);

@@ -52,9 +52,13 @@ the offer skips it.
 - The Install page follows it: `menu.tutorial` says how far it is, and can end it as STOP does (the page's **Skip**).
   Asked within the last 10 s (`follow_ms`), its last page says "Continue on your computer." first, and names the website for later.
   The request counts as no USB use: no USB mark, and the battery's `usb_quiet` goes on.
-- Its last page also ends once a computer sends data, so that Home shows it (`lesson_step`).
+- Its last page also ends once a computer sends data, so that Home shows it (`lesson_step`). Not while the Install page
+  follows it: that page sends OP-XY 1.2.6 meanwhile.
 - The screen saver never starts while it shows, its offer and its last page included (`saver_step`).
 - "done" on its last page and "boot" on Home are the same button. So, however it ended, a press that boots counts only
   from 400 ms after Home is on the display, as an answer to the USB question does (`home_gate`). Earlier ones are dropped.
+- A firmware's import that a computer asked for at the menu (`menu.converge` mode 4) runs under it: the tutorial keeps the
+  screen, the keys and the knobs (`plan_covers`). Once it is over, the import's progress shows if it still runs, and STOP
+  there stops it. Every other plan covers the tutorial.
 - The USB question and an uninstall a computer started cover it and take the keys and turns. The step then comes back as
   it was, without a hold of PLAY.

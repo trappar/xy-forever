@@ -227,7 +227,8 @@ class Tutorial(AdoptBase):
 
     @pytest.mark.gate
     def test_its_last_page_ends_once_a_computer_sends_a_file(self):
-        """Home's USB mark then shows it; reading alone leaves the page."""
+        """Home's USB mark then shows it; reading alone leaves the page, and so does the install page's own upload, which
+        asks how far the tutorial is meanwhile."""
         self.steps(9)
         self.real_key(M4)
         self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
@@ -239,8 +240,18 @@ class Tutorial(AdoptBase):
         self.assertEqual((self.told(), self.shown()[-1]), (3, 'tutorial'))
         data = bytes(4096)
         head = b'/yaffs2/sent.bin\0' + struct.pack('<2I', 2 * len(data), zlib.crc32(2 * data))
-        self.assertEqual(self.dev.call(P.ids.WRITE_BEGIN, head + hashlib.sha256(2 * data).digest(), timeout=30.0)[0], 0)
-        self.assertEqual(self.dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data, timeout=30.0)[0], 0)
+
+        def send():
+            begin = head + hashlib.sha256(2 * data).digest()
+            self.assertEqual(self.dev.call(P.ids.WRITE_BEGIN, begin, timeout=30.0)[0], 0)
+            self.assertEqual(self.dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data, timeout=30.0)[0], 0)
+
+        send()
+        self.sim.advance(2000)
+        self.assertEqual(self.shown()[-1], 'tutorial')
+        self.sim.advance(10_000)  # nobody follows it any more, and that upload is given up
+        self.assertEqual(self.shown()[-1], 'tutorial')
+        send()
         self.wait(lambda: self.shown()[-1] == 'menu', 'home')
         self.assertEqual(self.told(), 0)
 

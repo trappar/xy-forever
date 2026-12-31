@@ -43,7 +43,9 @@ static inline void leave(State& t) { t.page = off; }
 static inline uint32_t stage(const State& t) {
     return t.page == off ? none : t.page == offer ? offered : t.page == end ? ended : runs;
 }
-// The install page asked how far it is, at now (ms). Whether to draw again.
+// Whether the install page follows it, at now (ms).
+static inline bool asks(const State& t, uint32_t now) { return t.asked && now - t.asked < follow_ms; }
+// That page asked how far it is, at now (ms). Whether to draw again.
 bool follow(State& t, uint32_t now);
 // A key while it shows, at now (ms): whether to draw again. STOP ends it (page off).
 bool key(State& t, uint32_t key, bool pressed, uint32_t now);

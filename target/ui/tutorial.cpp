@@ -141,7 +141,7 @@ void go(State& t, uint32_t page, uint32_t now) {
     t.page = page;
     t.since = now;
     t.holds = t.blinks = false;
-    t.followed = t.asked && now - t.asked < follow_ms;
+    t.followed = asks(t, now);
 }
 bool blink(State& t, uint32_t now) { // one that runs goes on: no blinks wait behind it
     if (t.blinks) return false;

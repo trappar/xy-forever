@@ -69,6 +69,7 @@ volatile uint32_t presenting, trust_drawn;
 bool owed, waited; // a picture was put off; something waited for the display meanwhile
 // What runs and shows (key_ui_keys.ipp), as the pace asks for it.
 bool working, page_waiting, uninstalling, transferring, job, unseen; // working: a plan runs
+bool lesson_over, play_held; // the tutorial covers that plan; its PLAY is held
 uint32_t measured, measured_pace, checking_for, pause_us;
 motion::Glide progress_way;
 struct {
@@ -78,7 +79,8 @@ struct {
     bool on;
 } saver;
 bool uninstall_runs() { return uninstalling; }
-bool lesson_moves() { return false; }
+bool plan_covers() { return working && !lesson_over; }
+bool lesson_moves() { return play_held; }
 void owe_picture() { owed = true; }
 enum Picture { moves, changed, must };
 
@@ -175,7 +177,8 @@ void start() {
     display.kind = screen::menu;
     display.pace = motion::full;
     display.cost = 300;
-    working = owed = waited = page_waiting = uninstalling = transferring = job = unseen = false;
+    working = owed = waited = page_waiting = uninstalling = transferring = job = unseen = lesson_over = play_held =
+        false;
     measured = measured_pace = checking_for = wait_pass = 0;
     pause_us = xy_forever::usb_menu::idle_pause_us;
     app.hold = saver.on = false;
@@ -444,7 +447,14 @@ TEST_CASE("pace: what each moving screen gets, and what counts as work") {
     CHECK(moving_pace() == motion::rest);
     transferring = true;
     CHECK(moving_pace() == motion::transfer);
-    working = transferring = false;
+    // A firmware's import under the tutorial: the page is still but for PLAY's bar, and its pictures are paid for.
+    lesson_over = true;
+    CHECK(moving_pace() == motion::still);
+    play_held = true;
+    CHECK(moving_pace() == motion::transfer);
+    transferring = false;
+    CHECK((moving_pace() == motion::work && operation() && !picture_first()));
+    working = lesson_over = play_held = false;
     CHECK(quiet());
 }
 

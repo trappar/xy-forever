@@ -399,6 +399,7 @@ uint32_t converge_once(const char* id, bool content) {
 uint32_t converge_entry() { return sv.why == why_once ? index_of(sv.target) : ~0u; }
 
 const m::Progress& progress() { return run; }
+bool importing() { return sv.why == why_import && converging(); }
 bool progress_shown() { return converging() && sv.shown; }
 bool page_waits() { return page_wait; }
 void page_wait_end(const char* why) {

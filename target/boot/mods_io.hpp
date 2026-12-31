@@ -88,6 +88,7 @@ void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's 
 void converge_before_once();
 bool converge_goes_on();
 bool converging();
+bool importing(); // why_import's plan runs
 bool stays(); // the running plan ends in the menu, not in a boot
 bool start_looked(); // the start looked for an unfinished plan (pump), or the saved configuration cannot be read
 bool settling(); // why_apply_stay's plan is done, the record and the packs are read again before the menu shows
