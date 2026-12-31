@@ -339,6 +339,18 @@ void battery_get(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; i != sizeof(words) / sizeof(words[0]); ++i) P::put32(p + 4 * i, known || i < 3 ? words[i] : 0u);
     send(P::t_battery_get, seq, p, sizeof(words));
 }
+// How far the menu's tutorial is, or its end (action 1).
+void menu_tutorial(uint8_t seq, const uint8_t* payload, U32 length) {
+    const U32 action = length == 8 ? P::get32(payload + 4) : 2;
+    const U32 code = action > 1 ? P::s_bad_request : P::get32(payload) != 1 ? P::s_unsupported : P::s_ok;
+    result.last_status = code;
+    if (code != P::s_ok) return (void)status_only(P::t_menu_tutorial, seq, code);
+    uint8_t p[12];
+    P::put32(p, code);
+    P::put32(p + 4, 1);
+    P::put32(p + 8, key_ui::tutorial_asked(action != 0));
+    send(P::t_menu_tutorial, seq, p, sizeof(p));
+}
 // An optional second word names the storage, 0 system (/yaffs2), 1 user (/fat32); without it, system.
 void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 storage = length == 8 ? P::get32(payload + 4) : 0;

@@ -69,6 +69,7 @@ enum Type : uint8_t {
     t_log = 0x50,                               // event log, sent as 0xd0 (t_log | t_reply), seq 0
     t_progress = 0x51,                          // event progress, sent as 0xd1 (t_progress | t_reply), seq 0
     t_battery_get = 0x52,                       // battery.get (product)
+    t_menu_tutorial = 0x53,                     // menu.tutorial (product)
     t_menu_log = 0x65,                          // diag.menu_log (product)
     t_reply = 0x80,                             // a reply is the request type | t_reply
 };
@@ -90,6 +91,7 @@ inline bool answers_while_busy(uint32_t type, const uint8_t* payload, uint32_t l
     case t_job_status:
     case t_job_cancel:
     case t_battery_get:
+    case t_menu_tutorial:
     case t_settings_get:
         return true;
     case t_menu_converge: // mode 0
@@ -174,7 +176,7 @@ enum Status : uint32_t {
 #else
 #define XYF_USBP_CMDS_40 "a"
 #endif
-#define XYF_USBP_CMDS "0000002000046ee" XYF_USBP_CMDS_40 "03f7001f7fff003e"
+#define XYF_USBP_CMDS "00000020000c6ee" XYF_USBP_CMDS_40 "03f7001f7fff003e"
 #define XYF_USBP_HELLO_DEV ";dev=1"
 #define XYF_USBP_HELLO_TEXT \
     "XYF1;service=usb;role=b;proto=1.60;install=stock-88a06a7e;version=" \

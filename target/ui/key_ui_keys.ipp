@@ -54,6 +54,7 @@ volatile uint32_t app_action XYF_DATA = 0;
 // The tutorial over the menu's pages (tutorial.hpp). While it shows, app gets no key: whatever is pressed ends in lesson.
 static_assert(sizeof(xyf::tutorial::Practice) <= XYF_TUTORIAL_END - XYF_TUTORIAL_BEGIN, "the practice tables' room");
 xyf::tutorial::State lesson XYF_DATA = {};
+xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 bool lesson_shown() { return xyf::tutorial::shown(lesson); }
 bool lesson_moves() { return xyf::tutorial::moves(lesson); }
 // Home after the tutorial, however that ended: a press that boots counts only once Home was on the display for a while, as an
@@ -61,7 +62,10 @@ bool lesson_moves() { return xyf::tutorial::moves(lesson); }
 xyf::settings::Gate home_gate XYF_DATA = {xyf::settings::idle, 0};
 bool home_waits() { return home_gate.state >= xyf::settings::unseen; }
 void lesson_changed() {
-    if (!lesson_shown()) xyf::settings::gate_open(home_gate);
+    if (!lesson_shown()) {
+        xyf::settings::gate_open(home_gate);
+        held.key = xyf::key_repeat::none; // a - / + still held repeats nothing on Home
+    }
     dirty = 1;
     XYF_SIM_LOG("tutorial: page %u step %u", lesson.page, lesson.step + 1);
 }
@@ -83,7 +87,6 @@ void menu_drawn() { // each menu frame (present)
     if (app.screen == Screen::main || app.screen == Screen::firmware || app.screen == Screen::changes)
         firmware_drawn = app.firmware ? xyf::state_write::id_hash(app.firmware->id) : 0u;
 }
-xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 // (saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
 xyf::saver::State saver XYF_DATA = {};
 

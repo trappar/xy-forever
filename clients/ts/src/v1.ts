@@ -135,7 +135,7 @@ export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly exc
   { status: "waiting", except: ["hello"], doc: "1.23: the device asks (`trust`); send it again" },
   { status: "declined", except: ["hello"], doc: "1.23: not allowed until unplugged or restarted" },
   { status: "serial_off", except: ["hello"], doc: "1.25: USB mode is MTP (`serial`); answered at once" },
-  { status: "booting", except: ["hello", "diag.status", "diag.menu_log", "screen.read", "job.status", "job.cancel", "battery.get", "settings.get"], doc: "1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, for every command whose `while_busy` does not answer (the rule `busy`; 1.48: `menu.converge` answers only its report; the test-only diagnostics answer too) (an untrusted one gets it for all); MTP answers `Device_Busy`" },
+  { status: "booting", except: ["hello", "diag.status", "diag.menu_log", "screen.read", "job.status", "job.cancel", "battery.get", "menu.tutorial", "settings.get"], doc: "1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, for every command whose `while_busy` does not answer (the rule `busy`; 1.48: `menu.converge` answers only its report; the test-only diagnostics answer too) (an untrusted one gets it for all); MTP answers `Device_Busy`" },
   { status: "not_ready", except: ["hello"], doc: "1.47: the settings are not read yet, before any other check but `state`, `serial_off` and `booting`; answered at once, nothing asked: send it again" },
 ];
 /** What a field's values mean: `command.request.field` or `command.reply.field` -> value -> meaning. */
@@ -161,6 +161,8 @@ export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> 
   "storage.space.request.storage": { 0: "system storage (/yaffs2)", 1: "user storage (/fat32)" },
   "config.get.reply.saving": { 0: "saved: the fields are what the next start uses", 1: "a change waits for its quiet moment or is being written (a failed write is tried again: three writes in all)", 2: "its writes failed: the next change writes it again" },
   "battery.get.reply.direction": { 0: "the OP-XY takes power over USB-C, or has no cable", 1: "the OP-XY powers the computer and empties its battery" },
+  "menu.tutorial.request.action": { 0: "only ask", 1: "end the tutorial" },
+  "menu.tutorial.reply.state": { 0: "no tutorial: ended, skipped or never offered", 1: "offered", 2: "its steps run", 3: "its last page" },
 };
 
 // ---- message types -----------------------------------------------------------------------------
@@ -211,11 +213,12 @@ export const TYPE = {
   "config.set": 0x4e,
   "config.set_v2": 0x4e,
   "battery.get": 0x52,
+  "menu.tutorial": 0x53,
   "diag.menu_log": 0x65,
   "log": 0xd0,
   "progress": 0xd1,
 } as const;
-export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "boot.recovery" | "boot.restore_status" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.startup" | "tfw.plan" | "tfw.check" | "library.boot" | "job.status" | "job.cancel" | "package.session" | "package.list" | "state.get" | "storage.space" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "battery.get" | "diag.menu_log";
+export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "boot.recovery" | "boot.restore_status" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.startup" | "tfw.plan" | "tfw.check" | "library.boot" | "job.status" | "job.cancel" | "package.session" | "package.list" | "state.get" | "storage.space" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "battery.get" | "menu.tutorial" | "diag.menu_log";
 export type EventName = "log" | "progress";
 
 // ---- values and field tables ---------------------------------------------------------------
@@ -1247,6 +1250,20 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
       { name: "age_ms", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
     ] },
   },
+  "menu.tutorial": {
+    type: 0x53, name: "menu.tutorial", class: "product", since: "1.60",
+    summary: "how far the menu's tutorial is, or end it",
+    switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
+    errors: ["bad_request", "unsupported"],
+    request: { size: [8, 8], ignored: false, fields: [
+      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
+      { name: "action", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
+    ] },
+    reply: { size: [8, 8], onError: "status", extensible: true, fields: [
+      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
+      { name: "state", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 3] },
+    ] },
+  },
   "diag.menu_log": {
     type: 0x65, name: "diag.menu_log", class: "product", since: "1.34",
     summary: "read the XY Forever menu's log of this boot, live",
@@ -2046,6 +2063,23 @@ export function decodeBatteryGetReply(payload: Uint8Array): BatteryGetReply {
   return decodeReply(COMMANDS["battery.get"], payload) as BatteryGetReply;
 }
 
+// ---- 0x53 menu.tutorial: how far the menu's tutorial is, or end it ----------
+export type MenuTutorialRequest = { version: number; action: number };
+export type MenuTutorialReplyFields = { version: number; state: number };
+export type MenuTutorialReply = Reply<MenuTutorialReplyFields, never>;
+export function encodeMenuTutorialRequest(request: MenuTutorialRequest): Uint8Array {
+  return pack(COMMANDS["menu.tutorial"].request, request);
+}
+export function decodeMenuTutorialRequest(payload: Uint8Array): MenuTutorialRequest {
+  return decodeRequest(COMMANDS["menu.tutorial"], payload) as MenuTutorialRequest;
+}
+export function encodeMenuTutorialReply(reply: MenuTutorialReply): Uint8Array {
+  return encodeReply(COMMANDS["menu.tutorial"], reply);
+}
+export function decodeMenuTutorialReply(payload: Uint8Array): MenuTutorialReply {
+  return decodeReply(COMMANDS["menu.tutorial"], payload) as MenuTutorialReply;
+}
+
 // ---- 0x65 diag.menu_log: read the XY Forever menu's log of this boot, live ----
 export type DiagMenuLogRequest = { from: number };
 export type DiagMenuLogReplyFields = { boot: number; at: number; end: number; durable: number; text: Uint8Array };
@@ -2128,6 +2162,7 @@ export const codecs = {
   "config.set": { encodeRequest: encodeConfigSetRequest, decodeRequest: decodeConfigSetRequest, encodeReply: encodeConfigSetReply, decodeReply: decodeConfigSetReply },
   "config.set_v2": { encodeRequest: encodeConfigSetV2Request, decodeRequest: decodeConfigSetV2Request, encodeReply: encodeConfigSetV2Reply, decodeReply: decodeConfigSetV2Reply },
   "battery.get": { encodeRequest: encodeBatteryGetRequest, decodeRequest: decodeBatteryGetRequest, encodeReply: encodeBatteryGetReply, decodeReply: decodeBatteryGetReply },
+  "menu.tutorial": { encodeRequest: encodeMenuTutorialRequest, decodeRequest: decodeMenuTutorialRequest, encodeReply: encodeMenuTutorialReply, decodeReply: decodeMenuTutorialReply },
   "diag.menu_log": { encodeRequest: encodeDiagMenuLogRequest, decodeRequest: decodeDiagMenuLogRequest, encodeReply: encodeDiagMenuLogReply, decodeReply: decodeDiagMenuLogReply },
 } as const;
 /** Developer commands: unstable, outside the compatibility rules; not for an app's UI. */
@@ -2148,8 +2183,8 @@ export const GOLDEN: readonly GoldenFrame[] = [
     fields: {},
     hex: "58460101000000004c8d0632" },
   { name: "hello, answered", message: "hello", direction: "reply", seq: 1, status: "ok",
-    fields: {"info": "XYF1;service=usb;role=b;proto=1.60;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000046eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
-    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e36303b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303436656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d309d186676" },
+    fields: {"info": "XYF1;service=usb;role=b;proto=1.60;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=00000020000c6eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
+    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e36303b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030306336656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30440727d0" },
   { name: "read 1024 bytes from offset 0", message: "file.read", direction: "request", seq: 2, status: null,
     fields: {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024},
     hex: "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6" },

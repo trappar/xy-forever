@@ -109,8 +109,10 @@ def tutorial(lib, name):
     if name == '10-b':
         lib.tutorial_key(PLAY, True, 1600)
         return 2050  # half held
-    if name == 'end':
+    if name in ('end', 'end-followed'):
         lib.tutorial_key(PLAY, True, 1600)
+        if name == 'end-followed':
+            lib.tutorial_follow(2000)
         lib.tutorial_pass(2500)
     return 1600
 
@@ -118,7 +120,7 @@ def tutorial(lib, name):
 def tutorial_pictures():
     two = (4, 8, 10)  # steps in two parts
     steps = ['%02d%s' % (n, part) for n in range(1, 11) for part in (('', '-b') if n in two else ('',))]
-    return ['offer', *steps[:-2], 'starting', *steps[-2:], 'end']
+    return ['offer', *steps[:-2], 'starting', *steps[-2:], 'end', 'end-followed']
 
 
 def web_menu(lib, fb, firmware):

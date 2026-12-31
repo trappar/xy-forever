@@ -103,11 +103,13 @@ void held_step(Result& r) {
 }
 
 // The tutorial's own pass. What covers it takes the keys, so PLAY's hold ends. It ends for what Home has to say: storage that
-// is gone, a change a computer has to repeat. A stuck USB link waits for Home.
+// is gone, a change a computer has to repeat. Its last page also ends once a computer sends something: Home's USB mark
+// shows that. A stuck USB link waits for Home.
 void lesson_step(bool lost) {
     namespace U = xy_forever::usb_menu;
     if (!lesson_shown()) return;
-    if (lost || app.storage == xyf::menu::storage_unavailable || U::must_repeat()) {
+    if (lost || app.storage == xyf::menu::storage_unavailable || U::must_repeat() ||
+        (lesson.page == xyf::tutorial::end && (U::host_marks() & 4u))) {
         xyf::tutorial::leave(lesson);
         return lesson_changed();
     }
@@ -564,6 +566,14 @@ void inject_key(uint32_t key, uint32_t pressed) {
     }
 }
 void take_clicks() { take_picks(); }
+uint32_t tutorial_asked(bool close) {
+    if (!lesson_shown()) return xyf::tutorial::none;
+    if (close) {
+        xyf::tutorial::leave(lesson);
+        lesson_changed();
+    } else if (xyf::tutorial::follow(lesson, ms_since(result.start_cycles))) dirty = 1;
+    return xyf::tutorial::stage(lesson);
+}
 void refresh_catalog() {
     XYF_SIM_LOG("menu: the library read again");
     xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // the data, never the page shown

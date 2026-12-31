@@ -49,6 +49,7 @@ Part of the [XY Forever serial protocol 1.60](../PROTOCOL.md).
 | 0x4d | [`config.get`](cmd-config.md#0x4d-configget) | read the saved inputs: the startup base (version 2: content packs too) |
 | 0x4e | [`config.set`](cmd-config.md#0x4e-configset) | save the content packs (version 2), applied at the next boot |
 | 0x52 | [`battery.get`](cmd-battery.md#0x52-batteryget) | read the battery and which way the power goes |
+| 0x53 | [`menu.tutorial`](cmd-tutorial.md#0x53-menututorial) | how far the menu's tutorial is, or end it |
 | 0x65 | [`diag.menu_log`](cmd-diag.md#0x65-diagmenu_log) | read the XY Forever menu's log of this boot, live |
 
 A typical session: `hello`; then reads (`file.read`, `screen.read`); to write, `stage.begin`, `stage.data` in order, `stage.end`, then one of

@@ -10,8 +10,9 @@
 // screen gives way to the infinity mark on black, moving diagonally half a pixel a picture (motion.hpp ticks, about 60 a
 // second) and bouncing off the edges, its colour changing at each bounce. Any key press or knob turn ends it and does
 // nothing else: that press, and its key's release, go nowhere (PLAY never boots from it).
-// A question or an error on screen (holds), the tutorial and any work (a job, USB, any serial request but battery.get) count as
-// activity, so its pictures never take time from work. The menu's other redraws wait for its end.
+// A question or an error on screen (holds), the tutorial and any work (a job, USB, any serial request but
+// battery.get and menu.tutorial) count as activity, so its pictures never take time from work. The menu's other redraws
+// wait for its end.
 // While the OP-XY powers the computer (battery.hpp) nobody may look at the menu for hours, so the saver says it too: two
 // lines under the mark, in the menu's red (something is wrong), which move with it as one box, so no pixel stays lit.
 namespace xyf { namespace saver {

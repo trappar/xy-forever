@@ -1,8 +1,10 @@
 """The menu's tutorial in the simulator (target/ui/tutorial.hpp, key_ui): offered once a first setup ended, started from
 Settings, and nothing done in it reaches the OP-XY."""
 
+import hashlib
 import struct
 import unittest
+import zlib
 
 import pytest
 from sim_base import UNAVAILABLE, tree
@@ -194,6 +196,53 @@ class Tutorial(AdoptBase):
         self.sim.settle()
         self.assertEqual((self.at()[0], self.shown()[-2:]), ('0', ['starting', 'menu']))
         self.assertEqual(self.lines('menu: line: ')[-1].strip(), '')  # nothing over that reason
+
+    def told(self, action=0):
+        """menu.tutorial: how far it is."""
+        code, body = self.dev.call(P.ids.MENU_TUTORIAL, struct.pack('<2I', 1, action))
+        self.assertEqual((code, len(body)), (P.OK, 8))
+        return struct.unpack('<2I', body)[1]
+
+    @pytest.mark.gate
+    def test_a_computer_follows_it_and_can_end_it(self):
+        """Ended from there, it ends as with STOP: an m4 right behind starts nothing. Without it, nothing happens."""
+        self.offered()
+        before = self.held()
+        self.assertEqual(self.told(), 1)
+        self.real_key(M4)
+        self.acts()[0]()
+        self.assertEqual((self.told(), self.at()), (2, '2 step 2'))
+        self.sim.set('hold_clock', 1)
+        self.assertEqual(self.told(1), 0)
+        self.tap(M4)
+        self.sim.set('hold_clock', 0)
+        self.wait(lambda: self.shown()[-1] == 'menu', 'home')
+        self.sim.advance(3000)
+        self.assertFalse(self.in_os())
+        ends = len(self.lines('tutorial: page 0'))
+        self.assertEqual((self.told(), self.told(1)), (0, 0))
+        self.assertEqual((len(self.lines('tutorial: page 0')), self.held()), (ends, before))
+        self.press(M4)  # nothing holds Home back
+        self.wait(self.in_os, 'the OS')
+
+    @pytest.mark.gate
+    def test_its_last_page_ends_once_a_computer_sends_a_file(self):
+        """Home's USB mark then shows it; reading alone leaves the page."""
+        self.steps(9)
+        self.real_key(M4)
+        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
+        self.sim.control('realkey %d 1' % PLAY)
+        self.wait(lambda: self.at().startswith('5 '), 'the last page')
+        self.sim.control('realkey %d 0' % PLAY)
+        self.assertEqual(self.dev.call(P.ids.READ_FILE, b'/yaffs2/xy-forever/config.json\0')[0], P.OK)
+        self.sim.advance(2000)
+        self.assertEqual((self.told(), self.shown()[-1]), (3, 'tutorial'))
+        data = bytes(4096)
+        head = b'/yaffs2/sent.bin\0' + struct.pack('<2I', 2 * len(data), zlib.crc32(2 * data))
+        self.assertEqual(self.dev.call(P.ids.WRITE_BEGIN, head + hashlib.sha256(2 * data).digest(), timeout=30.0)[0], 0)
+        self.assertEqual(self.dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data, timeout=30.0)[0], 0)
+        self.wait(lambda: self.shown()[-1] == 'menu', 'home')
+        self.assertEqual(self.told(), 0)
 
     def asked(self):
         """A computer's first request on a new connection: the question shows, and counts keys."""

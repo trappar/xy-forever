@@ -68,6 +68,9 @@ Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpac
 On protocol 1.57 or later (`batterySupported(client)`), `await readBattery(client)` is the battery's last reading: percent,
 current, and `powersComputer`, true while the OP-XY charges the computer instead. `null`: nothing read yet.
 
+On protocol 1.60 or later (`tutorialSupported(client)`), `await tutorialState(client)` says how far the OP-XY's tutorial
+is: `none`, `offered`, `running` or `last page`. `await endTutorial(client)` ends it.
+
 On protocol 1.49 or later, send an OP-XY firmware file with `await addFirmwareTfw(client, data)`, where
 `data` is a `Uint8Array`. The return value includes `id`, `name`, `version` and `outcome` (`queued`, or `pending`
 or `installed` if the version was already there; `repair` if it was, with missing or damaged files the next start puts back). Pass `{ onProgress, onCheck }` as the third argument to follow

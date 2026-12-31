@@ -48,7 +48,7 @@ answered; and (1.25) `serial`, as USB mode is picked. Tools ignore keys they do 
 The product build answers (227 bytes):
 
 ```text
-XYF1;service=usb;role=b;proto=1.60;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000046eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0
+XYF1;service=usb;role=b;proto=1.60;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=00000020000c6eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0
 ```
 
 ### 0x03 `file.read`

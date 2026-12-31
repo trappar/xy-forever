@@ -35,6 +35,7 @@ form.
 - [Package and storage reports](protocol/cmd-storage.md): `package.list`, `state.get`, `storage.space`
 - [Saved inputs](protocol/cmd-config.md): `config.get`, `config.set`
 - [The battery](protocol/cmd-battery.md): `battery.get`
+- [The tutorial](protocol/cmd-tutorial.md): `menu.tutorial`
 - [Diagnostics](protocol/cmd-diag.md): `diag.menu_log`
 - [Examples and conformance](protocol/examples.md): whole frames in hex, and the conformance suite
 - [Events, developer commands, reserved](protocol/events-dev.md): device events, unstable developer commands, numbers reserved for later versions

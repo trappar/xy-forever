@@ -499,6 +499,7 @@ static const Command commands[] = {
     {P::t_state_get, state_get},
     {P::t_storage_space, storage_space},
     {P::t_battery_get, battery_get},
+    {P::t_menu_tutorial, menu_tutorial},
     {P::t_job_status, job_status},
     {P::t_job_cancel, job_cancel},
     {P::t_config_get, config_get},
@@ -583,7 +584,8 @@ static U32 home_receive_chunk() {
         if (type != P::t_write_data) stream_settle(); // a streamed write's piece left out on A, collected first
         if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
         if (type != P::t_list_dir) list_end(); // a listing's folder too
-        if (type != P::t_battery_get) { // a battery reading is no activity: no USB mark, the screen saver stays
+        // The battery's reading and the tutorial's state are no activity: no USB mark, the screen saver stays.
+        if (type != P::t_battery_get && type != P::t_menu_tutorial) {
             host_framed = 1;
             host_frame_ms = now(); // the USB mark
         }
@@ -625,7 +627,8 @@ static U32 home_receive_chunk() {
         } // stage 2's types (stage2.info)
         else
             status_only(type, seq, P::s_unsupported);
-        if (type != P::t_battery_get && type != P::t_config_get && type != P::t_settings_get)
+        if (type != P::t_battery_get && type != P::t_menu_tutorial && type != P::t_config_get &&
+            type != P::t_settings_get)
             host_used_ms = now() | 1u; // (usb_quiet)
         const U32 leave = home_leave;
         home_leave = 0;

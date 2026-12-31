@@ -6,7 +6,7 @@ using namespace xyf;
 
 namespace {
 tutorial::Practice practice;
-tutorial::State lesson = {&practice, 0, 0, 0, 0, false, false};
+tutorial::State lesson = {&practice, 0, 0, 0, 0, false, false, false, 0};
 uint32_t now_ms;
 const uint32_t m1 = menu::key_track1, m2 = m1 + 1, m4 = m1 + 3, knob1 = menu::key_knob1;
 void press(uint32_t k) {
@@ -162,5 +162,29 @@ TEST_CASE("the tutorial: the offer") {
         CHECK(lesson.page == (k == m1 || k == menu::key_stop ? tutorial::off :
                               k == m4                        ? tutorial::steps :
                                                                tutorial::offer));
+    }
+}
+
+TEST_CASE("the tutorial: how far it is, and whether the install page follows it to the last page") {
+    tutorial::leave(lesson);
+    CHECK(tutorial::stage(lesson) == tutorial::none);
+    tutorial::show_offer(lesson);
+    CHECK(tutorial::stage(lesson) == tutorial::offered);
+    const uint32_t asks[] = {0, 1, tutorial::follow_ms + 1}; // how long before the last page (0: never)
+    for (const uint32_t ago : asks) {
+        CAPTURE(ago);
+        lesson.asked = 0;
+        go(11);
+        CHECK(tutorial::stage(lesson) == tutorial::runs);
+        later(tutorial::starting_ms);
+        tutorial::key(lesson, menu::key_play, true, now_ms);
+        const uint32_t ends = now_ms + tutorial::play_ms;
+        now_ms = ends - ago;
+        if (ago) CHECK_FALSE(tutorial::follow(lesson, now_ms)); // nothing on those pages says it
+        later(ago);
+        CHECK(tutorial::stage(lesson) == tutorial::ended);
+        CHECK(lesson.followed == (ago == 1));
+        CHECK(tutorial::follow(lesson, now_ms + 60000) == (ago != 1)); // a page that connects late: said now
+        CHECK((lesson.followed && !tutorial::follow(lesson, now_ms + 61000)));
     }
 }

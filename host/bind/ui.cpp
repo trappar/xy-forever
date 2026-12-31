@@ -566,7 +566,7 @@ nb::object text_or_empty(const char* s) { return nb::bytes(s ? s : ""); }
 // The tutorial (tutorial.hpp), its practice tables in one block as on the device: page and step after a key, as key_ui
 // sends it (a turn: turn_key), and what a pass and a picture do at ms.
 tutorial::Practice practice;
-tutorial::State lesson = {&practice, 0, 0, 0, 0, false, false};
+tutorial::State lesson = {&practice, 0, 0, 0, 0, false, false, false, 0};
 void bind_tutorial(nb::module_ m) {
     m.def("tutorial_offer", [] { tutorial::show_offer(lesson); });
     m.def("tutorial_begin", [] { tutorial::begin(lesson); });
@@ -576,6 +576,7 @@ void bind_tutorial(nb::module_ m) {
         return tutorial::key(lesson, menu::turn_key(knob, on), true, ms);
     });
     m.def("tutorial_pass", [](unsigned ms) { return tutorial::pass(lesson, ms); });
+    m.def("tutorial_follow", [](unsigned ms) { return tutorial::follow(lesson, ms); });
     m.def("tutorial_state", [] {
         return nb::make_tuple(unsigned(lesson.page), unsigned(lesson.step), lesson.blinks, lesson.holds,
                               unsigned(practice.menu.screen), unsigned(practice.changes.count));

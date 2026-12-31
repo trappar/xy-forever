@@ -141,6 +141,7 @@ void go(State& t, uint32_t page, uint32_t now) {
     t.page = page;
     t.since = now;
     t.holds = t.blinks = false;
+    t.followed = t.asked && now - t.asked < follow_ms;
 }
 bool blink(State& t, uint32_t now) { // one that runs goes on: no blinks wait behind it
     if (t.blinks) return false;
@@ -148,6 +149,13 @@ bool blink(State& t, uint32_t now) { // one that runs goes on: no blinks wait be
     t.blink = now;
     return true;
 }
+}
+
+bool follow(State& t, uint32_t now) {
+    t.asked = now;
+    const bool draws = t.page == end && !t.followed;
+    t.followed = true;
+    return draws;
 }
 
 void show_offer(State& t) { go(t, offer, 0); }

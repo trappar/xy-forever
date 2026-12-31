@@ -77,6 +77,7 @@ STORAGE_SPACE = 0x4b    # storage.space
 CONFIG_GET = 0x4d       # config.get
 CONFIG_SET = 0x4e       # config.set
 BATTERY_GET = 0x52      # battery.get
+MENU_TUTORIAL = 0x53    # menu.tutorial
 MENU_LOG = 0x65         # diag.menu_log
 # Events: type & 0x7f, as sent: type | REPLY (seq 0).
 LOG = 0x50              # event log
@@ -111,7 +112,7 @@ S_INSTALL_AGAIN = 24
 S_UNINSTALL_AGAIN = 25
 STATUS_NAMES = ('ok', 'bad_request', 'unsupported', 'state', 'range', 'crc', 'sha', 'storage', 'not_found', 'too_large', 'image', 'install', 'link', 'identity', 'refused', 'busy', 'cancelled', 'no_content', 'started', 'declined', 'waiting', 'serial_off', 'booting', 'not_ready', 'install_again', 'uninstall_again')
 # Statuses any command but the ones excepted can get, as the status alone.
-COMMON_ERRORS = ((S_STATE, ('hello',)), (S_UNSUPPORTED, ('hello',)), (S_BUSY, ('hello',)), (S_WAITING, ('hello',)), (S_DECLINED, ('hello',)), (S_SERIAL_OFF, ('hello',)), (S_BOOTING, ('hello', 'diag.status', 'diag.menu_log', 'screen.read', 'job.status', 'job.cancel', 'battery.get', 'settings.get')), (S_NOT_READY, ('hello',)))
+COMMON_ERRORS = ((S_STATE, ('hello',)), (S_UNSUPPORTED, ('hello',)), (S_BUSY, ('hello',)), (S_WAITING, ('hello',)), (S_DECLINED, ('hello',)), (S_SERIAL_OFF, ('hello',)), (S_BOOTING, ('hello', 'diag.status', 'diag.menu_log', 'screen.read', 'job.status', 'job.cancel', 'battery.get', 'menu.tutorial', 'settings.get')), (S_NOT_READY, ('hello',)))
 
 # Transport facts: name -> (value, verified).
 TRANSPORT = {
@@ -530,6 +531,14 @@ COMMANDS = {
         reply_size=(36, 36), reply_on_error='status', reply_extensible=True,
         reply=(('version', 'u32', 4, False, None), ('known', 'u32', 4, False, None), ('percent', 'u32', 4, False, None), ('current_ma', 'u32', 4, False, None), ('voltage_mv', 'u32', 4, False, None), ('temperature_c', 'u32', 4, False, None), ('direction', 'u32', 4, False, None), ('limit_ma', 'u32', 4, False, None), ('age_ms', 'u32', 4, False, None)),
         versions={}),
+    0x53: dict(
+        name='menu.tutorial', symbol='menu_tutorial', cls='product', test_only=False, switch=None,
+        destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported'),
+        request_size=(8, 8), request_ignored=False,
+        request=(('version', 'u32', 4, False, None), ('action', 'u32', 4, False, None)),
+        reply_size=(8, 8), reply_on_error='status', reply_extensible=True,
+        reply=(('version', 'u32', 4, False, None), ('state', 'u32', 4, False, None)),
+        versions={}),
     0x65: dict(
         name='diag.menu_log', symbol='menu_log', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=5000, errors=('bad_request', 'state'),
@@ -568,6 +577,8 @@ VALUES = {
     ('storage.space', 'request', 'storage'): {0: 'system storage (/yaffs2)', 1: 'user storage (/fat32)'},
     ('config.get', 'reply', 'saving'): {0: 'saved: the fields are what the next start uses', 1: 'a change waits for its quiet moment or is being written (a failed write is tried again: three writes in all)', 2: 'its writes failed: the next change writes it again'},
     ('battery.get', 'reply', 'direction'): {0: 'the OP-XY takes power over USB-C, or has no cable', 1: 'the OP-XY powers the computer and empties its battery'},
+    ('menu.tutorial', 'request', 'action'): {0: 'only ask', 1: 'end the tutorial'},
+    ('menu.tutorial', 'reply', 'state'): {0: 'no tutorial: ended, skipped or never offered', 1: 'offered', 2: 'its steps run', 3: 'its last page'},
 }
 
 # The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/records/settings.hpp, checked against these); the sentences are for the web app and the host tools.

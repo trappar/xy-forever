@@ -172,6 +172,8 @@ bool fault_screen(const char* line);
 void inject_key(uint32_t key, uint32_t pressed);
 // The loop's own code only, never inside a wait: the clicks shown and not in effect yet (take_picks) take effect.
 void take_clicks();
+// menu.tutorial, from the install page: how far the tutorial is (tutorial.hpp Stage). close: ends it, and only it.
+uint32_t tutorial_asked(bool close);
 void refresh_catalog(); // the library was read again: the new catalog, the page shown kept (menu rescan)
 // A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when
 // the USB mark or the activity line changed (before a long request such as INSTALL runs).

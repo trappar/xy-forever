@@ -51,6 +51,7 @@ def device_guard(spec, kind, payload, test_area):
         'job.status',
         'settings.get',  # reads RAM only
         'battery.get',  # reads RAM only
+        'menu.tutorial',  # ends the practice pages at most
     ):
         return None
     if name == 'storage.space' and len(payload) in (4, 8) and payload[:4] == struct.pack('<I', 1):

@@ -36,7 +36,7 @@ message for it, and reads again 3 s after the last USB change:
   time. A USB change within 10 s of a `0x96` is its own; a later one is a new connection, with 3 tries again.
 - USB is gone for 1.1 to 1.3 s, so it waits until nothing uses USB (`usb_menu::usb_quiet`): no transfer, install, job,
   boot, open write window or question on screen, and 10 s without an MTP command or a serial request. `battery.get`,
-  `config.get` and `settings.get` do not count: the website repeats them for as long as its page is open.
+  `menu.tutorial`, `config.get` and `settings.get` do not count: the website repeats them for as long as its page is open.
 
 On an OP-XY `0x96` ended with it taking power 20 of 20 times, each from the right direction (2026-12-24); from the wrong
 one it is untested.
