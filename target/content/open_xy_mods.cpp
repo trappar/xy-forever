@@ -253,7 +253,8 @@ struct Out {
 
 void clear(Table& t) {
     t.count = t.settings = t.has_status = t.offers[0] = t.offers[1] = t.files = t.filter = t.shown = 0;
-    t.more = t.held = false;
+    t.more = false;
+    t.held = held_none;
 }
 
 uint32_t row_of(Table& t, const char* id, uint32_t n, bool make) {
@@ -838,23 +839,29 @@ uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, ch
                to.n :
                0;
 }
-bool starts_held(const char* text, uint32_t n) {
+Held starts_held(const char* text, uint32_t n) {
     Json j(text, 0, n);
     Span root, v;
     uint32_t version = 0;
-    if (!record(text, n, "\"open-xy.starting\"", j, root, version)) return true;
-    if (version != 1) return !version || version == ~0u;
-    return !field(j, root, "attempts", v) || !j.is(v, "1");
+    if (!record(text, n, "\"open-xy.starting\"", j, root, version)) return held_marker;
+    if (version != 1) return !version || version == ~0u ? held_marker : held_none;
+    if (!field(j, root, "attempts", v)) return held_marker;
+    return j.is(v, "1") ? held_none : j.is(v, "2") ? held_starts : held_marker;
 }
-bool crashes_held(const char* text, uint32_t n) {
+Held crashes_held(const char* text, uint32_t n) {
     Json j(text, 0, n);
     Span root, v;
     uint32_t version = 0;
     if (!record(text, n, "\"open-xy.crash\"", j, root, version) || version != 1 ||
         !field(j, root, "unattributed_in_a_row", v))
-        return false;
+        return held_none;
     const uint32_t crashes = decimal(text + v.at, v.end - v.at);
-    return crashes != ~0u && crashes >= 2;
+    return crashes != ~0u && crashes >= 2 ? held_crashes : held_none;
+}
+const char* held_line(const Table& t) {
+    return t.held == held_starts ? "Two starts didn't finish, so your mods are paused." :
+           t.held == held_marker ? "The start record is damaged, so mods are paused." :
+                                   "Open-XY crashed twice, so your mods are paused.";
 }
 
 bool unchanged(const Table& t) {
@@ -882,7 +889,7 @@ const char* problem(const Table& t, uint32_t i, bool same, char* out) {
     if (r.problem == p_unread) return "The file can't be read.";
     if (r.problem == p_misnamed) return say("Its file has to be named ", r.version, ".xymod.");
     if (!on(r)) return 0;
-    if (t.held) return held_line;
+    if (t.held) return held_line(t);
     uint32_t told = 2;
     for (uint32_t role = 0; role != 2; ++role) {
         if (!(r.refused >> role & 1) || !current(r, role) || (in(shared, r.reason[role]) && !same)) continue;

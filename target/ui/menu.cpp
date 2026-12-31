@@ -315,10 +315,14 @@ Action mods_key(State& s, uint32_t k) {
     }
     return Action::redraw;
 }
-// m4 on every page: converge to what is saved, then boot; with SHIFT held only the first, when there is something to do.
-// A boot that can't happen says why.
+// m4 on every page: converge to what is saved, then boot (Firmware: the selected one, once); with SHIFT held only the
+// first, when there is something to do. A boot that can't happen says why. Paused mods: m4 resumes them.
 Action boot(State& s) {
     if (storage_down(s) || (s.shift_held && !applies(s))) return Action::none;
+    if (!s.shift_held && resumes(s)) {
+        s.mods_resume = true;
+        return Action::redraw;
+    }
     if (s.undo_offer) { // Home's line offers to undo a change that can't end: that first
         s.screen = Screen::main;
         return Action::redraw;

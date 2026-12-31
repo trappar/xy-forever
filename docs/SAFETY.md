@@ -61,13 +61,13 @@ What XY Forever's code guarantees; changing one is a design change.
   `managed_blob_link` create and adopt, `outside_inbox` may replace the walk in `reaches_protected`; without
   proof the walk decides) ([how](hardware/storage-server.md#protected-inbox-paths)), by the MTP responder (`xyf_core::mtp::writable`:
   ProtectionStatus 1, refusals) and early in the clients (`xyf_host.in_write_area`, `clients/ts inWriteArea`).
-  Own jobs are narrower (`storage_server::own_area`: `user/` only in an [uninstall](storage/uninstall.md); `firmware.version`; `open-xy/settings.json`; deletes of marked mods). Content jobs write only
+  Own jobs are narrower (`storage_server::own_area`: `user/` only in an [uninstall](storage/uninstall.md); `firmware.version`; `open-xy/settings.json`; deletes of marked mods, pause records). Content jobs write only
   listed paths, never `dlc/` or `user/`. A factory switch removes a previous asset only when its live
   name still aliases the recorded blob. Collection checks unreferenced aliases the same way,
-  the factory catalog too. See [content state](storage/content-state.md). The clients delete a file XY Forever didn't
+  the factory catalog too ([content state](storage/content-state.md)). The clients delete a file XY Forever didn't
   create only when asked: an [old Open-XY mod's](storage/old-mod-files.md), byte for byte as published.
 - **Depth**: no file over 6 folders below `/yaffs2`; deeper hangs Track 5 after dev MTP.
-  Deletes work at any depth ([details](storage/layout.md)).
+  Deletes: any depth ([details](storage/layout.md)).
 
 ## What MTP mode may do
 

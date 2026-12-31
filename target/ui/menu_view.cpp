@@ -93,7 +93,7 @@ Said page_says(const State& s, char* room) {
         if (!open_xy::gone(*r) && (r->problem || !held))
             if (const char* const why = open_xy::problem(*t, t->list[s.mods_selected], open_xy::unchanged(*t), room))
                 return {why, ui::says_wrong};
-    if (held) return {open_xy::held_line, ui::says_wrong};
+    if (held) return {open_xy::held_line(*t), ui::says_wrong};
     if (open_xy::fixed(*t)) return {mods_fixed_line(*t), ui::says_wrong};
     if (t->settings == open_xy::s_damaged) return {"Open-XY's settings are damaged: every mod is off.", ui::says_wrong};
     return {t->more ? "Too many mod files: some are not shown." : 0, ui::says_wrong};
@@ -125,7 +125,7 @@ Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room
 }
 
 // ---- the parts the pages share ---------------------------------------------------------------------------------------
-// m1 back, m2 and m3 as given (0: none), m4 boot; SHIFT held: only what it changes (all: m3's).
+// m1 back, m2 and m3 as given (0: none), m4 boot, boot once or resume; SHIFT held: only what it changes (all: m3's).
 void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const char* three, Color three_c,
             const char* all = 0) {
     const uint32_t once = once_entry(s);
@@ -140,7 +140,8 @@ void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const ch
     ui::label(fb, 0, "back");
     ui::label(fb, 1, two, two_c);
     ui::label(fb, 2, three, three_c);
-    ui::label(fb, 3, once != ~0u ? "boot once" : "boot", boot);
+    if (resumes(s)) ui::label(fb, 3, "resume");
+    else ui::label(fb, 3, once != ~0u ? "boot once" : "boot", boot);
 }
 // The first of n rows shown when k fit: it moves only as far as the selected one needs, a row from the edge while there
 // are more.

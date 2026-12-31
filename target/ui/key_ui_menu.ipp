@@ -343,7 +343,7 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
             } else m.status = busy;
             return pass_next;
         }
-        if (app.mods_edited || app.pack_op) { // turned in this pass: saved first (settings_step)
+        if (app.mods_edited || app.mods_resume || app.pack_op) { // turned in this pass: saved first (settings_step)
             boot_waits = action;
             return pass_on; // (the screen goes on meanwhile)
         }

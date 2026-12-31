@@ -23,7 +23,7 @@ The four buttons under the screen do the same kind of thing on every page, and t
 | m1 | Back. On Home: **review**, the list of what the next boot changes, while there is something. |
 | m2 | Deletes, or undoes. |
 | m3 | Switches: on or off, or the startup firmware. |
-| m4 | Boots, from any page. On Firmware it can boot another firmware once. |
+| m4 | Boots, from any page. On Firmware it can boot another firmware once; on Mods it can resume paused mods. |
 
 Hold **SHIFT** and the labels show what the buttons do with it; a knob then moves six rows at a time.
 
@@ -117,9 +117,9 @@ it; turning the mod back does the same. If the startup firmware can't load mods,
 A mod that is on but wasn't loaded the last time Open-XY started is red, and so is one whose file is damaged or misnamed. Select
 it and the box at the bottom says why. A bad file can't be turned on.
 
-After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every mod
-off. The page says so, and Home says **paused**. Turn off any mod you suspect, then let the rest load again on the
-[website](website.md#mods).
+After two crashes with mods on, or two starts that didn't finish, Open-XY pauses your mods: it starts without them. Home
+then says **paused**, and the page says why. Turn off any mod you suspect, then press **m4** (**resume**): the others load
+again at the next boot. The [website](website.md#mods) can do this too.
 
 Deleting a mod turns it off and removes its file. Its options stay, and so does the number your projects know it by: they find
 it again if you add it back. If you put another file in its place before the boot, that file stays.

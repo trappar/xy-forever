@@ -55,10 +55,12 @@ static const char* const filter_names[filters] = {"all",      "on only", "off on
                                                   "samplers", "effects", "players",  "extensions"};
 // s_unread: it can't be read, or is far over the size Open-XY takes (nothing is changed then, as for s_newer).
 enum SettingsState : uint32_t { s_ok = 0, s_damaged, s_newer, s_unread };
+// Why every mod is paused; of several, the highest is said.
+enum Held : uint8_t { held_none = 0, held_crashes, held_marker, held_starts };
 struct Table {
     uint32_t count, settings;  // SettingsState
     uint32_t has_status;       // bit per processor: its status file was read
-    bool held;                 // Open-XY keeps every mod off at its next start (starts_held, crashes_held)
+    uint8_t held;              // Held: why Open-XY's next start loads no mod (starts_held, crashes_held)
     uint32_t offers[2];        // the interface each offers (version_word)
     uint32_t files;            // the files listed, and their rows by kind, then name (sort)
     uint16_t order[max_files];
@@ -146,11 +148,12 @@ static const char folder[] = "/yaffs2/open-xy", own_folder[] = "/yaffs2/xy-forev
 // newer; more than Open-XY reads, or than room). m 0: there was none.
 uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, char* out, uint32_t room);
 // Whether the text of logs/starting.json or logs/starting-gui.json (one for each processor; there, n 0: empty) keeps
-// every mod off: two unfinished starts, or a record that can't be read; a newer Open-XY's is not judged. crash.json's:
-// two crashes in a row that Open-XY blames on no mod.
-bool starts_held(const char* text, uint32_t n);
-bool crashes_held(const char* text, uint32_t n);
-static const char held_line[] = "Mods are kept off: let them load on the website.";
+// every mod off: two unfinished starts (held_starts; not always crashes: one switched off within some 3 s counts), or a
+// record that can't be read (held_marker); a newer Open-XY's is not judged. crash.json's: two crashes in a row that
+// Open-XY blames on no mod. Mods load again once the records that hold them are deleted.
+Held starts_held(const char* text, uint32_t n);
+Held crashes_held(const char* text, uint32_t n);
+const char* held_line(const Table& t);
 // Whether nothing was switched or replaced since the last start: what a reason that depends on the other mods needs.
 bool unchanged(const Table& t);
 // What to say of mod i: its file's own problem, or, for one that is on, that mods are held or why it did not load at the last start; 0:

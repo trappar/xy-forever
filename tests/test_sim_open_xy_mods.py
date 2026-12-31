@@ -6,6 +6,7 @@ SHIFT + m4's. The rules of the files themselves: tests/native/open_xy_mods_test.
 import contextlib
 import hashlib
 import json
+import os
 import re
 import shutil
 import struct
@@ -700,8 +701,8 @@ class ModsPage(I.PackSetup):
         self.mods_saved([*STARTED, 'glass'])
         self.assertEqual(json.loads(self.settings.read_bytes())['theirs'], 1)
 
-    def test_mods_kept_off_say_so_until_the_record_goes(self):
-        line = 'Mods are kept off: let them load on the website.'
+    def test_paused_mods_say_why_until_the_record_goes(self):
+        line = "Two starts didn't finish, so your mods are paused."
         self.open_mods()
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
         starting = b'{"schema":"open-xy.starting","schema_version":1,"attempts":%d}'
@@ -710,7 +711,7 @@ class ModsPage(I.PackSetup):
         self.press(FLIP)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)
         self.waits('+glass')  # switches still work
-        self.changes('Changes: 1: Glass Bell=on, kept off')
+        self.changes('Changes: 1: Glass Bell=on, paused')
         self.put('/yaffs2/open-xy/logs/starting.json', starting % 1)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
         self.changes('Changes: 1: Glass Bell=on')
@@ -721,7 +722,7 @@ class ModsPage(I.PackSetup):
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
         crash = b'{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}'
         self.put('/yaffs2/open-xy/crash.json', crash)
-        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', 'Open-XY crashed twice, so your mods are paused.')
         self.assertEqual((self.root / 'open-xy/crash.json').read_bytes(), crash)
         # as the website lets them load: the records deleted
         self.assertEqual(self.taken(lambda: self.dev.change(P.DELETE_FILE, '/yaffs2/open-xy/crash.json')[0]), ids.S_OK)
@@ -741,6 +742,79 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'clock', 'glass']))
         self.page(9, 5)
         self.lists('off only 5')
+
+    def test_m4_resumes_paused_mods(self):
+        """What the website's button does: the records that pause them go, at once and only those. m4 boots after that."""
+        logs, xy = self.root / 'open-xy/logs', self.root / 'open-xy'
+        starting = b'{"schema":"open-xy.starting","schema_version":1,"attempts":%d}'
+        crash = b'{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":%d}'
+        crashed = 'Open-XY crashed twice, so your mods are paused.'
+        unfinished = "Two starts didn't finish, so your mods are paused."
+        damaged = 'The start record is damaged, so mods are paused.'
+        self.open_mods()
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
+        before = self.settings.read_bytes()
+        cases = (
+            ({'crash.json': crash % 2, 'logs/starting.json': starting % 1}, ['crash.json'], crashed),
+            (
+                {'crash.json': crash % 1, 'logs/starting.json': b'', 'logs/starting-gui.json': starting % 2},
+                ['logs/starting-gui.json', 'logs/starting.json'],
+                unfinished,
+            ),
+            ({'logs/starting-gui.json': b'{'}, ['logs/starting-gui.json'], damaged),
+        )
+        for records, holds, line in cases:
+            for path in ('crash.json', 'logs/starting.json', 'logs/starting-gui.json'):
+                if path in records:
+                    self.put('/yaffs2/open-xy/' + path, records[path])
+                elif (xy / path).exists():
+                    self.taken(lambda path=path: self.dev.change(P.DELETE_FILE, '/yaffs2/open-xy/' + path)[0])
+            self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', line)
+            self.press(M4)
+            self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
+            left = sorted(p.relative_to(xy).as_posix() for p in [*xy.glob('crash.json'), *logs.glob('starting*')])
+            self.assertEqual(left, sorted({*records} - {*holds}), line)
+            self.assertEqual(self.settings.read_bytes(), before)
+            self.sim.settle()
+        self.assertEqual(self.lines('menu: boots '), [])
+        self.mods_saved(STARTED)
+        # paused again, resumed, and m4 at once from another page: the boot waits for it
+        self.put('/yaffs2/open-xy/crash.json', crash % 3)
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', crashed)
+        self.press(FLIP)  # (a switch waits as ever)
+        self.waits('+glass')
+        self.sim.settle()
+        self.sim.set('hold_clock', 1)
+        self.sim.set('a_slow_ms', 400)  # (the records take longer than the keys)
+        for key in (M4, M1, M4, M4, M4):  # (once more changes nothing)
+            for pressed in (1, 0):
+                self.assertTrue(self.sim.control('realkey %d %d' % (key, pressed)).get('ok'))
+            self.sim.advance(60)
+        self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
+        self.os_runs()
+        self.assertFalse((xy / 'crash.json').exists())
+        self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
+
+    @unittest.skipIf(os.geteuid() == 0, 'root deletes it all the same')
+    def test_a_resume_that_fails_says_so_and_tries_again(self):
+        crash = self.root / 'open-xy/crash.json'
+        self.open_mods()
+        self.page(9, 3)
+        record = b'{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}'
+        self.put('/yaffs2/open-xy/crash.json', record)
+        self.sim.settle()
+        crashed = 'Open-XY crashed twice, so your mods are paused.'
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', crashed)
+        self.addCleanup(crash.parent.chmod, 0o755)
+        crash.parent.chmod(0o555)
+        self.press(M4)
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', "Can't resume: try again.")
+        self.assertTrue(crash.exists())
+        crash.parent.chmod(0o755)
+        self.press(M4)
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
+        self.assertFalse(crash.exists())
 
     def test_before_the_first_start_what_a_computer_turned_on_is_no_change(self):
         self.open_mods()

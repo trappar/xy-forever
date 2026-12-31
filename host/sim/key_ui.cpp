@@ -307,7 +307,7 @@ void log_menu() {
             r ? ox::problem(*app.mods, app.mods->list[app.mods_selected], ox::unchanged(*app.mods), why) : 0;
         const char* line = app.mods_line              ? app.mods_line :
                            app.mods_note              ? app.mods_note :
-                           app.mods && app.mods->held ? ox::held_line :
+                           app.mods && app.mods->held ? ox::held_line(*app.mods) :
                                                         "";
         if (!app.mods) snprintf(now, sizeof(now), "mods page: reading");
         else

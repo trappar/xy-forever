@@ -62,7 +62,8 @@ inline bool boots(Action a) {
            a == Action::boot_applied;
 }
 // Home's rows, in order. m1 opens Review while the next boot changes something. On every page m1 goes back, m2 deletes
-// or undoes, m3 switches, m4 boots; SHIFT + m4 applies the changes and stays.
+// or undoes, m3 switches, m4 boots (Firmware: the selected one, once; Mods: resumes paused mods); SHIFT + m4 applies the
+// changes and stays.
 enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_mods = 2, item_settings = 3, main_items = 4 };
 // what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not set yet (start());
@@ -157,7 +158,8 @@ struct State {
     char mods_text[open_xy::problem_bytes];
     uint32_t mods_selected;
     uint16_t mods_rows[open_xy::filters];
-    bool mods_edited;
+    bool mods_edited,
+        mods_resume; // mods_resume: m4 on paused mods (the caller deletes what pauses them, and clears it)
     // the caller's too: the description of the mod in row mods_about_row - 1 of the table (0: none read)
     const char* mods_about;
     uint32_t mods_about_row;
@@ -212,7 +214,7 @@ static const uint32_t hold_ms = 1200, hold_steps = 12;
 static const uint32_t max_bases = catalog::max_entries;
 // What a change makes of it, as Review shows it.
 inline const char* change_value(const State& s, const changes::Row& c) {
-    return c.kind == changes::k_mod && c.on && s.mods && s.mods->held ? "on, kept off" : changes::value(c);
+    return c.kind == changes::k_mod && c.on && s.mods && s.mods->held ? "on, paused" : changes::value(c);
 }
 inline bool on_mods(Screen screen) { return screen == Screen::mods; }
 // The selected mod (0: none, or not read yet).
@@ -317,6 +319,8 @@ bool waits(const char* line);
 uint32_t once_entry(const State& state);
 // It can't start: marked for deletion, broken, or the disk is short.
 bool once_blocked(const State& state, uint32_t entry);
+// m4 on this page resumes the mods.
+inline bool resumes(const State& s) { return on_mods(s.screen) && s.mods && s.mods->held && s.mods->files; }
 extern const char note_hold[], note_import[], note_marked[], note_kept[], note_stays[], note_marked_first[],
     note_applies[], note_packs_unread[];
 // Settings and its pages.

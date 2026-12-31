@@ -11,9 +11,10 @@ namespace xy_forever { namespace usb_menu {
 // /yaffs2/open-xy/ (file_client::mods_touched). The keys turn a mod in the table; the switches (the mods that differ from
 // settings.json) are saved in config.json as a pack's on/off is (mods_io mod_switches_save), and the boot plan makes them
 // (mods_plan, mods_store). settings.json (or, with it missing or damaged, the copy an interrupted send left) is read anew
-// for that, so what a host changed meanwhile stays, and a switch it made itself is none any more. Nothing else in that
-// folder is ever written. m2 marks a mod's file for deletion: that waits with the switches, and the plan deletes it once
-// settings.json has the mod off (remove_next). The mod's options, and its number in state.json, stay.
+// for that, so what a host changed meanwhile stays, and a switch it made itself is none any more. Of the rest only
+// Open-XY's records that pause its mods are touched: m4's resume deletes them (resume_step). m2 marks a mod's file for
+// deletion: that waits with the switches, and the plan deletes it once settings.json has the mod off (remove_next). The
+// mod's options, and its number in state.json, stay.
 namespace ox = xyf::open_xy;
 namespace {
 const char folder[] = "/yaffs2/open-xy/modules";
@@ -57,7 +58,8 @@ struct Page {
     U32 begun, ready, stage, at; // ready: read once; at: the stage's bytes, entries or row so far
     U32 stale, stale_ms, wait_ms; // read again: since when; wait_ms: a request failed then
     U32 damaged; // settings.json is there, and damaged
-    U32 starts; // a processor's starting file keeps every mod off
+    U32 starts; // what the processors' starting files say (ox::Held)
+    U32 resume; // the next of the records that pause the mods (State::mods_resume)
     U32 switched; // the saved switches are in the table
     U32 asked; // a computer's switch waits for the reading, on any page
     U32 due, since; // a mod was turned: whether Open-XY can read them all on is checked once it is quiet
@@ -205,9 +207,11 @@ bool read_step(xmenu::State* s) {
         if (ox::settings_whole(text(), n)) ox::read_settings(t, text(), n);
         else ox::read_settings(t, "{", page.damaged);
     } else if (page.stage == rd_state) ox::read_state(t, text(), n);
-    else if (page.stage == rd_starting) page.starts = l != ld_none && ox::starts_held(text(), n);
-    else if (page.stage == rd_starting_gui) page.starts |= U32(l != ld_none && ox::starts_held(text(), n));
-    else if (page.stage == rd_crash) t.held = page.starts || ox::crashes_held(text(), n);
+    else if (page.stage == rd_starting) page.starts = l == ld_none ? 0u : U32(ox::starts_held(text(), n));
+    else if (page.stage == rd_starting_gui) {
+        const U32 held = l == ld_none ? 0u : U32(ox::starts_held(text(), n));
+        if (held > page.starts) page.starts = held;
+    } else if (page.stage == rd_crash) t.held = page.starts ? uint8_t(page.starts) : ox::crashes_held(text(), n);
     else {
         ox::read_status(t, page.stage - rd_audio, text(), n);
         if (page.stage == rd_gui) ox::status_end(t);
@@ -308,6 +312,37 @@ const char* too_many() {
 }
 }
 
+// The records that pause the mods deleted, one a call, each read again first: one that doesn't pause them now stays.
+// Open-XY's next start then loads the mods that are on. True: there is something to draw.
+static bool resume_step(xmenu::State& s) {
+    if (!s.mods_resume || page.stage != rd_done || mods_io::converging() || !storage_free() ||
+        (page.wait_ms && now() - page.wait_ms < again_ms))
+        return false;
+    static const char* const paths[3] = {starting_path, starting_gui_path, crash_path};
+    const char* const path = paths[page.resume];
+    page.at = page.wait_ms = 0;
+    Loaded l;
+    do l = load(path);
+    while (l == ld_more);
+    const U32 n = l == ld_done ? page.at : 0u;
+    page.at = 0;
+    U32 code = l == ld_again ? U32(P::s_busy) : U32(P::s_ok);
+    if (l != ld_again && l != ld_none && (page.resume == 2 ? ox::crashes_held(text(), n) : ox::starts_held(text(), n)))
+        code = tree_change(0x25u, path); // unlink
+    if (code == P::s_link || code == P::s_busy) {
+        page.wait_ms = now() | 1u;
+        if (++page.fails != tries) return false;
+    }
+    page.fails = 0;
+    const bool failed = code != P::s_ok && code != P::s_not_found;
+    if (!failed && ++page.resume != 3) return false;
+    page.resume = 0;
+    s.mods_resume = false;
+    if (failed) s.mods_note = "Can't resume: try again.";
+    else table().held = ox::held_none;
+    menu_log_event(failed ? s.mods_note : "mods: resumed");
+    return true;
+}
 static void begin() {
     if (page.begun) return;
     ox::clear(table());
@@ -351,6 +386,7 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
         page.stale = 1;
         page.stale_ms = now();
     }
+    if (resume_step(s)) changed = true;
     if (page.due && page.stage == rd_done && now() - page.since >= xyf::settings::quiet_ms && !mods_io::converging() &&
         storage_free()) {
         uint32_t bytes = 0, why = 0;

@@ -199,6 +199,32 @@ TEST_CASE("Firmware: m4 boots the selected firmware once, the startup one as eve
     REQUIRE((menu::cannot_boot(s) && press(s, m4) == Action::boot_once));
 }
 
+TEST_CASE("Mods: m4 resumes paused mods, then boots") {
+    static open_xy::Table t;
+    open_xy::clear(t);
+    cat.count = 1;
+    cat.default_index = 0;
+    cat.items[0].flags = 1;
+    menu::State s;
+    menu::start(s, &cat);
+    s.storage = menu::storage_ready;
+    s.screen = Screen::mods;
+    s.mods = &t;
+    t.held = open_xy::held_crashes;
+    REQUIRE((press(s, m4) == Action::continue_boot && !s.mods_resume)); // no mods: nothing to resume
+    t.files = 1;
+    s.pending = true;
+    for (int i = 0; i != 2; ++i) // (the second press never boots: the caller is still at it)
+        REQUIRE((press(s, m4) == Action::redraw && s.mods_resume && s.screen == Screen::mods));
+    REQUIRE(shift(s, m4) == Action::apply_stay);
+    s.screen = Screen::main; // from any other page it boots
+    REQUIRE(press(s, m4) == Action::apply);
+    s.screen = Screen::mods;
+    s.mods_resume = false; // done
+    t.held = open_xy::held_none;
+    REQUIRE((press(s, m4) == Action::apply && !s.mods_resume));
+}
+
 TEST_CASE("Home while storage is not there: no key does anything") {
     menu::State s;
     menu::start(s, 0);

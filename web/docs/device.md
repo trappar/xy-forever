@@ -103,7 +103,7 @@ a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, 
 - **Every mod kept off** (`modsHeld`): `logs/starting.json` or `logs/starting-gui.json` (one for each processor) counts
   two unfinished starts or is damaged, or `crash.json` counts two crashes blamed on no mod. The first two end by
   themselves: once a start without mods has finished, the next one tries them. The button reads all three again and
-  deletes only what keeps mods off (`letModsLoad`); for `crash.json` that is the contract's acknowledgement. One start
+  deletes only what keeps mods off (`letModsLoad`); for `crash.json` that is the contract's acknowledgement. The menu's **resume** does the same. One start
   without mods (`next-start.json`, or a single crash) shows nothing.
 - **Old mod files** (`useOldMods`): read after the mods, with their list loaded only then; one line and a button, last on
   the page, when an older Open-XY left any ([old mod files](../../docs/storage/old-mod-files.md)).
