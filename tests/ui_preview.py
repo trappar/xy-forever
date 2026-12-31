@@ -484,6 +484,12 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
         lib.flow_hold_step(ms)
     save('uninstall-hold.png')
     lib.flow_hold(M2, 0)
+    lib.flow_library([(b'previous', b'Open-XY', b'0.0.9 full memory test build', 2, 1, 2048)], 0)
+    row(3)
+    lib.flow_turn(1, 9)
+    lib.flow_key(M3)
+    lib.flow_uninstall_check(3)
+    save('uninstall-long.png')
     lib.mods_reset()
     for name, line, stage, done, total, unit in (
         ('uninstall-1-files.png', b'Checking stock recovery', 2, 40 * MIB, 128_164_188, 2),

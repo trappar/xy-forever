@@ -245,10 +245,47 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_uninstall_restores(1, 0), b'OP-XY 1.2.1')
         self.assertEqual(self.lib.flow_uninstall_restores(0, 0), b'Open-XY 0.0.8')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 1), b'...')
-        self.assertEqual(self.lib.flow_uninstall_restores(1, 3), b'the OS before XY Forever')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 3), b'OS before XY Forever')
         self.assertEqual(self.lib.flow_uninstall_restores(0, 2), b'OP-XY 1.2.1')
-        self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'the OS in the upgrade folder')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'OS in the upgrade folder')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 6), b'OP-XY 1.2.1')
+
+    def test_uninstall_page_keeps_the_os_first(self):
+        """Under "you keep", as the rows below it, and nowhere else: a name too long for the column is cut, the texts for
+        an OS without an entry are whole, and nothing moves when the check ends."""
+        lib = self.lib
+
+        def page(check, name=None):
+            lib.flow_start(1)
+            entries = [(b'opxy-121', b'OP-XY', b'1.2.1', 1, 1, 2048)]
+            if name:
+                entries.append((b'previous', name, b'', 4, 1, 2048))
+            lib.flow_library(entries, 0)
+            self.open_row(SETTINGS_ROW)
+            lib.flow_turn(1, 9)
+            lib.flow_key(M3)
+            self.assertEqual(lib.flow_screen(), UNINSTALL)
+            lib.flow_uninstall_check(check)
+            lib.ui_cuts()
+            lib.flow_draw(self.fb, b'')
+            rows = P.pixels(self.fb)
+            part = lambda x0, x1, y0, y1: [row[3 * x0 : 3 * x1] for row in rows[y0:y1]]
+            keeps = [part(0, 249, y, y + 23) for y in (55, 78, 101, 124)]  # up to "you lose"
+            return part(0, P.WIDTH, 0, 27), keeps, lib.ui_cuts()
+
+        blank = page(4)[0]  # (its bar has the title alone)
+        bar, stock, cuts = page(2)
+        self.assertEqual((bar, cuts), (blank, 0))
+        self.assertFalse(any(any(row) for row in stock[3]))
+        bar, named, cuts = page(3, b'projects')
+        self.assertEqual((bar, named[0], named[1:], cuts), (blank, stock[1], stock[1:], 0))
+        for check, name, cut in (1, None, 0), (3, None, 0), (5, None, 0), (3, b'Polyphonic Tape Grain ' * 2, 1):
+            bar, keeps, cuts = page(check, name)
+            self.assertEqual((bar, keeps[1:], cuts), (blank, stock[1:], cut), (check, name))
+            self.assertEqual([row[:90] for row in keeps[0]], [row[:90] for row in stock[0]])  # the check mark
+            self.assertTrue(any(any(row[99:]) for row in keeps[0]), (check, name))
+            self.assertFalse(any(any(row[3 * 239 :]) for row in keeps[0]), (check, name))
+            self.assertNotEqual(keeps[0], stock[0], (check, name))
 
     def test_a_firmware_from_the_host_shows_its_name_only(self):
         """A firmware added from the host (kind custom) carries the image's hash as its version: its name alone shows. An

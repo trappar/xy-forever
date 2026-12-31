@@ -499,12 +499,12 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
         if (same_id(item.id, "previous")) previous = &item;
         if (same_id(item.id, "upgrade")) upgrade = &item;
     }
-    if (s.uninstall_os == 5) return upgrade ? firmware_name(out, bytes, *upgrade) : "the OS in the upgrade folder";
-    if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "the OS before XY Forever";
+    if (s.uninstall_os == 5) return upgrade ? firmware_name(out, bytes, *upgrade) : "OS in the upgrade folder";
+    if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "OS before XY Forever";
     return previous && !stock ? firmware_name(out, bytes, *previous) : "OP-XY 1.2.1";
 }
-// Uninstall: what stays and what goes, and the OS it goes back to; m2 held uninstalls. When it can't: only what is
-// wrong and what to do. Until the OS is known, a full restore's lists, the usual ones.
+// Uninstall: what stays (first the OS it goes back to) and what goes; m2 held uninstalls. When it can't: only what is
+// wrong and what to do. Until the OS is known, its row says "..." and the lists are a full restore's, the usual ones.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t at = s.uninstall_os;
     if (at == 4 || at == 7 || at == 8) {
@@ -520,12 +520,10 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         ui::label(fb, 0, "back");
         return;
     }
-    char os[48];
-    Text detail;
-    if (at != 1) detail.add("back to ").add(restores_text(os, sizeof(os), s));
-    ui::head(fb, "uninstall", detail.text, false, chrome, s.shift_held);
+    char os[96];
+    ui::head(fb, "uninstall", 0, false, chrome, s.shift_held);
     const bool full = at <= 2, other = at == 3 || at == 5;
-    const char* const keeps[2] = {"projects", "packs that are on"};
+    const char* const keeps[3] = {restores_text(os, sizeof(os), s), "projects", "packs that are on"};
     const char* const loses[5] = {"XY Forever", "other firmware", other ? "parked workspaces" : "mods",
                                   "packs that are off",
                                   full  ? "OS logs, dev menu" :
@@ -535,9 +533,9 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     font::draw(fb, 249, 47, "you lose", small, tone::grey);
     for (int i = 0; i != 5; ++i) {
         const int y = 70 + i * step;
-        if (i < 2) {
+        if (i < 3) {
             ui::shape(fb, ui::shape_check, 9, y - 13, tone::fg);
-            font::draw(fb, 33, y, keeps[i], body, tone::fg);
+            font::draw(fb, 33, y, keeps[i], body, tone::fg, gfx::black, 205);
         }
         if (!loses[i]) continue;
         ui::shape(fb, ui::shape_x, 249, y - 13, tone::red);
