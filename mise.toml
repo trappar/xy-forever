@@ -121,6 +121,14 @@ uv run -m xyf_dev.build.container run xyf-build --xyf-frames --out build/frames
 uv run -m xyf_dev.build.container run xyf-build --verify --out build/frames
 """
 
+[tasks.build-signal]
+description = "The test of the display's refresh signal (the measuring build plus it) into build/signal, verified; never the product"
+run = """
+rm -rf build/signal
+uv run -m xyf_dev.build.container run xyf-build --xyf-signal --out build/signal
+uv run -m xyf_dev.build.container run xyf-build --verify --out build/signal
+"""
+
 [tasks.build-rehearsal]
 description = "The uninstall rehearsal build (the product whose uninstall skips the stock boot write) into build/rehearsal, verified; never the product"
 run = """

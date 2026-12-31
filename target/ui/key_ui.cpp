@@ -13,6 +13,9 @@
 #include "ui/pages.hpp"  // XY Forever screens (own font/logo; no stock console)
 #include "ui/frame.hpp"    // the redesigned frame (the starting, question, message screens)
 #include "ui/display_sync.hpp" // sending in step with the display
+#if defined(XYF_SIGNAL_PROBE)
+#include "ui/signal_probe.hpp"
+#endif
 #include "boot/mods_io.hpp"     // the saved inputs and the boot plan
 #include "ui/mods_view.hpp"   // the progress screen
 #include "ui/key_repeat.hpp"        // - / + repeat while held
@@ -207,6 +210,9 @@ void pass_pause(bool plan) {
     if (pause) delay_us(pause);
 }
 
+#if defined(XYF_SIGNAL_PROBE)
+#include "key_ui_signal.ipp" // the refresh signal's test
+#endif
 #include "key_ui_menu.ipp" // the menu loop: its pass in steps (shared with the simulator)
 }
 

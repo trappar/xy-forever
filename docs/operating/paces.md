@@ -33,6 +33,21 @@ animation, and with 5 everything moves at full pace whatever runs; 0 goes back t
 starts the longest and shortest drawing, sending and waiting times afresh. m2 held on Uninstall does nothing at its
 end in this build, so its bar can be measured.
 
+## The refresh signal
+
+`mise run build-signal` makes a test build (`--xyf-signal`, `target/ui/key_ui_signal.ipp`): the measuring build with its
+pictures sent in step with the [display](../hardware/display.md#the-refresh-signal). It only reads the signal's pin. Run
+it with somebody at the OP-XY, who can turn it off and on. Injected keys:
+
+- **1:** watches the pin for 50 ms, 20 times on a still screen and 5 times during a transfer, a second apart, then
+  writes what it saw and what that means to the menu's log (`signal: ...`, `uv run xyf-host menu-log`).
+- **2:** a moving bar, each transfer started in the display's pause: it should not tear.
+- **3:** the same, each transfer 0.7 ms after the pause: it should tear. If both do, the panel scans the other way and
+  sending in step can't help.
+- **0:** back to the menu.
+
+To turn it on in the product, add `-DXYF_DISPLAY_SYNC=1` to the flags of every mode in `xyf_build.py` (`start_jobs`).
+
 ## Paces: every operation timed
 
 `scripts/device/paces.py` drives each operation with no hands and reads the frame log around it: per operation its

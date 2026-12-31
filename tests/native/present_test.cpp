@@ -468,3 +468,38 @@ TEST_CASE("motion: steps by the time that went by, a glide never past its goal, 
     CHECK((motion::pulse(0) == 0 && motion::pulse(512) == 256 && motion::pulse(1024) == 0));
     for (uint32_t ms = 1; ms != 512; ++ms) REQUIRE(motion::pulse(ms) >= motion::pulse(ms - 1));
 }
+
+#include "ui/signal_probe.hpp"
+namespace {
+struct Scripted { // a signal of `period` and `length` units, each period longer by `drift`
+    uint32_t t, period, length, drift, start;
+    bool high() {
+        if (!period) return false;
+        while (t - start >= period) start += period, period += drift;
+        return t - start < length;
+    }
+    uint32_t now() { return t += 2; }
+};
+signal_probe::Verdict probe(Scripted pin, signal_probe::Sum& s) {
+    s = {};
+    for (int i = 0; i != 25; ++i) {
+        signal_probe::Watch w;
+        signal_probe::watch(pin, w);
+        signal_probe::add(s, w);
+        pin.t += 1234;
+    }
+    return signal_probe::verdict(s);
+}
+} // namespace
+
+TEST_CASE("signal_probe: the period, the pulse and what they mean") {
+    using namespace signal_probe;
+    Sum s;
+    CHECK(probe({0, 6504, 390, 0, 0}, s) == sync);
+    CHECK((s.period_min >= 6500 && s.period_max <= 6508 && s.high_min >= 386 && s.high_max <= 394));
+    CHECK(probe({0, 6504, 56, 0, 0}, s) == sync); // the shortest pulse the panel's defaults suggest
+    CHECK(probe({0, 5700, 200, 0, 0}, s) == fast);
+    CHECK((probe({0, 0, 0, 0, 0}, s) == silent && !s.rises));
+    CHECK(probe({0, 900, 300, 0, 0}, s) == irregular); // noise
+    CHECK(probe({0, 6000, 300, 40, 0}, s) == irregular);
+}

@@ -46,16 +46,17 @@ class FrameLogSwitchTest(unittest.TestCase):
 
     def test_the_frame_log_is_never_in_the_product(self):
         self.assertEqual(builder.FRAMES_DEFINES, ('-DXYF_FRAME_LOG=1',))
-        self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE,))
+        self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE, builder.SIGNAL_MODE))
         self.assertNotIn('xyf-product', builder.FRAMES_IN)
         self.assertLess(set(builder.FRAMES_IN), set(builder.MODES))
         for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_present.ipp', 'menu.cpp', 'usb_menu_home.cpp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
 
-    def test_no_build_reads_the_refresh_signal(self):
-        """The pin's register is read under XYF_DISPLAY_SYNC alone, and no mode defines it."""
+    def test_only_the_signal_test_reads_the_refresh_signal(self):
+        """The pin's register is read under XYF_DISPLAY_SYNC alone, and no mode but the signal test defines it."""
         source = Path(builder.__file__).read_text()
-        self.assertNotIn('XYF_DISPLAY_SYNC', source)
+        self.assertEqual(source.count("'-DXYF_DISPLAY_SYNC=1'"), 1)
+        self.assertIn('-DXYF_DISPLAY_SYNC=1', builder.SIGNAL_DEFINES)
         text = builder.target_source('key_ui.cpp')
         before = text[: text.index('0x2004000cu')]
         self.assertGreater(before.rfind('#if defined(XYF_DISPLAY_SYNC)'), before.rfind('#endif'))

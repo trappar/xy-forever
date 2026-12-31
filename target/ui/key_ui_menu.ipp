@@ -452,6 +452,9 @@ bool menu_pass(Result& r, Menu& m) {
     const bool saves = saver_step();
     XYF_LAP(lap_saver);
     passing_step(r, m);
+#if defined(XYF_SIGNAL_PROBE)
+    if (signal_pass()) return true;
+#endif
     if (dirty || redraw_owed) {
         dirty = redraw_owed = 0;
         app.line_runs = m.status_runs;

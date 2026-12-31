@@ -85,5 +85,5 @@ heartbeat 54 to 60 pictures a second, the screen saver about 53, "almost there" 
   `smc_dma_active` stays 1. The held dev menu passes 1.
 - **In step with the display** (`XYF_DISPLAY_SYNC`, `display_sync.hpp`): a transfer started while the pin is high stays
   ahead of the refresh, so no picture tears. The pin is polled (`0x2004000c` bit 7, through `smmr.hpp`), nothing is
-  written, a wait ends after 20 ms, and four misses in a row end the waiting until the next start. Off in every
-  build.
+  written, a wait ends after 20 ms, and four misses in a row end the waiting until the next start. Off in the product
+  until [its test](../operating/paces.md#the-refresh-signal) has run on an OP-XY.

@@ -54,6 +54,8 @@ MODES = (
     'xyf-crash-trigger',
     # The measuring build: the product plus the frame log (FRAMES_MODE).
     'xyf-frames',
+    # The test of the display's refresh signal (SIGNAL_MODE).
+    'xyf-signal',
     # The uninstall rehearsal: the product whose uninstall skips the stock boot write (REHEARSAL_MODE).
     'xyf-uninstall-rehearsal',
 )
@@ -231,7 +233,11 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/device/paces.py). The verifier
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
-FRAMES_IN = (FRAMES_MODE,)
+# The test of the display's refresh signal (target/ui/key_ui_signal.ipp, docs/operating/paces.md): the measuring build plus
+# pictures sent in step with it (XYF_DISPLAY_SYNC) and the test itself. The only mode that reads the signal's pin.
+SIGNAL_MODE = 'xyf-signal'
+SIGNAL_DEFINES = (*FRAMES_DEFINES, '-DXYF_DISPLAY_SYNC=1', '-DXYF_SIGNAL_PROBE=1')
+FRAMES_IN = (FRAMES_MODE, SIGNAL_MODE)
 # The uninstall rehearsal (target/menu/usb_menu_uninstall.cpp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
@@ -809,6 +815,7 @@ def verify(out, boot):
     # 188: the composite, its kick calls present.
     require(has('mtp_usb'), 'MTP USB driver missing')
     require(has('frame_log_mark') == (mode in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
+    require(has('signal_pass') == (mode == SIGNAL_MODE), 'Signal test linked outside ' + SIGNAL_MODE)
     require(
         has('uninstall_rehearsal') == (mode in REHEARSAL_IN),
         'Uninstall rehearsal linked outside ' + ', '.join(REHEARSAL_IN),
@@ -1033,7 +1040,7 @@ def start_jobs(out, compiler, tools, mode):
     commands = []
     flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory'))
     if mode in FRAMES_IN:
-        flags = [*flags, *FRAMES_DEFINES]
+        flags = [*flags, *(SIGNAL_DEFINES if mode == SIGNAL_MODE else FRAMES_DEFINES)]
     if mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
     return Jobs(out, compiler, tools, commands, flags, GC_MODULES)
@@ -1254,6 +1261,13 @@ def main():
         action='store_const',
         const=FRAMES_MODE,
         help='Measuring build: the product plus the frame log (xyf-host frames, scripts/device/paces.py); never the product',
+    )
+    modes.add_argument(
+        '--xyf-signal',
+        dest='mode',
+        action='store_const',
+        const=SIGNAL_MODE,
+        help="Device test: the measuring build plus the test of the display's refresh signal; never the product",
     )
     modes.add_argument(
         '--xyf-uninstall-rehearsal',

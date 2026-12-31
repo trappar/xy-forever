@@ -18,15 +18,23 @@ volatile uint32_t dirty XYF_DATA = 0;
 #if defined(XYF_FRAME_LOG)
 // The measuring build shows a moving screen on request, by injected keys no real key has (docs/operating/paces.md): 1
 // "almost there", 2 "checking storage", 3 the saver after measured_saver_ms idle. How they all move: 4 not at all, 5 at
-// full pace whatever runs. 0: the menu again, moving as in the product.
+// full pace whatever runs. 0: the menu again, moving as in the product. The signal test build takes the same keys for
+// its own test (key_ui_signal.ipp).
 volatile uint32_t measured XYF_DATA = 0, measured_pace XYF_DATA = 0;
 const uint32_t measure_keys = 6, measured_saver_ms = 3000;
+#if defined(XYF_SIGNAL_PROBE)
+void signal_start(uint32_t key);
+#endif
 void measure_key(uint32_t key) {
     dirty = 1;
+#if defined(XYF_SIGNAL_PROBE)
+    signal_start(key);
+#else
     if (key < 4) measured = key;
     if (key > 3 || !key) measured_pace = key;
     frames.draw_min = frames.draw_max = frames.transfer_min = frames.transfer_max = 0; // their times from here on
     frames.present_min = frames.present_max = frames.wait_max = 0;
+#endif
 }
 #else
 const uint32_t measured = 0, measured_pace = 0, measured_saver_ms = 0;

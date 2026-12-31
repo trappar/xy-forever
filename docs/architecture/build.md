@@ -28,6 +28,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--xyf-product` | the product (boot model v3, USB service, menu, file/library boot, no embedded OS) | installs |
 | `--xyf-crash-trigger` | device test: the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/device/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
 | `--xyf-frames` | the product plus the frame log, for measuring (`xyf-host frames`, `scripts/device/paces.py`) | measuring |
+| `--xyf-signal` | device test: the measuring build plus the [test of the display's refresh signal](../operating/paces.md#the-refresh-signal) | that test only |
 | `--xyf-uninstall-rehearsal` | device test: the product whose uninstall skips the stock boot write (`scripts/device/uninstall_rehearsal.py`) | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
@@ -54,7 +55,8 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | Switch | Builds | What it adds |
 |---|---|---|
 | `XYF_MTP_USB` | every device build, not the simulator | the composite MTP USB driver on the stock USB stack (`mtp_usb*.cpp`); the simulator has its own USB |
-| `XYF_FRAME_LOG` | `--xyf-frames` | the frame log, never in the product (its verifier refuses it) |
+| `XYF_FRAME_LOG` | `--xyf-frames`, `--xyf-signal` | the frame log, never in the product (its verifier refuses it) |
+| `XYF_DISPLAY_SYNC`, `XYF_SIGNAL_PROBE` | `--xyf-signal` | pictures sent in step with the display; the signal's test |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |
