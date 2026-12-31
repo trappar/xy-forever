@@ -40,6 +40,12 @@ void copy_buffer(uint32_t to) { // the other one as it is, not flushed yet
     for (uint32_t i = 0; i != framebuffer_bytes / 4; ++i) at[i] = from[i];
 }
 
+// Columns from..to of the screen are one run of the framebuffer, the last one first.
+void flush_columns(uint32_t buffer, int from, int to) {
+    const uint32_t bytes = xyf::gfx::column_stride * 2u;
+    flush(buffer, uint32_t(xyf::gfx::width - 1 - to) * bytes, uint32_t(xyf::gfx::width - from) * bytes);
+}
+
 // Draw the screen into the buffer that is not on its way to the display, wait until the last picture is out (its DMA
 // done: the stock wait stops it and clears the busy flag), then start sending this one. The stock transfer returns once
 // its DMA started; the next picture, the menu's end and B's reset (crash_disarm) wait for it.
@@ -74,13 +80,9 @@ void present(Picture picture) {
     const bool same = moving && xyf::gfx::empty(span) && before.page == page_now; // the display shows just that
     if (copied) span = xyf::gfx::whole;
     if (span.dots[0] | span.dots[1]) { // single dots of a picture of dots
-        for (uint32_t i = 0; i != 59; ++i)
-            if (span.dots[i >> 5] >> (i & 31u) & 1u)
-                flush(to, (xyf::gfx::width - 10 - i * 8) * xyf::gfx::column_stride * 2u,
-                      (xyf::gfx::width - 6 - i * 8) * xyf::gfx::column_stride * 2u);
-    } else if (span.to >= span.from) // its columns are one run of the column-major framebuffer
-        flush(to, uint32_t(xyf::gfx::width - 1 - span.to) * xyf::gfx::column_stride * 2u,
-              uint32_t(xyf::gfx::width - span.from) * xyf::gfx::column_stride * 2u);
+        for (int i = 0; i != 59; ++i)
+            if (span.dots[i >> 5] >> (i & 31) & 1u) flush_columns(to, 6 + i * 8, 9 + i * 8);
+    } else if (span.to >= span.from) flush_columns(to, span.from, span.to);
     const uint32_t drawn = cycles_div1024();
     if ((d.mods.drawn && before.mods.drawn && xyf::mods::same(d.mods, before.mods)) || same) {
         presented_at = drawn; // check again at the normal frame rate

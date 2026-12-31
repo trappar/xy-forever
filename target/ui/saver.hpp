@@ -8,15 +8,10 @@
 // the caller's millisecond clock (wrap-safe differences), no stock calls, no division.
 // After timeout_ms (settings.json saver=, settings.hpp saver_ms; 0: off) with no key, knob or USB activity, the
 // screen gives way to the infinity mark on black, moving diagonally half a pixel a picture (motion.hpp ticks, about 60 a
-// second) and bouncing off the edges, its colour changing at each bounce. Any key press or knob turn ends it and does nothing
-// else: that press, and its key's release, go nowhere (PLAY never boots from it); the menu then shows its current
-// state. It runs only while nothing happens: a question or an error on screen (holds) and any work (USB work:
-// key_ui's host_activity, a job, MTP traffic, and any serial request, HELLO and status included; a build or a
-// content change on the device) count as activity: they end it and it starts again only after the idle time with
-// none. So its frames never take time from a host's
-// requests; battery.get alone is no activity, so a host that asks for the battery does not keep it off. Under the
-// saver the menu's other redraws wait for the wake (key_ui: one full redraw then). A frame redraws only the mark's
-// old and new boxes, by what its framebuffer holds (Drawn; draw: the columns it touched, for the cache flush).
+// second) and bouncing off the edges, its colour changing at each bounce. Any key press or knob turn ends it and does
+// nothing else: that press, and its key's release, go nowhere (PLAY never boots from it).
+// A question or an error on screen (holds) and any work (a job, USB, any serial request but battery.get) count as
+// activity, so its pictures never take time from work. The menu's other redraws wait for its end.
 // While the OP-XY powers the computer (battery.hpp) nobody may look at the menu for hours, so the saver says it too: two
 // lines under the mark, in the menu's red (something is wrong), which move with it as one box, so no pixel stays lit.
 namespace xyf { namespace saver {
@@ -148,7 +143,7 @@ inline gfx::Span draw(uint16_t* fb, const State& s, Drawn& d) {
         span.from = d.x < x ? d.x : x;
         span.to = (d.x > x ? d.x : x) + w;
     }
-    gfx::draw_mask(fb, x + ((w - mark_w) >> 1), y, mark, colors[s.color < color_count ? s.color : 0]);
+    gfx::draw_mask(fb, x + ((w - mark_w) >> 1), y, mark, colors[s.color]);
     for (int i = 0; s.warns && i != 2; ++i) {
         namespace font = ui::font;
         font::draw(fb, x + ((w - font::width(warning_lines[i], font::body)) >> 1), y + mark_h + 22 + i * 21,

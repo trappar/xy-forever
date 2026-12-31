@@ -1,9 +1,8 @@
 #ifndef XYF_MOTION_HPP
 #define XYF_MOTION_HPP
 #include <stdint.h>
-// How a screen that moves by itself moves (key_ui_pace.ipp and key_ui_keys.ipp say when; the hold on Uninstall, the progress, the light of
-// "almost there" and "checking storage", the screen saver). Each picture shows where things are at its own time, never a
-// step more than the last one. Times are in units of 1024 cycles (390625 a second) for the pace, in ms for what is drawn.
+// How a screen that moves by itself moves; when it does: key_ui_pace.ipp. Each picture shows where things are at its own
+// time. Times are in units of 1024 cycles (390625 a second) for the pace, in ms for what is drawn.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace motion {
 // A picture of the display, 1/60 s: it refreshes about 60 times a second, and a transfer takes 15.1 ms of that.
@@ -11,8 +10,8 @@ static const uint32_t tick = 6510;
 // Sending in step with the display (display_sync.hpp) only: how long before the tick ends a picture is drawn.
 static const uint32_t lead = 1560; // 4 ms
 // The paces: units from one picture to the next. full: every picture the display can take. work: while B does the work
-// the screen shows. rest: the same with only the lamp's pulse to show. dots, transfer: a computer sends or reads files, whose
-// speed comes first: a picture of dots, which costs little, and the rest. While something runs they are the most there can be (key_ui_pace.ipp).
+// the screen shows. rest: the same with only the lamp's pulse to show. dots, transfer: a computer sends or reads files,
+// for a picture of dots, which costs little, and for the rest.
 enum Pace : uint32_t { still = 0, full = tick, work = 7812, rest = 15625, dots = 19531, transfer = 39062 };
 // The ticks since the last picture, at least one: what a screen that moves by the picture (the saver) goes on by. One a
 // picture while they come regularly, whatever the display's own exact rate, more after a gap (at most 8).

@@ -5,12 +5,7 @@
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
-// The progress screen (the "E · Dots" design: one layout for every plan, the uninstall's too): the frame's
-// header (what runs, the marks at the top right as on every page), a grid of dots for the whole plan
-// (plan_bar: the dots before its position lit, the one at it orange and pulsing, so a frozen screen shows), under it
-// at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." or
-// "12 of ..." until its total is known), at the left "step n of N" (when the plan has more than one step), in the
-// middle the line (a note: "stopping", else the USB activity), m1 "stop".
+// (The progress screen's layout: mods_view.hpp.)
 const int dots_x = 23, dots_y = 44, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
           right_x = 458, count_x = right_x - 130, line_gap = 14; // count_x: the count's room; line_gap: after the step
 void put(char*& at, const char* end, const char* s) {
@@ -138,14 +133,16 @@ gfx::Span draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrom
         span = whole;
     }
     if (all || f.place != place || f.lamp != lamp) { // only the dots from the old position to the new one, and the next
-        uint32_t from = all ? 0u : (f.place < place ? f.place : place) >> 8;
-        const uint32_t to = all ? uint32_t(dots) : ((f.place < place ? place : f.place) >> 8) + 1;
+        const bool on = f.place < place;
+        const uint32_t from = all ? 0u : (on ? f.place : place) >> 8,
+                       to = all ? uint32_t(dots) : ((on ? place : f.place) >> 8) + 1;
         draw_dots(fb, from, to, place, lamp);
-        while (from >= uint32_t(dots_across)) from -= dots_across; // (no division: B links no libgcc)
-        const uint32_t n = to - (all ? 0u : (f.place < place ? f.place : place) >> 8);
-        if (!all && from + n < uint32_t(dots_across)) // in one row
-            span = Span{dots_x + int(from) * dot_pitch, dots_x + int(from + n) * dot_pitch + ui::dot_px - 1, {0, 0}};
-        else if (!all) span = Span{dots_x, dots_x + dots_across * dot_pitch, {0, 0}};
+        if (!all) {
+            int left = int(from), right = int(to);
+            while (left >= dots_across) left -= dots_across, right -= dots_across; // (no division: B links no libgcc)
+            if (right >= dots_across) left = 0, right = dots_across - 1; // more than one row
+            span = Span{dots_x + left * dot_pitch, dots_x + right * dot_pitch + ui::dot_px - 1, {0, 0}};
+        }
         f.place = place;
         f.lamp = lamp;
     }

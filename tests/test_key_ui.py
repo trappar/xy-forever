@@ -106,7 +106,7 @@ class KeyUiTest(unittest.TestCase):
         text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # present() is in its part key_ui_present.ipp
         body = text[text.index('void present(Picture picture) {') :]
         body = body[: body.index('\n}\n')]
-        order = [body.index(s) for s in ('draw_screen(', 'flush(', 'wait_dma();', 'transfer(to);')]
+        order = [body.index(s) for s in ('draw_screen(', 'flush_columns(to', 'wait_dma();', 'transfer(to);')]
         self.assertEqual(order, sorted(order))  # as stock 88a1de7c, the draw first: wait 889eed4c, transfer 889efa6a
         self.assertIn('0x889efa6au)(buffers[i], 0);', text)  # (0: it returns once its DMA started)
         # The frame's DMA runs on after present; B's reset waits for it, the menu's end too

@@ -4,21 +4,18 @@
 #include "ui/mods.hpp"
 #include "ui/motion.hpp"
 #include "ui/pages.hpp"
-// draw_progress: the progress screen (the converge sequence's, key_ui shows it in place of any page; one
-// layout, the "E · Dots" design): what runs as the
-// heading, a grid of 400 dots for the whole plan (plan_bar: lit up to the position, the dot
-// at it orange, its light pulsing slowly), under it the step's count at the right, "step n of N" at the left, a note (orange) in the middle, m1 "stop".
+// draw_progress: the progress screen, one layout for every plan and the uninstall (the "E · Dots" design). The header says
+// what runs, with the marks at the right as on every page. A grid of 400 dots is the whole plan (plan_bar): lit up to the
+// position, the dot at it orange and pulsing slowly, so a frozen screen shows. Under it "step n of N" (more than one
+// step), a note or the USB activity, the step's count, and m1 "stop".
 // A new position is reached softly (motion.hpp Glide): the orange dot turns white while the next one lights up, never past
 // what is done; at the plan's end every dot is lit at once.
-// Frame remembers what one framebuffer holds: while it holds this job's screen with the same texts, a frame draws
-// only the dots that changed (the position's move, the pulse) and a changed count over its own background. The caller clears
-// frame.drawn whenever it draws anything else into that buffer, and Way::on when it shows another screen.
-// chrome: the marks, top right as on every page; its activity stands in the note's place when there is none.
 namespace xyf { namespace mods {
+// What one framebuffer holds: while it is this job's screen with the same texts, a picture draws only the dots and the count
+// that changed. The caller clears drawn whenever it draws anything else there, and Way::on when it shows another screen.
 struct Frame {
-    uint32_t drawn, job, title, step, place,
-        lamp; // what the framebuffer holds: the job's screen, its texts, its count,
-    // the position (1/256 of a dot), the colour of the dot at it
+    uint32_t drawn, job, title, step; // the job's screen, its texts, its count
+    uint32_t place, lamp; // the position (1/256 of a dot), the colour of the dot at it
 };
 inline bool same(const Frame& a, const Frame& b) {
     return a.drawn == b.drawn && a.job == b.job && a.title == b.title && a.step == b.step && a.place == b.place &&
