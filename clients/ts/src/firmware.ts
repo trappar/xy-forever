@@ -13,7 +13,7 @@ import { configGet, configWritten, sequenceReport, setStartup } from './config.t
 import { reducedTfw, repairTfw, storedParts } from './tfw-parts.ts';
 import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
-import { hex, sha256 } from './client.ts';
+import { RESEND_MS, hex, sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
@@ -643,8 +643,16 @@ export async function importQueuedFirmware(
   const fields = { version: 1, mode: 4, id };
   const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
   const request = { ...fields, sha256: await sha256(body) };
+  const start = (timeoutMs = call.timeoutMs): Promise<unknown> =>
+    whenFree(client, () => client.call('menu.converge', request, { ...call, timeoutMs }), call);
   try {
-    await whenFree(client, () => client.call('menu.converge', request, call), call);
+    await start(RESEND_MS).catch(async (error: unknown) => {
+      if (!isXyfError(error, 'timeout')) throw error;
+      // the question or its answer was lost: started again only if the OP-XY has not begun
+      if ((await sequenceReport(client, call)).state === 'running') return;
+      const left = await retryBusy(client, () => pendingFirmware(client, call), call);
+      if (left.some((e) => e.id === id)) await start();
+    });
   } catch (error) {
     if (isXyfError(error) && error.status !== null) return { ready: false, queued: true, reason: '' };
     throw error;

@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
 import { checkWaitMs, parseSlot } from '../src/client.ts';
+import { sequenceReport } from '../src/config.ts';
 import { macTty, mask } from './tty.ts';
 import type { CallOptions, Transport, TransportSink } from '../src/index.ts';
 import * as v1 from '../src/v1.ts';
@@ -447,6 +448,25 @@ describe('lost and split replies', () => {
     expect(run.settled).toBe(true);
     expect(await run.outcome).toEqual(data(dev.sent.at(-1)!.seq));
     expect(dev.types().filter((t) => t === v1.TYPE['file.read'])).toHaveLength(2);
+  });
+
+  test('the state of an import is asked again after RESEND_MS, until the time-out', async () => {
+    let lost = 1;
+    const dev = new FakeDevice((f, d) => void (lost-- > 0 || d.reply(f, 0, cat(le32(1), le32(1), le32(7)))));
+    const client = await connected(dev);
+    const asked = () => dev.types().filter((t) => t === v1.TYPE['menu.converge']).length;
+    vi.useFakeTimers();
+    const first = sequenceReport(client);
+    await vi.waitFor(() => expect(asked()).toBe(1)); // its SHA-256 is no timer
+    const run = await within(RESEND_MS + 10, first);
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toEqual({ state: 'running', reason: '', job: 7 });
+    expect(asked()).toBe(2);
+    lost = 100;
+    const second = sequenceReport(client);
+    await vi.waitFor(() => expect(asked()).toBe(3));
+    const silent = await within(30_010, second);
+    expect(await silent.outcome).toMatchObject({ code: 'timeout', fields: { request: v1.TYPE['menu.converge'] } });
   });
 
   test('a write whose reply is lost is never sent twice: it times out', async () => {

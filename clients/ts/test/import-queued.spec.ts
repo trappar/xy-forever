@@ -18,6 +18,7 @@ function device(
   states: readonly { state: number; reason?: string; plan?: readonly [number, number] }[] = [],
   inbox: readonly string[] = ['opxy-126.tfw'],
   code = 0,
+  lost = 0,
 ) {
   const left = [...states];
   let plan: readonly [number, number] = [1, 1];
@@ -42,6 +43,7 @@ function device(
           plan_steps: plan[1],
         };
       modes.push(fields.mode);
+      if (fields.mode && lost-- > 0) throw new XyfError('timeout', 'no reply');
       if (fields.mode && refused) throw new XyfError(refused, 'no', { command: 'menu.converge', status: 3 });
       if (fields.mode) return {};
       const { plan: now, ...report } = left.shift()!;
@@ -101,4 +103,14 @@ it('is not queued once the file can never be imported, and names it if the OP-XY
   };
   expect(await answer('opxy-126.tfw.failed')).toEqual({ ready: false, queued: false, reason });
   expect(await answer('os.tfw')).toEqual({ ready: false, queued: false, reason, remove: 'os.tfw' });
+});
+
+it('a lost answer to the start: followed while it runs, started again only when it had not begun', async () => {
+  const run = async (states: readonly { state: number }[], inbox?: readonly string[]) => {
+    const { client, modes } = device('1.54', null, states, inbox, 0, 1);
+    return [(await importQueuedFirmware(client, 'opxy-126')).ready, modes];
+  };
+  expect(await run([{ state: 1 }, { state: 1 }, { state: 0 }])).toEqual([true, [4, 0, 0, 0]]);
+  expect(await run([{ state: 0 }, { state: 0 }], [])).toEqual([true, [4, 0, 0]]); // already imported
+  expect(await run([{ state: 0 }, { state: 1 }, { state: 0 }])).toEqual([true, [4, 0, 4, 0, 0]]);
 });

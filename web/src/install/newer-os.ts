@@ -5,7 +5,7 @@
 import { LIBRARY_ROOT, addFirmwareTfw, firmwareTfw, importQueuedFirmware, isXyfError, libraryBases } from 'xy-forever';
 import type { Client, FileSender } from 'xy-forever';
 import { speaks } from '@/install/release.ts';
-import { errorText } from '@/link/device.ts';
+import { NO_ANSWER, errorText } from '@/link/device.ts';
 
 /** The file itself: teenage engineering's download page tells how to install it with TE Boot. */
 export const NEWER_TFW = 'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_6.tfw';
@@ -131,7 +131,7 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
     },
     retry: (): void => void (state === 'failed' && waits()),
     /** The OP-XY gives no answer. */
-    gone: (): void => void (state === 'ready' && to('failed', 'Your OP-XY doesn’t answer.')),
+    gone: (): void => void (state === 'ready' && to('failed', NO_ANSWER)),
     skip: (): void => {
       file = null;
       to('over');

@@ -19,10 +19,13 @@ declare module '@tanstack/react-query' {
   }
 }
 
+export const NO_ANSWER = 'Your OP-XY doesn’t answer.';
+
 /** What went wrong, in the app's words. */
 export function errorText(error: unknown): string {
   if (error instanceof JobError) return `The content switch stopped: ${error.message}`;
   if (isXyfError(error, 'busy')) return 'The OP-XY is busy. Wait for it to finish, then try again.';
+  if (isXyfError(error, 'timeout') && error.fields?.['request']) return NO_ANSWER;
   if (isXyfError(error, 'install_again')) return INSTALL_AGAIN_TEXT;
   if (isXyfError(error, 'uninstall_again')) return UNINSTALL_AGAIN_TEXT;
   if (isXyfError(error, 'booting')) return 'Not saved: your OP-XY was already starting up.';

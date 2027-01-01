@@ -62,6 +62,10 @@ function aborted(signal: AbortSignal | undefined): XyfError {
   return new XyfError('aborted', 'cancelled', { cause: signal?.reason });
 }
 
+/** fields.request tells it from the other time-outs, whose message is for the owner. */
+const noReply = (type: number, ms: number): XyfError =>
+  new XyfError('timeout', `no reply to request 0x${type.toString(16)} within ${ms} ms`, { fields: { request: type } });
+
 export class Link {
   readonly transport: Transport;
   /** Frames that matched nothing: stale replies, unknown frames. */
@@ -104,7 +108,7 @@ export class Link {
         this.pending = { type, seqs, resolve, reject };
         timer = setTimeout(() => {
           this.parser.reset(); // a late reply then cannot complete a frame
-          reject(new XyfError('timeout', `no reply to request 0x${type.toString(16)} within ${timeoutMs} ms`));
+          reject(noReply(type, timeoutMs));
         }, timeoutMs);
         onAbort = () => {
           this.parser.reset();
@@ -228,7 +232,7 @@ export class Link {
           if (!timedOut || early.has(head.seq) || resendHead || failed) continue;
           if (head.resent) {
             this.parser.reset();
-            throw new XyfError('timeout', `no reply to request 0x${type.toString(16)} within ${options.timeoutMs} ms`);
+            throw noReply(type, options.timeoutMs);
           }
           this.parser.reset(); // a cut frame then cannot swallow the next reply
           head.resent = true;

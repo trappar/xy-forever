@@ -3,7 +3,7 @@
 // content packs: the names turned on (one choice for every base) and the delete marks (the next boot
 // applies them), and Open-XY's mods to turn on or off (since protocol 1.58) or delete (1.60) at that boot.
 import { patient } from './busy.ts';
-import { sha256 } from './client.ts';
+import { RESEND_MS, sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
 import { packEdits, packInputs, packText } from './mods-config.ts';
@@ -213,7 +213,7 @@ export async function setStartup(
 }
 
 /** How the menu's running or last sequence (the setup, a boot's plan) stands: menu.converge mode 0, which starts
- * nothing. stopped: it ended early, with the menu's words. */
+ * nothing, so it is asked again while no answer comes. stopped: it ended early, with the menu's words. */
 export async function sequenceReport(
   client: Client,
   options: CallOptions = {},
@@ -224,7 +224,14 @@ export async function sequenceReport(
 }> {
   const fields = { version: 1, mode: 0, id: '' };
   const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
-  const r = await client.call('menu.converge', { ...fields, sha256: await sha256(body) }, options);
+  const r = await client.call(
+    'menu.converge',
+    { ...fields, sha256: await sha256(body) },
+    {
+      again: () => RESEND_MS,
+      ...options,
+    },
+  );
   return {
     state: (['idle', 'running', 'stopped', 'booting'] as const)[r.state] ?? 'idle',
     reason: r.reason,

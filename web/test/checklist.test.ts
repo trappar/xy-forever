@@ -670,6 +670,20 @@ describe('OP-XY 1.2.6 beside the install', () => {
     expect(handed).toEqual([true]);
   });
 
+  it('no answer during the import: says so in plain words, and Try again goes on', async () => {
+    const { flow, newer, ends } = await settingUp();
+    os.add.mockResolvedValue(queued);
+    const silent = new XyfError('timeout', 'no reply to request 0x35 within 30000 ms', { fields: { request: 0x35 } });
+    os.unpack.mockRejectedValueOnce(silent).mockResolvedValue(ready);
+    flow.chooseNewer(NEWER);
+    await vi.waitFor(() => expect(newer()?.state).toBe('ready'));
+    await ends();
+    expect(newer()).toMatchObject({ state: 'failed', reason: 'Your OP-XY doesn’t answer.' });
+    flow.retryNewer();
+    await second();
+    expect(newer()).toBeNull();
+  });
+
   it('a file the OP-XY cannot unpack is asked for again; an upload that failed is sent again', async () => {
     const { flow, newer, ends, handed } = await settingUp();
     flow.chooseNewer(NEWER);
