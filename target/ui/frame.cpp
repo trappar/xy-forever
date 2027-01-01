@@ -502,8 +502,9 @@ gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total
     return gfx::whole;
 }
 gfx::Span band_fill(uint16_t* fb, uint32_t held, uint32_t total, Hold& h) {
-    uint32_t w = scale(476 * 16, held, total);
-    if (w < 8 * 16) w = 8 * 16;
+    // Start with eight pixels of feedback. Spread the remaining distance over the entire hold so the first
+    // refresh advances just as far as the next one.
+    const uint32_t w = 8 * 16 + scale((476 - 8) * 16, held, total);
     if (!h.on) h.full = h.part = 0; // (the band as it was drawn with its page)
     h.on = 1;
     return w >> 4 < h.full ? gfx::nothing : advance(fb, 2, 476, 167, 24, w, true, h);

@@ -59,8 +59,12 @@ class TutorialPictures(unittest.TestCase):
         P.tutorial(lib, '01')
         lib.tutorial_draw(held, 3000)
         lib.tutorial_key(P.PLAY, True, 3000)
+        edge = None
         for ms in range(3000, 3900, 17):
-            lib.tutorial_fill(held, ms, ms == 3000)
+            _, right = lib.tutorial_fill(held, ms, ms == 3000)
+            if edge is not None:  # 468 pixels over 900 ms, including the first refresh
+                self.assertIn(right - edge, (8, 9), ms)
+            edge = right
             lib.tutorial_draw(whole, ms)
             self.assertEqual(bytes(held), bytes(whole), ms)
 
