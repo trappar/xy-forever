@@ -147,7 +147,7 @@ export function filesChanged(...paths: string[]): Promise<void[]> {
   return reread('files');
 }
 
-/** How many packs are on, of how many (the sidebar's Content count, the Device page's line); undefined until read. */
+/** How many packs are on, of how many (the sidebar's Sound packs count, the Device page's line); undefined until read. */
 export function usePacksOn(enabled = true): { on: number; total: number } | undefined {
   const packs = usePacks(enabled).data;
   return packs && { on: packs.packs.filter((p) => packOn(p, packs.saved.packs)).length, total: packs.packs.length };
@@ -302,7 +302,7 @@ const sameSwitches = (a: ReadonlyMap<string, boolean>, b: ReadonlyMap<string, bo
 
 /**
  * Whether the OP-XY's saved inputs (config.get: one small request) still match what the pages show; a change made on
- * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again, and so is what it carried
+ * the OP-XY itself (its Sound packs or Firmware page, an undo in its changes list) is read again, and so is what it carried
  * out without a restart (rowsMoved); then its settings, once the Settings page has read them (settings.get), and now and
  * then the free space. Skipped while this app works with the OP-XY: its own changes show already.
  */

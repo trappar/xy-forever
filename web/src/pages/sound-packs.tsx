@@ -1,4 +1,4 @@
-// Content: the OP-XY's sound packs, whatever firmware boots (content is global): the ones in content/dlc, the
+// Sound packs: the OP-XY's sound packs, whatever firmware boots (content is global): the ones in content/dlc, the
 // ones kept off in xy-forever/packs and .tfw packs waiting in the inbox. Each change (on, off, delete, keep) is saved
 // at once as the OP-XY's own Sound packs page saves it, and the next start carries it out; a pack sent here goes into the
 // inbox, on, and is imported at the next start; one the OP-XY has already, its own check removes (sentPack says so).
@@ -37,7 +37,7 @@ import { reread } from '@/manage/shown.ts';
 import { device, errorText, linkLost, useAction } from '@/link/device.ts';
 import { uploadSender, useUsbGrant } from '@/link/fast-upload.ts';
 
-export default function ContentPage() {
+export default function SoundPacksPage() {
   const packsQuery = usePacks();
   const { data } = packsQuery;
   // what the panel says: the bytes going out, then (no measure) the OP-XY reading the stored file back to check it
@@ -112,7 +112,7 @@ export default function ContentPage() {
   if (!data)
     return (
       <>
-        <PageTitle>Content</PageTitle>
+        <PageTitle>Sound packs</PageTitle>
         <Reading query={packsQuery} what="the sound packs" />
       </>
     );
@@ -125,8 +125,8 @@ export default function ContentPage() {
   const pending = packs.some((p) => packMarked(p, inputs) || packOn(p, inputs) !== onNow(p));
 
   return (
-    <div {...drop.handlers} className="relative flex-1" data-testid="content">
-      <PageTitle>Content</PageTitle>
+    <div {...drop.handlers} className="relative flex-1" data-testid="sound-packs">
+      <PageTitle>Sound packs</PageTitle>
       <div className="flex max-w-[920px] flex-col gap-8">
         {packs.length > 0 && (
           <table className="t w-full">
@@ -255,7 +255,7 @@ export default function ContentPage() {
             {refused.why}
           </Refused>
         ) : held >= saved.packLimit ? (
-          <p data-testid="content-full" className="m-0 text-muted-foreground">
+          <p data-testid="sound-packs-full" className="m-0 text-muted-foreground">
             {packsFullText(saved.packLimit)}
           </p>
         ) : (
@@ -279,7 +279,7 @@ export default function ContentPage() {
             }
           />
         )}
-        <p role="status" data-testid="content-status" className="m-0 empty:hidden">
+        <p role="status" data-testid="sound-packs-status" className="m-0 empty:hidden">
           {done}
         </p>
       </div>

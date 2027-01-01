@@ -43,4 +43,4 @@ connects in place: an OP-XY this browser was given that answers, otherwise a dia
 **Find my OP-XY** (the browser's chooser; `src/components/connect-dialog.tsx`). The app's shell holds that
 dialog, so it stays when a page that was still loading at the click arrives; going to another page closes it. While
 another tab or app has the OP-XY's port, the dialog and Install say so (`inUse`) and look again every few seconds until
-it is closed there. The sidebar shows only while connected; the Device page links to Firmware and Content.
+it is closed there. The sidebar shows only while connected; the Device page links to Firmware and Sound packs.

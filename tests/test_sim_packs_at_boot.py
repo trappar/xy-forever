@@ -217,7 +217,7 @@ class PacksAtBoot(I.PackSetup):
 
     def test_a_pack_deleted_without_a_restart_leaves_the_content_page(self):
         """A pack marked for deletion on Content, then SHIFT + m4 on home: the menu stays, and home's count and the
-        Content page, opened again, no longer have it."""
+        Sound packs page, opened again, no longer have it."""
         changes = lambda want: self.until(lambda: self.lines('] menu: changes ')[-1:] == [want], want, 100)
         home_packs = lambda want: self.until(lambda: self.lines('] menu: home packs: ')[-1:] == [want], want, 100)
         page = lambda: [line for line in self.lines('] pack ') if line.startswith(('row:', 'page:'))]
@@ -493,7 +493,7 @@ class PacksAtBoot(I.PackSetup):
     def test_the_developers_three_packs_copied_into_the_inbox_show_once_each(self):
         """A hands-on pass in small: one pack imported and on (fixture), one folder in content/dlc
         without our records (theirs), then three .tfw copied into the inbox (both packs again, and a new one) and the
-        Content page opened. One pack is one row, by its folder: the two .tfw of packs already here have none and go
+        Sound packs page opened. One pack is one row, by its folder: the two .tfw of packs already here have none and go
         from the inbox without a plan step; nothing is imported twice. After turning the pack off and two boots, the
         second boot plans nothing, each pack is still one row, and no .tfw is read again (inbox-packs.json). The
         new one turned on, its import step has its pack's name."""

@@ -1,4 +1,4 @@
-// checkDevice (src/manage/data.ts): a change made on the OP-XY itself (its Content or Firmware page, an undo in its changes
+// checkDevice (src/manage/data.ts): a change made on the OP-XY itself (its Sound packs or Firmware page, an undo in its changes
 // list) shows on the site; a fake connection whose config.get answers the OP-XY's saved inputs.
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';

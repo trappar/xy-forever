@@ -326,7 +326,7 @@ export async function savePackChanges(
   return inputs;
 }
 
-/** Why a pack can't be added once the OP-XY holds limit (SavedInputs.packLimit; the site's Content page says it too). */
+/** Why a pack can't be added once the OP-XY holds limit (SavedInputs.packLimit; the site's Sound packs page says it too). */
 export const packsFullText = (limit: number): string =>
   `${limit} sound packs are on your OP-XY: the most it holds. To add another, delete one: it goes the next time your OP-XY starts.`;
 

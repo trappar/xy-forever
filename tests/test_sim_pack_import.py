@@ -1,4 +1,4 @@
-"""A .tfw pack's import, the user's way: the .tfw in the inbox, turned on (config.set, as the Content page and
+"""A .tfw pack's import, the user's way: the .tfw in the inbox, turned on (config.set, as the Sound packs page and
 the web app save it), imported by the next boot's plan. Needs clang++ and the private stock 1.2.1 images (skipped
 without them). No device access."""
 

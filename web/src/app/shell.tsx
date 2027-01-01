@@ -1,5 +1,5 @@
 // The app's frame. Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
-// Firmware with how many there are, Content with its packs on, Mods with those on while the startup firmware loads them,
+// Firmware with how many there are, Sound packs with those on, Mods with those on while the startup firmware loads them,
 // Files, Settings) and the OP-XY's status (the battery, free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
@@ -31,7 +31,7 @@ import { Dot, SiteHeader } from '@/components/site-header.tsx';
 const PAGES = [
   ['/manage/', 'Device', 'manage/device'],
   ['/manage/firmware/', 'Firmware', 'manage/firmware'],
-  ['/manage/content/', 'Content', 'manage/content'],
+  ['/manage/sound-packs/', 'Sound packs', 'manage/sound-packs'],
   ['/manage/mods/', 'Mods', 'manage/mods'],
   ['/manage/files/', 'Files', 'manage/files'],
   ['/manage/settings/', 'Settings', 'manage/settings'],
@@ -149,7 +149,9 @@ function Pages() {
           {to === '/manage/firmware/' && firmware !== undefined && (
             <Count total={firmware} label={firmware === 1 ? '1 firmware' : `${firmware} firmwares`} />
           )}
-          {to === '/manage/content/' && packs && <Count {...packs} label={`${packs.on} of ${packs.total} packs on`} />}
+          {to === '/manage/sound-packs/' && packs && (
+            <Count {...packs} label={`${packs.on} of ${packs.total} packs on`} />
+          )}
           {to === '/manage/mods/' && mods && <Count {...mods} label={`${mods.on} of ${mods.total} mods on`} />}
         </Link>
       ))}

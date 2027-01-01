@@ -8,7 +8,7 @@
 |---|---|
 | [Install](guide/install.md) | What you need, installing from the website, and what the first start does |
 | [The menu](guide/menu.md) | Keys and knobs, picking firmware, sound packs, settings |
-| [The website](guide/website.md) | Firmware, content, files, updates and uninstall from your browser |
+| [The website](guide/website.md) | Firmware, sound packs, files, updates and uninstall from your browser |
 | [Open-XY](guide/open-xy.md) | Using XY Forever alongside Open-XY, and installing new Open-XY builds |
 | [Troubleshooting](guide/troubleshooting.md) | When something goes wrong, going back to stock, uninstalling, reporting a problem |
 

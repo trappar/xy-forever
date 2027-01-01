@@ -689,7 +689,7 @@ export async function addFirmwareTfw(
   options: TransferOptions & { sender?: FileSender | undefined } = {},
 ) {
   const entry = firmwareTfw(data);
-  if (!entry) throw new Error('Choose an OP-XY firmware .tfw file. Add sound packs on the Content page.');
+  if (!entry) throw new Error('Choose an OP-XY firmware .tfw file. Add sound packs on the Sound packs page.');
   if (!firmwareInboxSupported(client)) throw new Error('Update XY Forever to add firmware .tfw files.');
   const { sender, ...transfer } = options;
   const { onProgress: _progress, onCheck: _check, ...call } = transfer;

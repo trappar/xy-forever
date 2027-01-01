@@ -1,5 +1,5 @@
 """Taking over a pack, in the simulator: a pack in content/dlc without our records (teenage engineering's updater put it there) is
-on until it is turned off. Turned off (the Content page's knob 2, saved in config.json's off list), the next boot's plan
+on until it is turned off. Turned off (the Sound packs page's knob 2, saved in config.json's off list), the next boot's plan
 takes it over in place first, then turns it off as any pack: each file sealed into the blob store (blobs/<sha256>,
 mode 0444; a blob there already is used) and linked back over its live name, then our records. Deleted, it goes as it
 is. A power cut anywhere in the take-over leaves every live file readable with its bytes, and the next start goes on.

@@ -88,7 +88,7 @@ async function inspectFile(
     return {
       bundle: null,
       refusal: !firmwareTfw(data)
-        ? 'Choose an OP-XY firmware .tfw file. Add sound packs on the Content page.'
+        ? 'Choose an OP-XY firmware .tfw file. Add sound packs on the Sound packs page.'
         : !firmwareInboxSupported(device())
           ? 'Update XY Forever to add firmware .tfw files.'
           : null,

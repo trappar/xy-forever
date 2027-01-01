@@ -88,9 +88,9 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
   the OP-XY opens the menu. On builds with stock recovery, the installed OP-XY 1.2.1 entry is kept for recovery.
 
 The library holds up to 16 firmware versions. If the website asks you to update XY Forever, do that first.
-Use **Firmware** for OS files and **Content** for sound packs. Both end in `.tfw`. Mods (`.xymod`) go on **Mods**.
+OS files go on **Firmware** and sound packs on **Sound packs**. Both end in `.tfw`. Mods (`.xymod`) go on **Mods**.
 
-## Content
+## Sound packs
 
 Your sound packs, on or off, with their sizes. Packs are shared by every firmware.
 
