@@ -329,9 +329,9 @@ class ImportStopResume(I.Driver, unittest.TestCase):
     def test_a_refused_link_stops_the_import_and_the_next_one_works(self):
         """The import fails, no pack; the blobs before it are whole and the next import uses them."""
         self.enable(SMALL)
-        self.converge()
         self.sim.set('link_fault_kind', 1)
-        self.sim.set('link_fault', LINKS // 2 + 1)
+        self.sim.set('link_fault', LINKS // 2 + 1)  # before the start: a running import gets ahead of a slow host
+        self.converge()
         reason = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'failed')['reason']
         self.assertEqual(reason, 'Importing a sound pack failed: storage error.')
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
