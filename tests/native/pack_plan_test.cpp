@@ -67,6 +67,19 @@ void run(const xp::Plan& p, xp::Actual& a) {
 }
 } // namespace
 
+TEST_CASE("a saved pack name fits a row and keeps spaces and dots only before its end") {
+    const std::string longest(64, 'x');
+    CHECK(xp::name_ok(longest.data(), 63));
+    CHECK_FALSE(xp::name_ok(longest.c_str(), 64));
+    CHECK_FALSE(xp::name_ok("", 0));
+    CHECK(xp::name_ok("a b.tfw", 7));
+    for (char c : {' ', '.', '/', '\\', ':', ',', '"', char(0x7f), char(0x80)}) {
+        const char name[] = {'a', c, 'b'};
+        CHECK_FALSE(xp::name_ok(name, 2));
+        CHECK(xp::name_ok(name, 3) == (c == ' ' || c == '.'));
+    }
+}
+
 TEST_CASE("pack plan: each input's steps, in order") {
     xp::Actual a = {};
     put(a, xp::k_archive, "snaps.tfw");

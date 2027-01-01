@@ -32,14 +32,15 @@
 // unavailable: such a pack is never linked. runs() is the one rule (the Sound packs page and the plan).
 // A firmware in the library marked for deletion (the Firmware page's m4: its id among the delete marks) is k_library:
 // the boot plan adds it (never the scan), and plan() only deletes it, then frees space, as a pack.
-// Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
+// The plan is pure. Header functions are static (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
 // a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
 // steps name a row as pack = max_packs + row (is_firmware).
 // max_packs: what the tables hold (menu/usb_menu_pack_list.hpp, boot/mods_io.hpp). Packs past it are not listed and stay
 // as they are (Actual::overflow): everything works on with those listed, which are the installed ones first.
-static const uint32_t max_packs = 256, max_firmware = 16, name_bytes = 64,
-                      max_steps = 2 * max_packs + 4 + 2 * max_firmware, label_bytes = 32,
+using xyf_core::names::name_bytes;
+static const uint32_t max_packs = 256, max_firmware = 16, max_steps = 2 * max_packs + 4 + 2 * max_firmware,
+                      label_bytes = 32,
                       heading_chars = 26; // about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
@@ -286,15 +287,7 @@ static inline void label(const Step& s, const Actual& a, char* out, const char* 
     while (*name && n + 1 < label_bytes) out[n++] = *name++;
     out[n] = 0;
 }
-// A pack name as a save takes it (its folder, or its .tfw in the inbox): 1..63 printable ASCII bytes, none of / \ : , "
-// and not ending in '.' or ' ' (as usb_menu's pack names, mods_io pack_save).
-static inline bool name_ok(const char* s, uint32_t n) {
-    if (!n || n >= name_bytes || s[n - 1] == '.' || s[n - 1] == ' ') return false;
-    for (uint32_t i = 0; i != n; ++i)
-        if (s[i] < 0x20 || s[i] > 0x7e || s[i] == '/' || s[i] == '\\' || s[i] == ':' || s[i] == ',' || s[i] == '"')
-            return false;
-    return true;
-}
+using xyf_core::names::name_ok;
 // The pack lists as text, config.get's and config.set's: a `packs=` line (the packs turned on, the same for every base;
 // none: no choice saved), then `deleted=` and `off=`, in either order, each at most once. A line lists names (name_ok),
 // comma-separated, and ends in LF; a list may be empty. signs (config.set version 3): each name has + (put in the list)

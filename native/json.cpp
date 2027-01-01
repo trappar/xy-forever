@@ -24,6 +24,14 @@ int ascii_compare(const char* a, const char* b) {
 #undef isxdigit
 #undef strcmp
 
+bool xyf_core::names::name_ok(const char* s, uint32_t n) {
+    if (!n || n >= name_bytes || s[n - 1] == '.' || s[n - 1] == ' ') return false;
+    for (uint32_t i = 0; i != n; ++i)
+        if (s[i] < 0x20 || s[i] > 0x7e || s[i] == '/' || s[i] == '\\' || s[i] == ':' || s[i] == ',' || s[i] == '"')
+            return false;
+    return true;
+}
+
 namespace xyf_core { namespace json {
 bool same(const char* a, const char* b) { return a && b && !ascii_compare(a, b); }
 const json_t* get(const json_t* object, const char* name) {
@@ -241,15 +249,6 @@ bool mod_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') 
 uint32_t mod_name_bytes(const char* name) {
     return name[0] == 'e' && name[1] == 'x' && name[2] == 't' && name[3] == '-' ? 36 : 31;
 }
-// a pack's name (its folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
-// ending in . or a space.
-bool pack_char(char c) { return c >= 0x20 && c <= 0x7e && c != '/' && c != '\\' && c != ':' && c != ',' && c != '"'; }
-bool pack_name(const char* s, uint32_t n) {
-    if (!n || n > 63 || s[n - 1] == '.' || s[n - 1] == ' ') return false;
-    for (uint32_t i = 0; i != n; ++i)
-        if (!pack_char(s[i])) return false;
-    return true;
-}
 bool key_ok(const char* key) {
     uint32_t n = 0;
     for (; key[n]; ++n) {
@@ -344,7 +343,7 @@ uint32_t length(const char* s) {
 Status pack_list(const json_t* list) {
     if (list->type != JSON_ARRAY) return type;
     for (const json_t* p = list->u.c.child; p; p = p->sibling)
-        if (p->type != JSON_TEXT || !pack_name(p->u.value, length(p->u.value))) return value;
+        if (p->type != JSON_TEXT || !names::name_ok(p->u.value, length(p->u.value))) return value;
     return ok;
 }
 }
@@ -466,7 +465,7 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
         for (uint32_t r = 0; r != c.names->count; ++r) {
             const names::Row& row = c.names->rows[r];
             if (!(row.lists >> i & 1u)) continue;
-            if (!pack_name(row.name, length(row.name))) return value;
+            if (!names::name_ok(row.name, length(row.name))) return value;
             if (!open) o.raw(lists[i]);
             open = true;
             o.raw(n++ ? ",\"" : "\"");
