@@ -21,8 +21,19 @@ M = generator('mark_mask')
 
 class MarkMaskTest(unittest.TestCase):
     def test_shapes_are_current(self):
-        shapes = generator('menu_shapes').source()
+        menu = generator('menu_shapes')
+        shapes = menu.source()
         self.assertEqual((ROOT / 'target/ui/shapes.ipp').read_text(), shapes, 'run: uv run scripts/gen/menu_shapes.py')
+
+        table, rows, pixels = menu.shape_tables()
+        for shape, (w, h, start) in zip(menu.SHAPES.values(), table, strict=True):
+            self.assertEqual((w, h), (shape.w, shape.h))
+            for j, row in enumerate(shape.rows):
+                at = rows[start + j]
+                if w % 2:
+                    self.assertEqual(pixels[at + w // 2] & 7, 0)  # unused pixel in the last pair
+                decoded = [(pixels[at + i // 2] >> (0 if i % 2 else 3)) & 7 for i in range(w)]
+                self.assertEqual(decoded, [int(7 * v + 0.5) for v in row])
 
     def test_masks_are_current_and_fill_their_box(self):
         for name, (width, height, stroke) in M.MASKS.items():
