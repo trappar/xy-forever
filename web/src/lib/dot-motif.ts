@@ -300,11 +300,20 @@ const stock = painted((cols, rows) => {
     pad = Math.floor((x0 + w - 1 - kx - (3 * knobs - 1)) / 2);
   const cx = (sw - 1) / 2,
     cy = (sh - 1) / 2,
-    points = 160,
-    curve = Array.from({ length: points }, (_, i): [number, number] => {
-      const a = (i / points) * TAU + Math.PI / 2;
-      return [cx + (cx - 1) * Math.cos(a), cy + (cy - 0.7) * Math.sin(2 * a)];
-    });
+    points = 160;
+  // Only the head and tail move. Cache the dots each point reaches and let put keep the brightest.
+  const trace: { x: number; y: number; at: number; strength: number }[] = [];
+  for (let i = 0; i < points; i++) {
+    const at = i / points,
+      a = at * TAU + Math.PI / 2,
+      px = cx + (cx - 1) * Math.cos(a),
+      py = cy + (cy - 0.7) * Math.sin(2 * a);
+    for (let r = 0; r < sh; r++)
+      for (let c = 0; c < sw; c++) {
+        const d = (c - px) ** 2 + (r - py) ** 2;
+        if (d <= 1.2) trace.push({ x: sx + c, y: sy + r, at, strength: Math.exp(-d / 0.38) });
+      }
+  }
   const lap = 11000,
     turn = 2300,
     tailLength = 0.9,
@@ -320,20 +329,16 @@ const stock = painted((cols, rows) => {
     // Turns drawn so far. The head stops, and the tail runs in after it.
     const head = Math.min(t - 250, 5000) / turn,
       tail = Math.max(0, (t - 250) / turn - tailLength);
-    if (head > tail)
-      for (let r = 0; r < sh; r++)
-        for (let c = 0; c < sw; c++) {
-          let lit = 0;
-          for (const [i, [px, py]] of curve.entries()) {
-            const d = (c - px) ** 2 + (r - py) ** 2;
-            if (d > 1.2) continue;
-            let u = Math.floor(head) + i / points;
-            if (u > head) u--;
-            if (u >= tail)
-              lit = Math.max(lit, Math.exp(-d / 0.38) * Math.min(1, 0.3 + (1.6 * (u - tail)) / tailLength));
-          }
-          if (lit > 0.12) put(sx + c, sy + r, lit, 0);
-        }
+    if (head > tail) {
+      const lapStart = Math.floor(head);
+      for (const { x, y, at, strength } of trace) {
+        let u = lapStart + at;
+        if (u > head) u--;
+        if (u < tail) continue;
+        const lit = strength * Math.min(1, 0.3 + (1.6 * (u - tail)) / tailLength);
+        if (lit > 0.12) put(x, y, lit, 0);
+      }
+    }
     const up = go(t, 7400, 600) - go(t, lap - 500, 400);
     if (up > 0)
       for (const [i, level] of bars.entries()) {
