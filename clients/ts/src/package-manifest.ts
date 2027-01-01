@@ -1,46 +1,16 @@
 // Strict package admission, matching xyf_entry/xyf_manifest. Boot reads remain lenient.
 import { packageText } from './package-records.ts';
 const decoder = new TextDecoder('ascii');
-const keys = [
-  'type',
-  'name',
-  'version',
-  'kind',
-  'bytes',
-  'crc32',
-  'sha256',
-  'content',
-  'needs_os',
-  'generation',
-  'profile',
-  'machine',
-  'source',
-  'licence',
-  'machines',
-  'loader',
-];
-const firmware = [
-  'name',
-  'version',
-  'kind',
-  'bytes',
-  'crc32',
-  'sha256',
-  'content',
-  'needs_os',
-  'generation',
-  'profile',
-  'source',
-  'licence',
-  'machines',
-  'loader',
-];
+const common = ['name', 'version', 'generation', 'profile', 'source', 'licence'];
+const base = [...common, 'needs_os', 'machines'];
+const firmware = [...base, 'kind', 'bytes', 'crc32', 'sha256', 'content', 'loader'];
 const allowed: Record<string, readonly string[]> = {
   '': firmware,
   firmware,
-  'mod-base': ['profile', 'generation', 'needs_os', 'name', 'version', 'source', 'licence', 'machines'],
-  mod: ['name', 'machine', 'generation', 'version', 'profile', 'source', 'licence'],
+  'mod-base': base,
+  mod: [...common, 'machine'],
 };
+const keys = new Set(['type', ...Object.values(allowed).flat()]);
 const required: Record<string, readonly string[]> = {
   '': [],
   firmware: ['name', 'bytes', 'crc32', 'sha256'],
@@ -77,7 +47,7 @@ export function parseManifest(data: Uint8Array, name?: string): Record<string, s
     if (seen.has(key) || seen.size === 32 || value.length > 127 || value.includes('\t'))
       fail('duplicate, oversized or invalid value');
     seen.add(key);
-    if (!keys.includes(key)) continue;
+    if (!keys.has(key)) continue;
     if (!value || value.length > (capacities[key] ?? 127)) fail(`invalid ${key}`);
     if (key === 'type' && !['firmware', 'mod-base', 'mod'].includes(value)) fail('unsupported type');
     // 'user' is a record written before the rename; it can go after the next release.

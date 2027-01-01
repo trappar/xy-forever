@@ -73,27 +73,14 @@ MANIFEST_STATUS = (
 TYPES = ('firmware', 'mod-base', 'mod', 'companion')
 MACHINES = ('synth', 'drum', 'sample', 'effect', 'player', 'extension')
 _CAPACITY = dict(name=48, version=32, content=32, generation=32, profile=32, source=128, licence=64)
-_FIRMWARE_KEYS = {
-    'name',
-    'version',
-    'kind',
-    'bytes',
-    'crc32',
-    'sha256',
-    'content',
-    'needs_os',
-    'generation',
-    'profile',
-    'source',
-    'licence',
-    'machines',
-    'loader',
-}
+_COMMON_KEYS = {'name', 'version', 'generation', 'profile', 'source', 'licence'}
+_BASE_KEYS = _COMMON_KEYS | {'needs_os', 'machines'}
+_FIRMWARE_KEYS = _BASE_KEYS | {'kind', 'bytes', 'crc32', 'sha256', 'content', 'loader'}
 _ALLOWED = {
     None: _FIRMWARE_KEYS,
     'firmware': _FIRMWARE_KEYS,
-    'mod-base': {'name', 'version', 'profile', 'generation', 'needs_os', 'source', 'licence', 'machines'},
-    'mod': {'name', 'version', 'machine', 'generation', 'profile', 'source', 'licence'},
+    'mod-base': _BASE_KEYS,
+    'mod': _COMMON_KEYS | {'machine'},
 }
 _NEEDS = {
     None: set(),
@@ -167,12 +154,12 @@ def _admit(fields, lines, type_):
     if extra:
         key = min(extra, key=lines.get)
         raise ManifestError('key_not_for_type', lines[key], key, type_)
-    needs = set(_NEEDS[type_])
-    if type_ in (None, 'firmware') and ({'generation', 'needs_os'} & set(fields)):
-        needs |= {'generation', 'needs_os'}
-    missing = [k for k in MANIFEST_KEYS if k in needs - set(fields)]
-    if missing:
-        raise ManifestError('missing_key', 0, missing[0], type_)
+    needs = _NEEDS[type_]
+    if type_ in (None, 'firmware') and ('generation' in fields or 'needs_os' in fields):
+        needs = needs | {'generation', 'needs_os'}
+    for key in MANIFEST_KEYS:
+        if key in needs and key not in fields:
+            raise ManifestError('missing_key', 0, key, type_)
     return fields
 
 
