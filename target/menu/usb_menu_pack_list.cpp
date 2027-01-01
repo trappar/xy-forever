@@ -171,23 +171,31 @@ static InboxFact* inbox_find(const uint8_t* key, U32 file) {
         if (tables().facts[k].file == file && key_same(tables().facts[k].key, key)) return &tables().facts[k];
     return 0;
 }
-// a .tfw's pack name from its kept facts (inbox-packs.json, read first if the page has not), for the boot plan's
-// step label (usb_menu.hpp pack_title): its size and identity read as content_read_tfw reads them. False: no kept
-// name (not peeked yet, or unreadable), out "".
-bool inbox_name(const char* tfw, char* out, U32 room) {
-    ContentPage& c = content;
-    out[0] = 0;
-    if (!c.inbox && inbox_load() != P::s_ok) return false;
+// Both the page and the boot plan look up a .tfw by size and the first eight bytes of its declared digest.
+// An unknown header can still be peeked. A mount in progress makes the page try again on a later pass.
+enum class InboxHeader { retry, failed, unkeyed, keyed };
+static InboxHeader inbox_header(const char* tfw, uint8_t* key, U32& file) {
     char path[file_engine::max_path];
-    uint8_t record[file_client::record_bytes], head[xpk::identity_head], digest[32];
+    uint8_t record[file_client::record_bytes], head[xpk::identity_head];
     uint32_t got = 0;
-    if (!join(path, inbox_packs, "/", tfw)) return false;
-    if (file_client::mount_ready(mounted) != P::s_ok) return false; // (stat is a raw request)
+    if (!join(path, inbox_packs, "/", tfw)) return InboxHeader::failed;
+    if (file_client::mount_ready(mounted) != P::s_ok) return InboxHeader::retry; // stat is a raw request
     const file_client::Reply st = file_client::stat(path, record);
-    if (st.outcome || st.value || file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok ||
-        !xpk::tfw_identity(head, got, digest))
-        return false;
-    const InboxFact* f = inbox_find(digest, P::get32(record + 0x1c));
+    if (st.outcome || st.value || file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok)
+        return InboxHeader::failed;
+    file = P::get32(record + 0x1c);
+    const uint8_t* digest = xpk::tfw_identity(head, got);
+    for (U32 k = 0; k != 8; ++k) key[k] = digest ? digest[k] : 0;
+    return digest ? InboxHeader::keyed : InboxHeader::unkeyed;
+}
+// The boot plan's step label (usb_menu.hpp pack_title). False: no kept name, out "".
+bool inbox_name(const char* tfw, char* out, U32 room) {
+    out[0] = 0;
+    if (!content.inbox && inbox_load() != P::s_ok) return false;
+    uint8_t key[8];
+    U32 file;
+    if (inbox_header(tfw, key, file) != InboxHeader::keyed) return false;
+    const InboxFact* f = inbox_find(key, file);
     if (!f || !f->name[0]) return false;
     content_copy(out, f->name, room);
     return true;
@@ -250,28 +258,17 @@ bool content_read_tfw(U32 i) {
     ContentPage& c = content;
     const xpk::Pack& p = shown_packs().packs[i];
     ContentRow& r = shown_rows()[i];
-    if (!r.keyed) { // its own size and its identity (the kept facts' key): a stat and its header's first bytes
-        char path[file_engine::max_path];
-        uint8_t record[file_client::record_bytes], head[xpk::identity_head];
-        uint32_t got = 0;
-        if (!join(path, inbox_packs, "/", p.id)) {
-            r.read = 2;
-            return true;
-        }
-        if (file_client::mount_ready(mounted) != P::s_ok) { // (stat is a raw request) after a write: again later
+    if (!r.keyed) {
+        const InboxHeader header = inbox_header(p.id, r.key, r.file);
+        if (header == InboxHeader::retry) {
             c.peek_ms = now();
             return false;
         }
-        const file_client::Reply st = file_client::stat(path, record);
-        if (st.outcome || st.value ||
-            file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) {
+        if (header == InboxHeader::failed) {
             r.read = 2;
             return true;
         }
-        uint8_t digest[32];
-        r.file = P::get32(record + 0x1c);
-        r.keyed = xpk::tfw_identity(head, got, digest) ? 1 : 2;
-        for (U32 k = 0; k != 8; ++k) r.key[k] = digest[k];
+        r.keyed = header == InboxHeader::keyed ? 1 : 2;
         return false; // the lookup or the peek: the next pass
     }
     if (r.keyed == 1)

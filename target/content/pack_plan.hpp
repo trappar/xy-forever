@@ -403,16 +403,14 @@ static inline uint8_t tfw_kind(const uint8_t* head, uint32_t n) {
 }
 // a content pack .tfw's identity from its first n bytes: the SHA-256 its header declares for its ciphertext (the
 // import's record keeps it as sha256=), as tfw::parse places it (babecafe + beefcafe: header at 0x80; beefcafe: 0x40).
-// False: no such header in those bytes.
+// Return the digest in head, or null unless all 32 bytes are present.
 static const uint32_t identity_head = 0x80 + 0x9c + 32;
-static inline bool tfw_identity(const uint8_t* head, uint32_t n, uint8_t* digest) {
+static inline const uint8_t* tfw_identity(const uint8_t* head, uint32_t n) {
     auto magic = [&](uint32_t at, uint8_t a, uint8_t b) {
         return n >= at + 4 && head[at] == a && head[at + 1] == b && head[at + 2] == 0xca && head[at + 3] == 0xfe;
     };
     const uint32_t base = magic(0, 0xba, 0xbe) && magic(0x40, 0xbe, 0xef) ? 0x80u : magic(0, 0xbe, 0xef) ? 0x40u : 0u;
-    if (!base || n < base + 0x9c + 32) return false;
-    for (uint32_t i = 0; i != 32; ++i) digest[i] = head[base + 0x9c + i];
-    return true;
+    return base && n >= base + 0x9c + 32 ? head + base + 0x9c : nullptr;
 }
 // the Sound packs page's figures (usb_menu_pack_list.cpp). A pack manifest's text (teenage engineering's
 // manifest.json: "name", "version", "author"): key's string value, printable ASCII (any other byte as '?'; escapes

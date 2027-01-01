@@ -138,21 +138,25 @@ TEST_CASE("pack plan: one pack, one row: a .tfw of a pack on the device is a dup
 }
 
 TEST_CASE("pack plan: a .tfw's identity is the ciphertext SHA-256 its header declares") {
-    uint8_t head[xp::identity_head] = {}, digest[32] = {};
+    uint8_t head[xp::identity_head] = {};
     const uint8_t outer[] = {0xba, 0xbe, 0xca, 0xfe}, inner[] = {0xbe, 0xef, 0xca, 0xfe};
     memcpy(head, outer, 4);
     memcpy(head + 0x40, inner, 4);
     for (uint32_t i = 0; i != 32; ++i) head[0x80 + 0x9c + i] = uint8_t(i + 1);
-    REQUIRE(xp::tfw_identity(head, sizeof(head), digest));
+    const uint8_t* digest = xp::tfw_identity(head, sizeof(head));
+    REQUIRE(digest == head + 0x80 + 0x9c);
     CHECK(digest[0] == 1);
     CHECK(digest[31] == 32);
-    CHECK(!xp::tfw_identity(head, sizeof(head) - 1, digest)); // cut
+    for (uint32_t n = 0; n < sizeof(head); ++n) CHECK(!xp::tfw_identity(head, n));
     memcpy(head, inner, 4); // a bare beefcafe: the header at 0x40
     for (uint32_t i = 0; i != 32; ++i) head[0x40 + 0x9c + i] = uint8_t(100 + i);
-    REQUIRE(xp::tfw_identity(head, 0x40 + 0x9c + 32, digest));
+    const uint32_t bare = 0x40 + 0x9c + 32;
+    digest = xp::tfw_identity(head, bare);
+    REQUIRE(digest == head + 0x40 + 0x9c);
+    CHECK(!xp::tfw_identity(head, bare - 1));
     CHECK(digest[0] == 100);
     head[0] = 0;
-    CHECK(!xp::tfw_identity(head, sizeof(head), digest));
+    CHECK(!xp::tfw_identity(head, sizeof(head)));
 }
 
 TEST_CASE("pack plan: a label fits the progress screen") {
