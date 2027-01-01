@@ -178,6 +178,16 @@ class Driver:
         """menu.converge mode 1, as PLAY on the menu's first row."""
         self.assertEqual(self.taken(lambda: jobs.converge(self.dev, 1)[0]), ids.S_OK)
 
+    def pick(self, entry, prepare=0):
+        """The startup firmware picked over USB: its status."""
+        return self.dev.call(ids.STARTUP, struct.pack('<II', 1, prepare) + entry.encode() + b'\0')[0]
+
+    def written(self, want):
+        """config.json's base, once the device wrote it (its quiet moment)."""
+        path = self.root / CONFIG
+        base = lambda: path.exists() and native_json.config_read(path.read_bytes())['desired']['base']
+        self.until(lambda: base() == want, 'base %s written' % want, 100)
+
     def os_runs(self):
         self.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'both processors in the OS')
 

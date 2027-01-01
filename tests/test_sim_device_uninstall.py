@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 import pytest
 import test_sim_pack_import as packs
-import test_sim_startup as startup
 import test_sim_stock_recovery as recovery
 from conftest import verified_build
 from sim_base import UNAVAILABLE, profile_for, stock
@@ -234,8 +233,8 @@ class ManagedUninstall(UninstallBase):
         self.sim.control('power play')
         self.connect()
         self.sim.settle()
-        self.assertEqual(startup.Startup.pick(self, 'opxy-126'), ids.S_OK)
-        startup.Startup.written(self, 'opxy-126')
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
         self.assertEqual(device_jobs.converge(self.dev, device_jobs.SAVED)[0], ids.S_OK)
         self.wait(self.in_os, 'booted managed firmware')
         self.assertTrue((self.root / 'xy-forever/content-official/managed.sha256').is_file())

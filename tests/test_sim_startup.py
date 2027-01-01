@@ -34,15 +34,6 @@ STOCK = 'opxy-121'
 class Startup(I.PackSetup):
     seeded = F.FirmwareDelete.seeded
 
-    def pick(self, entry, prepare=0):
-        return self.dev.call(ids.STARTUP, struct.pack('<II', 1, prepare) + entry.encode() + b'\0')[0]
-
-    def written(self, want):
-        """config.json's base, once the device wrote it (its quiet moment)."""
-        path = self.root / I.CONFIG
-        base = lambda: path.exists() and native_json.config_read(path.read_bytes())['desired']['base']
-        self.until(lambda: base() == want, 'base %s written' % want, 100)
-
     def untouched(self):
         """What a pick must leave as it is: the default's state slots and /yaffs2/content/."""
         files = sorted(self.root.glob('xy-forever/state-*.json')) + sorted((self.root / 'content').rglob('*'))
@@ -215,7 +206,6 @@ class PreparedDisk(unittest.TestCase):
 class RanDeleted(I.PackSetup):
     """Development A is the default (it ran last); OP-XY 1.2.1 is picked and A marked for deletion."""
 
-    pick, written = Startup.pick, Startup.written
     content_listed = False  # its cut counts the list's renames
 
     def seeded(self):
