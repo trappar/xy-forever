@@ -438,7 +438,7 @@ uint64_t due_cycles(uint32_t ms) {
     return units <= since ? now : ((now >> 10) + (units - since)) << 10;
 }
 // The end of a pass (key_ui_menu.ipp): its state logged, then B waits for USB data or its next timer (a held key's next
-// repeat, home's passing line, the m2 hold's end, the tutorial's next page): the clock's steps stop there (host/sim/clock.cpp).
+// repeat, home's passing line, the m2 hold's end, the tutorial's page gone): the clock's steps stop there (host/sim/clock.cpp).
 void pass_pause(bool) {
     log_menu();
     uint32_t due = held.key != xyf::key_repeat::none ? held.due_ms : 0;

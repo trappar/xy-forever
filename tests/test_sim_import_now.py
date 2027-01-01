@@ -1,10 +1,8 @@
 """A firmware upload unpacked right after it, at the menu (menu.converge mode 4): it stays in the menu, and whatever
 stops it leaves the upload for the next start."""
 
-import hashlib
 import json
 import shutil
-import struct
 import unittest
 from unittest import mock
 
@@ -15,7 +13,6 @@ import test_sim_mtp_session as mtp
 import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
 import test_sim_tutorial as tutorial
-from test_sim_hand_over import version
 
 from xy_forever import device_jobs, firmware_tfw, host_write, transport
 from xy_forever.common import Refused
@@ -28,11 +25,11 @@ from xyf_dev.host import xyf_host
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class ImportNow(held.Held):
     until, report, key = (getattr(resume.ImportStopResume, name) for name in ('until', 'report', 'key'))
-    acts, at, hold_play, open_settings, turn, wait = (
-        getattr(tutorial.Tutorial, name) for name in ('acts', 'at', 'hold_play', 'open_settings', 'turn', 'wait')
+    acts, asks, at, begin_step, open_settings, turn, wait = (
+        getattr(tutorial.Tutorial, name)
+        for name in ('acts', 'asks', 'at', 'begin_step', 'open_settings', 'turn', 'wait')
     )
     shown = adopt.AdoptBase.shown
-    told = tutorial.Tutorial.told
 
     def real_key(self, key):
         for pressed in (1, 0):
@@ -348,7 +345,7 @@ class ImportNow(held.Held):
         self.assertEqual(self.dev.read_all('/yaffs2/xy-forever/firmware/opxy-126/content.sha256')[0], ids.S_STORAGE)
 
     def test_the_tutorial_stays_in_front_of_it(self):
-        """Drawn, with the keys, the knobs and PLAY's hold; once it is over, the import's progress shows."""
+        """Drawn, with the keys, the knobs and the page that follows it; once it is over, the import's progress shows."""
         self.queued.write_bytes(held.archive(self.wanted))
         self.menu_again(startup_ready=True)
         self.open_settings()
@@ -356,12 +353,13 @@ class ImportNow(held.Held):
         self.assertEqual(before[-1], 'tutorial')
         self.sim.set('a_slow_ms', 800)
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+        self.begin_step(2)
         for act in self.acts():
             act()
-        self.assertEqual(self.at(), '5 step 10')
+        self.assertEqual(self.asks()['step'], 8)
         self.sim.advance(1000)
         self.assertEqual((self.report()['state'], self.shown()), (1, before))
-        self.real_key(adopt.M4)
+        self.asks(1)
         self.until(lambda: self.shown()[-1] == 'progress', 'its progress')
         self.assertEqual(self.report()['state'], 1)
         self.sim.set('a_slow_ms', 0)
@@ -369,36 +367,6 @@ class ImportNow(held.Held):
         self.sim.settle()
         self.imported()
         self.assertEqual(self.shown()[-1], 'menu')
-
-    def test_play_held_in_the_tutorial_ends_on_time_over_it(self):
-        """The import waits seconds for one answer of A: the hold, the logo and the help go on inside that wait. Then a
-        version installed while the tutorial is open starts, without a restart, on Home: no tutorial, no practice page left."""
-        self.queued.write_bytes(held.archive(self.wanted))
-        self.menu_again(startup_ready=True)
-        self.open_settings()
-        self.sim.set('a_slow_ms', 3000)
-        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
-        self.sim.set('hold_clock', 1)
-        self.sim.control('realkey %d 1' % adopt.PLAY)
-        for ms, at in ((850, '3 step 1'), (100, '4 step 1'), (800, '4 step 1'), (150, '2 step 2')):
-            self.sim.advance(ms)
-            self.assertEqual(self.at(), at)
-        self.sim.control('realkey %d 0' % adopt.PLAY)
-        self.sim.set('hold_clock', 0)
-        self.assertEqual(self.report()['state'], 1)
-        self.sim.set('a_slow_ms', 0)
-        self.until(lambda: self.report().get('state') == 0, 'ended')
-        self.assertEqual((self.at(), self.told()), ('2 step 2', 2))
-        data = version('tutorial')
-        self.assertEqual(self.dev.stage(data), 0)
-        self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
-        logged = len(self.log())
-        self.assertEqual(self.dev.call(ids.REBOOT, struct.pack('<I', 2))[0], 0)
-        self.until(lambda: any('] frame: menu at' in x for x in self.log()[logged:]), 'Home')
-        self.assertTrue([x for x in self.log()[logged:] if 'cold entry (hand-over)' in x])
-        self.reconnect()
-        self.sim.settle()
-        self.assertEqual((self.told(), self.shown()[-1]), (0, 'menu'))
 
     def test_stop_leaves_it_for_the_next_start(self):
         self.begin()

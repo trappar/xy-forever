@@ -84,7 +84,7 @@ Same on A and B (separate SDRAM). Free gap and hand-off: [evidence](../architect
 | `0x8ac20000..0x8ac40000` | B's Mods page (`menu/usb_menu_open_xy.cpp`) | the same |
 | `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md) | the same |
 | `0x8ac80000..0x8ac82000` | serial ring (B) | the same |
-| `0x8ac90000..0x8ac92000` | B's practice tables (`ui/tutorial.hpp`) | the same |
+| `0x8ac90000..0x8aca0000` | B's practice tables (`ui/tutorial.hpp`) | the same |
 | `0x8aca0000..0x8acc0000` | B's Sound packs page (`usb_menu_pack_list.hpp`) | same |
 | `0x8acc0000..0x8ad80000` | B: MTP objects | the same |
 | the rest from `0x8ac10000` to `0x8b000000` | unused | |

@@ -55,7 +55,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 - **All pictures together get 2 percent of its time**, plus 5 ms saved up before it: drawing, flushing, sending, and
   0.2 ms a picture for the memory the transfer reads. The next one waits until that is earned, so the pace falls by
   itself. A changed screen (a key, the next step) may go 10 ms into debt, which the moving pictures then wait for.
-- **The tutorial is outside the limit** while visible. Its keys and PLAY bar take priority even over transfers and imports.
+- **The tutorial is outside the limit** while visible. Its keys and its waiting page's picture take priority even over transfers and imports.
 - **"almost there" is outside the limit** (`picture_first`): its owner is on the way to the computer, and nobody waits
   for the setup. Once a computer says hello, or sends or reads files, the limit is back, with no debt.
 - **While a picture is being sent the next one is left out.**
@@ -65,7 +65,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
   and until it is answered no key or knob reaches the page beneath.
 - **Waits come first.** During work the faster rates can give B another 20 ms to reach a wait for A.
   A loop that asks for pictures (`job_frame`) looks every 2 ms, or every 0.25 ms during "almost there" and the
-  tutorial's PLAY hold. Serial bursts give the tutorial and moving pages turns between requests.
+  tutorial's waiting page. Serial bursts give the tutorial and moving pages turns between requests.
 
 | Screen | What can run | Where the pictures come from |
 |---|---|---|
@@ -74,7 +74,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 | "almost there" | the first start's setup; a computer connecting | the menu loop, B's waits for A |
 | the empty pages, the USB question | reading the packs, a computer's requests and transfers, saves | the menu loop, B's waits for A |
 | the hold on Uninstall | reading the packs, a save of settings, the menu log's write | the menu loop, B's waits for A |
-| the tutorial: PLAY held | a computer's requests and transfers; a firmware's import a computer asked for; its own practice needs no storage | the menu loop, B's waits for A, the import's checkpoints |
+| the tutorial's waiting page | a computer's requests and transfers; a firmware's import a computer asked for; its own practice needs no storage | the menu loop, B's waits for A, the import's checkpoints |
 | screen saver | the same as on the empty pages; a job, a plan or a computer's request ends it | the menu loop only |
 
 A works on a memory of its own, so a picture slows it only where it waits for B.

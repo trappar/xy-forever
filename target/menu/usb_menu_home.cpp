@@ -614,9 +614,12 @@ static U32 home_receive_chunk() {
         const U32 gate = request_gate(type, payload, length);
         ++r.frames;
         r.last_type = type;
-        if (type != P::t_write_data) stream_settle(); // a streamed write's piece left out on A, collected first
-        if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
-        if (type != P::t_list_dir) list_end(); // a listing's folder too
+        if (type !=
+            P::t_menu_tutorial) { // (it asks nothing of A, ten times a second, also in the middle of a transfer)
+            if (type != P::t_write_data) stream_settle(); // a streamed write's piece left out on A, collected first
+            if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
+            if (type != P::t_list_dir) list_end(); // a listing's folder too
+        }
         // The battery's reading and the tutorial's state are no activity: no USB mark, the screen saver stays.
         if (type != P::t_battery_get && type != P::t_menu_tutorial) {
             host_framed = 1;

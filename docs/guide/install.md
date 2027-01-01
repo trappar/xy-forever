@@ -35,8 +35,8 @@ ticks each step as it sees it happen:
 5. **XY Forever sets itself up.** The page shows how far it is. While you wait, you can add OP-XY 1.2.6, teenage
    engineering's newest OS: download it with the page's link, then drop the file on the page or choose it. XY Forever
    adds it to your library beside 1.2.1, and your startup firmware stays the same. **Skip 1.2.6** goes on without it.
-6. **Learn XY Forever.** Your OP-XY asks if you want to learn the controls: the [tutorial](menu.md#the-tutorial) takes
-   about a minute. OP-XY 1.2.6 is added meanwhile. **Skip the tutorial** on the page ends the tutorial too.
+6. **Learn XY Forever.** The [tutorial](menu.md#the-tutorial) shows you around. OP-XY 1.2.6 is added meanwhile.
+   **Skip the tutorial** on the page ends the tutorial too.
 
 Each step has a **Need help?** for when something doesn't look right.
 

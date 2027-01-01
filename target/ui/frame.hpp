@@ -13,7 +13,7 @@ namespace tone {
 static const gfx::Color fg = 0xf79e, grey = 0x9cf3, dim = 0x5aeb, line = 0x39e8, fill = 0x4228, amber = 0xfda6,
                         red = 0xfb0c, chip = 0xb596, info = 0x73ae, unlit = 0x2945,
                         dim_amber = 0x8ac2, // the progress screen's pulsing dot at its darkest
-    band = 0xef5d, ink = 0x18c3, soft = 0x52cb; // the tutorial's light band, and what stands on it
+    band = 0xef5d, ink = 0x18c3; // the tutorial's mark and its question, and what stands on them
 }
 namespace font {
 enum Face : uint32_t { body = 0, small = 1, tiny = 2 };   // 18, 13 and 11 px
@@ -73,42 +73,15 @@ void shape(uint16_t* fb, Shape s, int x, int y, gfx::Color c);
 void head(uint16_t* fb, const char* title, const char* detail, bool bad, const Chrome* chrome, bool shift);
 // Home's: the logo; the marks unless bare.
 void home_head(uint16_t* fb, const Chrome* chrome, bool shift, bool bare);
-// The label over m1 to m4 (i 0..3; 0 or "": none), a count beside it. lit: on a light box, as the band.
-void label(uint16_t* fb, uint32_t i, const char* text, gfx::Color c = tone::fg, uint32_t count = 0, bool lit = false);
+// The label over m1 to m4 (i 0..3; 0 or "": none), a count beside it.
+void label(uint16_t* fb, uint32_t i, const char* text, gfx::Color c = tone::fg, uint32_t count = 0);
 // The status box above the labels (y 169 to 190). Its page shows nothing else there.
 enum Says : uint32_t { says_wrong = 0, says_info, says_busy };
 void notice(uint16_t* fb, const char* text, Says kind);
-// The tutorial's two texts (tutorial.hpp). The light band, in the status box's place: what to do, and the control to use when
-// the text names one. The tip, a light box beside what it explains: the selected row of Home, the selected item of a list,
-// the whole list, or the page (menu_view.cpp puts it there).
-enum Control : uint8_t {
-    control_turn = 0,
-    control_push,
-    control_button,
-    control_play,
-    control_none
-}; // knob, button, PLAY
-enum About : uint8_t { about_row = 0, about_item, about_list, about_page };
-struct Band {
-    uint8_t control, number, step, steps; // number: the knob's or the button's; step of steps
-    const char *says, *tip; // tip 0: none
-    uint8_t about;
-    bool white; // a moment after a press it didn't ask for
-};
-void band(uint16_t* fb, const Band& b);
-// The tip's box, 22 px high, its top left at x, y. Its point: at its left, at its top, or none.
-enum Point : uint8_t { point_left = 0, point_up, point_none };
-static inline int tip_width(const char* text) { return font::width(text, font::body) + 16; }
-void tip(uint16_t* fb, int x, int y, const char* text, Point point);
-// PLAY's triangle, 8 x 9 px, around x, y.
-void play_sign(uint16_t* fb, int x, int y, gfx::Color c);
-// The OP-XY from above, 275 x 98 px from x, y, with what the page is about lit: the first two knobs and the four buttons, or
-// PLAY and the power switch, both named.
-enum Lit : uint32_t { lit_menu = 0, lit_power };
-void op_xy(uint16_t* fb, int x, int y, Lit lit);
+// Two lines on a light box over the page that is there, which goes dark (the tutorial's STOP).
+void question(uint16_t* fb, const char* first, const char* second);
 // The pictures in dots. Those before picture_wrong move (light). usb: a computer and the OP-XY, a click that connects
-// them; ask: the same, the computer knocks; wait: a heartbeat; wrong: the chip in red with a "!"; same: an equals sign; done:
-// a check.
+// them; ask: the same, the computer knocks; wait: a heartbeat; wrong: the chip in red with a "!"; same: an equals sign.
 enum Picture : uint32_t {
     picture_packs = 0,
     picture_mods,
@@ -117,8 +90,7 @@ enum Picture : uint32_t {
     picture_ask,
     picture_wait,
     picture_wrong,
-    picture_same,
-    picture_done
+    picture_same
 };
 // An empty page: the picture, what is missing, and where it comes from (says, then the address; 0: nowhere). boxed: the status box
 // shows.
@@ -148,8 +120,6 @@ struct Hold {
     uint16_t under[24];       // that column without it
 };
 gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h);
-// The same for PLAY held on the tutorial's band, which darkens as it fills.
-gfx::Span band_fill(uint16_t* fb, uint32_t held, uint32_t total, Hold& h);
 // A message as a page of its own: its title in the top bar, back and yes: m1's and m4's labels (0: none).
 void draw_message(uint16_t* fb, const char* heading, Picture p, const char* title, const char* why, const char* next,
                   const Chrome* chrome, const char* back, const char* yes = 0);

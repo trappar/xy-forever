@@ -33,8 +33,6 @@ xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
     if (ui::moves())
         span = ui::light(fb, checking_for ? checking_for : xyf::clock::ms()); // (the heartbeat from its start)
     else if (kind == xyf::screen::menu && app.hold) span = xyf::menu::draw_hold(fb, app, d.hold);
-    else if (kind == xyf::screen::tutorial && lesson.holds)
-        span = xyf::tutorial::draw_play(fb, lesson, ms_since(result.start_cycles), d.hold);
     const uint32_t hollow = xy_forever::usb_menu::host_marks() & 12u;
     if (hollow != d.hollow) {
         const xyf::gfx::Span marks = ui::host_marks(fb, (hollow & 4u) != 0, (hollow & 8u) != 0);

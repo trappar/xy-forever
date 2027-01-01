@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.61",
+    "version": "1.62",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -55,7 +55,7 @@
   ],
   "rules": [
     {"name": "request_types", "text": "Request types are below 0x80. A reply has the request's type plus 0x80 and the request's seq, and its payload starts with a u32 status code (0 = ok); the fields listed under each command follow it."},
-    {"name": "one_outstanding", "text": "One request at a time: send a request, then wait for its reply (or the command's timeout) before sending the next. The device handles requests one by one and its receive buffer is small. One exception (1.33): when `hello` says `pipe` is above 1, a tool may keep up to `pipe` `file.read_stream`, `file.write_data` or `stage.data` requests in flight, all of one transfer (the next sent before the earlier replies came); the device answers them in order. A reply that is missing while a later one arrived was lost on the way: the tool sends that request again (all three answer a resend)."},
+    {"name": "one_outstanding", "text": "One request at a time: send a request, then wait for its reply (or the command's timeout) before sending the next. The device handles requests one by one and its receive buffer is small. One exception (1.33): when `hello` says `pipe` is above 1, a tool may keep up to `pipe` `file.read_stream`, `file.write_data` or `stage.data` requests in flight, all of one transfer (the next sent before the earlier replies came); the device answers them in order. A reply that is missing while a later one arrived was lost on the way: the tool sends that request again (all three answer a resend). Another (1.62): one `menu.tutorial` may be sent during such a transfer."},
     {"name": "hello_first", "text": "Send `hello` first. Until the device has answered a `hello` since it started, it answers every other request with status `state` and does nothing."},
     {"name": "unsupported_types", "text": "A request type this build does not answer gets status `unsupported`. The `cmds` key of the `hello` reply lists the types a build answers; tools send no others and tell the user to update XY Forever instead. A command with an optional build switch is missing from a build without it; a command whose switch is not optional is in every build that has this service (the firmware does not build without it)."},
     {"name": "stale_replies", "text": "Tools drop frames whose seq or type does not match the request they wait for, and reset their frame parser after a timeout: a late reply to an earlier request is then ignored."},
@@ -1106,19 +1106,28 @@
     },
     {
       "type": "0x53", "name": "menu.tutorial", "symbol": "menu_tutorial", "class": "product",
-      "since": "1.60", "switch": null,
-      "summary": "how far the menu's tutorial is, or end it",
+      "since": "1.62", "switch": null,
+      "summary": "follow the tutorial on the OP-XY: what is done on its practice pages, begin a step, or end it",
       "timeout_ms": 5000, "destructive": false, "while_busy": "answers",
-      "request": {"size": [8, 8], "fields": [
-        {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
-        {"name": "action", "type": "u32", "range": [0, 1], "values": {"0": "only ask", "1": "end the tutorial"}, "doc": "what to do"}
+      "request": {"size": [12, 12], "fields": [
+        {"name": "version", "type": "u32", "doc": "API version: 2; any other is unsupported"},
+        {"name": "action", "type": "u32", "range": [0, 2], "values": {"0": "only ask", "1": "end the tutorial", "2": "begin `step`"}, "doc": "what to do"},
+        {"name": "step", "type": "u32", "range": [0, 8], "doc": "for action 2, as in the reply; else not read"}
       ]},
-      "reply": {"size": [8, 8], "on_error": "status", "extensible": true, "fields": [
-        {"name": "version", "type": "u32", "doc": "reply format: 1"},
-        {"name": "state", "type": "u32", "range": [0, 3], "values": {"0": "no tutorial: ended, skipped or never offered", "1": "offered", "2": "its steps run", "3": "its last page"}, "doc": "after the action"}
+      "reply": {"size": [40, 40], "on_error": "status", "extensible": true, "fields": [
+        {"name": "version", "type": "u32", "doc": "reply format: 2"},
+        {"name": "state", "type": "u32", "range": [0, 4], "values": {"0": "none since XY Forever opened, or ended by action 1", "1": "open", "2": "open, and STOP was pressed: STOP again ends it, any other control goes on", "3": "ended on the OP-XY", "4": "ended by XY Forever, which had something to say"}, "doc": "the tutorial after the action"},
+        {"name": "step", "type": "u32", "range": [0, 8], "values": {"0": "it waits for a page to begin step 1", "1": "look around on Home", "2": "open firmware", "3": "choose Open-XY", "4": "open mods", "5": "turn on Tape Loop", "6": "open review", "7": "boot", "8": "switch the OP-XY off, and on with PLAY held"}, "doc": "the step it is at; 0 when it is not open"},
+        {"name": "page", "type": "u32", "range": [0, 4], "values": {"0": "the waiting page", "1": "Home", "2": "firmware", "3": "mods", "4": "review"}, "doc": "the page on its screen"},
+        {"name": "line", "type": "u32", "doc": "the line selected there. Home: 0 firmware, 1 sound packs, 2 mods, 3 settings (without mods too). Firmware: 0 OP-XY 1.2.1, 1 Open-XY. Mods: 0 Euclid, 1 Tape Loop, 2 Tide Organ. Review: 0 the startup firmware, 1 Tape Loop"},
+        {"name": "chosen", "type": "u32", "range": [0, 3], "doc": "bit 0: Open-XY starts next; bit 1: Tape Loop is on. Review lists the first as a change, and the second only with the first"},
+        {"name": "seen", "type": "u32", "doc": "step 1: a bit for each line of Home (as in `line`) that was selected since the first turn of the knob; 0 before it and in the other steps"},
+        {"name": "control", "type": "u32", "range": [0, 14], "doc": "the last control used: 1 to 4 a knob turned, 5 to 8 a knob pushed, 9 to 12 a button under the screen, each from the left; 13 PLAY, 14 STOP; 0 none yet"},
+        {"name": "worked", "type": "u32", "range": [0, 1], "doc": "1: the step has a use for that control there; 0: nothing happened"},
+        {"name": "uses", "type": "u32", "doc": "how many controls were used in the tutorial since XY Forever opened (each step of a turn counts): another value than in the last reply is news"}
       ]},
       "errors": ["bad_request", "unsupported"],
-      "doc": "For the install page, which waits for the tutorial before it goes on. A request with action 0 says that a page follows it: when one came within the last 10 s, or comes while the last page shows, that page says to go on at the computer. Action 1 ends the tutorial and nothing else, as STOP on the OP-XY does; without a tutorial it does nothing. It is no activity, as `battery.get`: a page may ask about once a second."
+      "doc": "For the website's page that explains the tutorial. A step that ends with a control ends on the OP-XY at once; the page begins step 1, step 2 after it, and any step again after the OP-XY was switched off. Action 2 opens the tutorial if it is not open. It puts the practice pages as that step begins, but leaves them as they are for the step that runs already, and from step 1 to 2. Requests say that a page is there: 10 s without one (actions 0 and 2), and the OP-XY shows the page's address until the next. Ask about ten times a second while a step runs. It is no activity, as `battery.get`, and may be sent between the pieces of a streamed read or write. The practice pages change nothing."
     },
     {
       "type": "0x38", "name": "config.startup", "symbol": "startup", "class": "product",
@@ -1253,7 +1262,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.61;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=00000020000c6eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e36313b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030306336656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30bf08b661"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.62;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=00000020000c6eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e36323b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030306336656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30f31e7468"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
      "fields": {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024}, "hex": "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6"},
     {"name": "file.read, file not found", "message": "file.read", "direction": "reply", "seq": 2, "status": "not_found",

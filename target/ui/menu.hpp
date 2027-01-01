@@ -7,9 +7,6 @@
 #include "records/settings.hpp"
 // XY Forever menu logic (processor b): a pure state machine. Keys in, an
 // action out, and a model the UI pages draw. No stock calls, no I/O.
-namespace xyf { namespace ui {
-struct Band; // frame.hpp
-}}
 namespace xyf { namespace menu {
 // Key enum indices from the stock bootloader table (KLeft/KRight are the physical "-" / "+" keys). The turns come as
 // turn_key().
@@ -29,7 +26,7 @@ inline uint32_t as_play(uint32_t k) { return k - key_knob1 < knobs ? uint32_t(ke
 // Or'd into - / + for a knob turn's row (key_ui turn_knobs), with the knob
 // (knob n turns column n) in knob_bits: turn_key(n, forward). A page that knows no knobs reads it as - / +.
 static const uint32_t key_turn = 0x100u, knob_shift = 10u, knob_bits = 3u << knob_shift;
-inline uint32_t turn_key(uint32_t knob, bool forward) {
+constexpr uint32_t turn_key(uint32_t knob, bool forward) {
     return (forward ? uint32_t(key_plus) : uint32_t(key_minus)) | key_turn | ((knob - 1u) & 3u) << knob_shift;
 }
 inline uint32_t turn_knob(uint32_t k) { return ((k & knob_bits) >> knob_shift) + 1u; }   // 1..4
@@ -205,9 +202,6 @@ struct State {
     char base_id[sizeof(catalog::Item::id)];
     const char* base_note;
     char once[sizeof(catalog::Item::id)]; // boot_once's firmware
-    // a practice page's (tutorial.hpp): the light band in the status box's place, which lights the label it names, and the
-    // tip. 0 on the real pages.
-    const ui::Band* band;
 };
 // Holding + or - moves through lists.
 // A row's flags (pack_flags): on (saved on for the current base; a pack installed without our records too, until

@@ -53,7 +53,7 @@ def png(path, rows, scale=2):
     image.resize((WIDTH * scale, HEIGHT * scale), Image.Resampling.NEAREST).save(path, 'PNG')
 
 
-KNOB1, KNOB2, M1, M2, M3, M4, PLAY, SHIFT = 10, 11, 6, 7, 8, 9, 51, 55  # menu Key
+KNOB1, KNOB2, M1, M2, M3, M4, STOP, SHIFT = 10, 11, 6, 7, 8, 9, 52, 55  # menu Key
 PF_ON, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 4, 8, 16  # menu PackFlag
 STARTUP, DELETE, PACK, SETUP, BASE_DELETE, BASE_IMPORT, MOD, MOD_DELETE = range(1, 9)  # changes Kind
 DELETED = b'Deleted at the next boot: m2 undoes it.'
@@ -72,85 +72,37 @@ WEB_MENUS = {
 }
 
 
-# The tutorial's pictures: how many of its moves come first (TUTORIAL_MOVES), then what else.
+# The tutorial's pictures: the step they belong to, whether a page follows it, and what is done in it.
 TUTORIAL_PICTURES = {
-    '01': (0,),
-    '01-held': (0, 'play'),
-    '01-opened': (1,),
-    '02': (2,),
-    '02-moved': (2, 'down'),
-    '03': (3,),
-    '03-help': (3, 'help'),
-    '03-half': (3, 'up'),
-    '04': (4,),
-    '04-past': (4, 'down', 'help'),
-    '05': (5,),
-    '05-help': (5, 'help'),
-    '05-past': (5, 'down', 'down'),
-    '05-there': (6,),
-    '06': (7,),
-    '06-past': (7, 'down'),
-    '06-past-help': (7, 'down', 'help'),
-    '07': (8,),
-    '07-past': (8, 'down'),
-    '08': (9,),
-    '08-firmware': (9, 'up'),
-    '08-settings': (9, 'down'),
-    '09': (10,),
-    '09-help': (10, 'help'),
-    '09-there': (11,),
-    '09-there-help': (11, 'help'),
-    '10': (12,),
-    '10-help': (12, 'help'),
-    'end': (13,),
-    'end-followed': (13, 'follow'),
+    'skip': (0, True, ''),
+    'address': (0, False, ''),
+    '1': (1, True, ''),
+    '1-settings': (1, True, '1+ 1+'),
+    '3': (3, True, ''),
+    '4': (4, True, ''),
+    '4-home': (4, True, 'm1'),
+    '5': (5, True, ''),
+    '5-tape-loop': (5, True, '2+'),
+    '5-address': (5, False, ''),
+    '6': (6, True, ''),
+    '6-home': (6, True, 'm1'),
+    '7': (7, True, ''),
+    '7-one': (7, True, '1+ m2'),
+    '7-none': (7, True, 'm3'),
+    '7-stop': (7, True, 'stop'),
+    '8': (8, True, ''),
 }
-TUTORIAL_MOVES = (
-    'hold', 'logo', 'settings', 'firmware', 'other', 'down', 'push', 'push', 'm1', 'm1', 'down', 'm2', 'm4',
-)  # fmt: skip
 
 
 def tutorial(lib, name):
-    """Take the tutorial to the picture `name` (tutorial_pictures); the time to draw it at."""
-    lib.tutorial_offer()
-    if name == 'offer':
-        return 0
-    lib.tutorial_begin()
-    now = 1000
-
-    def passes(ms):
-        nonlocal now
-        now += ms
-        lib.tutorial_pass(now)
-
-    def turn(knob, on, rows=1):
-        for _ in range(rows):
-            lib.tutorial_turn(knob, on, now)
-
-    acts = {
-        'play': lambda: (lib.tutorial_key(PLAY, True, now), passes(450)),  # half held
-        'hold': lambda: (lib.tutorial_key(PLAY, True, now), passes(900), lib.tutorial_key(PLAY, False, now)),
-        'logo': lambda: passes(900),
-        'settings': lambda: turn(1, True, 2),
-        'firmware': lambda: turn(1, False, 2),
-        'other': lambda: turn(2, True),
-        'down': lambda: turn(1, True),
-        'up': lambda: turn(1, False),
-        'push': lambda: lib.tutorial_key(KNOB1, True, now),
-        'm1': lambda: lib.tutorial_key(M1, True, now),
-        'm2': lambda: lib.tutorial_key(M2, True, now),
-        'm4': lambda: lib.tutorial_key(M4, True, now),
-        'help': lambda: passes(6000),
-        'follow': lambda: lib.tutorial_follow(now),
-    }
-    count, *more = TUTORIAL_PICTURES[name]
-    for act in (*TUTORIAL_MOVES[:count], *more):
-        acts[act]()
-    return now
-
-
-def tutorial_pictures():
-    return ['offer', *TUTORIAL_PICTURES]
+    """The tutorial at the picture `name`."""
+    step, linked, acts = TUTORIAL_PICTURES[name]
+    lib.tutorial_at(step, True, linked)
+    for act in acts.split():
+        if act.endswith('+'):
+            lib.tutorial_turn(int(act[0]), True)
+        else:
+            lib.tutorial_key({'m1': M1, 'm2': M2, 'm3': M3, 'stop': STOP}[act])
 
 
 def web_menu(lib, fb, firmware):
@@ -596,9 +548,9 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_key(M3)
     save('about.png')
     lib.flow_key(M1)
-    for name in tutorial_pictures():
-        ms = tutorial(lib, name)
-        lib.tutorial_draw(fb, ms)
+    for name in TUTORIAL_PICTURES:
+        tutorial(lib, name)
+        lib.tutorial_draw(fb)
         keep(f'tutorial-{name}.png')
     # Uninstall: what it restores, why it can't, a short tap, the hold; its progress and its ends.
     lib.flow_turn(1, 1)
