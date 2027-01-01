@@ -74,4 +74,4 @@ storage link. Prove that each accepted command owns its completion and that both
 and CRC checks are reliable. Reproduce early acceptance, delayed errors and missing replies
 against an independent controller model. Review how to isolate storage after any uncertain
 result and how to restore ownership after success. A timeout never means that the card is
-idle. No such handoff or interrupt change is implemented on the OP-XY.
+idle. The separate [CMD13 diagnostic](emmc-status.md) ends with MSI interrupts masked. It never hands storage back.
