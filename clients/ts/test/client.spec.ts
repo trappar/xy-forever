@@ -572,20 +572,22 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     ['every value', (i: number) => (i * 31 + (i >> 8) * 17) & 0xff, 'asked again'],
   ])('Chrome on a Mac, %s: masked replies (1.53) arrive whole; without: %3$s', async (_, byte, before) => {
     const file = Uint8Array.from({ length: 5 * v1.MAX_DATA + 1234 }, (_, i) => byte(i));
+    vi.useFakeTimers(); // all through: a pause of a busy computer would ask for a piece again
+    const read = async <T>(work: Promise<T>): Promise<T> => (await (await within(1000, work)).outcome) as T;
+    const link = (to: FileDevice) => read(connected(to));
     const dev = new FileDevice();
     dev.file = file;
     dev.tty = true;
-    expect(await (await connected(dev)).readFile('/yaffs2/a')).toEqual(file);
+    expect(await read((await link(dev)).readFile('/yaffs2/a'))).toEqual(file);
     expect([dev.dropped, dev.count(STREAM)]).toEqual([0, 6 + 3]);
-    expect(await (await connected(dev)).readRange('/yaffs2/a', 100, 1024)).toEqual(file.subarray(100, 1124));
+    expect(await read((await link(dev)).readRange('/yaffs2/a', 100, 1024))).toEqual(file.subarray(100, 1124));
     expect([dev.dropped, dev.count(v1.TYPE['file.read'])]).toEqual([0, 0]);
     const old = new FileDevice(PRODUCT_HELLO.replace(`proto=${v1.VERSION}`, 'proto=1.52'));
     old.file = file;
-    const client = await connected(old);
-    expect(await client.readFile('/yaffs2/a')).toEqual(file); // an older device is asked as before
+    const client = await link(old);
+    expect(await read(client.readFile('/yaffs2/a'))).toEqual(file); // an older device is asked as before
     expect(old.sent.at(-1)!.payload.length).toBe('/yaffs2/a'.length + 9);
     old.tty = true;
-    vi.useFakeTimers();
     const run = await within(60_000, client.readFile('/yaffs2/a', { timeoutMs: 500 }));
     if (before === 'timeout') expect(await run.outcome).toMatchObject({ code: 'timeout' });
     else expect(await run.outcome).toEqual(file);
