@@ -17,22 +17,24 @@
 Open [xy-forever.trappar.com](https://xy-forever.trappar.com) and choose **Install**. The page is one checklist that
 ticks each step as it sees it happen:
 
-1. **Switch on the dev menu.** Connect the OP-XY by USB, hold COM and switch it on: TE Boot appears. If it has
-   no "3. dev menu", choose **Switch on the dev menu**, then press 8 and 8 again on the OP-XY to refresh TE Boot. If your
-   browser asks about MIDI, allow it: that's how the page reaches the OP-XY. Once you see "3. dev menu", say so on the
-   page.
-2. **Copy XY Forever.** Press 3 (dev menu), then 2 (Mac) or 3 (Windows). On a Mac, choose **Copy XY Forever**: the page
-   keeps a copy of your previous firmware and verifies each copy. On Windows, rename an `os.ldr` that is there already
-   to `previous-os.ldr`, then download `os.ldr` and drag it to the top folder. Leave the `upgrade` folder untouched.
-3. **Write XY Forever.** Press 2 to leave file transfer, then 5 to write. Wait for "firmware written ok!" and say so on
-   the page, which can't see it. TE Boot sometimes freezes here: switch the OP-XY off, hold COM and switch it on, then
-   press 3 and 5. Don't open file transfer this time. **It's stuck** on the page shows the same.
-4. **Switch your OP-XY off and on.** Hold no key this time. When it says "almost there", choose **Connect**, then pick the
-   OP-XY in the browser's list: "OP-XY (XY Forever)" or "OP-XY Boot". A browser that connected to it before does this by
-   itself.
-5. **XY Forever sets itself up.** The page shows how far it is. While you wait, you can get OP-XY 1.2.6, teenage
-   engineering's newest OS: download it with the page's link, then choose the file. XY Forever adds it to your library
-   beside 1.2.1, and your startup firmware stays the same. **Skip 1.2.6** goes on without it.
+1. **Switch on the dev menu.** Connect the OP-XY by USB, hold COM and switch it on: TE Boot appears. In TE Boot, the
+   numbers are the track buttons, below the knobs. If it has no "3. dev menu", choose **Switch on the dev menu**, then
+   press track button 8 two times to refresh TE Boot. If your browser asks about MIDI, allow it: that's how the page
+   reaches the OP-XY. Once you see "3. dev menu", say so on the page.
+2. **Copy XY Forever.** Press track button 3 (dev menu), then track button 2 (Mac) or 3 (Windows). On a Mac, choose
+   **Copy XY Forever**: the page keeps a copy of your previous firmware and verifies each copy. On Windows, rename an
+   `os.ldr` that is there already to `previous-os.ldr`, then download `os.ldr` and drag it to the top folder. Leave
+   the `upgrade` folder untouched.
+3. **Write XY Forever.** Press track button 2 to leave file transfer, then track button 5 to write. Wait for "firmware
+   written ok!" and say so on the page, which can't see it. TE Boot sometimes freezes here: switch the OP-XY off, hold
+   COM and switch it on, then press track buttons 3 and 5. Don't open file transfer this time. **It's stuck** on the
+   page shows the same.
+4. **Switch your OP-XY off and on.** Hold no key this time. When it says "almost there", choose **Connect**, then pick
+   the OP-XY in the browser's list: "OP-XY (XY Forever)" or "OP-XY Boot". A browser that connected to it before does
+   this by itself.
+5. **XY Forever sets itself up.** The page shows how far it is. While you wait, you can add OP-XY 1.2.6, teenage
+   engineering's newest OS: download it with the page's link, then drop the file on the page or choose it. XY Forever
+   adds it to your library beside 1.2.1, and your startup firmware stays the same. **Skip 1.2.6** goes on without it.
 6. **Learn XY Forever.** Your OP-XY asks if you want to learn the controls: the [tutorial](menu.md#the-tutorial) takes
    about a minute. OP-XY 1.2.6 is added meanwhile. **Skip the tutorial** on the page ends the tutorial too.
 
@@ -60,5 +62,5 @@ and switch the OP-XY on**.
 ## Next
 
 - [The menu](menu.md): picking firmware, sound packs, settings.
-- [The website](website.md): managing firmware and content from your browser.
+- [The website](website.md): managing firmware and sound packs from your browser.
 - [Open-XY](open-xy.md): installing newer Open-XY builds once XY Forever is in place.

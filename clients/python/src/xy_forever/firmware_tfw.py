@@ -54,7 +54,7 @@ def _preview(head):
 def firmware(data):
     entry = identify(data)
     if entry is None:
-        raise Refused('expected an OP-XY firmware .tfw file. Add sound packs on the Content page.')
+        raise Refused('expected an OP-XY firmware .tfw file. Add sound packs on the Sound packs page.')
     return entry
 
 

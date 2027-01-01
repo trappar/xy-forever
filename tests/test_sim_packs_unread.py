@@ -77,7 +77,7 @@ class PacksUnread(Driver, unittest.TestCase):
         self.order('home packs: 3 on', 'menu log: written')
 
     def test_packs_that_cannot_be_read_are_not_none(self):
-        """The reading fails for good: home and the Content page say so, no message stays, and opening the page tries again."""
+        """The reading fails for good: home and the Sound packs page say so, no message stays, and opening the page tries again."""
         self.start(fail_dlc_list=1)
         self.known("can't read")
         self.assertEqual(self.content(), ['-', "can't read"])

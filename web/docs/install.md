@@ -13,10 +13,10 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
 1. **Switch on the dev menu.** COM held at power-on shows te-boot's list, which has no "3. dev menu" on a new OP-XY.
    **Switch on the dev menu** reads te-boot's identity over Web MIDI (a 1.2.5 bootloader or unknown firmware is
    refused; older than 1.2.1: the official 1.2.1 update, named exactly) and switches the dev menu on (never off).
-   te-boot confirms nothing, so the owner redraws the list (8 "system menu", 8 "back") and says whether it is there.
+   te-boot confirms nothing, so the owner redraws the list (track button 8 two times: "system menu", then "back") and says whether it is there.
    **I already see "3. dev menu"** also goes straight on for an OP-XY that has it already, with no MIDI: the only way on in a
    browser without it. Blocked MIDI and an OP-XY that does not answer each say what to do.
-2. **Copy XY Forever.** From that list: 3 (dev menu), then 2 (Mac) or 3 (Windows); the computer
+2. **Copy XY Forever.** From that list: track button 3 (dev menu), then 2 (Mac) or 3 (Windows); the computer
    comes from the browser. On a Mac, **Copy XY Forever** reads the top folder's
    `os.ldr` over WebUSB and keeps another OS (not stock 1.2.1, not an XY Forever) as `previous-os.ldr`, read back;
    with no OS kept it checks that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there (by its stock
@@ -47,8 +47,8 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    once, also while somebody runs the tutorial from Settings. OP-XY 1.2.6 is added meanwhile, and the step lasts until both are over.
 
 **OP-XY 1.2.6** (`src/install/newer-os.ts`): the owner downloads the `.tfw` from teenage engineering (a direct link: their
-download page tells how to install it with te-boot) and chooses it. A file that is something else is named and asked for
-again. After the setup it goes to the inbox and is unpacked at the menu, as on the Firmware page (`addFirmwareTfw`,
+download page tells how to install it with te-boot). After that click, or **I have the file**, the card asks for the file:
+dropped on the page, or chosen, with the same checks. A file that is something else is named and asked for again. After the setup it goes to the inbox and is unpacked at the menu, as on the Firmware page (`addFirmwareTfw`,
 `importQueuedFirmware`; [the tutorial keeps the screen](../../docs/storage/onboarding.md)), with one bar for both. The
 startup firmware stays. A failure shows its reason, **Try again** and **Skip 1.2.6**. No card with 1.2.6 in the library
 already, or an XY Forever before protocol 1.54. Without step 6 it is added at the end of step 5. The page alone keeps the

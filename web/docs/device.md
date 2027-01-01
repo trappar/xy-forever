@@ -1,7 +1,7 @@
 # The Device page
 
-The web app's **Device**, **Firmware**, **Content**, **Mods** and **Settings** pages (`src/pages/device.tsx`,
-`firmware.tsx`, `content.tsx`, `mods.tsx`, `settings.tsx`), in full; the summary is in [the web app's README](../README.md#pages). Device shows the startup firmware (its full name with its version, on one line, scaled down to fit) and
+The web app's **Device**, **Firmware**, **Sound packs**, **Mods** and **Settings** pages (`src/pages/device.tsx`,
+`firmware.tsx`, `sound-packs.tsx`, `mods.tsx`, `settings.tsx`), in full; the summary is in [the web app's README](../README.md#pages). Device shows the startup firmware (its full name with its version, on one line, scaled down to fit) and
 the XY Forever build over an animated dot figure (one still frame with reduced motion), the content state only when it
 needs repair, the Update offer and Uninstall.
 
@@ -54,7 +54,7 @@ writes a change about a second after taking it, in a short job of its own, and a
 right after waits that out (`config.get` asked again; every file command follows `job.status` until the job ends), never
 fails on it.
 
-## Content
+## Sound packs
 
 The sound packs, whatever firmware boots: `content/dlc` (on now), `xy-forever/packs` (kept off) and `.tfw` files in
 `xy-forever/inbox` (imported at the next start), with their sizes (`clients/ts/src/packs.ts`). Each change is saved at
@@ -116,7 +116,7 @@ straight into the inbox, the firmware into `xy-forever/tmp/pkg-mtp-*/`, then ren
 cut short is swept: [package transactions](../../docs/storage/package-transactions.md)). Each
 is checked over serial by `file.hash` first; a failed send or a different hash goes over serial instead, with the same
 progress (`clients/ts/src/aside.ts`, `web/src/link/fast-upload.ts`). Firmware's Add/Replace click asks for the permission
-(once a load); Content offers one link, "Allow faster uploads", until it is granted. Not on Windows (its own MTP driver
+(once a load); Sound packs offers one link, "Allow faster uploads", until it is granted. Not on Windows (its own MTP driver
 holds the interface) or with the simulator.
 
 ## Settings

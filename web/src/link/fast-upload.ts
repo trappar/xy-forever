@@ -1,6 +1,6 @@
 // Faster uploads: on a Mac, firmware and sound packs go over the OP-XY's own MTP (WebUSB) beside the serial
 // link, about four times as fast; the client checks each by hash and sends it over serial when MTP fails. The browser's
-// one-time USB permission needs a click: Firmware asks within its Add/Replace click, Content offers one small link.
+// one-time USB permission needs a click: Firmware asks within its Add/Replace click, Sound packs offers one small link.
 import { useEffect, useState } from 'react';
 import { protocol } from 'xy-forever';
 import type { FileSender } from 'xy-forever';
@@ -68,7 +68,7 @@ export async function uploadSender(ask = false, nav: Nav = navigator): Promise<F
   };
 }
 
-/** Content's link: true while a Mac browser has no permission yet (null: not known yet); ask() is the link's click. */
+/** The Sound packs page's link: true while a Mac browser has no permission yet (null: not known yet); ask() is the link's click. */
 export function useUsbGrant(): { missing: boolean; ask: () => void } {
   const [has, setHas] = useState<boolean | null>(null);
   useEffect(() => {

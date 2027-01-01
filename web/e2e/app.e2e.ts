@@ -1,6 +1,6 @@
 // The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Home and
 // switches to Manage by itself; Disconnect leads Home; Manage without a connection leads Home, and connecting
-// there returns to it; the header's button connects in place; shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xyf_dev.sim` from this repository's venv
+// there returns to it; the header's button connects in place; shows the Device page, then the Firmware, Sound packs and Files pages. Starts `python -m xyf_dev.sim` from this repository's venv
 // through the client's simulator helpers, with its state under <private sessions>/web-e2e (the
 // private folder of xyf_dev/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
@@ -123,8 +123,10 @@ test('Home says what it does and explains when to use Preview or Canary', async 
     'Change your mind',
     'Go back to stock',
   ]);
-  await expect(cards.first().getByRole('img', { name: 'PLAY' })).toBeVisible();
-  await expect(cards.nth(1)).toContainText('Drop a pack on this site and press m4');
+  await expect(cards.first()).toContainText('Hold PLAY');
+  await expect(cards.first().locator('[data-button=play]')).toBeVisible();
+  await expect(cards.nth(1)).toContainText('Drop a pack on this site and press the');
+  await expect(cards.nth(1).getByRole('img', { name: 'button 4' })).toBeVisible();
   await expect(cards.last()).toContainText(
     'keeps a checked copy of 1.2.1 and shows what comes back before you uninstall',
   );
@@ -272,7 +274,7 @@ test('connects to the simulator and shows the device, its packs and its files', 
   // both storages, named as the Files page names them
   await expect(page.getByTestId('free-space-system')).toHaveText(/^system[\d,.]+ MiB$/);
   await expect(page.getByTestId('free-space-user')).toHaveText(/^user[\d,.]+ MiB$/);
-  await nav(page, 'Content').click();
+  await nav(page, 'Sound packs').click();
   await expect(page.getByTestId('drop-zone')).toContainText('No sound packs yet.');
   await nav(page, 'Files').click();
   const crumbs = page.getByRole('navigation', { name: 'Folder' });
@@ -1546,7 +1548,7 @@ test('a link cut while a pack is sent: the notice says so, not "Not connected"',
     });
     server.onMessage((message) => socket.send(message));
   });
-  await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+  await page.goto(appUrl(`manage/sound-packs/?sim=${simPort}`));
   await expect(page.getByTestId('drop-zone')).toBeVisible({ timeout: 20_000 });
   const pack = Buffer.alloc(64 * 1024);
   pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
@@ -1598,7 +1600,7 @@ test('Files: protected system entries are read-only, including in a multi-file u
   }
 });
 
-test('Files: an upload says Checking while the OP-XY reads the file back, as Content does; a download shows its percent', async () => {
+test('Files: an upload says Checking while the OP-XY reads the file back, as Sound packs does; a download shows its percent', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
   let release: (() => void) | undefined;
@@ -1646,7 +1648,7 @@ test('a change on the Files page shows on the others, and one made there on the 
   const page = await newPage();
   const packsOn = page.getByLabel(/^\d+ of \d+ packs on$/);
   try {
-    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    await page.goto(appUrl(`manage/sound-packs/?sim=${simPort}`));
     await expect(page.getByTestId('drop-zone')).toContainText('No sound packs yet.', { timeout: 20_000 });
     await nav(page, 'Files').click();
     for (const name of ['system', 'content', 'dlc'])
@@ -1655,7 +1657,7 @@ test('a change on the Files page shows on the others, and one made there on the 
     await page.getByRole('textbox', { name: 'New folder' }).fill('mine');
     await page.getByRole('button', { name: 'Create' }).click();
     await expect(packsOn).toHaveText('1/1');
-    await nav(page, 'Content').click();
+    await nav(page, 'Sound packs').click();
     await expect(page.locator('[data-pack=mine]')).toBeVisible();
     await nav(page, 'Files').click();
     for (const name of ['system', 'content', 'dlc'])
@@ -1663,12 +1665,12 @@ test('a change on the Files page shows on the others, and one made there on the 
     await page.getByRole('button', { name: 'Delete mine' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(packsOn).toHaveText('0/0');
-    // the inbox listed, then a pack sent on the Content page
+    // the inbox listed, then a pack sent on the Sound packs page
     await page.getByRole('button', { name: 'system', exact: true }).click();
     for (const name of ['xy-forever', 'inbox'])
       await page.getByRole('button', { name: `${name}/`, exact: true }).click();
     await expect(page.getByText('This folder is empty.')).toBeVisible();
-    await nav(page, 'Content').click();
+    await nav(page, 'Sound packs').click();
     const tfw = Buffer.alloc(400);
     tfw.set([0xba, 0xbe, 0xca, 0xfe], 0);
     tfw.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
@@ -1683,7 +1685,7 @@ test('a change on the Files page shows on the others, and one made there on the 
   }
 });
 
-test('Content: an OP-XY from before protocol 1.61 holds 24 packs, the inbox counted; a full one takes no more, one past it says what to do', async () => {
+test('Sound packs: an OP-XY from before protocol 1.61 holds 24 packs, the inbox counted; a full one takes no more, one past it says what to do', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const inbox = join(simRoot, 'xy-forever/inbox');
   const tfw = (n: number): Buffer => {
@@ -1699,14 +1701,14 @@ test('Content: an OP-XY from before protocol 1.61 holds 24 packs, the inbox coun
   const page = await newPage();
   await relayHello(page, (info) => info.replace(/proto=[\d.]+/, 'proto=1.60'));
   try {
-    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    await page.goto(appUrl(`manage/sound-packs/?sim=${simPort}`));
     await expect(page.getByTestId('drop-zone')).toBeVisible({ timeout: 20_000 });
     // Before the menu has identified this pack, the verified upload frees the page for another.
     await page
       .locator('input[type=file]')
       .first()
       .setInputFiles({ name: 'next.tfw', mimeType: '', buffer: tfw(98) });
-    await expect(page.getByTestId('content-status')).toHaveText('next.tfw was uploaded and verified.');
+    await expect(page.getByTestId('sound-packs-status')).toHaveText('next.tfw was uploaded and verified.');
     await expect(page.getByTestId('drop-zone')).toBeVisible();
     expect(readFileSync(join(inbox, 'next.tfw'))).toEqual(tfw(98));
     await page
@@ -1718,13 +1720,13 @@ test('Content: an OP-XY from before protocol 1.61 holds 24 packs, the inbox coun
       .poll(
         async () => {
           await advance(simControl, 1000);
-          return page.getByTestId('content-status').textContent();
+          return page.getByTestId('sound-packs-status').textContent();
         },
         { intervals: [50] },
       )
       .toContain('last.tfw is on your OP-XY: it is imported');
     // full: no drop zone, why instead
-    await expect(page.getByTestId('content-full')).toHaveText(
+    await expect(page.getByTestId('sound-packs-full')).toHaveText(
       '24 sound packs are on your OP-XY: the most it holds. To add another, delete one: it goes the next time your OP-XY starts.',
     );
     await expect(page.getByTestId('drop-zone')).toHaveCount(0);
@@ -1746,7 +1748,7 @@ test('Content: an OP-XY from before protocol 1.61 holds 24 packs, the inbox coun
   }
 });
 
-test('Content: a .tfw a pack on the OP-XY came from is refused before it is sent, the pack named', async () => {
+test('Sound packs: a .tfw a pack on the OP-XY came from is refused before it is sent, the pack named', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'dup.tfw', runs_on: 'official', bytes: 1 };
   mkdirSync(join(simRoot, 'content/dlc/dup'), { recursive: true });
@@ -1755,7 +1757,8 @@ test('Content: a .tfw a pack on the OP-XY came from is refused before it is sent
   writeFileSync(join(simRoot, 'xy-forever/pack-records/dup/xyf-pack.json'), JSON.stringify(record));
   const page = await newPage();
   try {
-    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    await page.goto(appUrl(`manage/content/?sim=${simPort}`)); // the page's old address opens it
+    await page.waitForURL(appUrl(`manage/sound-packs/?sim=${simPort}`));
     await expect(page.locator('[data-pack=dup]')).toBeVisible({ timeout: 20_000 });
     const tfw = Buffer.alloc(400);
     tfw.set([0xba, 0xbe, 0xca, 0xfe], 0);
@@ -1773,7 +1776,7 @@ test('Content: a .tfw a pack on the OP-XY came from is refused before it is sent
   }
 });
 
-test('Content: a pack deleted on the OP-XY without a restart leaves the page', async () => {
+test('Sound packs: a pack deleted on the OP-XY without a restart leaves the page', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const [live, records] = ['content/dlc/gone', 'xy-forever/pack-records/gone'].map((path) => join(simRoot, path));
   const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'gone.tfw', runs_on: 'official', bytes: 1 };
@@ -1782,7 +1785,7 @@ test('Content: a pack deleted on the OP-XY without a restart leaves the page', a
   writeFileSync(join(records!, 'xyf-pack.json'), JSON.stringify(record));
   const page = await newPage();
   try {
-    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    await page.goto(appUrl(`manage/sound-packs/?sim=${simPort}`));
     const row = page.locator('[data-pack=gone]');
     await row.getByRole('button', { name: 'Delete' }).click({ timeout: 20_000 });
     const config = join(simRoot, 'xy-forever/config.json');

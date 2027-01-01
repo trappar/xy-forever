@@ -35,7 +35,7 @@ from a click.
 - `pages/`: one component per page; `components/`: the shared pieces (`components/ui`: shadcn/ui); `lib/`: helpers.
 
 Each page has its own path (TanStack Router, `src/app/routing.ts`). **Home** (`/`) introduces XY Forever and links to
-**Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/firmware/`, `/manage/content/`, `/manage/mods/`, `/manage/files/`,
+**Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/firmware/`, `/manage/sound-packs/`, `/manage/mods/`, `/manage/files/`,
 `/manage/settings/`). An OP-XY whose XY Forever is older than the site has only the Device page, with its update.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
@@ -51,8 +51,8 @@ header: [Home and the site's flow](docs/site.md).
   [the Device page](docs/device.md).
 - **Firmware**: the firmware library. Add an official `.tfw`, Open-XY `.zip` or custom `.ldr`, pick startup, mark for
   deletion: [the Firmware page](docs/device.md#firmware).
-- **Content**: the sound packs, on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
-  [the Content page](docs/device.md#content).
+- **Sound packs**: on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
+  [the Sound packs page](docs/device.md#sound-packs).
 - **Mods** (only while the startup firmware loads them): Open-XY's `.xymod` files, each on or off, why one did not load,
   new ones added, and one deleted:
   [the Mods page](docs/device.md#mods).
@@ -68,7 +68,7 @@ header: [Home and the site's flow](docs/site.md).
 File and package removals ask first in plain words. The sidebar shows the pages (with the
 firmwares counted, and the packs and mods on), the battery
 (`battery.get`, `readBattery`; hidden with an XY Forever that has none), the free space on system and
-user (`storage.space`, `freeSpace`) and the link with Disconnect; the Device page links to Firmware and Content.
+user (`storage.space`, `freeSpace`) and the link with Disconnect; the Device page links to Firmware and Sound packs.
 
 ## Uninstall
 

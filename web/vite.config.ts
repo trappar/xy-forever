@@ -12,10 +12,11 @@ import { xyfRelay } from 'xy-forever/test/relay.ts';
 export const alias = [{ find: /^@\//, replacement: fileURLToPath(new URL('./src/', import.meta.url)) }];
 
 /** The page a path shows first (src/app/routing.ts): Manage opens on Device, and any Manage page on Home until the
- * OP-XY answers (pages/manage.tsx). */
+ * OP-XY answers (pages/manage.tsx). manage/content, an old address, leads on to Sound packs. */
 const pagesOf = (path: string): string[] => {
   const [top, page] = path.split('/');
-  return top === 'manage' ? ['manage', page ?? 'device', 'home'] : [top || 'home'];
+  if (top !== 'manage') return [top || 'home'];
+  return ['manage', page === 'content' ? 'sound-packs' : (page ?? 'device'), 'home'];
 };
 
 /** html with preload links for path's own code, styles and the fonts: the browser then fetches them beside the first

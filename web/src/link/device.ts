@@ -121,7 +121,7 @@ export async function openDevice(
 
 /** The OP-XY asks to allow this computer (asking), or no longer: the notice says so. */
 export const askNotice = (asking: boolean): void =>
-  notice(asking ? `${ASK_TEXT}: it asks to allow this computer (m4 allows).` : '', 'busy');
+  notice(asking ? `${ASK_TEXT}: it asks to allow this computer (the 4 button allows).` : '', 'busy');
 
 /** Makes found this app's connection; this browser now has the grant (remembered). */
 export function adopt(found: Client): void {

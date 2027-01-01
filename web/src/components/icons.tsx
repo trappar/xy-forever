@@ -1,5 +1,5 @@
 // Every icon on the site, in one place: Lucide's (lucide-react, ISC), drawn with one stroke width (IconDefaults, at the
-// app's root), plus the GitHub mark, which Lucide does not ship. The PLAY key and the logo are drawings, not icons.
+// app's root), plus the GitHub mark, which Lucide does not ship. The OP-XY's buttons (device-button.tsx) and the logo are drawings, not icons.
 import type { ReactNode, SVGProps } from 'react';
 import { LucideProvider } from 'lucide-react';
 

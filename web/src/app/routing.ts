@@ -1,5 +1,5 @@
 // The app's routes (TanStack Router), Home (/), Install (/install/) and Manage (/manage/ the OP-XY itself,
-// /manage/firmware/, /manage/content/, /manage/mods/, /manage/files/, /manage/settings/), always with a
+// /manage/firmware/, /manage/sound-packs/, /manage/mods/, /manage/files/, /manage/settings/), always with a
 // trailing slash so that each is a directory index on static hosting. ?sim=PORT and ?from=NAME (app/from.ts) are kept
 // across navigation; Files has its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never
 // ?sim=%227391%22). Components load
@@ -83,11 +83,19 @@ const firmware = createRoute({
   staticData: { title: 'Firmware' },
   component: lazyRouteComponent(() => import('@/pages/firmware.tsx')),
 });
-const content = createRoute({
+const soundPacks = createRoute({
+  getParentRoute: () => manage,
+  path: 'sound-packs',
+  staticData: { title: 'Sound packs' },
+  component: lazyRouteComponent(() => import('@/pages/sound-packs.tsx')),
+});
+/** The Sound packs page's old address, which bookmarks and links still have. */
+const oldSoundPacks = createRoute({
   getParentRoute: () => manage,
   path: 'content',
-  staticData: { title: 'Content' },
-  component: lazyRouteComponent(() => import('@/pages/content.tsx')),
+  beforeLoad: () => {
+    throw redirect({ to: '/manage/sound-packs/', replace: true });
+  },
 });
 const mods = createRoute({
   getParentRoute: () => manage,
@@ -111,7 +119,7 @@ const installIndex = createRoute({
 const routeTree = root.addChildren([
   home,
   install.addChildren([installIndex]),
-  manage.addChildren([device, firmware, content, mods, files, settings]),
+  manage.addChildren([device, firmware, soundPacks, oldSoundPacks, mods, files, settings]),
 ]);
 
 export const router = createRouter({

@@ -11,7 +11,7 @@ import { pinned } from '@/install/release.ts';
 import { SiteFooter } from '@/components/site-footer.tsx';
 import { doc, SiteHeader, SOURCE } from '@/components/site-header.tsx';
 import { cn } from '@/lib/utils.ts';
-import { PlayKey } from '@/components/play-key.tsx';
+import { DeviceButton } from '@/components/device-button.tsx';
 import type { MotifName } from '@/lib/dot-motif.ts';
 import { useConnection } from '@/link/connection.ts';
 import { enterManage, useDeviceDiscovery } from '@/link/detect.ts';
@@ -198,7 +198,7 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
       <>
         Your favorite firmware starts automatically.{' '}
         <NoBreak>
-          Hold <PlayKey />
+          Hold <DeviceButton name="play" named />
         </NoBreak>{' '}
         at power-on to choose another.
       </>
@@ -207,7 +207,12 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'packs',
     title: 'Manage sound packs',
-    line: 'Drop a pack on this site and press m4. Turn packs on or off whenever you like; every firmware shares them.',
+    line: (
+      <>
+        Drop a pack on this site and press the <DeviceButton name="m4" /> button to boot. Turn packs on or off whenever
+        you like; every firmware shares them.
+      </>
+    ),
   },
   {
     motif: 'workspace',

@@ -103,7 +103,7 @@ boot, in red when the packs to unpack won't fit.
 - **m2** marks the selected pack for deletion, packs installed without XY Forever too; m2 again keeps it. The next
   boot deletes it.
 
-To add a pack, use the [website](website.md#content), or copy its `.tfw` file into `xy-forever/inbox/` on the OP-XY.
+To add a pack, use the [website](website.md#sound-packs), or copy its `.tfw` file into `xy-forever/inbox/` on the OP-XY.
 The page lists up to 256 packs, those in the inbox included.
 Turning a pack off never deletes it.
 

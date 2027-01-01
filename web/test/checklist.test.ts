@@ -742,9 +742,13 @@ describe('OP-XY 1.2.6 beside the install', () => {
 
   it('says what a wrong file is, and asks for the right one', async () => {
     const { flow, newer } = await settingUp();
+    const unreadable = new File([], 'a folder');
+    unreadable.slice = () => Object.assign(new Blob(), { arrayBuffer: () => Promise.reject(new Error('a folder')) });
     for (const [file, reason] of [
-      [tfw([1, 2, 1], 'old.tfw'), 'old.tfw is OP-XY 1.2.1. Choose OP-XY 1.2.6.'],
-      [new File(['words'], 'notes.txt'), 'notes.txt is no OP-XY firmware. Choose OP-XY 1.2.6.'],
+      [tfw([1, 2, 1], 'old.tfw'), 'old.tfw is OP-XY 1.2.1. Choose the OP-XY 1.2.6 file.'],
+      [new File(['words'], 'notes.txt'), 'notes.txt isn’t OP-XY firmware. Choose the OP-XY 1.2.6 file.'],
+      [tfw([1, 2, 6], 'os.tfw.crdownload'), 'os.tfw.crdownload isn’t a .tfw file. Choose the OP-XY 1.2.6 file.'],
+      [unreadable, 'Your browser can’t read a folder. Choose the OP-XY 1.2.6 file.'],
     ] as const) {
       flow.chooseNewer(file);
       await vi.waitFor(() => expect(newer()).toMatchObject({ state: 'ask', reason }));

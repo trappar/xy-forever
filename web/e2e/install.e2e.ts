@@ -98,6 +98,9 @@ const step = (page: Page, n: number): Locator => page.locator(`[data-step="${n}"
 /** Once the step shows that state (done, now, work, bad, todo): a locator check, it waits for the page. */
 const stepIs = (page: Page, n: number, state: string): Promise<void> =>
   expect(step(page, n)).toHaveAttribute('data-state', state);
+/** The OP-XY's buttons drawn there, by the names a screen reader says. */
+const buttons = (where: Locator): Promise<(string | null)[]> =>
+  where.locator('svg[data-button]').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')));
 const press = (page: Page, name: string | RegExp): Promise<void> =>
   page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** Step 1's buttons: the dev menu switched on from the page, and its owner seeing it in te-boot's list. */
@@ -150,11 +153,11 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await expect(left).toContainText('Leave file transfer.');
 
   await press(page, 'It’s stuck'); // TE Boot froze: once more without file transfer
-  await expect(step(page, 3).locator('[data-done] kbd')).toHaveText(['2', '5']);
+  expect(await buttons(step(page, 3).locator('[data-done]'))).toEqual(['track button 2', 'track button 5']);
   await page.reload(); // the copy is kept, and that it was stuck
   await stepIs(page, 2, 'done');
   await stepIs(page, 3, 'now');
-  await expect(page.getByTestId('stuck').locator('kbd')).toHaveText(['COM', '3', '5']);
+  expect(await buttons(page.getByTestId('stuck'))).toEqual(['COM', 'track button 3', 'track button 5']);
   await expect(page.getByTestId('stuck')).toContainText('Don’t open file transfer this time.');
   await expect(step(page, 3).getByRole('button')).toHaveText(['It says “firmware written ok!”', 'Copy it again']);
 
@@ -200,7 +203,7 @@ test('the write, then the restart and connecting in one step; the way back to th
   await press(page, SEEN);
   await press(page, 'Copy XY Forever');
   await stepIs(page, 3, 'now');
-  await expect(step(page, 3).locator('kbd')).toHaveText(['2', '5']);
+  expect(await buttons(step(page, 3))).toEqual(['track button 2', 'track button 5']);
   await press(page, 'It says “firmware written ok!”');
   await stepIs(page, 3, 'done');
   await stepIs(page, 4, 'now');
@@ -212,7 +215,7 @@ test('the write, then the restart and connecting in one step; the way back to th
   await step(page, 4).getByTestId('help').locator('summary').click(); // the usual OS started: maybe never written
   await press(page, 'go back to step 3');
   await stepIs(page, 3, 'now');
-  await expect(step(page, 3).locator('kbd')).toHaveText(['COM', '3', '5']); // no file transfer to leave
+  expect(await buttons(step(page, 3))).toEqual(['COM', 'track button 3', 'track button 5']); // no file transfer to leave
   await page.close();
 });
 
@@ -223,7 +226,8 @@ test('a new OP-XY: the page switches the dev menu on (never off), the owner redr
   expect(await sent(page)).toEqual([]); // no MIDI unasked
   await press(page, SWITCH_ON);
   await expect(page.getByTestId('dev-menu')).toContainText('Now refresh TE Boot');
-  await expect(page.getByTestId('dev-menu').locator('kbd')).toHaveText(['8', '8']);
+  expect(await buttons(page.getByTestId('dev-menu'))).toEqual(['track button 8']);
+  await expect(page.getByTestId('dev-menu')).toContainText('Press track button 8 two times.');
   await expect(step(page, 1).locator('[data-done]')).toHaveCount(3); // what is done stays, ticked
   const types = await sent(page);
   expect([types[0], types.at(-1)]).toEqual([0x09, 0xac]);

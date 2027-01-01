@@ -16,7 +16,7 @@ RETAINED = store.ROOT + '/packs'  # imported packs kept read-only while not acti
 RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.json), outside the folder the OS reads
 PACK_RECORD = b'xyf-pack.json'
 # Turning a pack on or off, or marking it for deletion, saves the pack inputs (config.set version 3, as the web
-# app and the Content page do); the next boot from the menu applies them: one list for every base.
+# app and the Sound packs page do); the next boot from the menu applies them: one list for every base.
 SAVE_ACTIONS = ('enable', 'disable', 'delete', 'keep')
 SAVING = ('saved', 'waiting for a quiet moment to be written', 'the last write failed: set it again')  # config.get
 
@@ -273,7 +273,7 @@ def found(dev, name):
 
 
 def edit(dev, action, name, timeout=transport.BUSY_S):
-    """Destructive: (status, reason) of saving one pack change as the Content page does (applied at the next boot):
+    """Destructive: (status, reason) of saving one pack change as the Sound packs page does (applied at the next boot):
     enable or disable, name on or off (its delete mark kept); delete, name marked (on or off as it was, so keep puts
     it back); keep, the mark taken away. Before the first on or off the enabled packs count as on (a mark alone
     saves no on list: they stay as they are). A pack without our records turned off goes in the off list (the
