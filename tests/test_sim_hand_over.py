@@ -130,6 +130,19 @@ class StartWithoutRestart(unittest.TestCase):
         for fault, reason, handed in FALLBACKS:
             with self.subTest(fault=fault):
                 self.fell_back(version('fault %d' % fault), reason, fault, handed)
+        with self.subTest('A still mounts when the new version restarts'):  # B alone would hang
+            self.sim.set('hand_over_fault', 13)
+            dev, data = self.connect(startup_ready=True), version('slow')
+            self.assertEqual(dev.stage(data), 0)
+            self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
+            boots = self.sim.status()['b_boots']
+            self.sim.set('hold_clock', 1)
+            self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+            self.sim.until(lambda: self.sim.status()['b_boots'] > boots, 'the new version', most=20)
+            self.sim.set('a_slow_ms', 1500)  # more than boot.hpp fetch_wait_ms
+            self.sim.set('hold_clock', 0)
+            self.restarted(boots + 1)
+            self.sim.set('a_slow_ms', 0)
         with self.subTest('another level'):
             self.fell_back(version('older', level=0), IMAGE)
         for name in ('one', 'two'):

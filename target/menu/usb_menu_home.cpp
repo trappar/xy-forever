@@ -260,16 +260,23 @@ void home_os_start(bool dev, const uint8_t* image, uint32_t bytes) {
 }
 
 // REBOOT from home: a resets on the reboot item, b 100 ms later; target OS = no marker,
-// anything else = home again (held carried).
+// anything else = home again (held carried). Only once a has answered: alone, b would wait for a's bootloader for ever
+// (docs/SAFETY.md). An a that is still busy (its first mount, a file) is waited for, until the link counts as lost (boot.hpp
+// start_ms, lost_ms). Back here: not restarted, the link is lost, and home says so.
 void home_reboot(U32 target) {
     if (must_repeat()) return say(again_text());
     say("Restarting...");
-    menu_link::usb_command(storage_server::reboot_item);
+    bool answered = false;
+    while (!answered && menu_link::usb_link_up()) {
+        answered = menu_link::usb_command(storage_server::reboot_item);
+        if (!answered) menu_link::tick();
+    }
     const U32 t = now();
-    while (now() - t < 100u) {}
+    while (answered && now() - t < 100u) {}
     const U32 failed = !install_failed ? 0u : marker_failed | (install_failed == 2 ? marker_uninstall : 0u);
     const U32 carry = flags() | (installed ? marker_installed : failed);
-    if (!b_link_closed(true)) return; // refused: home stays, the link lost
+    if (!answered || !b_link_closed(true)) // (say would leave a second one out)
+        return menu_log_event("Not restarted: internal link lost.", power_cycle_text());
     menu_release();
     if (target == reboot_os) marker_clear();
     else marker_write(marker_reboot | marker_menu | carry, 0);

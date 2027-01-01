@@ -338,7 +338,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     for view, name in (3, 'checking'), (4, 'repairing'), (6, 'retry'), (5, 'unavailable'):
         lib.flow_storage(view)
         save(f'home-storage-{name}.png')
-    save('home-link-lost.png', b'Turn the OP-XY off and on.')
+    save('home-link-lost.png', b'Internal link lost: turn the OP-XY off and on.')
     lib.flow_storage(1)
     for name, text in (
         ('usb-off', b"USB is off: this bootloader version isn't supported."),

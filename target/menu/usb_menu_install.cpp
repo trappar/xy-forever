@@ -176,7 +176,7 @@ static void install_refuse(bool untouched) {
     menu_log_restart("restart: install refused, the image on the flash is wrong", "the version installed before stays");
     install_failed = uninstall_last ? 2 : 1; // the next menu's line
     home_reboot(reboot_menu);
-    say("Internal link lost.", "Turn the OP-XY off and on."); // home_reboot came back
+    key_ui::fault_screen("Internal link lost."); // not restarted, and no menu to go back to
     for (;;) {}
 }
 

@@ -147,8 +147,8 @@ U32 read_image(cold_storage::Stock121ReadOnlySession& storage, const char* path,
 }
 
 // a: before a reset on b's command, let the answer to that command leave. poll() only
-// queued it, and the stock reset disables interrupts at once; without the answer b would
-// wait command_ms before it resets too. Bounded; b resets 100 ms after the answer.
+// queued it, and the stock reset disables interrupts at once; without the answer b does
+// not reset (home_reboot). Bounded; b resets 100 ms after the answer.
 void a_answer_out(Stock121PeerSession& session) {
     const U32 start = now();
     while (session.answering() && now() - start < xyf_boot::answer_out_ms) {}
