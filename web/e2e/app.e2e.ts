@@ -1021,6 +1021,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     await expect(mods.getByTestId('mods-status')).toContainText('moth.xymod is on your OP-XY, but not turned on');
     await expect(row('moth')).toBeVisible();
     expect(readFileSync(settings).equals(newer)).toBe(true);
+    await expect.poll(waitingSwitches).toEqual([]); // Halo's goes at a quiet moment: not left for the next test
   } finally {
     await page.close();
     await removeLoader();
