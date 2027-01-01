@@ -8,6 +8,7 @@ any other.
 
 import errno
 import hashlib
+import io
 import os
 import socket
 import struct
@@ -238,9 +239,9 @@ class Device:
 
     def read_all(self, path, limit=16 << 20, progress=None):
         """Return the status and all bytes read, including any successful pieces before an error."""
-        data = bytearray()
-        code = self.read_into(path, data.extend, limit, progress)
-        return code, bytes(data)
+        data = io.BytesIO()
+        code = self.read_into(path, data.write, limit, progress)
+        return code, data.getvalue()
 
     def read_into(self, path, consume, limit=16 << 20, progress=None):
         """Pass each successful piece to consume and return the final status. A short piece ends the file."""
