@@ -127,7 +127,7 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
         .catch(() => null); // a dropped folder
       if (!head) return refuse(`Your browser can’t read ${chosen.name}`);
       const entry = firmwareTfw(new Uint8Array(head));
-      if (entry?.id !== ID) return refuse(`${chosen.name} is ${entry ? entry.name : 'no OP-XY firmware'}`);
+      if (entry?.id !== ID) return refuse(`${chosen.name} ${entry ? `is ${entry.name}` : 'isn’t OP-XY firmware'}`);
       // a drop is not limited to .tfw files, as the file chooser is: a download under way (.crdownload) has the right head
       if (!/\.tfw$/i.test(chosen.name)) return refuse(`${chosen.name} isn’t a .tfw file`);
       file = chosen;
