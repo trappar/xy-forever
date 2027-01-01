@@ -14,6 +14,7 @@ device-tested), **planned**.
 - [Simulator](architecture/simulator.md): the offline simulator
 - [Simulator control](architecture/simulator-control.md): the simulator's control port: faults, power, device time, status
 - [Bluetooth storage rehearsal](architecture/bluetooth-rehearsal.md) covers package staging and confirming an update without a physical chip write.
+- [Simulated eMMC flush](architecture/bluetooth-flush.md) explains how the journal checks card responses and why the stock call is unsuitable.
 - [Supervised Bluetooth mode check](architecture/bluetooth-probe.md) covers the diagnostic build, cache observation and test procedure.
 - [Bluetooth update simulation](architecture/bluetooth-simulator.md): the simulated chip, its controls and power-cut tests; [recovery](architecture/bluetooth-update.md): what the updater stores and does at each start
 - [Self-update and build modes](architecture/build.md): self-update and uninstall, build modes (`xyf_build.py`), feature switches
