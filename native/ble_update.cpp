@@ -286,6 +286,16 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
     if (task == Task::probe) return link.probe();
     const bool known = link.info(peer);
     if (asks) {
+        if (job.original && stored == Stored::done) {
+            // A corroborated receipt is history. The live chip can still contradict it.
+            // Query a running target again without changing mode or starting the app.
+            if (!known) return link.heard ? Result::peer : Result::power_cycle;
+            if (peer.version == Version::unknown) return Result::conflict;
+            if (absent(peer.version)) return Result::broken;
+            if (peer.version == Version::original) return Result::confirmation;
+            if (!peer.loader && !link.identity(*job.original, false)) return Result::identity;
+            return Result::idle;
+        }
         if (job.original && known && peer.version == Version::target && stored == Stored::private_only)
             return Result::launch_confirmation;
         if (job.original && known && absent(peer.version) && !job.original->size) return Result::identity;

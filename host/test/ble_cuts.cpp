@@ -655,6 +655,26 @@ void owner_recovery(const Bytes& image, const hash::Digest& pin) {
     Owner corroborated(held, image, pin, identity);
     corroborated.checked = true;
     corroborated.blocked(Result::idle);
+    // Even a valid receipt cannot excuse a contradictory live peer. These checks never
+    // request a mode change, a start or an erase.
+    for (Fault fault : {Fault::silence, Fault::foreign, Fault::changed_identity, Fault::none}) {
+        Owner live(held, image, pin, identity);
+        live.checked = true;
+        live.fault = fault;
+        if (fault == Fault::changed_identity || fault == Fault::none) live.leave();
+        live.blocked(fault == Fault::silence          ? Result::power_cycle :
+                     fault == Fault::foreign          ? Result::peer :
+                     fault == Fault::changed_identity ? Result::identity :
+                                                        Result::idle);
+    }
+    for (U32 reported : {0u, 1u, 7u}) {
+        Media other = held;
+        if (!reported) erase_record(other);
+        else version(other, reported);
+        Owner live(other, image, pin, identity);
+        live.checked = true;
+        live.blocked(!reported ? Result::broken : reported == 1 ? Result::confirmation : Result::conflict);
+    }
     Media factory = held;
     factory.journal.clear();
     Original no_history = {};

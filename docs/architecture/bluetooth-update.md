@@ -44,7 +44,8 @@ The public job binds a digest of the suffix after the version, including the une
 - A first launch can rewrite the identity page. After interruption a separate hold authorizes
   only a check of 1.0.2. Phase 4 records each start in byte 25. Phase 3 requires matching
   identity and independent confirmation. A missing job or replayed receipt cannot clear a
-  mismatch. Old repairs without an identity stay blocked.
+  mismatch. Old repairs without an identity stay blocked. A previous success cannot excuse
+  a missing or contradictory live reply. A running target must repeat the matching identity.
 
 ## What each start does
 
