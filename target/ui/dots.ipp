@@ -222,10 +222,11 @@ bool moves() { return moving < picture_wrong; }
 
 gfx::Span light(uint16_t* fb, uint32_t ms) {
     if (!moves()) return gfx::nothing;
-    if (const uint32_t loop = loop_ms[moving]) {
-        while (ms >= loop * 1024) ms -= loop * 1024;
-        while (ms >= loop) ms -= loop;
-    }
+    const uint32_t loop = loop_ms[moving];
+    // Remove whole loops in groups of 65536, 4096, 256, 16 and 1. The period fits in 16 bits,
+    // so the first shift fits. At 1900 ms (the shortest loop), at most 34 + 4 * 15 subtractions.
+    for (uint32_t chunk = loop << 16; chunk && ms >= loop; chunk >>= 4)
+        while (ms >= chunk) ms -= chunk;
     return draw_dots(fb, moving, moving_top, false, ms);
 }
 

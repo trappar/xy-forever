@@ -243,6 +243,22 @@ class UiScreensTest(unittest.TestCase):
     def renders(self, picture):
         return lambda fb, ms: self.lib.ui_render_empty(fb, picture, False, ms)
 
+    def test_long_uptimes_show_the_same_frame_and_update_the_same_columns(self):
+        for render, period in (
+            (self.renders(1), 3200),
+            (self.renders(2), 3600),
+            (self.lib.ui_render_waiting, 4200),
+            (self.lib.ui_render_ask, 3000),
+            (self.lib.ui_render_checking, 1900),
+        ):
+            for ms in (period * 16 - 1, period * 4096, period * 65536 + 123, 0xFFFFFFFF):
+                render(self.fb, 0)
+                columns = self.lib.ui_light(self.fb, ms)
+                frame = bytes(self.fb)
+                render(self.fb, 0)
+                self.assertEqual(self.lib.ui_light(self.fb, ms % period), columns)
+                self.assertEqual(bytes(self.fb), frame)
+
     def test_the_heartbeat_is_the_design(self):
         """ "checking storage": a pen draws two beats of 29 columns from left to right in 1.9 s. A dot fades in over the
         column before the pen reaches it, then out over 46 columns with the square of what is left."""
