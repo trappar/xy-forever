@@ -32,6 +32,7 @@ NUMBERS = frozenset(
 )
 ADDRESSES = frozenset(('module_base', 'heap_fill_base', 'expanded_module_base'))
 OPTIONAL_NUMBERS = frozenset(('engine', 'effect', 'player', 'page'))
+_NUMBER_FIELDS = NUMBERS | OPTIONAL_NUMBERS
 LISTS = frozenset(('services', 'features', 'claims', 'accessors'))
 
 
@@ -51,7 +52,7 @@ def _uint(value):
 
 def _text(value, maximum=VALUE_BYTES):
     _need(
-        isinstance(value, str) and len(value) <= maximum and all(0x20 <= ord(c) <= 0x7E for c in value),
+        isinstance(value, str) and len(value) <= maximum and value.isascii() and value.isprintable(),
         'JSON field text',
     )
     return value
@@ -74,11 +75,13 @@ def parse(data, schema):
         (CONFIG_BYTES, CONFIG_COUNT, CONFIG_COUNT) if config else (DOCUMENT_BYTES, PROPERTY_COUNT, LIST_COUNT)
     )
     _need(0 < len(data) <= size, 'JSON document size')
-    escaped = False
-    for c in data:
-        _need(c != 0, 'JSON syntax')
-        _need(not (escaped and c == ord('u')), 'Unicode escapes unsupported in native JSON')
-        escaped = not escaped and c == ord('\\')
+    # Keep the first error in byte order when the document contains a NUL or a backslash.
+    if 0 in data or ord('\\') in data:
+        escaped = False
+        for c in data:
+            _need(c != 0, 'JSON syntax')
+            _need(not (escaped and c == ord('u')), 'Unicode escapes unsupported in native JSON')
+            escaped = not escaped and c == ord('\\')
     try:
         root = json.loads(
             data,
@@ -108,7 +111,7 @@ def parse(data, schema):
 
 
 def _scalar(key, value):
-    if key in NUMBERS | OPTIONAL_NUMBERS:
+    if key in _NUMBER_FIELDS:
         if value is None and key in OPTIONAL_NUMBERS:
             return '-'
         number = _uint(value)
@@ -153,7 +156,7 @@ def package_document(fields):
     for key, value in fields.items():
         if value is None:
             continue
-        if key in NUMBERS | OPTIONAL_NUMBERS:
+        if key in _NUMBER_FIELDS:
             value = (
                 None if value == '-' and key in OPTIONAL_NUMBERS else int(str(value), 16 if key in ADDRESSES else 10)
             )
