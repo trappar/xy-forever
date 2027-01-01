@@ -1,5 +1,5 @@
 // The firmware channel: Stable, the pinned release; Canary (on main deploys, opt-in); or Preview (on PR
-// preview deploys, selected by default). Install and Device show the selector only when the site offers a canary or
+// preview deploys, selected by default). Install and Device offer the other build only when the site has a canary or
 // preview build.
 import { useEffect, useState } from 'react';
 import { siteCanary } from '@/install/release.ts';

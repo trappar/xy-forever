@@ -83,12 +83,32 @@ try {
   assert((await page.goto(site + 'install'))?.ok(), 'Direct navigation must serve Install');
   await page.waitForURL(site + 'install/');
   await installHeading.waitFor();
-  // On a preview deployment, Preview is selected by default; switch to Stable before checking the release download.
-  if (canary?.channel === 'preview') {
-    const previewButton = page.getByRole('button', { name: 'Preview', exact: true });
-    await previewButton.waitFor();
-    assert.equal(await previewButton.getAttribute('aria-pressed'), 'true', 'Preview must be selected by default');
-    await page.getByRole('button', { name: 'Stable', exact: true }).click();
+  // The line under the steps names the build this page installs and offers the other one: a staged preview is the
+  // default, a canary is not. A preview of unchanged firmware has the release's image, so the text counts too.
+  const installs = (release: { version: string; image: string; channel?: string }): Promise<void> => {
+    const text = `XY Forever ${release.version}${release.channel ? ` (${release.channel} build)` : ''}`;
+    return page.locator(`[data-testid="release-identity"][data-image="${release.image}"]:text-is("${text}")`).waitFor();
+  };
+  const instead = page.getByRole('button', { name: /^Install the .* build instead$/ });
+  const change = async (to: string): Promise<void> => {
+    assert.equal(await instead.innerText(), `Install the ${to} build instead`);
+    await instead.click();
+  };
+  const byDefault = canary?.channel === 'preview' ? canary : pin;
+  const startsWithDefault = async (): Promise<void> => {
+    if (canary) await instead.waitFor(); // the page has read the staged build
+    await installs(byDefault);
+    if (!canary) assert.equal(await instead.count(), 0, 'No other build without a staged one');
+  };
+  await startsWithDefault();
+  // To the other build and back, ending on the release, which the download below takes.
+  if (canary) {
+    if (byDefault === canary) await change('stable');
+    await installs(pin);
+    await change(canary.channel);
+    await installs(canary);
+    await change('stable');
+    await installs(pin);
   }
   await page.getByRole('button', { name: /^I already see/ }).click(); // the dev menu, the step before the download
   const [, file] = await Promise.all([
@@ -103,28 +123,20 @@ try {
   if (existsSync(new URL('../dist/release/release.json', import.meta.url)))
     assert.deepEqual(await (await page.request.get(site + 'release/release.json')).json(), pin);
 
-  // Check the default channel on a fresh reload, after clearing any selection made above.
+  // The default again on a fresh reload, without the selection made above.
   await page.evaluate(() => sessionStorage.clear());
   assert((await page.reload())?.ok(), 'Reload must serve Install');
   await page.waitForURL(site + 'install/');
   await installHeading.waitFor();
+  await startsWithDefault();
 
-  // The canary or preview build (scripts/web/web_canary.py stage): when this deploy has one, the site serves it and
-  // Install offers it (Preview selected by default, Canary opt-in).
+  // The canary or preview build (scripts/web/web_canary.py stage): when this deploy has one, the site serves it.
   let said = 'no canary';
   if (canary) {
     assert.deepEqual(await (await page.request.get(site + 'canary/release.json')).json(), canary);
     const image = await (await page.request.get(site + 'canary/os.ldr')).body();
     assert.equal(image.length, canary.bytes);
     assert.equal(digest(image), canary.sha256);
-    const label = canary.channel === 'preview' ? 'Preview' : 'Canary';
-    const button = page.getByRole('button', { name: label, exact: true });
-    await button.waitFor();
-    assert.equal(
-      await button.getAttribute('aria-pressed'),
-      canary.channel === 'preview' ? 'true' : 'false',
-      `${label} default selection mismatch`,
-    );
     said = `${canary.channel} ${canary.commit.slice(0, 7)} (${canary.image})`;
   } else {
     assert.equal((await page.request.get(site + 'canary/release.json')).status(), 404, 'No canary: a real 404');
