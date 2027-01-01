@@ -120,7 +120,7 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
     },
     async choose(chosen: File): Promise<void> {
       if (state !== 'ask') return;
-      const refuse = (why: string): void => to('ask', `${why}. Choose ${NAME}.`);
+      const refuse = (why: string): void => to('ask', `${why}. Choose the ${NAME} file.`);
       const head = await chosen
         .slice(0, HEAD_BYTES)
         .arrayBuffer()
@@ -129,7 +129,7 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
       const entry = firmwareTfw(new Uint8Array(head));
       if (entry?.id !== ID) return refuse(`${chosen.name} is ${entry ? entry.name : 'no OP-XY firmware'}`);
       // a drop is not limited to .tfw files, as the file chooser is: a download under way (.crdownload) has the right head
-      if (!/\.tfw$/i.test(chosen.name)) return refuse(`${chosen.name} is no .tfw file`);
+      if (!/\.tfw$/i.test(chosen.name)) return refuse(`${chosen.name} isn’t a .tfw file`);
       file = chosen;
       to('ready');
     },

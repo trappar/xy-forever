@@ -1067,7 +1067,7 @@ test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial, which go
   await newerIs(page, 'file');
   await dropNewer(page, 'notes.txt', Buffer.from('not a firmware'));
   await expect(page.getByTestId('newer').getByRole('alert')).toHaveText(
-    'notes.txt is no OP-XY firmware. Choose OP-XY 1.2.6.',
+    'notes.txt is no OP-XY firmware. Choose the OP-XY 1.2.6 file.',
   );
   await dropNewer(page, 'opxy_firmware_1_2_6.tfw', tfw);
   await newerIs(page, 'ready');
