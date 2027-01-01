@@ -77,7 +77,7 @@ export function Step({
           state === 'bad' && 'border-destructive text-destructive',
         )}
       >
-        {state === 'done' ? <Check size={16} /> : state === 'bad' ? '!' : n}
+        {state === 'done' ? <Check size={16} className="translate-y-[0.33px]" /> : state === 'bad' ? '!' : n}
       </span>
       <div
         className={cn(
