@@ -110,8 +110,8 @@ void held_step(Result& r) {
     }
 }
 
-// What goes on by itself in the tutorial: PLAY's hold, the logo's time, the help. What covers it takes the keys, so PLAY's hold
-// ends.
+// What goes on by itself in the tutorial: PLAY's hold, the logo's time, the help. Also from inside a long wait (job_frame): a
+// firmware's import runs under it, and A's answer can take seconds. What covers it takes the keys, so PLAY's hold ends.
 void lesson_time() {
     if (!lesson_shown()) return;
     if (xy_forever::usb_menu::trust_prompt() || uninstall_runs() || plan_covers() || xy_forever::mods_io::page_waits())
@@ -545,6 +545,7 @@ void job_frame(bool waits) {
         read_keys();
         turn_knobs(ms_since(result.start_cycles));
         if (xyf::key_repeat::due(held, ms_since(result.start_cycles)) && !lesson_shown()) dispatch(held.key, 1);
+        lesson_time();
     }
     const bool marks = menu_screen && marks_changed();
     const bool moving = moving_frame_due(waits);

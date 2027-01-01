@@ -370,6 +370,24 @@ class ImportNow(held.Held):
         self.imported()
         self.assertEqual(self.shown()[-1], 'menu')
 
+    def test_play_held_in_the_tutorial_ends_on_time_over_it(self):
+        """The import waits seconds for one answer of A: the hold, the logo and the help go on inside that wait."""
+        self.queued.write_bytes(held.archive(self.wanted))
+        self.menu_again(startup_ready=True)
+        self.open_settings()
+        self.sim.set('a_slow_ms', 3000)
+        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+        self.sim.set('hold_clock', 1)
+        self.sim.control('realkey %d 1' % adopt.PLAY)
+        for ms, at in ((850, '3 step 1'), (100, '4 step 1'), (800, '4 step 1'), (150, '2 step 2')):
+            self.sim.advance(ms)
+            self.assertEqual(self.at(), at)
+        self.sim.control('realkey %d 0' % adopt.PLAY)
+        self.sim.set('hold_clock', 0)
+        self.assertEqual(self.report()['state'], 1)
+        self.sim.set('a_slow_ms', 0)
+        self.until(lambda: self.report().get('state') == 0, 'ended')
+
     def test_stop_leaves_it_for_the_next_start(self):
         self.begin()
         # Meanwhile an OS start, another import and an upload are refused; none of them stops it.
