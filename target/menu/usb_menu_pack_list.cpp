@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): the Sound packs page: its rows and scan.
 #include "menu/usb_menu_pack_list.hpp"
+#include "platform/decimal.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
@@ -316,7 +317,7 @@ void content_peeked() {
 void short_text(U32 short_kib) {
     ContentPage& c = content;
     char size[16];
-    xpk::size_text_up(size, short_kib);
+    xyf::size_text_up(size, short_kib);
     const char* const parts[3] = {"Not enough space: free ", size, " more."};
     U32 at = 0;
     for (U32 k = 0; k != 3; ++k)
@@ -406,8 +407,8 @@ bool content_rows(xmenu::State& s) {
     c.short_kib = 0;
     if (c.free_known) {
         const uint32_t short_kib = xpk::disk_short(c.free_kib, t.costs, n);
-        if (short_kib) xpk::size_text_up(disk, short_kib);
-        else xpk::size_text(disk, xpk::disk_after(c.free_kib, t.costs, n));
+        if (short_kib) xyf::size_text_up(disk, short_kib);
+        else xyf::size_text(disk, xpk::disk_after(c.free_kib, t.costs, n));
         c.short_kib = short_kib;
         if (short_kib) short_text(short_kib);
         U32 at = xt::length(disk);

@@ -31,7 +31,7 @@ def kib(n):
 
 
 def size(k):
-    """As the menu shows a size (pack_plan.hpp size_text): KiB below 1 MiB, MiB (to one decimal below 100), GiB from 1024."""
+    """As the menu shows a size (decimal.cpp size_text): KiB below 1 MiB, MiB (to one decimal below 100), GiB from 1024."""
     if k >= 1 << 20:
         return f'{(k >> 10) * 10 // 1024 / 10} GiB'
     return f'{k >> 10:,} MiB' if k >= 100 << 10 else f'{(k * 10 >> 10) / 10} MiB' if k >= 1024 else f'{k:,} KiB'

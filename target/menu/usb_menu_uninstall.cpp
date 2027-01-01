@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): The uninstall.
 #include "menu/usb_menu_uninstall.hpp"
+#include "platform/decimal.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_pack_list.hpp"
@@ -69,7 +70,7 @@ static const char* named(UninstallJob& u, const char* head, const char* tail = "
 // A complete restore lacks restore_short bytes: "Free 62.4 MiB for stock files".
 static const char* space_detail(UninstallJob& u) {
     char size[16];
-    xyf::packs::size_text_up(size, xyf::packs::kib(restore_short));
+    xyf::size_text_up(size, xyf::packs::kib(restore_short));
     char* const out = u.said[u.said_at ^= 1u];
     join(out, "Free ", size, " for stock files");
     return out;
@@ -102,7 +103,7 @@ static void uninstall_says(UninstallJob& u, U32 code) {
         u.said_next = "Turn the OP-XY off and on, then uninstall.";
     } else if (code == P::s_too_large) {
         char size[16];
-        xyf::packs::size_text_up(size, xyf::packs::kib(restore_short));
+        xyf::size_text_up(size, xyf::packs::kib(restore_short));
         join(u.end, "Not enough space: free ", size, ".");
         u.said_end = u.end;
     } else if (content_unfinished()) {

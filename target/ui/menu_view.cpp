@@ -287,7 +287,7 @@ void draw_firmware(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrom
         const bool install = (b.flags & catalog::flag_pending) != 0;
         char name[64], size[16];
         size[0] = 0;
-        if (b.image_kib) packs::size_text(size, b.image_kib);
+        if (b.image_kib) xyf::size_text(size, b.image_kib);
         Row r(firmware_name(name, sizeof(name), b),
               base_marked(s, rows[i])                                             ? gone :
               !(b.flags & (catalog::flag_usable | catalog::flag_content_missing)) ? bad :
@@ -336,7 +336,7 @@ void draw_content(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome
         if (i < from || i >= from + k) continue;
         char size[16];
         size[0] = 0;
-        if (s.pack_kib && s.pack_kib[i]) packs::size_text(size, s.pack_kib[i]);
+        if (s.pack_kib && s.pack_kib[i]) xyf::size_text(size, s.pack_kib[i]);
         const Row r(s.pack_names[i],
                     f & pf_marked      ? gone :
                     f & pf_unavailable ? (f & pf_on ? bad_on : bad) :
@@ -394,7 +394,7 @@ void draw_mods(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* c
     rail(fb, 307, 31, h, t->shown, from, k);
     // the third column
     char size[16];
-    packs::size_text(size, packs::kib(mod->size));
+    xyf::size_text(size, packs::kib(mod->size));
     Text facts, whole;
     facts.add(mod->kind);
     if (open_xy::has_version(*mod)) {
