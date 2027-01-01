@@ -359,7 +359,7 @@ void label(uint16_t* fb, uint32_t i, const char* text, Color c, uint32_t count, 
     x = font::draw(fb, x, 210, text, font::body, c, bg);
     if (!count) return;
     round(fb, x + 7, 196, pill, 15, c);
-    font::middle(fb, x + 7 + (pill >> 1) + (pill & 1), 207, n, font::tiny, bg, c);
+    font::draw(fb, x + 7 + 5, 207, n, font::tiny, bg, c); // nine pixels of padding: five left, four right
 }
 
 void play_sign(uint16_t* fb, int x, int y, Color c) {
@@ -433,8 +433,8 @@ void band(uint16_t* fb, const Band& b) {
     const int x = 38;
     char count[10];
     decimal_steps(count, b.step, b.steps);
-    font::right(fb, 470, line - 1, count, font::small, tone::soft, bg);
-    const int room = 462 - font::width(count, font::small) - x;
+    const int left = font::right(fb, 470, line - 1, count, font::small, tone::soft, bg);
+    const int room = left - 8 - x;
     const bool small = font::width(b.says, font::body) > room;
     font::draw(fb, x, line - (small ? 1 : 0), b.says, small ? font::small : font::body, tone::ink, bg, room);
     if (b.about) font::draw(fb, x, 163, b.about, font::small, tone::soft, bg, 470 - x);

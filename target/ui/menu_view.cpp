@@ -193,10 +193,12 @@ void draw_row(uint16_t* fb, const Row& r, int x, int y, int w, bool selected, bo
                                          {ui::shape_bad_on, ui::shape_bad_on}};
     ui::shape(fb, ui::Shape(shapes[r.mark][ring ? 1 : 0]), x + 7, y + 4,
               c == tone::fg && (r.mark == off || r.pale) ? tone::grey : c);
-    const int side = r.side && *r.side ? font::width(r.side, small) + 12 : 0, room = w - 40 - side;
+    const bool side = r.side && *r.side;
+    const int side_width = side ? font::width(r.side, small) : 0, room = w - 40 - (side ? side_width + 12 : 0);
     if (r.mark == gone) struck(fb, x + 31, y + 17, r.name, room, bg);
     else font::draw(fb, x + 31, y + 17, r.name, body, c, bg, room);
-    if (side) font::right(fb, x + w - 9, y + 16, r.side, small, r.side_changes ? tone::amber : tone::grey, bg);
+    if (side)
+        font::draw(fb, x + w - 9 - side_width, y + 16, r.side, small, r.side_changes ? tone::amber : tone::grey, bg);
 }
 
 // ---- the pages -------------------------------------------------------------------------------------------------------
