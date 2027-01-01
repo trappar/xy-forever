@@ -138,6 +138,8 @@ export interface View {
   readonly setUp: boolean;
   /** OP-XY 1.2.6 as far as the owner still has to do with it, else null. */
   readonly newer: NewerOs | null;
+  /** It is being added, or the page does not know yet: the OP-XY stays on. */
+  readonly adds: boolean;
   /** The release has a tutorial: the list has step 6. */
   readonly teaches: boolean;
   /** Step 6's tutorial; over (done or skipped) while OP-XY 1.2.6 is still to add. */
@@ -257,6 +259,7 @@ export function installFlow(deps: InstallDeps) {
       setup,
       setUp,
       newer: newer.view(),
+      adds: newer.adds(),
       teaches: teaches(release) || lesson === 'now',
       tutorial: course.view.getState(),
       current: current(),
@@ -492,7 +495,9 @@ export function installFlow(deps: InstallDeps) {
           throw e;
         }
         if (!shown) return;
-        if (state.kind === 'installed') {
+        // at step 6 the setup is over: after a reload, a job that runs unpacks OP-XY 1.2.6
+        const unpacks = lesson === 'now' && (state.kind === 'onboarding' || state.kind === 'busy');
+        if (state.kind === 'installed' || unpacks) {
           const here = copied || found || setup !== null || lesson === 'now';
           if (here && lesson !== 'over') {
             await finish(lease.client);

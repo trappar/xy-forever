@@ -93,6 +93,8 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
     /** Neither added, there already nor skipped, as far as known. */
     open: (): boolean => state !== 'over',
     is: (which: NewerOs['state'] | 'over'): boolean => state === which,
+    /** Being added, or maybe so: after a reload, until the OP-XY has said what it has (busy while it unpacks). */
+    adds: (): boolean => state === 'adding' || state === 'ready' || state === 'unknown',
     /** Whether the OP-XY takes it, and has it already. setsUp: its setup runs, so one look that waits for nothing. True
      * once that is certain: false during the setup, and while a job keeps the library from being read (ask again). */
     async check(client: Client, setsUp: boolean): Promise<boolean> {

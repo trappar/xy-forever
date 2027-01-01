@@ -902,4 +902,21 @@ describe('OP-XY 1.2.6 beside the install', () => {
     await vi.waitFor(() => expect(handed).toEqual([true]));
     expect(os.add).not.toHaveBeenCalled();
   });
+
+  it('a reload in step 8 while the OP-XY unpacks it: step 8 waits until the library can be read', async () => {
+    kept.set('xyf.install', JSON.stringify({ copied: true, written: true, lesson: 'now', at: 8, release: TEACHES }));
+    os.fails = new XyfError('busy', 'busy');
+    const { v, device, answer, handed } = setup({ release: TEACHES });
+    expect(v()).toMatchObject({ current: 6, adds: true, newer: null });
+    const plan = [1, 2, 'Saving factory content'];
+    Object.assign(device, { proto: '1.62', entry: true, tutorial: OPEN, step: 8, plan });
+    answer();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(v()).toMatchObject({ tutorial: { step: 8, linked: true }, adds: true });
+    os.fails = null;
+    os.bases = [{ id: 'opxy-126' }];
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(v()).toMatchObject({ tutorial: { step: 8, linked: true }, adds: false });
+    expect(handed).toEqual([]);
+  });
 });

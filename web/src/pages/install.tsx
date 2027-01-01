@@ -336,13 +336,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               'Learn XY Forever',
               () => (
                 <>
-                  <Lesson
-                    v={v.tutorial}
-                    lesson={f.lesson}
-                    install
-                    waits={v.newer?.state === 'adding' || v.newer?.state === 'ready'}
-                    inUse={inUse}
-                  />
+                  <Lesson v={v.tutorial} lesson={f.lesson} install waits={v.adds} inUse={inUse} />
                   {newer}
                 </>
               ),

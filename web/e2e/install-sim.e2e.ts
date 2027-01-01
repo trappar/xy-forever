@@ -983,6 +983,7 @@ test('the tutorial: a wrong control named, all eight steps, the last over a rest
   await expect(trouble).toHaveCount(0);
   await turn(sim, 1);
   await press(page, 'Next');
+  await lessonIs(page, 2);
   await control(sim.control, 'knob 1 -4');
   await control(sim.control, 'advance 300');
   await key(sim, KNOB_1);
@@ -1267,6 +1268,48 @@ test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial; the bar 
   await expect(firmware).toHaveAccessibleName('Firmware 2 firmwares');
   await firmware.click();
   await untilPage(page, 'its row', () => page.locator('[data-firmware=opxy-126]').isVisible());
+  await page.close();
+});
+
+/** The page's question how far the tutorial is, made to begin step 8: the steps before it take no time then. Whether it
+ * was that question. */
+function toStep8(frame: Buffer): boolean {
+  if (frame[2] !== wire.TYPE['menu.tutorial']) return false;
+  const begin = new Uint8Array(new Uint32Array([2, 2, 8]).buffer); // version, action, step
+  frame.set(wire.encodeFrame(frame[2], frame[3]!, begin));
+  return true;
+}
+
+test('a reload in step 8 while the OP-XY unpacks OP-XY 1.2.6: the step waits until that is over', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const { sim, tfw } = await withNewerTfw();
+  await control(sim.control, 'set a_slow_ms 10');
+  await until('the menu', () => listening(sim));
+  let ends = false,
+    asked = 0;
+  running!.relay.tap = () => ({ up: (frame) => void (ends && toStep8(frame) && ++asked) });
+  const page = await open(running!.relay.url, true, { arrive: '/install/' });
+  await newerIs(page, 'ask');
+  await control(sim.control, 'set a_slow_ms 0');
+  await setupDone(sim);
+  await control(sim.control, 'set a_slow_ms 800');
+  await dropNewer(page, 'opxy_firmware_1_2_6.tfw', tfw);
+  await untilPage(page, 'the import', () => unpacks(page));
+  ends = true;
+  await untilPage(page, 'step 8', async () => (await page.getByTestId('lesson').getAttribute('data-lesson')) === '8');
+  const waits = page.getByText('Do not switch off your OP-XY before that.');
+  await expect(waits).toBeVisible();
+  await page.reload();
+  await page.waitForSelector('html[data-fakes=ready]');
+  asked = 0;
+  await untilPage(page, 'the tutorial followed again', () => asked > 2); // it looked what the OP-XY has before each
+  await lessonIs(page, 8);
+  await expect(waits).toBeVisible();
+  expect(existsSync(join(sim.root, NEWER_ENTRY))).toBe(false);
+  await control(sim.control, 'set a_slow_ms 0');
+  await untilPage(page, 'OP-XY 1.2.6 added', async () => (await waits.count()) === 0);
+  expect(existsSync(join(sim.root, NEWER_ENTRY))).toBe(true);
+  await expect(page.getByTestId('lesson')).toContainText('Switch off your OP-XY.');
   await page.close();
 });
 
