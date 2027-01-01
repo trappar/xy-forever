@@ -1,7 +1,7 @@
 // The live checklist's pieces: a step with its state, its rows (a key cap, or the tick of one that is done), a progress
 // bar, and the step's help behind one closed line. The Install page uses them.
 import type { ComponentType, ReactNode } from 'react';
-import { ChevronRight } from '@/components/icons.tsx';
+import { Check, ChevronRight } from '@/components/icons.tsx';
 import { kept } from '@/components/op-xy.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
@@ -38,7 +38,7 @@ export const Do = ({
       {k ? (
         <Key>{k}</Key>
       ) : done ? (
-        <span className="ml-2.5">{'\u2713'}</span>
+        <Check role="img" aria-label="check mark" size={18} className="ml-1.5 inline align-[-3px]" />
       ) : (
         Icon && <Icon aria-hidden size={18} className="ml-1.5 inline align-[-3px]" />
       )}
@@ -77,7 +77,7 @@ export function Step({
           state === 'bad' && 'border-destructive text-destructive',
         )}
       >
-        {state === 'done' ? '\u2713' : state === 'bad' ? '!' : n}
+        {state === 'done' ? <Check size={16} /> : state === 'bad' ? '!' : n}
       </span>
       <div
         className={cn(
