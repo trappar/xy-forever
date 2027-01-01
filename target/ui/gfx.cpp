@@ -1,4 +1,5 @@
 #include "ui/gfx.hpp"
+#include "../../native/text.hpp"
 // XY Forever drawing layer (see gfx.hpp). The font is a classic 5x7
 // column-major bitmap (bit 0 = top row, bit 7 = descender row).
 namespace xyf { namespace gfx {
@@ -79,8 +80,7 @@ void fill(uint16_t* fb, int x, int y, int w, int h, Color color) {
 
 int text_width(const char* s, int scale) {
     if (!s) return 0;
-    int n = 0;
-    while (s[n]) ++n;
+    const int n = int(xyf_core::text::length(s));
     return n ? (n * 6 - 1) * scale : 0;
 }
 

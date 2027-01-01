@@ -24,11 +24,6 @@ struct Record {
     char base[32];
 };
 using xyf_core::text::same;
-static inline bool same_n(const char* a, const char* b, uint32_t n) {
-    uint32_t i = 0;
-    while (i != n && a[i] == b[i]) ++i;
-    return i == n;
-}
 static inline void clear(Record& r, uint32_t state) {
     r.state = state;
     r.base[0] = 0;

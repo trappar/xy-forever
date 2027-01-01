@@ -1,4 +1,5 @@
 #include "ui/menu.hpp"
+#include "../../native/text.hpp"
 #include "records/settings.hpp"
 #include "records/store.hpp"
 namespace xyf { namespace menu {
@@ -23,10 +24,6 @@ const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
 }
 
 namespace {
-bool same_text(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 // The firmware selected now, by its id (base_id).
 void hold_base(State& s) {
     uint32_t rows[max_bases];
@@ -52,7 +49,7 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
     for (uint32_t i = 0; i != n; ++i)
-        if (same_text(s.catalog->items[rows[i]].id, s.base_id)) s.base_selected = i;
+        if (xyf_core::text::same(s.catalog->items[rows[i]].id, s.base_id)) s.base_selected = i;
     if (s.base_selected >= n) s.base_selected = n ? n - 1 : 0;
     hold_base(s);
 }

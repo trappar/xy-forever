@@ -282,9 +282,7 @@ static inline void label(const Step& s, const Actual& a, char* out, const char* 
     const char* some = firmware ? "a firmware" : "a sound pack";
     if (s.op == op_collect) name = "";
     else if (!name || !*name) name = some;
-    uint32_t k = 0;
-    while (name[k]) ++k;
-    if (n + k > heading_chars) name = some;
+    if (n + xyf_core::text::length(name) > heading_chars) name = some;
     while (*name && n + 1 < label_bytes) out[n++] = *name++;
     out[n] = 0;
 }
@@ -415,8 +413,7 @@ static inline const uint8_t* tfw_identity(const uint8_t* head, uint32_t n) {
 // as the character escaped), cut to room - 1 bytes. False: no such key with a string value (out "").
 static inline bool manifest_text(const char* json, uint32_t n, const char* key, char* out, uint32_t room) {
     out[0] = 0;
-    uint32_t k = 0;
-    while (key[k]) ++k;
+    const uint32_t k = xyf_core::text::length(key);
     for (uint32_t at = 0; at + k + 2 < n; ++at) {
         if (json[at] != '"') continue;
         uint32_t i = 0;

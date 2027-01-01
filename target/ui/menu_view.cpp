@@ -1,4 +1,5 @@
 #include "ui/menu_view.hpp"
+#include "../../native/text.hpp"
 #include "platform/decimal.hpp"
 #include "content/pack_plan.hpp"
 #include "platform/hw.hpp"
@@ -497,10 +498,6 @@ void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (chrome && chrome->image) font::middle(fb, 240, 157, chrome->image, small, tone::grey);
     labels(fb, s, 0, 0, 0, 0);
 }
-bool same_id(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 // the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
 // entries say, OS 1.2.1 when the library has it (or no previous entry either: upgrade/'s copy may still be there), else
 // the previous entry ("Open-XY 0.0.8").
@@ -512,8 +509,8 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
         const catalog::Item& item = s.catalog->items[i];
         stock = stock || (item.kind == store::kind_official && store::is_121(item.version));
-        if (same_id(item.id, "previous")) previous = &item;
-        if (same_id(item.id, "upgrade")) upgrade = &item;
+        if (xyf_core::text::same(item.id, "previous")) previous = &item;
+        if (xyf_core::text::same(item.id, "upgrade")) upgrade = &item;
     }
     if (s.uninstall_os == 5) return upgrade ? firmware_name(out, bytes, *upgrade) : "OS in the upgrade folder";
     if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "OS before XY Forever";

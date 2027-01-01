@@ -267,9 +267,7 @@ uint32_t setup_store(bool done) {
     namespace cv = xyf::converge;
     const char* text = done ? cv::setup_done_text : cv::setup_running_text;
     if (!done) trust_first = 1;
-    U32 n = 0;
-    while (text[n]) ++n;
-    return config_begin(text, n, "", cv::setup_path);
+    return config_begin(text, xt::length(text), "", cv::setup_path);
 }
 void setup_end() { setup_stage = 1; }
 bool setup_ending() { return setup_stage != 0; }

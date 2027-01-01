@@ -18,3 +18,14 @@ TEST_CASE("text copy keeps the terminator within the array or the given room") {
     copy(s, "x", 1);
     CHECK(s[0] == 0);
 }
+
+TEST_CASE("a directory name must match the complete string using only its recorded bytes") {
+    using xyf_core::text::same;
+    const char name[] = {'a', 'b', 'c'};
+    CHECK(same(name, 3, "abc"));
+    CHECK_FALSE(same(name, 3, "ABC"));
+    CHECK_FALSE(same(name, 3, "ab"));
+    CHECK_FALSE(same(name, 3, "abcd"));
+    CHECK(same(name, 2, "ab"));
+    CHECK(same(name, 0, ""));
+}

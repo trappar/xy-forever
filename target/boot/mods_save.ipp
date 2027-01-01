@@ -1331,9 +1331,7 @@ uint32_t converge_follow() {
             return 1;
         }
         const char* text = mark ? xc::plan_running_text : xc::plan_failed_text;
-        uint32_t n = 0;
-        while (text[n]) ++n;
-        const uint32_t code = usb_menu::mark_store(text, n);
+        const uint32_t code = usb_menu::mark_store(text, xyf_core::text::length(text));
         if (code == xyf::usbp::s_busy) return moved(false);
         if (code !=
             s_ok) { // unrecorded: the plan runs as before plans were resumable (a failure keeps the record: it is resumed)
