@@ -17,8 +17,8 @@
 //      job.status. Meanwhile the owner can choose OP-XY 1.2.6 (newer-os.ts); a setup that ends first waits here for the
 //      file, or for its skip.
 //   6. Learn XY Forever: the OP-XY offers its tutorial, once (docs/storage/onboarding.md), and OP-XY 1.2.6 is added behind
-//      it. The page asks how far the tutorial is (menu.tutorial) until both are over: that also keeps its last page there
-//      while the page sends the file. A release without the tutorial has no step 6: the file is added at the end of step 5.
+//      it. The page asks how far the tutorial is (menu.tutorial) until both are over: without that, the OP-XY shows
+//      the address of the tutorial's page. A release without the tutorial has no step 6: the file is added at the end of step 5.
 //      Then the page hands the connection to the app (the "installed" dialog, then Manage's Device page) while the OP-XY
 //      stays in its menu.
 // XY Forever answering ends 3 and 4 at once, whichever the owner was at.
@@ -28,8 +28,8 @@
 // (the chooser, from a click) shows only when this computer has no grant. What the page knows is kept in sessionStorage
 // for a reload; the release chosen (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes
 // the image mid-install.
-import { endTutorial, isXyfError, tutorialState, tutorialSupported } from 'xy-forever';
-import type { Client, FileSender, TutorialState } from 'xy-forever';
+import { endTutorial, followTutorial, isXyfError, tutorialSupported } from 'xy-forever';
+import type { Client, FileSender } from 'xy-forever';
 import { create } from 'zustand';
 import type { Computer, Verdict } from '@/install/checks.ts';
 import { installState, otherImage } from '@/install/finish.ts';
@@ -380,9 +380,10 @@ export function installFlow(deps: InstallDeps) {
         tutorial = 'over';
         await endTutorial(client, { timeoutMs: GONE_MS });
       }
-      const state: TutorialState = await tutorialState(client, { timeoutMs: GONE_MS });
+      const { state, step } = await followTutorial(client, { timeoutMs: GONE_MS });
       silentSince = null;
-      tutorial = !skipping && (state === 'offered' || state === 'running') ? state : 'over';
+      const open = state === 'open' || state === 'stopping';
+      tutorial = skipping || !open ? 'over' : step === 0 ? 'offered' : 'running';
     } catch {
       silentSince ??= Date.now();
       if (Date.now() - silentSince >= GONE_MS) tutorial = 'over';

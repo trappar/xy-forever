@@ -33,7 +33,7 @@ export const channelOf = (release: ReleasePin): Channel =>
 export const speaks = (protocol: string | undefined, minor: number): boolean =>
   !!protocol?.startsWith('1.') && Number(protocol.slice(2)) >= minor;
 /** Its XY Forever offers the tutorial once its first setup ended (menu.tutorial). */
-export const teaches = (release: ReleasePin | null): boolean => speaks(release?.protocol, 60);
+export const teaches = (release: ReleasePin | null): boolean => speaks(release?.protocol, 62);
 /** Where this origin serves a channel's os.ldr. */
 export const releaseUrl = (release: ReleasePin): string =>
   `${import.meta.env.BASE_URL}${channelOf(release) === 'stable' ? 'release' : 'canary'}/os.ldr`;

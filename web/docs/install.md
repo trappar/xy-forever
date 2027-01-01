@@ -6,7 +6,7 @@ The web app's **Install** page (`src/pages/install.tsx`, `src/install/`), in ful
 It installs XY Forever on a stock OP-XY, with nothing else to install, as one live checklist (`src/install/checklist.ts`): six
 steps, each ticked when the page sees it happen or the owner says so. Only the current one shows more than its title, with
 one closed "Need help?" (`src/components/checklist.tsx`). Whether there is a step 6 comes from the protocol of the release
-it installs (`teaches`: 1.60). Its MTP help comes from
+it installs (`teaches`: 1.62). Its MTP help comes from
 Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) code is Open-XY's `ferret.mjs` and
 `mtp.mjs` (`src/vendor/open-xy/`, MIT, notices kept; the Ferret copy has no disable command).
 
@@ -41,8 +41,8 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    Forever that never starts the setup is named. Meanwhile a card asks for OP-XY 1.2.6 (below); a setup that ends first
    waits here for the file or for **Skip 1.2.6**.
 6. **Learn XY Forever.** The OP-XY offers its [tutorial](../../docs/storage/onboarding.md) as the setup ends. The page
-   asks how far it is once a second (`menu.tutorial`) and waits, however long, until it reached its last page or was
-   skipped or stopped on the OP-XY. **Skip the tutorial** ends it there too. An OP-XY that is unplugged, or gives no answer for 5 s,
+   asks how far it is once a second (`menu.tutorial`) and waits, however long, until it ended
+   on the OP-XY. **Skip the tutorial** ends it there too. An OP-XY that is unplugged, or gives no answer for 5 s,
    ends the step as well. Only right after an install by this page: an XY Forever found there already goes on at
    once, also while somebody runs the tutorial from Settings. OP-XY 1.2.6 is added meanwhile, and the step lasts until both are over.
 

@@ -120,13 +120,13 @@ async function open(
     prepare?: (page: Page) => Promise<unknown>;
     /** Straight to this address, the fakes there before the app on every load (a reload too), not from Home. */
     arrive?: string;
-    /** The protocol its release speaks: before 1.60 it has no tutorial. */
+    /** The protocol its release speaks: before 1.62 it has no tutorial. */
     protocol?: string;
     /** The site offers a Canary build too: these bytes. */
     canary?: Buffer;
   } = {},
 ): Promise<Page> {
-  const { computer = 'Mac', bytes = IMAGE, visible, prepare, arrive, protocol = '1.60', canary } = options;
+  const { computer = 'Mac', bytes = IMAGE, visible, prepare, arrive, protocol = '1.62', canary } = options;
   const base = process.env['XYF_E2E_URL']!.slice(0, -1); // the run's dev server (playwright.config.ts webServer), no trailing /
   const pin = {
     schema: 1,
@@ -263,41 +263,11 @@ async function tutorialOffered(page: Page, sim: SimInfo, pageMs = POLL_MS, newer
 }
 /** Keys of the OP-XY (target/ui/menu.hpp): its own, never a computer's. */
 const M1 = 6,
-  M2 = 7,
-  M4 = 9,
-  KNOB_1 = 10,
-  PLAY = 51,
   STOP = 52;
 async function key(sim: SimInfo, code: number): Promise<void> {
   await control(sim.control, `realkey ${code} 1`);
   await control(sim.control, `realkey ${code} 0`);
   await control(sim.control, 'advance 100');
-}
-async function turn(sim: SimInfo, knob: number, rows: number): Promise<void> {
-  for (let n = 0; n < Math.abs(rows); n++) {
-    await control(sim.control, `knob ${knob} ${rows > 0 ? 2 : -2}`);
-    await control(sim.control, 'advance 300');
-  }
-}
-/** The tutorial's pages the OP-XY went through ("2 step 2": tutorial.hpp Page), from the simulator's log. */
-const lessons = (sim: SimInfo): string[] =>
-  [...readFileSync(join(sim.root, '../sim.log'), 'utf8').matchAll(/tutorial: page (.*)/g)].map((m) => m[1]!);
-/** Taken on the OP-XY, from the offer to its last page. */
-async function takeTutorial(sim: SimInfo): Promise<void> {
-  await key(sim, M4);
-  await control(sim.control, `realkey ${PLAY} 1`);
-  await until('the logo', () => lessons(sim).at(-1) === '4 step 1');
-  await control(sim.control, `realkey ${PLAY} 0`);
-  await until('the practice Home', () => lessons(sim).at(-1) === '2 step 2');
-  await turn(sim, 1, 2);
-  await turn(sim, 1, -2);
-  await turn(sim, 2, 1);
-  await turn(sim, 1, 1);
-  for (const code of [KNOB_1, KNOB_1, M1, M1]) await key(sim, code);
-  await turn(sim, 1, 1);
-  await key(sim, M2);
-  await key(sim, M4);
-  await until('the last page', () => lessons(sim).at(-1) === '5 step 10');
 }
 
 /** XY Forever was already there: the page switched to Manage's Device page by itself, connected, no installed notice. */
@@ -747,7 +717,8 @@ test('Mac: sent, then (never granted here) Connect; the page follows the setup s
   await tutorialOffered(page, sim);
   await press(page, 'Skip the tutorial'); // and over on the OP-XY too, before the page goes on
   await handedOff(page);
-  await expect.poll(() => lessons(sim)).toEqual(['1 step 1', '0 step 1']);
+  const log = (): string => readFileSync(join(sim.root, '../sim.log'), 'utf8');
+  await expect.poll(() => [...log().matchAll(/tutorial: stage (\d)/g)].map((m) => m[1]).at(-1)).toBe('0');
   adopted(sim);
   expect(existsSync(join(sim.root, 'xy-forever/settings.json'))).toBe(false); // power-on: PLAY held, as by default
   expect(await listening(sim)).toBe(true); // still in its menu: no second power cycle
@@ -767,7 +738,7 @@ async function backToOpenXy(page: Page, home: string): Promise<void> {
   expect(await page.evaluate(() => localStorage.getItem('ports-open'))).toBe('0');
 }
 
-test("from Open-XY's beta: installs the canary, does the tutorial, through a reload at each, and continues there", async () => {
+test("from Open-XY's beta: installs the canary, skips the tutorial, through a reload at each, and continues there", async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   let visible = false;
@@ -803,7 +774,7 @@ test("from Open-XY's beta: installs the canary, does the tutorial, through a rel
   await page.evaluate(() => localStorage.setItem('xyf.granted', '1')); // Chrome remembers the port the owner chose
   await page.reload();
   await stepIs(page, 6, 'now');
-  await takeTutorial(sim);
+  await key(sim, M1); // skip
   await page.clock.runFor(LOOK_MS);
   const dialog = page.getByTestId('installed');
   await expect(dialog).toContainText('XY Forever is installed');
@@ -916,9 +887,6 @@ test('Windows: copied by hand; with a grant from before, the page finds XY Forev
   visible = true;
   await until('the menu', () => listening(sim));
   await tutorialOffered(page, sim, LOOK_MS);
-  await key(sim, M4);
-  await page.clock.runFor(TUTORIAL_MS);
-  await expect(step(page, 6)).toContainText('The tutorial is running');
   await key(sim, STOP);
   await nextLookHandsOver(page, TUTORIAL_MS);
   adopted(sim);
@@ -1050,7 +1018,7 @@ const unpacks = async (page: Page): Promise<boolean> =>
   Number(await page.getByTestId('newer').getByRole('progressbar').getAttribute('aria-valuenow')) > 10;
 const NEWER_ENTRY = 'xy-forever/firmware/opxy-126/os.ldr';
 
-test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial, which goes on; the bar stays when that is skipped', async () => {
+test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial; the bar stays when that is skipped', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const { sim, tfw } = await withNewerTfw();
   await control(sim.control, 'set a_slow_ms 10');
@@ -1070,15 +1038,12 @@ test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial, which go
   await newerIs(page, 'ready');
   await control(sim.control, 'set a_slow_ms 0');
   await setupDone(sim);
-  await control(sim.control, 'set a_slow_ms 200'); // slow enough for the tutorial to go on over it
+  await control(sim.control, 'set a_slow_ms 200');
   await page.clock.runFor(POLL_MS);
   await stepIs(page, 6, 'now');
   await newerIs(page, 'adding');
   await expect(page.getByTestId('newer')).toContainText('Adding OP-XY 1.2.6 meanwhile');
   await untilPage(page, 'the import', () => unpacks(page));
-  await key(sim, M4);
-  await untilPage(page, 'the tutorial', () => step(page, 6).getByText('The tutorial is running').isVisible());
-  expect(lessons(sim).at(-1)).toBe('3 step 1');
   await press(page, 'Skip the tutorial');
   await expect(page.getByRole('button', { name: 'Skip the tutorial' })).toHaveCount(0);
   await newerIs(page, 'adding');

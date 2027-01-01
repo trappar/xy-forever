@@ -18,7 +18,7 @@ const CANARY = {
   ...PIN,
   image: CANARY_SHA.slice(0, 8),
   sha256: CANARY_SHA,
-  protocol: '1.60',
+  protocol: '1.62',
   channel: 'canary',
   commit: '0123456789abcdef0123456789abcdef01234567',
   date: '2026-11-23T10:00:00Z',

@@ -56,7 +56,7 @@ class Device {
   entry = false;
   image = PIN.image;
   connected = true;
-  /** menu.tutorial's state (null: an XY Forever without the command; 'silent': no answer) and the ends asked for. */
+  /** The tutorial: 0 none, 1 it waits, 2 a step runs, 3 ended there (null: an XY Forever without the command; 'silent': no answer) and the ends asked for. */
   tutorial: number | 'silent' | null = null;
   ends = 0;
   proto = '1.53'; // no import at the menu
@@ -71,11 +71,17 @@ class Device {
   async call(name?: string, request?: { action: number }): Promise<Record<string, unknown>> {
     if (name === 'menu.tutorial') {
       if (!this.connected || this.tutorial === 'silent') throw new XyfError('timeout', 'no reply', { command: name });
-      if (request!.action) {
+      if (request!.action === 1) {
         this.ends++;
         this.tutorial = 0;
       }
-      return { version: 1, state: this.tutorial };
+      const [state, step] = [
+        [0, 0],
+        [1, 0],
+        [1, 3],
+        [3, 0],
+      ][this.tutorial!]!;
+      return { version: 2, state, step, page: 0, line: 0, chosen: 0, seen: 0, control: 0, worked: 0, uses: 0 };
     }
     if (name === 'file.read') throw new XyfError('not_found', 'no such file', { command: name, status: 3 });
     if (!this.plan) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
@@ -472,7 +478,9 @@ function firstStart(): Transport {
       case protocol.TYPE.hello:
         return protocol.encodeHelloReply(ok({ info: hello }));
       case protocol.TYPE['menu.tutorial']:
-        return protocol.encodeMenuTutorialReply(ok({ version: 1, state: 1 }));
+        return protocol.encodeMenuTutorialReply(
+          ok({ version: 2, state: 1, step: 0, page: 0, line: 0, chosen: 0, seen: 0, control: 0, worked: 0, uses: 0 }),
+        );
       case protocol.TYPE['job.status']:
         return protocol.encodeJobStatusReply(
           ok({
@@ -547,8 +555,9 @@ describe('connected while the setup begins', () => {
 describe('the tutorial after the install', () => {
   /** Copied before (kept over a reload), the setup done, the page's first look answered. */
   async function atStep(tutorial: Device['tutorial'], keep: object = { copied: true }) {
-    kept.set('xyf.install', JSON.stringify(keep));
+    kept.set('xyf.install', JSON.stringify({ ...keep, newer: 'over' }));
     const page = setup();
+    page.device.proto = '1.62';
     page.device.entry = true;
     page.device.tutorial = tutorial;
     page.answer();
@@ -557,7 +566,7 @@ describe('the tutorial after the install', () => {
   }
   const poll = () => vi.advanceTimersByTimeAsync(TUTORIAL_MS);
 
-  it('waits while it is offered and runs, goes on at its last page, and never waits again', async () => {
+  it('waits while it is offered and runs, goes on at its end, and never waits again', async () => {
     const { v, device, handed, gone } = await atStep(1);
     expect(v()).toMatchObject({ current: 6, teaches: true, tutorial: 'offered' });
     device.tutorial = 2;
@@ -652,7 +661,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     return new File([head], name);
   };
   const NEWER = tfw([1, 2, 6]);
-  const TEACHES = { ...PIN, protocol: '1.60' };
+  const TEACHES = { ...PIN, protocol: '1.62' };
   /** A step of the client's work that ends when the test says so. */
   function held<T>() {
     let end!: (value: T) => void, fail!: (error: Error) => void;
@@ -666,7 +675,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
   async function settingUp(more: Partial<InstallDeps> = {}, prepare = (_: Device) => {}) {
     kept.set('xyf.install', JSON.stringify({ copied: true, written: true }));
     const page = setup({ release: TEACHES, ...more });
-    page.device.proto = '1.60';
+    page.device.proto = '1.62';
     page.device.tutorial = 0;
     page.device.plan = [2, 4, 'Adding firmware to the library'];
     prepare(page.device);
@@ -713,7 +722,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     expect(v()).toMatchObject({ current: 6, tutorial: 'over', newer: { state: 'adding' } });
     const asked = vi.spyOn(device, 'call');
     await second(); // still followed: the OP-XY keeps its last page
-    expect(asked).toHaveBeenCalledWith('menu.tutorial', { version: 1, action: 0 }, expect.anything());
+    expect(asked).toHaveBeenCalledWith('menu.tutorial', { version: 2, action: 0, step: 0 }, expect.anything());
     expect(handed).toEqual([]);
     unpacked.end(ready);
     await vi.advanceTimersByTimeAsync(0);
