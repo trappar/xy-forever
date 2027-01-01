@@ -9,7 +9,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 The regression that proves a build on the device; one at a time
 ([device lease](device-lease.md)). `--plan` prints every step and its wait and sends
 nothing; `--sim` runs it against the simulator. There is no guard step anywhere (there is no watchdog).
-The session stage always runs: hold on. Default stages: read, protocol, boot (dry run, restart, keys), writes, mtp;
+The session stage always runs: hold on. Default stages: read, protocol, boot (dry run, restart, keys), writes;
 `--install BUILD_DIR` adds the install. `--stages` picks stages.
 
 - **Protocol** (after read and install, before any restart): records the HELLO (protocol 1.48 or a later 1.x);
