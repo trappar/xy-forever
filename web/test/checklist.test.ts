@@ -3,12 +3,13 @@
 // the first start's setup in the menu step by step), OP-XY 1.2.6 added behind the tutorial (newer-os.ts, the client's
 // upload and import scripted), the refusals (Field Kit holding USB, a
 // skipped write, the dev menu step's 1.2.5 bootloader and blocked MIDI, an older image) and the hand-over. Fakes:
-// test/fake-devices.ts (te-boot MIDI, the dev menu's MTP) and a scripted XY Forever over job.status.
+// test/fake-devices.ts (te-boot MIDI, the dev menu's MTP) and a scripted XY Forever over job.status; where the client's
+// own waiting matters, one behind the real client (firstStart).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { XyfError, protocol } from 'xy-forever';
-import type { Client, addFirmwareTfw, importQueuedFirmware } from 'xy-forever';
+import { Client, XyfError, protocol } from 'xy-forever';
+import type { Transport, TransportSink, addFirmwareTfw, importQueuedFirmware } from 'xy-forever';
 import { STOCK_121, STOCK_PATH, computerOf, sha256Hex } from '@/install/checks.ts';
-import { ADOPT_DETAIL, ENTRY } from '@/install/finish.ts';
+import { ADOPT_DETAIL, ENTRY, SETUP_FILE, SETUP_SCHEMA } from '@/install/finish.ts';
 
 import { FAIL_MS, GONE_MS, POLL_MS, TUTORIAL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
 import type { InstallDeps, Lease } from '@/install/checklist.ts';
@@ -19,12 +20,16 @@ import { FakeMidi, FakeUsb } from './fake-devices.ts';
 /** What the client's own code (clients/ts, tested there) finds and does for OP-XY 1.2.6. */
 const os = vi.hoisted(() => ({
   bases: [] as { id: string; pending?: boolean }[],
+  fails: null as Error | null, // what reading the library throws instead
   add: vi.fn<typeof addFirmwareTfw>(),
   unpack: vi.fn<typeof importQueuedFirmware>(),
 }));
 vi.mock('xy-forever', async (original) => ({
   ...(await original<object>()),
-  libraryBases: async () => os.bases,
+  libraryBases: async () => {
+    if (os.fails) throw os.fails;
+    return os.bases;
+  },
   addFirmwareTfw: os.add,
   importQueuedFirmware: os.unpack,
 }));
@@ -141,6 +146,7 @@ function setup(more: Partial<InstallDeps> = {}) {
 beforeEach(() => {
   kept.clear();
   os.bases = [];
+  os.fails = null;
   os.add.mockReset();
   os.unpack.mockReset();
   vi.useFakeTimers();
@@ -442,6 +448,99 @@ describe('the live checklist', () => {
     events.dispatchEvent(new Event('connect'));
     await vi.advanceTimersByTimeAsync(0);
     expect(again.handed).toEqual([false]);
+  });
+});
+
+/** When each part of a first start begins, in ms after its port appears: the write of onboarding.json, a job with no plan
+ * yet; the setup's steps, one job after another; its end. */
+const STEPS_MS = 222,
+  END_MS = 93_487;
+/** A first start behind the real client: each file command answers `busy` while a job runs, as on the OP-XY. */
+function firstStart(): Transport {
+  const began = Date.now();
+  const hello = protocol.GOLDEN.find((g) => g.message === 'hello' && g.direction === 'reply')!.fields['info'] as string;
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const parser = new protocol.FrameParser();
+  let sink: TransportSink | null = null;
+  function answer({ type, payload }: protocol.Frame): Uint8Array {
+    const at = Date.now() - began;
+    const runs = at < END_MS;
+    const planned = runs && at >= STEPS_MS;
+    const ok = <T>(fields: T) => ({ ok: true, status: 0, fields }) as const;
+    const no = (status: number) => ({ ok: false, status, fields: null }) as const;
+    switch (type) {
+      case protocol.TYPE.hello:
+        return protocol.encodeHelloReply(ok({ info: hello }));
+      case protocol.TYPE['menu.tutorial']:
+        return protocol.encodeMenuTutorialReply(ok({ version: 1, state: 1 }));
+      case protocol.TYPE['job.status']:
+        return protocol.encodeJobStatusReply(
+          ok({
+            ...{ job: planned ? 2 : 1, phase: runs ? 1 : 8, done: at, total: END_MS, steps: at },
+            ...{ error: 0, code: 0, elapsed_ms: 0, longest_ms: 0, peak: 0, debris: 0, detail: new Uint8Array(32) },
+            ...{
+              plan_step: planned ? 1 : 0,
+              plan_steps: planned ? 6 : 0,
+              plan_label: bytes('Checking the OS'.padEnd(32, '\0')),
+            },
+          }),
+        );
+      case protocol.TYPE['file.read_stream']: {
+        if (runs) return protocol.encodeFileReadStreamReply(no(protocol.STATUS.busy));
+        const { path, offset } = protocol.decodeFileReadStreamRequest(payload);
+        if (path !== SETUP_FILE) return protocol.encodeFileReadStreamReply(no(protocol.STATUS.not_found));
+        // as it is masked: four masks of 0 first
+        const record = bytes(`\0\0\0\0{"schema":"${SETUP_SCHEMA}","schema_version":1,"state":"done"}\n`);
+        return protocol.encodeFileReadStreamReply(ok({ data: offset ? new Uint8Array() : record }));
+      }
+      case protocol.TYPE['file.read']:
+        return protocol.encodeFileReadReply(no(runs ? protocol.STATUS.busy : protocol.STATUS.not_found));
+      default:
+        throw new Error(`unexpected request ${type}`);
+    }
+  }
+  return {
+    start: (to) => void (sink = to),
+    write: async (data) => {
+      for (const f of parser.feed(data)) {
+        const reply = protocol.encodeFrame(f.type | protocol.REPLY, f.seq, answer(f));
+        setTimeout(() => sink?.data(reply), 0);
+      }
+    },
+    close: async () => sink?.closed(),
+  };
+}
+
+describe('connected while the setup begins', () => {
+  it('shows the setup and asks for OP-XY 1.2.6 at once, though a job with no plan runs', async () => {
+    kept.set('xyf.install', JSON.stringify({ copied: true, written: true }));
+    const device = firstStart();
+    const client = Client.connect(async () => device);
+    const { flow, v } = setup({
+      connect: async () => ({ client: await client, close: async () => {} }),
+      find: async () => null,
+    });
+    flow.connect();
+    await vi.advanceTimersByTimeAsync(100); // the write of onboarding.json still runs
+    expect(v()).toMatchObject({ current: 5, newer: { state: 'ask' } });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(v().setup?.label).toBe('Checking the OS');
+    await vi.advanceTimersByTimeAsync(END_MS);
+    expect(v()).toMatchObject({ setUp: true, setup: null });
+  });
+
+  it('XY Forever there already, a job of its own running: no install shows, then Manage', async () => {
+    const { flow, device, handed, v, answer } = setup();
+    const busy = new XyfError('busy', 'file.read: busy', { command: 'file.read', status: 15, fields: { busy: 'job' } });
+    const read = vi.spyOn(device, 'libraryEntry').mockRejectedValue(busy);
+    answer();
+    flow.connect();
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect([v().current, handed]).toEqual([1, []]);
+    read.mockRestore();
+    device.entry = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(handed).toEqual([false]);
   });
 });
 
@@ -755,6 +854,32 @@ describe('OP-XY 1.2.6 beside the install', () => {
     answer();
     flow.retryNewer();
     await vi.waitFor(() => expect(handed).toEqual([true]));
+  });
+
+  it('the link lost before the page knows whether it is there: asked for, and looked for once the OP-XY is back', async () => {
+    for (const there of [false, true]) {
+      os.fails = new XyfError('disconnected', 'gone');
+      const page = await settingUp({}, (device) => {
+        device.plan = null; // over when the page finds it
+        device.entry = true;
+        device.tutorial = 1;
+      });
+      page.device.connected = false;
+      page.answer(false);
+      await vi.advanceTimersByTimeAsync(GONE_MS + 6000);
+      expect(page.handed).toEqual([]);
+      expect(page.v()).toMatchObject({ current: 5, setUp: true, newer: { state: 'ask' } });
+      os.fails = null;
+      os.bases = there ? [{ id: 'opxy-126' }] : [];
+      page.device.connected = true;
+      page.answer();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(page.handed).toEqual([]);
+      if (there) expect(page.v()).toMatchObject({ current: 6, tutorial: 'offered', newer: null });
+      else expect(page.v()).toMatchObject({ current: 5, newer: { state: 'ask' } });
+      page.flow.setShown(false);
+      await second();
+    }
   });
 
   it('a reload during the import: the OP-XY has the file, so it is not asked for', async () => {

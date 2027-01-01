@@ -13,7 +13,7 @@ import { ExternalLink } from '@/components/external-link.tsx';
 import { IN_USE, NoBreak, OpXy, kept } from '@/components/op-xy.tsx';
 import { channelOf } from '@/install/release.ts';
 import { Bar, Do, Dos, Help, Next, Step, Steps } from '@/components/checklist.tsx';
-import { Cable, Download, Power } from '@/components/icons.tsx';
+import { Cable, Check, Download, Power } from '@/components/icons.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
 import { remembered, useConnection } from '@/link/connection.ts';
@@ -88,7 +88,7 @@ let flow: InstallFlow | null = null;
 const theFlow = (): InstallFlow => (flow ??= installFlow(appDeps()));
 // Uninstalled: the install starts over.
 useConnection.subscribe((now, before) => {
-  if (now.restoredOs !== null && before.restoredOs === null) flow?.reset();
+  if (now.uninstalls !== before.uninstalls) flow?.reset();
 });
 
 export default function InstallPage() {
@@ -622,7 +622,8 @@ function Newer({ v, f }: { v: View; f: InstallFlow }) {
       {newer.state === 'ready' && (
         <>
           <h3 className="m-0 text-lg font-normal">
-            ✓ <NoBreak>OP-XY 1.2.6</NoBreak> is ready to add
+            <Check role="img" aria-label="check mark" size={18} className="inline align-[-3px]" />{' '}
+            <NoBreak>OP-XY 1.2.6</NoBreak> is ready to add
           </h3>
           <p className="m-0 pb-2 text-sm text-muted-foreground">
             Leave this page open. It’s added {v.teaches ? 'during the tutorial' : 'after the setup'}.

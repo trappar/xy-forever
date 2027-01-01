@@ -42,6 +42,9 @@ export const SETUP_SCHEMA = 'xy-forever.onboarding';
 export type Setup =
   | { readonly kind: 'installed' }
   | { readonly kind: 'adopting'; readonly done: number; readonly total: number }
+  /** A job that says nothing of the setup holds the storage, so its record can't be read: the setup's own first write, or
+   * any other job of the OP-XY's. */
+  | { readonly kind: 'busy' }
   /** The first start's setup in the menu: its step of steps (job.status plan_step, plan_steps, plan_label), and
    * how far the step's running job is (done of total; 0 of 0: not known). */
   | {
@@ -110,16 +113,20 @@ const stoppedVerdict = (reason: string): Verdict => ({
   detail: `Your OP-XY says: "${reason}" Switch it off and on to try again; if it fails again, report it on GitHub.`,
 });
 
+/** Every read here: a job is answered `busy` at once, never waited out. The setup is one job after another, so such a
+ * wait would last until all of it is over. */
+const LOOK = { awaitJobs: false } as const;
+
 /** The setup's own record: 'running' from its first write, 'done' once it ended, null before it began. */
 async function setupRecord(client: Client): Promise<unknown> {
-  const data = await orMissing(client.readFile(SETUP_FILE), null);
+  const data = await orMissing(client.readFile(SETUP_FILE, LOOK), null);
   return data && parseRecord(data, SETUP_SCHEMA)?.['state'];
 }
 
 /** Whether the library has no opxy-121 entry (false while a job holds the storage). */
 async function stockMissing(client: Client): Promise<boolean> {
   try {
-    return (await orMissing(client.libraryEntry(ENTRY), null)) === null;
+    return (await orMissing(client.libraryEntry(ENTRY, LOOK), null)) === null;
   } catch (error) {
     if (isXyfError(error, 'busy')) return false;
     throw error;
@@ -128,7 +135,7 @@ async function stockMissing(client: Client): Promise<boolean> {
 
 /** InstallStop when entry opxy-121 holds other firmware. `busy` (the setup runs) is thrown. */
 async function checkEntry(client: Client): Promise<void> {
-  const info = await orMissing(client.libraryEntry(ENTRY), null);
+  const info = await orMissing(client.libraryEntry(ENTRY, LOOK), null);
   if (info && info['sha256'] !== STOCK_121.sha256) {
     throw new InstallStop({
       kind: 'refuse',
@@ -140,19 +147,18 @@ async function checkEntry(client: Client): Promise<void> {
 
 /** Whether the default names a library entry (the stock one, the previous OS, or another firmware). */
 async function defaultListed(client: Client): Promise<boolean> {
-  const id = (await client.readState())?.default;
+  const id = (await client.readState(LOOK))?.default;
   if (!id) return false;
   if (id === ENTRY) return true;
-  return (await orMissing(client.libraryEntry(id), null)) !== null;
+  return (await orMissing(client.libraryEntry(id, LOOK), null)) !== null;
 }
 
 /**
  * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the setup's record says done (an XY
  * Forever with stock recovery, whatever the library holds), or the default names a library entry (OS 1.2.1, the
  * previous OS, or one with mods; any XY Forever) and no setup step runs. onboarding: the first start's setup
- * runs in the menu. adopting: the device's setup job runs (file
- * reads answer busy meanwhile). refused: it stopped, with the device's reason. waiting: the setup has not started
- * (yet). InstallStop: an opxy-121 entry holding other firmware.
+ * runs in the menu. adopting: the device's setup job runs. busy: some job runs, and file reads answer busy
+ * meanwhile. refused: it stopped, with the device's reason. waiting: the setup has not started (yet). InstallStop: an opxy-121 entry holding other firmware.
  */
 export async function installState(client: Client, release: ReleasePin): Promise<Setup> {
   const job = await orMissing(jobStatus(client), null);
@@ -196,7 +202,7 @@ export async function installState(client: Client, release: ReleasePin): Promise
     await checkEntry(client);
     if (await defaultListed(client)) return { kind: 'installed' };
   } catch (error) {
-    if (isXyfError(error, 'busy')) return { kind: 'adopting', done: 0, total: 0 };
+    if (isXyfError(error, 'busy')) return { kind: 'busy' };
     throw error;
   }
   return { kind: 'waiting', other: client.info.image !== release.image };

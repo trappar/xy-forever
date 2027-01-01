@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '@/app/ask.tsx';
 import { useFrom } from '@/app/back.tsx';
 import { notice } from '@/app/notice.ts';
-import { useConnection } from '@/link/connection.ts';
+import { uninstalled, useConnection } from '@/link/connection.ts';
 import { foundPacksChanged, useLibrary, withoutReads } from '@/manage/data.ts';
 import { reread } from '@/manage/shown.ts';
 import { device, errorText, readText, useAction } from '@/link/device.ts';
@@ -391,7 +391,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
       useConnection.setState({ uninstalling: false });
       onWork(null);
     }
-    useConnection.setState({ client: null, installed: false, restoredOs });
+    uninstalled(restoredOs);
     navigatePath('/install', { replace: true });
   };
   const uninstall = useAction((resume: RestoreOffer | null) => withoutReads(() => run(resume)));

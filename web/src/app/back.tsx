@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
 import { siteOf } from '@/app/from.ts';
-import { INSTALL_KEPT, useConnection } from '@/link/connection.ts';
+import { forgetInstall, useConnection } from '@/link/connection.ts';
 import { openManage } from '@/link/detect.ts';
 import { queryClient } from '@/link/device.ts';
 import { cn } from '@/lib/utils.ts';
@@ -23,11 +23,7 @@ async function leaveFor(home: string): Promise<void> {
   await queryClient.cancelQueries(); // or each read the close cuts would show as an error
   const closed = useConnection.getState().client?.close();
   await Promise.race([closed?.catch(() => {}), new Promise((resolve) => setTimeout(resolve, CLOSE_MS))]);
-  try {
-    sessionStorage.removeItem(INSTALL_KEPT); // the install is over: this tab may be sent here again
-  } catch {
-    /* private mode: nothing kept */
-  }
+  forgetInstall(); // this tab may be sent here again
   // Back may show this page as it was left, its connection closed
   addEventListener('pageshow', (event) => event.persisted && location.reload());
   location.assign(home);
