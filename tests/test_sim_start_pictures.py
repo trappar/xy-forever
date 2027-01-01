@@ -202,6 +202,7 @@ class StartPictures(Driver, unittest.TestCase):
                 self.calm(late=(at, 'set a_stall_now 6500'))
         self.sim.set('a_slow_ms', 0)
 
+    @pytest.mark.gate  # eight faulted starts, including the full link timeout
     def test_what_is_wrong_shows(self):
         """From when it is known (ms after the first picture, at most) to the end."""
         config = self.config.read_bytes()

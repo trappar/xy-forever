@@ -270,6 +270,7 @@ class ModsPage(I.PackSetup):
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
         self.waits()
 
+    @pytest.mark.gate  # cut and restart at each of the first five writes
     def test_a_cut_while_applying_leaves_a_whole_file_and_the_next_start_goes_on(self):
         self.open_mods()
         ends = set()
@@ -558,6 +559,7 @@ class ModsPage(I.PackSetup):
         self.assertEqual(self.settings.read_bytes(), before)
         self.waits()
 
+    @pytest.mark.gate  # cut and restart through the whole deletion plan
     def test_a_cut_while_deleting_is_finished_by_the_next_start(self):
         """At each write of the plan. The mod is off before its file goes, and never a file without its mark."""
         ends = set()
