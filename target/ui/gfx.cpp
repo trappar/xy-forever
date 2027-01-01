@@ -79,6 +79,7 @@ void clear(uint16_t* fb, Color color) {
 void fill(uint16_t* fb, int x, int y, int w, int h, Color color) {
     const int right = x + w < width ? x + w : width, bottom = y + h < height ? y + h : height;
     if (y < 0) y = 0;
+    if (y >= bottom) return; // the same clipped height applies to all columns
     for (int i = x < 0 ? 0 : x; i < right; ++i) { // a column is one run of the framebuffer
         uint16_t* const column = fb + (width - 1 - i) * column_stride;
         for (int j = y; j < bottom; ++j) column[j] = color;
