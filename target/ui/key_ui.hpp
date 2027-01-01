@@ -23,7 +23,8 @@ enum Exit : uint32_t {
     exit_identity = 4,
     exit_role = 5,
     exit_no_play = 6,
-    exit_snapshot = 7
+    exit_snapshot = 7,
+    exit_hand_over = 8 // the version just installed starts: the picture stays
 };
 // Stage bits, set in order reached.
 enum Stage : uint32_t {

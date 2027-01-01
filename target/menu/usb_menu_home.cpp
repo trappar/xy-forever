@@ -18,6 +18,7 @@
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_entry.hpp"
 #include "menu/usb_menu_composite.hpp"
+#include "boot/hand_over.hpp"
 namespace xy_forever { namespace usb_menu {
 #if defined(XYF_MTP_USB)
 // The MTP mark turns hollow and solid like the USB mark (usb_pulse.hpp, the same rule) while a transfer runs, by what
@@ -285,6 +286,23 @@ struct LoopMark {
 // Every pass of the menu loop: 0 = stay home, 1 = leave home and boot the default, 2 + i = leave
 // home and boot catalog entry i once (library.boot).
 static U32 home_receive();
+// The start after a hand-over, once: what a restart would have set up is there. Else that restart, which is no hand-over.
+static void new_start() {
+    namespace ho = hand_over;
+    static U32 step XYF_DATA = 0; // 0 nothing looked at, 1 USB may start, 2 storage answered too
+    if (step == 2) return;
+    const U32 storage = xyf_boot::storage_start.phase; // 2 mounted, 3 A's mount failed, 4 no link: no restart helps
+    const U32 reason = !menu_usb                ? ho::r_usb :
+                       !step && !ho::timer_ok() ? ho::r_timer :
+                       storage == 3             ? ho::r_storage :
+                                                  ho::fine;
+    step = reason || storage == 2 || storage == 4 ? 2 : 1;
+    if (!reason) return;
+    installed = (result.boot_marker & marker_installed) != 0; // its line comes after the restart
+    ho::refuse(reason);
+    home_reboot(reboot_menu);
+    if (reason == ho::r_timer) menu_usb = 0; // refused, home stays: no USB start that waits for that timer
+}
 uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
     const LoopMark loop; // the pause after this pass
@@ -292,6 +310,7 @@ uint32_t home_pump() {
     XYF_LAP(lap_keys);
     image_step(); // the image's hash, a slice per pass
     XYF_LAP(lap_image);
+    if (hand_over::arrived()) new_start();
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
     // the settings first (USB mode, the trust question: settings.json through A, which serves within a pass or two); a
@@ -461,7 +480,9 @@ static void reboot(uint8_t seq, const uint8_t* payload, U32 length) {
         settle_writes(false);
         const U32 t = now();
         while (now() - t < 50u) {}
-        home_reboot(target);
+        // The version just installed starts without a restart when both processors can (boot/hand_over.hpp).
+        if (target != reboot_os && installed && xyf_boot::hand_over_ready()) home_leave = leave_hand_over;
+        else home_reboot(target);
     }
 }
 static void install_request(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -489,6 +510,9 @@ struct Command {
 static const Command commands[] = {
 #if defined(XYF_CRASH_TRIGGER)
     {t_crash, crash_command}, // a fault on purpose (test build only)
+#endif
+#if defined(XYF_HAND_OVER_FAULTS)
+    {t_hand_over_fault, hand_over_fault}, // (test build only)
 #endif
     {P::t_uninstall_start, uninstall_command},
     {P::t_recovery, recovery_command},
@@ -663,6 +687,11 @@ void menu_release() {
 #endif
     usb_stop();
     set_cdc_callback(result.stock_callback);
+}
+
+void hand_over_marker() { marker_write(marker_reboot | marker_menu | flags() | marker_installed, 0); }
+void hand_over_restart() {
+    if (b_link_closed(false)) reset_self();
 }
 
 void reset_self() {

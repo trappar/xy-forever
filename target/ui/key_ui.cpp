@@ -23,6 +23,7 @@
 #include "ui/battery.hpp"         // the battery's readings, the side LED
 #include "ui/knob_input.hpp"        // knob turns move the selection
 #include "menu/usb_menu.hpp"
+#include "boot/hand_over.hpp"
 #include "ui/crash_screen.hpp"      // the crash screen's lines (key_ui_crash.ipp)
 #include "ui/saver.hpp"         // the screen saver
 #include "ui/motion.hpp"        // the pace of a moving screen

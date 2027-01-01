@@ -5,6 +5,7 @@
 #include "platform/smmr.hpp"
 #include "../../native/ldr.hpp"
 #include "boot/file_boot.hpp"
+#include "boot/hand_over.hpp"
 // Set by file boot: 1 when an admitted, CRC-checked storage image (bytes below) sits
 // in the boot buffer. cold.cpp re-admits it before use.
 extern "C" volatile uint32_t xy_forever_storage_image_loaded;
@@ -138,6 +139,10 @@ void xy_forever_cold_run() {
     // file and serves it to b; each boots it only after a commit. Always
     // returns.
     xy_forever_file_boot();
+    if (xy_forever::hand_over::decided()) { // both agreed: the version just installed, over this one
+        xy_forever::hand_over::go();
+        stop();
+    }
 
     // The outer stream initially occupied 0x8a000000. It is now fully consumed.
     // re-admit file boot's storage image by structure (same policy

@@ -4,6 +4,7 @@
 #include "platform/retained_lookup.hpp"
 #include "platform/smmr.hpp"
 #include "link/managed_blob_link.hpp"
+#include "boot/hand_over.hpp"
 namespace xy_forever { namespace cold_storage {
 namespace {
 Result controller_ready(const Snapshot& s) {
@@ -196,6 +197,19 @@ Result construct_fresh(U32& device, U32& shape_mismatch) {
     if (fresh != Result::ok) return fresh;
     U32 found = 0;
     retained_lookup::Diagnostic trace;
+    // After a hand-over the device the start before constructed is still the only one on the list, and unmounted. Its
+    // shape is a fresh one's but for what a mount leaves: the tags read (+0xa4) and the read-only flag (+0xe8).
+    if (hand_over::arrived() && retained_lookup::stock121_yaffs_device(found, trace) == retained_lookup::Result::ok &&
+        trace.visited == 1) {
+        shape_mismatch = fresh_shape_mismatch(found);
+        const U32 tags = word(found + 0xa4);
+        if ((shape_mismatch & ~(1u << 22 | 1u << 27)) || (tags && tags != 0x88a03324u) || word(found + 0xe8) > 1 ||
+            hand_over::fault(hand_over::f_a_storage))
+            return Result::device;
+        shape_mismatch = 0;
+        device = found;
+        return Result::ok;
+    }
     if (retained_lookup::stock121_yaffs_device(found, trace) != retained_lookup::Result::missing || trace.visited)
         return Result::busy;
     const U32 made = call<U32(U32, U32, U32)>(0x889f963eu)(0x11907af4u, 0, 0x11ff);

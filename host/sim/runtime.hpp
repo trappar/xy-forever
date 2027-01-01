@@ -9,7 +9,12 @@
 #include "sim.hpp"
 namespace xyf_sim {
 // Processor exit codes (the board restarts a processor after exit_reset).
-enum Exit { exit_reset = 40, exit_halt = 41, exit_os = 42, exit_crash = 43 };
+enum Exit { exit_reset = 40, exit_halt = 41, exit_os = 42, exit_crash = 43, exit_hand_over = 44 };
+// A start without a restart (target/boot/hand_over.hpp): a processor starts again with its memory as it was.
+const uint32_t private_bytes = 0x700000; // L2, L1 and the MMRs (runtime.cpp regions)
+void hand_over_leave(); // never returns
+void kept_clock(bool set); // clock.cpp: its counter's zero
+uint32_t kept_device(bool set); // stock.cpp: yaffs's device, which only this process knew
 // Emulated memory: one 4 GiB window, device address a at base + a. Regions:
 // L2, L1 (data and instruction), core and system MMRs, and SDRAM (0x80000000..0x90000000).
 // SDRAM is a shared memory object per processor: it survives a processor reset (as on
@@ -43,6 +48,11 @@ struct Ring {
 };
 // Shared state between the board and both processors (anonymous shared mapping).
 struct Shared {
+    uint8_t* kept[2]; // a processor's private memory between its two starts (shared mappings)
+    std::atomic<uint32_t> kept_device;
+    std::atomic<uint64_t> kept_clock[2];
+    std::atomic<int32_t> hand_over_halt; // set hand_over_halt 1|2: A|B stands still after the commit (its loader hangs)
+    std::atomic<int32_t> hand_over_fault; // set hand_over_fault N: the step that fails (hand_over.hpp Fault)
     Ring ring[2]; // to A, to B
     // Class requests B sent that A has not answered: the tag (0: free) and where in A's ring it is, kept until then.
     // After a reset of A they reach A's bootloader once it is on the link ("the request still in

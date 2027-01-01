@@ -27,6 +27,7 @@
 #include "ui/screen.hpp"
 #include "ui/pages.hpp"
 #include "menu/usb_menu.hpp"
+#include "boot/hand_over.hpp"
 #include "boot/boot.hpp"
 #include "boot/mods_io.hpp"
 #include "boot/cold_layout.hpp"

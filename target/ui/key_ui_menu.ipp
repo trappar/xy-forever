@@ -138,6 +138,11 @@ bool home_step(Result& r) {
     if (const uint32_t leave = xy_forever::usb_menu::home_pump()) {
         // 1: CONTINUE (the startup firmware); 2 + i: library.boot of catalog entry i.
         set_leaving(true); // nothing drawn but the starting screen
+        if (leave == xy_forever::usb_menu::leave_hand_over) { // not even that: this picture, until the new version's
+            xy_forever::xyf_boot::choose_hand_over();
+            r.exit_reason = exit_hand_over;
+            return true;
+        }
         if (leave == 1) xy_forever::xyf_boot::choose_default();
         else {
             XYF_SIM_LOG("menu: library.boot: catalog entry %u once", leave - 2);

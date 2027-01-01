@@ -12,6 +12,7 @@
 #include "menu/usb_menu_settings.hpp"
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_install.hpp"
+#include "boot/hand_over.hpp"
 namespace xy_forever { namespace usb_menu {
 uint32_t must_repeat() {
     return boot_whole ? 0u : uninstall_last ? U32(P::s_uninstall_again) : U32(P::s_install_again);
@@ -259,6 +260,16 @@ void crash_command(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 t = now();
     while (now() - t < 50u) {}
     key_ui::crash_fault(kind);
+}
+#endif
+#if defined(XYF_HAND_OVER_FAULTS)
+void hand_over_fault(uint8_t seq, const uint8_t* payload, U32 length) {
+    namespace ho = xy_forever::hand_over;
+    const U32 which = length == 1 ? payload[0] : U32(ho::faults);
+    U32 code = which < ho::faults ? P::s_ok : P::s_unsupported;
+    if (code == P::s_ok && !menu_link::usb_command(ho::item_fault + which)) code = P::s_link;
+    if (code == P::s_ok) ho::record().fault = which; // each side looks for its own
+    status_only(t_hand_over_fault, seq, code);
 }
 #endif
 

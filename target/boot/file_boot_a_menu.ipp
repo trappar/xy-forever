@@ -27,6 +27,7 @@ void a_unmount(cold_storage::Stock121ReadOnlySession& storage, bool& mounted) {
 
 bool role0_menu_boot(U32& bytes, U32& crc) {
     Result& r = result;
+    if (ho::arrived()) ho_wait(ho_a_wait_ms);
     Stock121PeerSession session(r.diagnostic);         // zeroes the diagnostic
     session.stage(product_role0_idle_ms, handshake_ms);
     // one link session per boot. The storage server answers b's file requests in
@@ -41,7 +42,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
     U32 catalog_bytes = 0;
     if (running(status)) mounted = a_mount_scan(session, storage, lib, catalog_bytes);
     U32 handled = 0;
-    while (running(status)) {
+    while (running(status) && !a_late()) {
         a_before_poll(session, storage, mounted, lib, catalog_bytes);
         status = session.poll(now());
         ++r.polls;
@@ -146,6 +147,7 @@ void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySessi
         a_catalog(session, storage, mounted, lib, catalog_bytes);
         return;
     }
+    if (a_hand_item(session, storage, mounted, item, bytes, crc)) return;
     a_check_or_boot(session, storage, mounted, lib, item, bytes, crc);
 }
 

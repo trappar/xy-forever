@@ -7,6 +7,8 @@
 #include "menu/usb_menu_home.hpp"
 #include "platform/otp_keys.hpp"
 #include "../../native/aes.hpp"
+#include "boot/hand_over.hpp"
+#include "platform/copy.hpp"
 namespace usb_service {
 // TFW_CHECK: path NUL. Is the file an official package that this device's own keys
 // open (native/tfw_check)? Reads the file through a's read-only server into a window of the file
@@ -112,6 +114,32 @@ bool image_opens(U32 size, U32 crc, bool written) {
     }
     return running == crc;
 }
+U32 next_image(uint8_t* to, U32 most, uint32_t& size, uint32_t& crc) {
+    namespace ho = xy_forever::hand_over;
+    const uint8_t* const back = XYF_PTR(const uint8_t*, readback_buffer);
+    const U32 partition = boot_partition();
+    if (partition == boot_none || partition == boot_unread || ho::fault(ho::f_a_partition)) return ho::r_partition;
+    size = P::get32(back + 4);
+    crc = P::get32(back + 8);
+    const bool secret = back[13] != 0;
+    if (P::get32(back) != 3 || size < 32 || size > most || ho::fault(ho::f_a_header)) return ho::r_header;
+    xyf_core::crypto::Aes256 aes;
+    uint8_t key[otp_keys::aes_key_bytes];
+    if (secret && !install_key(aes, key)) return ho::r_key;
+    uint32_t chain[4];
+    for (U32 i = 0; i != 4; ++i) chain[i] = XYF_PTR(const uint32_t*, writer_iv)[i];
+    const U32 sectors = (size >> 9) + 1; // as the stock reader 88a07240
+    for (U32 s = 0; s < sectors; s += readback_sectors) {
+        const U32 count = sectors - s < readback_sectors ? sectors - s : readback_sectors;
+        uint8_t* const piece = to + s * 512;
+        if (!read_boot(1 + s, count)) return ho::r_read;
+        xyf::bytes::copy(piece, back, count * 512);
+        if (secret) open_words(aes, chain, reinterpret_cast<uint32_t*>(piece), count * 128);
+    }
+    if (ho::fault(ho::f_a_crc)) to[size / 2] ^= 1;
+    return xyf::crc::update(0, to, size) == crc ? ho::fine : ho::r_crc;
+}
+bool user_area() { return select_partition(0) == 0; }
 static U32 before XYF_DATA = 0,
                   before_crc XYF_DATA = 0; // what the next start opened when this install began: its sector 0
 static U32 sector0_crc() { return xyf::crc::update(0, XYF_PTR(const uint8_t*, readback_buffer), 512); }

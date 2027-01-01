@@ -17,6 +17,7 @@
 #include "records/state_write.hpp"
 #include "link/storage_server.hpp" // a serves b's file requests in this session
 #include "ui/key_ui.hpp" // xy_forever_key_ui(): the menu on b
+#include "boot/hand_over.hpp"
 // File boot (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
 // Initialized data, not BSS: the cold link has no zero-initialization.
@@ -486,6 +487,9 @@ U32 a_rescan(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xyf::
 
 static_assert(xyf_boot::role0_cap_ms == peer_services::no_cap && xyf_boot::role1_menu_cap_ms == peer_services::no_cap,
               "v3 link sessions have no cap");
+U32 b_check(Stock121PeerSession& session, U32 item);
+void a_unmount(cold_storage::Stock121ReadOnlySession& storage, bool& mounted);
+#include "file_boot_hand_over.ipp" // the new version after an install, without a restart
 #include "file_boot_a_menu.ipp" // A: storage session, command dispatch, image ownership
 
 #include "file_boot_b_menu.ipp" // B: checks, catalog, stage 2 load, role1_menu_boot
@@ -511,6 +515,7 @@ extern "C" void xy_forever_file_boot() {
         r.outcome = outcome_role;
         return;
     }
+    ho::arrive(r.role);
     const U32 painted = paint_stack();
     U32 bytes = 0, crc = 0;
     const bool committed = r.role == 0 ? role0_menu_boot(bytes, crc) : role1_menu_boot(bytes);
@@ -520,6 +525,8 @@ extern "C" void xy_forever_file_boot() {
         r.image_bytes = bytes;
     }
     r.committed = committed;
+    if (r.role == 0) a_hand_end(committed);
+    if (ho::decided()) return; // cold.cpp: the stub
     if (committed) {
         if (hand_off(bytes, crc)) {
             xy_forever_storage_image_loaded = 1;

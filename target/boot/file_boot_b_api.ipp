@@ -131,6 +131,13 @@ void choose_default() {
     b_dev_once = 0;
 }
 uint32_t clock_ms() { return now(); }
+bool hand_over_ready() {
+    U32 reason = ho::ready();
+    if (!reason) reason = b_session && !b_lost && fetch_wait() ? b_check(*b_session, ho::item_check) : U32(ho::r_link);
+    if (b_lost) reason = ho::r_link;
+    return !reason || ho::refuse(reason);
+}
+void choose_hand_over() { b_choice = 3; }
 void choose(uint32_t entry) {
     b_choice = 2;
     b_entry = entry;
