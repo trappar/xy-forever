@@ -189,6 +189,28 @@ test('settings.json from a newer version: afresh, with what it says plainly of e
   expect(theirs).toEqual(mine);
 });
 
+type StateCase = [existing: string | null, seeded: string | null, unskipped?: string | null];
+
+// Check both the layout's new numbers and clearing skips after an update, in each client's exact text.
+function checkState(machines: unknown, ids: string[], cases: StateCase[]): void {
+  const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
+  const numbers = layoutNumbers(machines, ids);
+  const mine = cases.map(([was]) => {
+    const data = was === null ? null : utf8(was);
+    return [text(seedState(data, numbers)), text(seedState(data, new Map(), true))];
+  });
+  expect(mine).toEqual(cases.map(([, seeded, unskipped = null]) => [seeded, unskipped]));
+  const theirs = python(
+    'd = json.load(sys.stdin)\n' +
+      'n = m.layout_numbers(d["machines"], d["ids"])\n' +
+      'text = lambda s: s and s.decode()\n' +
+      'cases = [None if s is None else s.encode() for s in d["cases"]]\n' +
+      'print(json.dumps([[text(m.seed_state(c, n)), text(m.seed_state(c, {}, True))] for c in cases]))',
+    { machines, ids, cases: cases.map(([was]) => was) },
+  );
+  expect(theirs).toEqual(mine);
+}
+
 test('state.json: numbers from the layout only for mods without any, in the text the loader writes', () => {
   const machines = {
     karplus: { engine: 191, page: 251 },
@@ -204,7 +226,7 @@ test('state.json: numbers from the layout only for mods without any, in the text
   };
   const ids = ['sift', 'karplus', 'chords', 'halo', 'pingpong', 'zed', 'grit', 'odd', 'both'];
   const state = (numbers: string, skipped = '') =>
-    utf8(`{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n${numbers}},\n"skipped": {\n${skipped}}}\n`);
+    `{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n${numbers}},\n"skipped": {\n${skipped}}}\n`;
   const chords = '  "chords": {"player": 20, "page": 172}';
   const grit = '  "grit": {"effect": 191, "page": 90}';
   const halo = '  "halo": {"effect": 61, "page": 200}';
@@ -212,7 +234,7 @@ test('state.json: numbers from the layout only for mods without any, in the text
   const zed = '  "zed": {"engine": 70, "page": 186}';
   const every = Array.from({ length: 119 }, (_, i) => `  "m${i}": {"player": ${i + 1}, "page": ${84 + i}}`).join(',\n');
   const skip = '  "moth": {"crc32": "0012abcd", "reason": "too-old"}\n';
-  const cases: [Uint8Array | null, Uint8Array | null][] = [
+  const cases: StateCase[] = [
     [null, state(`${chords},\n${grit},\n${halo},\n${pingpong},\n  "sift": {"engine": 255, "page": 84},\n${zed}\n`)],
     // held numbers stay, a mod whose page another has gets a free one, and skipped ones are kept
     [
@@ -222,6 +244,7 @@ test('state.json: numbers from the layout only for mods without any, in the text
           `  "sift": {"engine": 255, "page": 158},\n${zed}\n`,
         skip,
       ),
+      state('  "karplus": {"engine": 7, "page": 84}\n'),
     ],
     // every number held already, by the mod itself or (8, pingpong's) by another
     [
@@ -234,33 +257,13 @@ test('state.json: numbers from the layout only for mods without any, in the text
     // no page left to give
     [state(`  "karplus": {"engine": 191, "page": 251},\n${every}\n`), null],
     // damaged or newer: the loader's to repair
-    [utf8('{'), null],
-    [utf8('{"schema":"open-xy.state","schema_version":2}'), null],
+    ['{', null],
+    ['{"schema":"open-xy.state","schema_version":2}', null],
     [state('  "a": {"engine": 7, "page": 84},\n  "b": {"effect": 7, "page": 85}\n'), null],
     [state('  "a": {"engine": 0, "page": 84}\n'), null],
     [state('', '  "a": {"crc32": "xyz", "reason": "old"}\n'), null],
   ];
-  const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
-  const mine = cases.map(([existing]) => text(seedState(existing, layoutNumbers(machines, ids))));
-  expect(mine).toEqual(cases.map(([, want]) => text(want)));
-  // After an update: the mods skipped after a crash are not, every number stays
-  const again = cases.map(([existing]) => text(seedState(existing, new Map(), true)));
-  const unskipped = state('  "karplus": {"engine": 7, "page": 84}\n');
-  expect(again).toEqual(cases.map((_, i) => (i === 1 ? text(unskipped) : null)));
-  const theirs = python(
-    'd = json.load(sys.stdin)\n' +
-      'def seed(h):\n' +
-      ' s = m.seed_state(None if h is None else bytes.fromhex(h), m.layout_numbers(d["machines"], d["ids"]))\n' +
-      ' return s and s.decode()\n' +
-      'print(json.dumps([seed(h) for h in d["cases"]]))',
-    { machines, ids, cases: cases.map(([existing]) => existing && toHex(existing)) },
-  );
-  expect(theirs).toEqual(mine);
-  const unskip = python(
-    'print(json.dumps([(s := m.seed_state(h and bytes.fromhex(h), {}, True)) and s.decode() for h in json.load(sys.stdin)]))',
-    cases.map(([existing]) => existing && toHex(existing)),
-  );
-  expect(unskip).toEqual(again);
+  checkState(machines, ids, cases);
 });
 
 test('state.json with what a later Open-XY may add: written back as it stands, its numbers given to no mod', () => {
@@ -283,7 +286,7 @@ test('state.json with what a later Open-XY may add: written back as it stands, i
   const added = ',\n  "bat": {"engine": 31, "page": 101},\n  "eel": {"effect": 32, "page": 103}';
   const plain = (rest: string) => `{"schema": "open-xy.state", "schema_version": 1${rest}}`;
   const wide = `, "numbers": {}, "text": "${'x'.repeat(32 * 1024 - 240)}"`;
-  const cases: [string, string | null, string | null][] = [
+  const cases: StateCase[] = [
     [file(held, crash + skips), file(held + added, crash + skips), file(held, `\n  ${skips.replace(', ', ',\n  ')}\n`)],
     [file(held + added, skips), null, null],
     [plain(''), plain(`,\n"numbers": {\n${added.slice(2)}\n}`), null],
@@ -303,18 +306,7 @@ test('state.json with what a later Open-XY may add: written back as it stands, i
       .map(([id, n]) => `  "${id}": ${JSON.stringify(n).replaceAll(':', ': ').replaceAll(',', ', ')}`)
       .join(',\n')}\n}`,
   );
-  const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
-  const numbers = layoutNumbers(machines, ids);
-  const mine = cases.map(([was]) => [text(seedState(utf8(was), numbers)), text(seedState(utf8(was), new Map(), true))]);
-  expect(mine).toEqual(cases.map(([, seeded, unskipped]) => [seeded, unskipped]));
-  const theirs = python(
-    'd = json.load(sys.stdin)\n' +
-      'n = m.layout_numbers(d["machines"], d["ids"])\n' +
-      'text = lambda s: s and s.decode()\n' +
-      'print(json.dumps([[text(m.seed_state(c.encode(), n)), text(m.seed_state(c.encode(), {}, True))] for c in d["cases"]]))',
-    { machines, ids, cases: cases.map(([was]) => was) },
-  );
-  expect(theirs).toEqual(mine);
+  checkState(machines, ids, cases);
 });
 
 test('settings.json read: the mods on; missing, damaged, newer', () => {
