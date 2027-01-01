@@ -62,7 +62,8 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
   first one after its answer. A press answers it only from 400 ms after its picture is on the display (`gate_ms`),
   and until it is answered no key or knob reaches the page beneath.
 - **Waits come first:** in the middle of B's own work a picture comes up to 20 ms later, so that B's next wait for A
-  takes it. A loop that asks for pictures (`job_frame`) looks only every 2 ms.
+  takes it. A loop that asks for pictures (`job_frame`) looks every 2 ms, or every 0.25 ms
+  during the tutorial's PLAY hold. Serial bursts also give the tutorial a turn between requests.
 
 | Screen | What can run | Where the pictures come from |
 |---|---|---|

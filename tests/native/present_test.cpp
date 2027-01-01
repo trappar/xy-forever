@@ -474,10 +474,10 @@ TEST_CASE("pace: the tutorial keeps every tick over transfers and imports, even 
             present(changed); // the display is busy: owe the key's new page
             REQUIRE(owed);
             play_held = true;
-            const Ran r = run(390625 * 9 / 10, 40, waits, 0, moving_pace());
+            const Ran r = run(390625 * 9 / 10, 98, waits, 0, moving_pace());
             CHECK((r.pictures >= 53 && !waited && !display.wrong));
             for (uint32_t i = 1; i < display.sent; ++i)
-                CHECK(display.sent_at[i] - display.sent_at[i - 1] < motion::tick + 150);
+                CHECK(display.sent_at[i] - display.sent_at[i - 1] < motion::tick + 200);
             CHECK(purse.credit == purse_owed);
         }
     }

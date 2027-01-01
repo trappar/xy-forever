@@ -352,7 +352,7 @@ const U32 rx_chunks_per_pass = 4, rx_step_bytes = 0x1000;
 // rx_chunks_per_pass, as mtp_burst around MTP traffic: on our composite the driver's pass between reads (mu::pump),
 // since the serial OUT urbs held while the 8 KiB receive ring was full go back to the host only there, so a pass took
 // at most two 4 KiB write pieces and four read requests, and waited a whole pass for the next. The burst ends after
-// serial_quiet_ms without a byte, or after serial_burst_ms; the menu redraws and reads its keys between bursts. Not on
+// serial_quiet_ms without a byte, or after serial_burst_ms. The tutorial also gets turns inside a burst. Not on
 // the stock serial fallback (pipe=1: one request at a time).
 const U32 serial_burst_ms = 40, serial_quiet_ms = 3;
 bool serial_burst_on() { return pipe_depth() > 1 && serial_traffic(); } // the composite's (or the simulator's) serial
@@ -371,6 +371,7 @@ static U32 home_receive() {
         if (!cdc_available()) break;
     }
     for (U32 start = now(), moved = start; !leave && serial_burst_on() && now() - start < serial_burst_ms;) {
+        key_ui::tutorial_frame(); // a burst can outlast two display ticks
 #if defined(XYF_MTP_USB)
         if (composite_on) mu::pump(); // held OUT urbs back to the host as the ring has room
 #endif
