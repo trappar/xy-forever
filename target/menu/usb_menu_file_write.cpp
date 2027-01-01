@@ -195,7 +195,7 @@ static U32 rs_done XYF_DATA = 0;    // closed at the end of rs_path, which is rs
 static file_client::ReadAhead rs_reads XYF_DATA = {0, 0, 0, 0, 0};
 static const uint8_t* rs_data XYF_DATA = 0; // the bytes read and not sent yet: rs_left at rs_data
 static U32 rs_left XYF_DATA = 0;
-static char rs_path[file_engine::max_path] XYF_DATA = {0};
+static char rs_path[file_engine::max_path] XYF_BOOT_ZERO = {0};
 
 static bool read_stream_held() { return rs_open != 0; }
 static bool rs_handle_valid() { return mounted == 1 && file_client::mount_epoch() == rs_epoch; }
@@ -345,7 +345,7 @@ static U32 ls_dir XYF_DATA = 0; // A's folder handle (0: none open)
 static U32 ls_next XYF_DATA = 0; // the skip the next page starts at
 static U32 ls_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 static U32 ls_ms XYF_DATA = 0; // the last page
-static char ls_path[file_engine::max_path] XYF_DATA = {0};
+static char ls_path[file_engine::max_path] XYF_BOOT_ZERO = {0};
 
 bool transfer_held() { return read_stream_held() || ls_dir != 0 || hash_active; } // (file.hash's job)
 static bool list_valid() { return mounted == 1 && file_client::mount_epoch() == ls_epoch; }

@@ -20,7 +20,7 @@
 #include "boot/hand_over.hpp"
 // File boot (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
-// Initialized data, not BSS: the cold link has no zero-initialization.
+// The result starts with its magic, so it belongs in the image.
 Result result XYF_DATA = {magic};
 }}
 // Storage-image handoff read by cold.cpp: set to

@@ -121,7 +121,13 @@ __attribute__((noreturn)) void stop() {
 #include "cold_policy.inc"
 }
 
+// Linker bounds checked against the zero initializers in the ELF. A warm start still has the old
+// module's bytes here. Clear on every entry, before either processor starts a service.
+extern "C" uint32_t boot_zero_start[] __asm__("__boot_zero_start");
+extern "C" uint32_t boot_zero_end[] __asm__("__boot_zero_end");
 void xy_forever_cold_run() {
+    for (uintptr_t p = uintptr_t(boot_zero_start); p < uintptr_t(boot_zero_end); p += sizeof(uint32_t))
+        *reinterpret_cast<volatile uint32_t*>(p) = 0;
     using namespace xy_forever::cold;
     const Descriptor& descriptor = xy_forever_cold_descriptor;
     // No embedded OS: the descriptor carries only the stock helper CRCs.

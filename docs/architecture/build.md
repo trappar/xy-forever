@@ -40,6 +40,14 @@ linked into the product. Never linked, run on the host only: `native/tfw_os` and
 `native/package_policy`. The verifier re-checks every CRC span, every stock call target and every symbol rule
 ([safety rules](code-rules.md)).
 
+### Empty buffers
+
+The stock writer erases whole blocks and writes 128 sectors at a time. Keeping the image plus its header within
+512 KiB saves an erase and a write on the OP-XY. Large empty buffers marked `XYF_BOOT_ZERO` stay in the ELF's
+`.boot_zero` section after `.data`, inside the module reservation and below the stack. The flat image omits just that
+section. The verifier checks every initializer is zero and both linker symbols match its bounds. On both processors,
+`xy_forever_cold_run` clears those words before use on every start, including a hand-over. Implicit BSS is still forbidden.
+
 ### Stage-2 image audit
 
 `xyf_dev/build/stage2_audit.py::check_stage2_image` checks the product's stage-2 image (ABI 3): no BSS, entry at the

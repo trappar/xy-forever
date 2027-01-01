@@ -32,7 +32,7 @@ namespace usb_service {
 
 // Above the previous job's status (still read by the menu log), below the 4 MiB hash index.
 static inline xc::Job& prune_job() { return *XYF_PTR(xc::Job*, pack_import_work); }
-PackJob pack_job XYF_DATA = {};
+PackJob pack_job XYF_BOOT_ZERO = {};
 const U32 pack_retry_ms = 30000;
 bool pack_job_running() { return pack_job.stage != pj_idle && pack_job.stage != pj_ended; }
 void pack_job_end(U32 error, U32 code) {
@@ -80,7 +80,7 @@ static void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* s
     xt::copy(p.id, id);
     xt::copy(p.source, source);
 }
-PackScan pack_scanning XYF_DATA = {};
+PackScan pack_scanning XYF_BOOT_ZERO = {};
 const U32 pack_scan_ms = 8;
 // One entry of folder root: the inbox's .tfw (its header read), or a pack folder (with our record, or live without).
 static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) {

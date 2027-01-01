@@ -756,10 +756,24 @@ def descriptor_words():
     return [0x584C4348, 1, 0, WARM_LEVEL, *stock_facts.helper_crcs()]
 
 
+def check_boot_zero(section, symbols, image_end):
+    """Both processors clear this range before use. Only initialized zero words outside the file may go there."""
+    start, size = section['address'], section['size']
+    end = start + size
+    require(section['type'] == 1 and section['flags'] == 3, 'Expected writable boot data')
+    require(image_end <= start < end <= WIDE_STACK and not (start | end) & 3, 'Bad boot zero range')
+    require(
+        start == symbols['__boot_zero_start']['value'] and end == symbols['__boot_zero_end']['value'],
+        'Boot zero symbols differ',
+    )
+    require(section['data'] == bytes(size), 'Nonzero initializer omitted from boot image')
+
+
 def verify_elf(out):
     sections, symbols = elf32((out / 'module.elf').read_bytes())
     module = (out / 'module.bin').read_bytes()
     require(not sections.get('.bss', {}).get('size', 0), 'Uninitialized target BSS')
+    check_boot_zero(sections.pop('.boot_zero'), symbols, MODULE + len(module))
     initialized = [s for s in sections.values() if s['flags'] & 2 and s['type'] != 8 and s['size']]
     require(
         all(
@@ -1145,7 +1159,7 @@ def compile_module(jobs, mode):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
     jobs.assembly('crc32_blackfin', SOURCE / 'target/platform/crc32_blackfin.s')
-    # FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
+    # FatFs over /fat32's sectors (A); its statics in .data and .boot_zero (no implicit BSS); every call
     # direct (the call audit resolves them)
     cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
     for name in USB_STORAGE_MODULES:

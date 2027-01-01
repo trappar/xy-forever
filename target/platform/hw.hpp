@@ -6,7 +6,7 @@
 // On the device each macro is exactly the cast or asm statement it names: a function there, even always inlined,
 // changes GCC's call graph and so where it puts functions (other bytes for the same code), and a namespace-scope
 // constant from a function needs a run-time initializer.
-//  - XYF_DATA: initialized data in .data, not BSS (the cold link has no zero-initialization); XYF_TEXT_ENTRY: a
+//  - XYF_DATA: initialized data in .data. XYF_BOOT_ZERO: explicitly cleared at entry. XYF_TEXT_ENTRY: a
 //    stage's first function;
 //  - XYF_PTR(T*, address), XYF_ADDR(U32, pointer): a device address as a pointer and back. In the simulator an
 //    address maps to emulated device memory, and a host pointer device code keeps as a 32-bit word gets a stable
@@ -17,6 +17,7 @@
 //  - XYF_SIM_LOG(format, ...): a line in the simulator's log (its tests read it), XYF_SIM_ONLY(expression): one the
 //    simulator runs; elsewhere neither compiles its arguments (so they may name the simulator's own code).
 #include <stdint.h>
+#include "../../native/boot_zero.hpp"
 
 #if defined(XYF_SIM)
 #include "../../host/sim/sim.hpp"
