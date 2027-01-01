@@ -236,9 +236,13 @@ void work(int action, const Byte* candidate = nullptr) {
 }
 // Exercise the same raw binding as Blackfin. Split every reply, even the greeting.
 namespace {
-Media uart_media;
-Model diagnostic(uart_media);
-Model* peer = &diagnostic;
+// Ordinary boots (and processor A) need no diagnostic flash or chip RAM.
+Model& probe_peer() {
+    static Media media;
+    static Model model(media);
+    return model;
+}
+Model* peer = nullptr;
 Wire incoming;
 U32 offset = 0;
 }
@@ -280,6 +284,10 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
         if (r8(u + 12) || args[1] != 1 || args[2] != 1000000 || args[3] != 1) crash("bad Bluetooth open");
         incoming.size = offset = 0;
         w8(u + 12, 1);
+        if (!peer) {
+            if (!ble_observe()) crash("unexpected UART1 open");
+            peer = &probe_peer();
+        }
         peer->fault = Fault(shared->ble_fault.load());
         peer->pass(5100);
         return 1;
@@ -318,6 +326,7 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     return 0;
 }
 void ble_diagnostic(int result, uint32_t sent) {
+    const Model& diagnostic = probe_peer();
     if (diagnostic.prepares || diagnostic.chunks || diagnostic.chip.application || diagnostic.exits > 1 ||
         diagnostic.commands != sent || r8(0x88a3e014u + 0x80f8 + 12))
         crash("Bluetooth mode check left an unsafe state");

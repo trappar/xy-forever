@@ -13,9 +13,10 @@ IMAGE = paths.DECRYPTED / 'opxy_firmware_1_2_5/firmware/ble/bin/ble.bin'
 CANDIDATE = 'xy-forever/bluetooth-102.bin'
 
 
-@pytest.mark.gate
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class BluetoothImport(packs.PackSetup):
+    """The gate tier, marked on each test to override PackSetup's simulator tier."""
+
     def add(self, data, release=6, name=MEMBER):
         package = imports.firmware((1, 2, release, 0), extra=[(name, data)])
         (self.inbox / 'opxy.tfw').write_bytes(package)
@@ -25,6 +26,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
         self.assertFalse((self.root / 'xy-forever/bluetooth.job').exists())
 
+    @pytest.mark.gate
     def test_untrusted_bytes_cannot_replace_a_candidate(self):
         target = self.root / CANDIDATE
         target.write_bytes(b'previous')
@@ -32,6 +34,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual(target.read_bytes(), b'previous')
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_only_the_pinned_application_at_its_exact_path_is_staged(self):
         data = IMAGE.read_bytes()
         target = self.root / CANDIDATE
@@ -64,6 +67,7 @@ class BluetoothImport(packs.PackSetup):
     def checked(self):
         return self.lines('menu: Bluetooth: ')[-1]
 
+    @pytest.mark.gate
     def test_missing_image_cannot_begin_a_hold(self):
         self.page()
         self.assertIn('Add OP-XY', self.checked())
@@ -72,6 +76,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_owner_rehearses_a_verified_copy_without_transmitting(self):
         self.sim.set('ble_trial', 1)
         target = self.root / CANDIDATE
@@ -92,6 +97,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual(target.read_bytes(), IMAGE.read_bytes())
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_confirmation_rechecks_file_and_power(self):
         target = self.root / CANDIDATE
         data = IMAGE.read_bytes()
@@ -109,6 +115,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_firmware_import_to_owner_confirmation_to_running_chip(self):
         self.add(IMAGE.read_bytes())
         self.page()
@@ -136,6 +143,7 @@ class BluetoothImport(packs.PackSetup):
         return self.sim.control('ble status')
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_owner_cut_recovers_identity_and_does_not_offer_another_write(self):
         status = self.install_from_menu(cut=494)
         self.assertEqual((status['result'], status['prepares'], status['marker']), (2, 1, 0))
@@ -151,6 +159,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual((self.root.parent / 'bootpart.bin.ble-owner').read_bytes(), ticket)
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_changed_identity_blocks_completion_without_another_erase(self):
         status = self.install_from_menu(fault=24)
         self.assertIn('identity needs review', self.checked())
@@ -163,6 +172,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertTrue(self.sim.status()['listening'])
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_owner_identity_binding_survives_process_restart(self):
         self.assertEqual(self.install_from_menu(fault=8)['result'], 8)
         self.sim.stop()
@@ -197,6 +207,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual(board.status()['b'], 'os')
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_interrupted_publication_requires_fresh_approval(self):
         result = self.install_from_menu(cut=-3)
         self.assertEqual((result['result'], result['prepares']), (3, 0))
@@ -207,6 +218,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[4:7], bytes((2, 3, 1)))
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_missing_authority_never_auto_writes_and_home_cannot_supply_test_data(self):
         self.assertEqual(self.install_from_menu(fault=8)['result'], 8)
         (self.root.parent / 'bootpart.bin.ble-owner').unlink()
@@ -224,6 +236,7 @@ class BluetoothImport(packs.PackSetup):
         )
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_storage_test_preserves_an_existing_trial(self):
         self.sim.set('ble_trial', 1)
         (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())

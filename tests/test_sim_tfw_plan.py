@@ -59,6 +59,7 @@ class Parts(held.Held):
         self.boot()
 
     @unittest.skipUnless(bluetooth.IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate  # two imports plus the installed firmware check
     def test_partial_upload_includes_the_pinned_bluetooth_member_only_when_needed(self):
         image = bluetooth.IMAGE.read_bytes()
         self.package = held.archive(self.wanted, others=[(bluetooth.MEMBER, image)])
