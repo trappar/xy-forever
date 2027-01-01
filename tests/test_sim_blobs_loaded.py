@@ -39,7 +39,7 @@ class BlobsLoaded(I.PackSetup):
     def turn_on(self):
         """test.tfw turned on, a key kept in use meanwhile, then imported by SHIFT + m4 (the menu stays); the headers read
         when that began."""
-        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        self.assertEqual(self.held(lambda: self.change('enable', 'test.tfw')), ids.S_OK)
         saved = lambda: (self.tap(1), self.tap(0), self.saved() == ('test.tfw', None))[2]
         self.sim.until(saved, 'the save', most=100)
         before = self.loads()
@@ -72,6 +72,7 @@ class BlobsLoaded(I.PackSetup):
         self.assertEqual(self.loads(), self.files)
 
     def test_an_import_right_after_the_start_comes_first(self):
+        self.sim.set('hold_clock', 1)  # as above: a slow host would find them all read before the import
         self.assertLess(self.turn_on(), self.files)
         self.assertEqual(self.loads(), self.files)
 
