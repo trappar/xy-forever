@@ -56,8 +56,8 @@ static uint32_t take(const uint8_t* data, uint32_t length) {
         for (uint32_t i = 0; i < 4; ++i) size |= uint32_t(p[i + 4]) << (8 * i);
         char number[11];
         decimal_text(number, size);
-        xy_forever::usb_menu::menu_log_event("eMMC cache", p[3] ? "on" : "off", number, "KiB");
-        XYF_SIM_LOG("eMMC cache %s %s KiB", p[3] ? "on" : "off", number);
+        xy_forever::usb_menu::menu_log_event("eMMC cache", p[3] ? "on" : "off", number, "Kbit");
+        XYF_SIM_LOG("eMMC cache %s %s Kbit", p[3] ? "on" : "off", number);
     }
     return length - bytes;
 }

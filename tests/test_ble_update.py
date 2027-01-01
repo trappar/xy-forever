@@ -117,7 +117,7 @@ class BluetoothTest(Board, unittest.TestCase):
             result = self.sim.control('ble status')
             log = (self.dir / 'log.txt').read_text()
             self.assertEqual(result['result'], expected, log[-1800:])
-            self.assertIn('eMMC cache unknown' if fault == 4 else 'eMMC cache on 2048 KiB', log)
+            self.assertIn('eMMC cache unknown' if fault == 4 else 'eMMC cache on 2048 Kbit', log)
             self.assertIn(f'Bluetooth UART: {expected} after {commands} commands', log)
             self.assertEqual((result['prepares'], result['chunks'], result['marker']), (0, 0, 0))
             self.assertEqual(result['exits'], int(expected == 1))

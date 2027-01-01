@@ -19,7 +19,9 @@ On the diagnostic's ordinary PLAY boot, A reports the cache fields from the last
 read in RAM. It reads no controller registers and sends no card command. Stock 1.2.1 at
 `88a07e4a` alternates two 512-byte buffers. The observation accepts the two fixed pointers in
 either order, checks the revision and cache size against the previous copy and reports byte 33 and
-bytes 249–252, or unknown. An eight-byte trailer follows the catalog in this build only. B strips it
+bytes 249–252, or unknown. CACHE_SIZE is in kilobits (JESD84-B51 §7.4.30).
+Older probes printed the same raw number with an incorrect KiB suffix. A value of 1024 means
+1024 Kbit (128 KiB). An eight-byte trailer follows the catalog in this build only. B strips it
 before decoding and puts the observation in the menu log. Even consistent copies can be stale.
 No observation authorizes a write or proves that the card flushed.
 
