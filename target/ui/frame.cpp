@@ -119,19 +119,26 @@ const char* fit(char* out, const char* s, Face face, int max) {
     ++cuts;
 #endif
     const uint32_t n = length(s);
-    add(out, 0, text_bytes, ellipsis_text, 1);
-    char next[text_bytes];
+    // Only one end grows per step (the first two characters both go on the left).
+    // Measure just the added characters and write the last pair that fits once.
+    const FaceData d = face_data(face);
+    int pixels = advance(glyph(d, ellipsis_text[0]));
+    uint32_t prefix = 0, suffix = n;
     for (uint32_t k = 2; k < n && k + 2 < text_bytes; ++k) { // k characters stay, 42 % of them at the end
         const uint32_t tail = (k * 27526u) >> 16;
         uint32_t left = k - tail, from = n - tail;
         while (left && gap_char(s[left - 1])) --left;
         while (from != n && gap_char(s[from])) ++from;
-        uint32_t at = add(next, 0, text_bytes, s, left);
-        at = add(next, at, text_bytes, ellipsis_text, 1);
-        add(next, at, text_bytes, s + from, n - from);
-        if (width(next, face) > max) break;
-        add(out, 0, text_bytes, next, text_bytes - 1);
+        uint32_t i = left != prefix ? prefix : from;
+        const uint32_t until = left != prefix ? left : suffix;
+        for (; i < until; ++i) pixels += advance(glyph(d, uint8_t(s[i])));
+        if (pixels > max) break;
+        prefix = left;
+        suffix = from;
     }
+    add(out, 0, text_bytes, s, prefix);
+    out[prefix++] = ellipsis_text[0];
+    add(out, prefix, text_bytes, s + suffix, n - suffix);
     return out;
 }
 
