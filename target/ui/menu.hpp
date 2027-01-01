@@ -123,6 +123,7 @@ struct State {
     // the changes list (the caller's, every pass): Home's count is its total; change_was, the firmware the last boot
     // started (0: not known). Review's row and its line (an undo's).
     const changes::List* changes;
+    bool unlisted; // a change was made that changes does not list yet (set here or by the caller, who clears it)
     const catalog::Item* change_was;
     uint32_t changes_selected;
     const char* changes_note;
@@ -299,6 +300,10 @@ bool still_marks(State& state);
 // line offers no undo. (picked, mods_edited: a firmware picked, a mod turned, not taken yet.)
 inline bool applies(const State& s) {
     return !s.undo_offer && (s.pending || s.workspace_due || s.picked[0] || s.mods_edited || s.pack_op);
+}
+// m1 on Home opens Review: the next boot changes something, listed already or not.
+inline bool reviews(const State& s) {
+    return s.unlisted || s.picked[0] || s.mods_edited || s.pack_op || (s.changes && changes::total(*s.changes));
 }
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);

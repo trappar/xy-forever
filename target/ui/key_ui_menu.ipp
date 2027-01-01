@@ -55,7 +55,7 @@ void settings_step(Menu& m) {
     const char* line = 0;
     const bool saving = app.pack_op != 0, edits = saving || app.mods_edited;
     if (xy_forever::usb_menu::settings_view(app, line)) dirty = 1;
-    if (edits) app.pending = true; // taken: it waits from here on, for a SHIFT + m4 before jobs_step looks (menu_state)
+    if (edits) app.pending = app.unlisted = true; // taken: it waits from here on, for a key before jobs_step looks
     if (saving && !app.pack_op && app.pack_result) { // a pack change not saved: said on the page shown, and no boot
         XYF_SIM_LOG("menu: pack change not saved: %s", app.pack_result);
         if (xyf::menu::boots(xyf::menu::Action(app_action))) app_action = 0;
@@ -180,6 +180,7 @@ void jobs_step(Menu& m) {
             dirty = 1;
         }
     if (xy_forever::mods_io::menu_state(app)) dirty = 1; // pending, the first row
+    if (app_action != uint32_t(xyf::menu::Action::mark_base)) app.unlisted = false; // (a mark not made yet: next pass)
     XYF_LAP(lap_mods_pump);
     uint32_t kind = 0;
     if (const char* line = xy_forever::usb_menu::content_line(kind)) {
@@ -253,7 +254,7 @@ void take_picks() {
         const bool taken = xy_forever::mods_io::startup(app.picked) == xyf::usbp::s_ok;
         XYF_SIM_LOG("menu: base %s: %s", taken ? "picked" : "refused", app.picked);
         app.picked[0] = 0;
-        if (taken) app.pending = true; // (as in settings_step)
+        if (taken) app.pending = app.unlisted = true; // (as in settings_step)
     }
     const uint32_t set = app.settings_picked;
     app.settings_picked = 0;

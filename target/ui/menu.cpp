@@ -261,6 +261,7 @@ Action firmware_key(State& s, uint32_t k) {
         s.entry = entry;
         for (uint32_t i = 0; i != sizeof(s.mark_id); ++i) s.mark_id[i] = s.catalog->items[entry].id[i];
         s.mark_was = base_marked(s, entry);
+        if (!s.mark_was) s.unlisted = true;
         return Action::mark_base;
     }
     if (((k != m3 || s.shift_held) && k != key_knob1) || !startable(s, entry)) return Action::none;
@@ -413,7 +414,7 @@ Action home_key(State& s, uint32_t k) {
 // m1: Review from Home, while the next boot changes something; else back.
 Action back(State& s) {
     if (s.screen == Screen::main) {
-        if (storage_down(s) || s.shift_held || !s.changes || !changes::total(*s.changes)) return Action::none;
+        if (storage_down(s) || s.shift_held || !reviews(s)) return Action::none;
         s.screen = Screen::changes;
         s.changes_selected = 0;
         return Action::redraw;

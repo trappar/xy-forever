@@ -23,7 +23,7 @@ MARKED = 'menu: firmware mark: '
 class KeyInRefresh(I.PackSetup):
     def seeded(self):
         self.firmware = self.root / 'xy-forever/firmware'
-        for name in 'mine-a', 'mine-b':
+        for name in 'mine-a', 'mine-b', 'mine-c':
             self.add(name)
 
     def add(self, name):
@@ -45,7 +45,10 @@ class KeyInRefresh(I.PackSetup):
         self.sim.set('hold_clock', 1)  # only advance moves the clock: the save and the wait come when the test looks
         self.assertEqual(self.held(lambda: self.change(action, 'test.tfw')), ids.S_OK)
         self.sim.set('a_slow_ms', 400)
-        self.sim.until(lambda: self.sim.status()['rw_open'], 'the save', most=20)
+        on = lambda: 'test.tfw' in (self.saved()[0] or '')
+        self.assertNotEqual(on(), action == 'enable')  # a real change: what else the menu writes opens a window too
+        self.sim.until(lambda: on() == (action == 'enable'), 'the save', most=20)
+        self.assertTrue(self.sim.status()['rw_open'])
         library()
         self.sim.until(lambda: not self.sim.status()['rw_open'], 'its end', most=20)
         self.sim.advance(60)  # the menu waits for the list now
@@ -107,6 +110,7 @@ class KeyInRefresh(I.PackSetup):
         for name in 'mine-a', 'mine-b':
             self.select(name)
             self.press(M2, M1)  # marked for deletion
+        self.sim.settle()
         self.press(M1, I.KNOB1_ON)  # Review, mine-b's row
         self.sim.settle()
         self.pressed_in_it(*m2, library=lambda: shutil.rmtree(self.firmware / 'mine-a'))
@@ -123,14 +127,30 @@ class KeyInRefresh(I.PackSetup):
         """Review's m3, once one of the changes listed is gone: nothing. With the same ones listed after it: all undone."""
         m3 = (M3, 1), (M3, 0)
         self.select('mine-a')
-        self.press(M2, M1, M1)  # marked for deletion, Review open
+        self.first_mark_and_review()
+        self.press(M1)
+        for name in 'mine-b', 'mine-c':
+            self.select(name)
+            self.press(M2, M1)  # marked for deletion
         self.sim.settle()
+        self.press(M1)  # Review
         self.pressed_in_it(*m3, library=lambda: shutil.rmtree(self.firmware / 'mine-a'))
         self.sim.settle()
         self.assertEqual(self.lines('menu: undo all: '), [])
-        self.pressed_in_it(*m3)
+        self.assertEqual(self.saved()[1], 'mine-a,mine-b,mine-c')
+        self.pressed_in_it(*m3, action='disable')
         self.assertEqual(len(self.lines('menu: undo all: ')), 1)
-        self.until(lambda: self.saved()[0] is None or not self.saved()[0], 'the pack off', 100)
+        self.until(lambda: self.saved()[1] == 'mine-a', 'mine-b and mine-c kept', 100)
+
+    def first_mark_and_review(self):
+        """m2, m1, m1 on mine-a, in one look at the keys: the changes were not listed yet, and the last one did nothing."""
+        self.sim.settle()
+        self.sim.set('hold_clock', 1)
+        self.owner(*('realkey %d %d' % (key, down) for key in (M2, M1, M1) for down in (1, 0)))
+        self.sim.until(lambda: 'mine-a' in self.lines('menu: changes ')[-1], 'the mark', most=1)
+        self.sim.set('hold_clock', 0)
+        self.sim.settle()
+        self.assertEqual(self.lines('menu: screen ')[-1].split()[0], '7')  # Review
 
     def m4_while(self, library):
         """m4 in the wait, library() done meanwhile; no other change waits."""
