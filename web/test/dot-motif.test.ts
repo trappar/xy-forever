@@ -1,6 +1,24 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Motif, motifs, stillAt, type MotifName } from '@/lib/dot-motif.ts';
 import { dotCanvas } from './dot-canvas.ts';
+
+it('leaves a hidden canvas alone and redraws the same grid at a new density', () => {
+  const { canvas, ctx, dots } = dotCanvas({ clientWidth: 0, clientHeight: 143 });
+  const transform = vi.spyOn(ctx, 'setTransform');
+  const picture = new Motif(ctx, motifs.workspace);
+  expect(picture.resize(1.25)).toBe(false);
+  expect(transform).not.toHaveBeenCalled();
+  canvas.clientWidth = 203;
+  expect(picture.resize(1.25)).toBe(true);
+  expect([canvas.width, canvas.height]).toEqual([254, 179]);
+  expect(transform).toHaveBeenLastCalledWith(1.25, 0, 0, 1.25, 0, 0);
+  picture.draw(420, true);
+  const first = dots();
+  expect(picture.resize(2)).toBe(true);
+  expect(dots()).toEqual([]);
+  picture.draw(420, true);
+  expect(dots()).toEqual(first);
+});
 
 it('lights part of each picture orange and draws every dot in a real colour', () => {
   for (const name of Object.keys(motifs) as MotifName[]) {

@@ -1,5 +1,5 @@
 // The Device page's canvas. Cache the figure-eight and the random sparkle of each dot until the canvas changes size.
-import { DotPaint } from '@/lib/dot-paint.ts';
+import { countDots, DotPaint } from '@/lib/dot-paint.ts';
 
 const LAP = 8000,
   TAU = Math.PI * 2;
@@ -49,15 +49,9 @@ export class Field {
     traceHeight = this.ctx.canvas.clientHeight,
     traceMiddle = traceHeight / 2,
   ): boolean {
-    const el = this.ctx.canvas,
-      w = el.clientWidth,
-      h = el.clientHeight;
-    if (!w || !h) return false;
-    const width = Math.round(w * dpr),
-      height = Math.round(h * dpr);
-    if (el.width !== width) el.width = width;
-    if (el.height !== height) el.height = height;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const size = this.paint.resize(dpr);
+    if (!size) return false;
+    const [w, h] = size;
     // Only the CSS dimensions affect the curve. Text and pixel density can change independently.
     if (w !== this.w || h !== this.h || traceHeight !== this.traceHeight || traceMiddle !== this.traceMiddle)
       this.layout(w, h, traceHeight, traceMiddle);
@@ -123,7 +117,7 @@ export class Field {
         });
       }
     }
-    this.wave = new Float64Array(Math.ceil((w - step / 2) / step));
+    this.wave = new Float64Array(countDots(w, step));
     this.paint.layout(this.dots.length, step);
   }
 

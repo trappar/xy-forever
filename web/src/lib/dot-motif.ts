@@ -1,7 +1,7 @@
 // Home's section pictures in the dot field's language: a grid of grey dots that a motif lights orange (or lifts
 // toward white for its still parts). Each motif is a function of a dot's place and the time, laid out once per size.
 
-import { DotPaint } from '@/lib/dot-paint.ts';
+import { countDots, DotPaint } from '@/lib/dot-paint.ts';
 
 const TAU = Math.PI * 2;
 
@@ -74,8 +74,6 @@ type Put = (c: number, r: number, orange: number, white: number) => void;
 /** A picture drawn dot by dot: laid out once for its columns and rows, then painted at a time. wipe darkens a dot. */
 type Scene = (cols: number, rows: number) => (t: number, put: Put, wipe: (c: number, r: number) => void) => void;
 
-// The renderer lays down one point at half a step and then one per step while inside the canvas.
-const countDots = (span: number, step: number) => Math.ceil(span / step - 0.5);
 /** A scene as a layout: the whole grid is painted once a frame, then read dot by dot. */
 const painted =
   (scene: Scene): Layout =>
@@ -378,40 +376,33 @@ export class Motif {
   private readonly paint: DotPaint;
 
   constructor(
-    private readonly ctx: CanvasRenderingContext2D,
+    ctx: CanvasRenderingContext2D,
     private readonly layout: Layout,
   ) {
     this.paint = new DotPaint(ctx);
   }
 
   resize(dpr: number): boolean {
-    const el = this.ctx.canvas,
-      w = el.clientWidth,
-      h = el.clientHeight;
-    if (!w || !h) return false;
-    const width = Math.round(w * dpr),
-      height = Math.round(h * dpr);
-    if (el.width !== width) el.width = width;
-    if (el.height !== height) el.height = height;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (w === this.w && h === this.h) {
-      this.paint.clear(w, h);
-      return true;
+    const size = this.paint.resize(dpr);
+    if (!size) return false;
+    const [w, h] = size;
+    if (w !== this.w || h !== this.h) {
+      this.w = w;
+      this.h = h;
+      const s = 12; // All six pictures use the same pitch, even on narrow screens.
+      this.dots = [];
+      for (let y = s / 2; y < h; y += s)
+        for (let x = s / 2; x < w; x += s) this.dots.push({ x, y, ph: Math.random() * TAU });
+      this.shade = this.layout(w, h, s);
+      this.paint.layout(this.dots.length, s);
     }
-    this.w = w;
-    this.h = h;
-    const s = 12; // All six pictures use the same pitch, even on narrow screens.
-    this.dots = [];
-    for (let y = s / 2; y < h; y += s)
-      for (let x = s / 2; x < w; x += s) this.dots.push({ x, y, ph: Math.random() * TAU });
-    this.shade = this.layout(w, h, s);
-    this.paint.layout(this.dots.length, s);
     this.paint.clear(w, h);
     return true;
   }
 
   draw(T: number, moving: boolean): void {
-    for (const [i, d] of this.dots.entries()) {
+    for (let i = 0; i < this.dots.length; ++i) {
+      const d = this.dots[i]!;
       const [o, white] = this.shade(d.x, d.y, T);
       const g = 36 + (moving ? 8 * Math.sin(T * 0.0007 + d.ph) : 0),
         base = g + (225 - g) * white;
