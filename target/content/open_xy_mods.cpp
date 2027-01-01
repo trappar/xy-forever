@@ -956,8 +956,8 @@ void show(Table& t, uint32_t filter, bool fresh) {
 void sort(Table& t) {
     t.files = 0;
     const auto after = [&t](uint32_t a, uint32_t b) { // row a sorts after row b
-        const uint32_t k = kind_filter(t.rows[a]), l = kind_filter(t.rows[b]);
-        if (k != l) return k > l;
+        const bool k = !t.rows[a].kind[0], l = !t.rows[b].kind[0];
+        if (k != l) return k;
         const char *x = t.rows[a].name, *y = t.rows[b].name;
         while (*x && xt::lower(*x) == xt::lower(*y)) ++x, ++y;
         const int d = int(xt::lower(*x)) - int(xt::lower(*y));
