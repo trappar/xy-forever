@@ -23,8 +23,8 @@ An OP-XY on XY Forever 0.4.0 or older shows only the Device page, with **Update*
 
 Shows the startup firmware and the version of XY Forever.
 
-- **Update:** when a newer XY Forever is out, the page offers it. The update writes the new version, restarts into
-  the menu and checks it, with one progress bar for the whole thing.
+- **Update:** when a newer XY Forever is out, the page offers it. The update writes the new version, starts it
+  and checks it, with one progress bar for the whole thing.
 - **Uninstall** checks which OS your OP-XY can restore and shows its name before you confirm.
   Read [what you keep and what you lose](troubleshooting.md#uninstall) before uninstalling.
 

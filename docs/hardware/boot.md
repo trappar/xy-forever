@@ -56,7 +56,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   restarts). SDRAM survives a soft reset, not a power cycle. As B starts the OS
   (`usb_menu::home_os_start`) it leaves "menu" (`0x401`, 0 restarts) after a boot once asked over USB
   (`library.boot`, `menu.converge` mode 2: `xyf dev`), so the OS's own restart (`xyf menu`) opens the menu.
-  Any other start of an OS with a known greet site (`usb_menu.hpp` `greet_sites`: the image's bytes there, and its
+  Any other start of an OS with a known greet site (`usb_menu.hpp` `greet_sites`: its bytes there, and its
   flag 0 at load; 1.2.1 and the Open-XY builds on it, in standard and full memory) leaves "OS started" (`0x800`, word 12: the flag's address). The
   next start then opens the menu only if the flag is 1 (`xyf menu` greets before the reboot,
   [stock contracts](stock-contracts.md)); otherwise it boots as after a power-on. Any other OS start clears the
@@ -78,15 +78,16 @@ Same on A and B (separate SDRAM). Free gap and hand-off: [evidence](../architect
 | `0x8ab00000..0x8ab88000` | XY Forever code + data (544 KiB window) | linker `ASSERT`, `verify_elf` |
 | `0x8ab88000..0x8ab8c000` | XY Forever stack (16 KiB; entry sets SP `0x8ab8c000`) | entry audit (P0.H/P0.L) |
 | `0x8ab90000..0x8ac00000` | stage-2 window (dormant loader, B only) | `check_stage2_image` |
-| `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`); unused on B | `cold_layout.hpp`, `check_memory_map` |
+| `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`) | `cold_layout.hpp`, `check_memory_map` |
+| `0x8ac08000..0x8ac10000` | the [start after an install](../architecture/boot/hand-over.md) | the same |
 | `0x8ac10000..0x8ac20000` | B's read-ahead buffer. A and B each use 16 KiB for stock copies | the same |
-| `0x8ac20000..0x8ac40000` | B's Mods page: Open-XY's mods as read, their switches, and settings.json's text (`menu/usb_menu_open_xy.cpp`); unused on A | the same |
-| `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md); unused on A | the same |
+| `0x8ac20000..0x8ac40000` | B's Mods page (`menu/usb_menu_open_xy.cpp`) | the same |
+| `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md) | the same |
 | `0x8ac80000..0x8ac82000` | serial ring (B) | the same |
 | `0x8ac90000..0x8ac92000` | B's practice tables (`ui/tutorial.hpp`) | the same |
 | `0x8aca0000..0x8acc0000` | B's Sound packs page (`usb_menu_pack_list.hpp`) | same |
 | `0x8acc0000..0x8ad80000` | B: MTP objects | the same |
-| the rest from `0x8ac08000` to `0x8b000000` | unused | |
+| the rest from `0x8ac10000` to `0x8b000000` | unused | |
 | `0x8b000000..0x8b800000` | B's job region: 256 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
 | `0x8bfff800`, `0x800c1000` | not ours: Open-XY's crash record (standard, full memory), kept over a reset for its next start; cleared after [a test](../architecture/boot/dev-mods.md) | `content/open_xy_crash.hpp` |

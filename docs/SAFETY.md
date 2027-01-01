@@ -102,7 +102,7 @@ write under the rules above (protected names, depth).
    1.2.1 versions. File: the official `opxy_firmware_1_2_1.tfw`, kept in the private
    `firmware/` folder.
 
-Keep a known-good build and its dev-menu kit ready at all times.
+Always keep a known-good build and its dev-menu kit ready.
 
 ## Current rules from device failures
 
@@ -121,24 +121,25 @@ Keep a known-good build and its dev-menu kit ready at all times.
   itself on a lost link: the menu stays with USB, commands that need A answer `link`, and a power
   cycle recovers. A real hang needs a power cycle; that is accepted. Do not propose new device
   experiments for lone-restart recovery; prefer removing such machinery.
-- **The stock Track-5 writer** erases the old partition's block 0 even when its own verify fails.
+- **The stock Track-5 writer** erases the old partition's block 0 even when its verify fails.
   It retries forever if A leaves mid-install. Check stock return conventions before any boot write.
 - **USB:** replies up to 4 KiB on our composite, 1 KiB on stock fallback (4 KiB hung B).
   `begin()` refuses session caps over 600 s. Detach the stale stock CDC callback
   `11a03e04`, which drains the host's HELLOs.
   Start USB once per boot as one composite device; stopping and restarting functions inside a boot
-  froze B. Compare descriptor layouts against stock, including the full 0x18-byte config record.
+  froze B. Exception: the [start after an install](architecture/boot/hand-over.md).
+  Compare descriptors with stock, the full 0x18-byte config record too.
 - **Register reads can hang B:** SEC SCTL/SSTAT reads over sources 0..127 hung B; the BF707 most
   likely does not implement the upper sources. Read only registers the stock bootloader itself uses
   (`mmr_allowed` in `target/menu/usb_menu_files.cpp`). Any new probe needs review and bounded operations:
   nothing but a power cycle recovers a hung B.
 - **No embedded OS:** a boot whose link fails shows "Storage doesn't answer" and both halt until a power
-  cycle. A build that breaks the link on every boot needs dev-menu recovery: qualify warm checks,
-  a real boot and a PLAY power-on before making it the known-good kit.
+  cycle. A build that breaks the link on every boot needs dev-menu recovery: test each release and
+  known-good kit from a real power-on, plain and with PLAY.
 - **Timing:** use `clock.hpp` for wrap-safe timing. Size boot waits for a full yaffs scan, which
   can take tens of seconds after a dev-menu MTP copy; do not assume the fast checkpoint mount.
 - **Module size:** shared code can push another mode past its reservation. Run `mise run neutral`
-  (it builds every mode) after shared-code changes.
+  after shared-code changes.
 - **L1 instruction SRAM:** data loads from it stall the boot at the logo; never read it as data.
 - **Never leave the device in the OS** unnecessarily: pick OP-XY 1.2.1 as startup and boot it, back with
   `xyf menu`, then restore the startup pick ([at the device](operating/at-the-device.md)). End keepalive

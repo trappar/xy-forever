@@ -54,7 +54,7 @@ every user-facing decision.
 Implementation: **one link session per boot**. A keeps one fresh read-only storage
 session for the whole link session and unmounts only right before an image is frozen for the boot (a
 second `begin_fresh` in one boot is `busy`: the constructed yaffs device stays in the stock device
-list). While nothing is frozen, B's file requests are routed to the storage server; while a transfer is
+list; only the [start after an install](hand-over.md) takes it over). While nothing is frozen, B's file requests are routed to the storage server; while a transfer is
 frozen, the image protocol runs. Routing is by "frozen?", never by op number (0x18/0x11/0x12 are also
 install ops). On B the menu is the home loop: screen, keys, and the USB pump with the full command set;
 command items to A go through the current session (`b_send`).
