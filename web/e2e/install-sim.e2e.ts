@@ -180,7 +180,7 @@ async function open(
     // a page from route.fulfill has no address of its own: Chrome then asks before it reaches the relay on 127.0.0.1
     await page.context().grantPermissions(['local-network-access']);
     await page.route(
-      (url) => url.href.startsWith(`${base}/install/`),
+      (url) => url.href.startsWith(new URL(arrive, base).href),
       async (route) => {
         const response = await route.fetch();
         const html = (await response.text()).replace('<head>', `<head><script type="module">${devices}</script>`);
@@ -437,8 +437,14 @@ async function simulatedTrack5(sim: SimInfo, bytes: Uint8Array): Promise<void> {
 
 /** A device with another firmware's content installed and an owner's files. Inspect the web app's requests and the resulting media.
  * previous: instead of OS 1.2.1 (no upgrade/ copy, no library entry), only the OS it ran before XY Forever, as library
- * entry previous under that name, version 0.0.8. Its bytes must also differ from stock to exercise fallback. */
-async function installedWithOtherContent(build: string, interrupted: boolean, previous: string | null = null) {
+ * entry previous under that name, version 0.0.8. Its bytes must also differ from stock to exercise fallback.
+ * kept: what an install earlier in this tab left for its page, which is not opened: straight to Manage. */
+async function installedWithOtherContent(
+  build: string,
+  interrupted: boolean,
+  previous: string | null = null,
+  kept: object | null = null,
+) {
   test.setTimeout(60_000);
   const candidate = readFileSync(build);
   const stock = readFileSync(found.fixtures['stock_os_ldr']!);
@@ -553,7 +559,15 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
       },
     };
   };
-  const page = await open(relay.url, true, { bytes: candidate, visible: () => serialVisible });
+  const page = await open(relay.url, true, {
+    bytes: candidate,
+    visible: () => serialVisible,
+    ...(kept && {
+      arrive: '/manage/',
+      prepare: (tab: Page) =>
+        tab.addInitScript((state) => sessionStorage.setItem('xyf.install', state), JSON.stringify(kept)),
+    }),
+  });
   await foundInstalled(page);
   return {
     sim,
@@ -599,6 +613,8 @@ test('uninstalls to a verified stock partition, then installs again from the sam
   const { sim, page, relay, file, candidate, stock, starts, showSerial } = await installedWithOtherContent(
     verifiedBuild(found),
     false,
+    null,
+    { copied: true, written: true, lesson: 'over', newer: 'over' },
   );
   try {
     await nav(page, 'Device').click();

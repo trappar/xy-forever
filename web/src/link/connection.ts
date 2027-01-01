@@ -19,6 +19,8 @@ interface Connection {
   restoredOs: string | null;
   /** Another tab or app has the OP-XY's port (the last look or click: device.ts openDevice). */
   inUse: boolean;
+  /** Uninstalls since this page was loaded: an install page already there starts over at each (pages/install.tsx). */
+  uninstalls: number;
   /** The Install page's current step, once it shows: its header offers the OP-XY only at the first. */
   installStep: number | null;
   /** The owner disconnected: no look without a click (detect.ts) until the next connection or a reload. */
@@ -38,6 +40,7 @@ const store = () =>
     ready: null,
     uninstalling: false,
     restoredOs: null,
+    uninstalls: 0,
     inUse: false,
     installStep: null,
     held: false,
@@ -69,6 +72,24 @@ export const IN_USE_MS = 2000;
 
 /** What the Install page keeps in sessionStorage for a reload (install/checklist.ts). */
 export const INSTALL_KEPT = 'xyf.install';
+/** The install is over, or undone: the next one in this tab starts at step 1. */
+export function forgetInstall(): void {
+  try {
+    sessionStorage.removeItem(INSTALL_KEPT);
+  } catch {
+    /* private mode: nothing kept */
+  }
+}
+/** XY Forever was uninstalled. restoredOs: the OS the OP-XY runs now, when the owner saw it start. */
+export function uninstalled(restoredOs: string | null): void {
+  forgetInstall();
+  useConnection.setState(({ uninstalls }) => ({
+    client: null,
+    installed: false,
+    restoredOs,
+    uninstalls: uninstalls + 1,
+  }));
+}
 
 /** After a port appears, the looks: at once (a look says hello until XY Forever answers, about 0.2 s after its port),
  * then again for one that takes longer. */

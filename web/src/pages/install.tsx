@@ -88,7 +88,7 @@ let flow: InstallFlow | null = null;
 const theFlow = (): InstallFlow => (flow ??= installFlow(appDeps()));
 // Uninstalled: the install starts over.
 useConnection.subscribe((now, before) => {
-  if (now.restoredOs !== null && before.restoredOs === null) flow?.reset();
+  if (now.uninstalls !== before.uninstalls) flow?.reset();
 });
 
 export default function InstallPage() {
