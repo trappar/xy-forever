@@ -150,7 +150,14 @@ export async function sha256(data: Uint8Array): Promise<Uint8Array> {
 
 /** Lowercase hex of bytes. */
 export function hex(bytes: Uint8Array): string {
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return v1.toHex(bytes);
+}
+
+/** @internal Compare file data and digests without making two hex strings. */
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 function number(text: string | undefined, fallback: number): number {

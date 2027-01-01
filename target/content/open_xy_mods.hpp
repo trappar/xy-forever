@@ -62,7 +62,7 @@ struct Table {
     uint32_t has_status;       // bit per processor: its status file was read
     uint8_t held;              // Held: why Open-XY's next start loads no mod (starts_held, crashes_held)
     uint32_t offers[2];        // the interface each offers (version_word)
-    uint32_t files;            // the files listed, and their rows by kind, then name (sort)
+    uint32_t files;            // the files listed, and their rows by name (sort)
     uint16_t order[max_files];
     uint32_t filter, shown;    // Filter, and the rows of order it lists (show)
     uint16_t list[max_files];
@@ -160,8 +160,8 @@ bool unchanged(const Table& t);
 // nothing. out: room for a text with a name in it.
 static const uint32_t problem_bytes = 72;
 const char* problem(const Table& t, uint32_t i, bool unchanged, char* out);
-// The listed files' rows by kind (the filters' order; another or none last), then name (A to Z, capitals aside), into
-// order and files; then list and shown, as show does with nothing fresh.
+// The listed files' rows by name (A to Z, capitals aside; of one name, by ID), those without a kind (files that can't be
+// read) last, into order and files; then list and shown, as show does with nothing fresh.
 void sort(Table& t);
 // The rows filter lists, into list and shown. fresh: filter_on and filter_off list what is on or off now; else
 // what they listed stays too.

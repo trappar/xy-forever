@@ -2,7 +2,7 @@
 // go straight into a temporary file on the OP-XY; the device checks them, reads the file back and renames it onto the
 // target in one step, so a cut cable or a power cut leaves the old file or the new one. No staging-size limit.
 import { XyfError, isXyfError, statusError } from './errors.ts';
-import { checkWaitMs, sha256 } from './client.ts';
+import { checkWaitMs, sameBytes, sha256 } from './client.ts';
 import { retryBusy, whenFree } from './busy.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import * as v1 from './v1.ts';
@@ -37,7 +37,7 @@ export async function writeStream(
   // The received bytes' SHA-256 too, which the device checked against the one sent (the file read back matched their
   // CRC-32): no file.hash after it
   const back = reply.readback_sha256 as Uint8Array | undefined;
-  if (!(back?.length === digest.length && back.every((byte, index) => byte === digest[index]))) {
+  if (!back || !sameBytes(back, digest)) {
     throw new XyfError('sha', `file.write_end ${path}: the read-back's SHA-256 ${back ? 'differs' : 'is missing'}`, {
       command: 'file.write_end',
     });

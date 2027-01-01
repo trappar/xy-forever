@@ -27,7 +27,8 @@ from xyf_dev.host.xyf_host import KEYS
 SHIFT, M1, M2, M3, M4, CLICK1, FLIP = (KEYS[k] for k in ('shift', 'm1', 'm2', 'm3', 'm4', 'click1', 'click2'))
 KIND, NEXT, BACK = (KEYS[k] for k in ('knob1+', 'knob2+', 'knob2-'))
 FOLDER = 'open-xy/modules'
-# The list, by kind, then name: glass, bus, tide, paper, water, grit, quiet, clock, loose
+# The list, by name: glass, grit, loose, bus, paper, quiet, clock, tide, water
+TO_TIDE = [NEXT] * 7  # from glass
 STARTED = {'tide': 0, 'paper': 0, 'quiet': 10}
 
 
@@ -59,7 +60,7 @@ class ModsPage(I.PackSetup):
         else:
             self.settings.write_bytes(mod_settings(STARTED, options={'heap': [1, 2.50]}, later=None))
         for title, mod, kind in mods:
-            told = 'About %s.' % title if 'description' in name and mod != 'tide' else None
+            told = 'About %s.' % title if 'description' in name and mod != 'loose' else None
             (self.root / FOLDER / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind, about=told))
         if 'many' not in name and 'first_start' not in name:
             (self.root / 'open-xy/logs/status-audio.json').write_bytes(mod_status(STARTED))
@@ -105,6 +106,7 @@ class ModsPage(I.PackSetup):
 
     def apply(self):
         """SHIFT + m4 on Home, until the menu is back with nothing left to do."""
+        self.until(lambda: (self.lines('] menu: changes ') or ['No'])[-1][:2] != 'No', 'a change', 100)  # offered then
         ended = len(self.lines('menu: plan ended, the menu stays'))
         self.key(SHIFT, 1)
         self.press(M4)
@@ -142,23 +144,23 @@ class ModsPage(I.PackSetup):
         before = self.settings.read_bytes()
         self.open_mods()
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
-        self.press(NEXT, FLIP, FLIP, *[NEXT] * 4, FLIP, *[NEXT] * 3, FLIP)  # bus on and off again, grit on, loose on
+        self.press(NEXT, FLIP, NEXT, FLIP, NEXT, FLIP, FLIP, BACK)  # grit on, loose on, bus on and off again
         self.page(9, 5, 'loose', 'Loose Ends', 'extension', 'on')
         self.changes('Changes: 2: Grit Box=on; Loose Ends=on')
         self.waits('+grit', '+loose')
         self.until(lambda: self.lines('] menu: home row: ')[-1].startswith('Open-XY pending=1'), 'a boot plan', 100)
         # why one did not load, on its page
-        self.press(BACK, BACK)
+        self.press(*[NEXT] * 3)
         self.page(9, 5, 'quiet', 'Quiet Room', 'effect', 'on', "Open-XY can't load this kind of mod.")
         self.press(M3, M1)  # off
-        self.changes('Changes: 3: Grit Box=on; Quiet Room=off; Loose Ends=on')
+        self.changes('Changes: 3: Grit Box=on; Loose Ends=on; Quiet Room=off')
         self.waits('+grit', '-quiet', '+loose')
         # Review: m2 undoes a row; turned back on the page, one goes too
         self.press(M1, M2)
-        self.changes('Changes: 2: Quiet Room=off; Loose Ends=on')
+        self.changes('Changes: 2: Loose Ends=on; Quiet Room=off')
         self.press(M2)
-        self.changes('Changes: 1: Loose Ends=on')
-        self.press(M1, *self.home_row('mods'), *[NEXT] * 8, FLIP)
+        self.changes('Changes: 1: Quiet Room=off')
+        self.press(M1, *self.home_row('mods'), *[NEXT] * 5, FLIP)
         self.changes('No changes:')
         self.waits()
         self.assertEqual(self.settings.read_bytes(), before)
@@ -175,13 +177,13 @@ class ModsPage(I.PackSetup):
         self.open_mods()
         self.about('glass: About Glass Bell.')
         self.press(NEXT)
-        self.about('bus: About Night Bus.')
+        self.about('grit: About Grit Box.')
         self.press(NEXT)  # one without a description
-        self.page(9, 3, 'tide')
+        self.page(9, 3, 'loose')
         self.sim.settle()
-        self.about('tide: -')
+        self.about('loose: -')
         seen = len(self.lines('] mods about: '))
-        self.press(*[NEXT] * 4)
+        self.press(*[NEXT] * 3)
         self.about('quiet: About Quiet Room.')
         for line in self.lines('] mods about: ')[seen:]:  # never another mod's
             mod, text = line.split(': ', 1)
@@ -202,7 +204,7 @@ class ModsPage(I.PackSetup):
         before = json.loads(self.settings.read_bytes())
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(FLIP, *[NEXT] * 3, FLIP)
+        self.press(FLIP, *[NEXT] * 4, FLIP)
         self.page(9, 3, 'paper', 'Paper Drum', 'drum', 'off')
         self.press(M1)
         self.apply()
@@ -244,7 +246,7 @@ class ModsPage(I.PackSetup):
         before = self.settings.read_bytes()
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(FLIP, NEXT, NEXT, M2)
+        self.press(FLIP, *TO_TIDE, M2)
         self.waits('+glass', '!tide')
         self.power_play(startup_ready=True)
         self.changes('Changes: 2: Glass Bell=on; Tide Organ=delete')
@@ -329,11 +331,11 @@ class ModsPage(I.PackSetup):
         self.open_mods()
         self.press(*[NEXT] * 8)  # (a damaged file is the last)
         self.page(9, 3, 'glass', 'glass', '', 'off', 'The file is damaged.')
-        self.press(M2, *[BACK] * 7, M2)
+        self.press(M2, BACK, BACK, M2)
         self.page(9, 2, 'tide', 'Tide Organ', 'synth', 'delete', '')
-        self.press(NEXT, FLIP, M2, NEXT, FLIP, M2, M2)  # paper: off, then marked; water: on, marked, kept
+        self.press(*[BACK] * 3, FLIP, M2, *[NEXT] * 4, FLIP, M2, M2)  # paper: off, then marked; water: on, marked, kept
         self.page(9, 2, 'water', 'Under Water', 'sampler', 'on')
-        self.changes('Changes: 4: Tide Organ=delete; Paper Drum=delete; Under Water=on; glass=delete')
+        self.changes('Changes: 4: Paper Drum=delete; Tide Organ=delete; Under Water=on; glass=delete')
         self.waits('!glass', '!tide', '-paper', '!paper', '+water')
         self.assertEqual((self.settings.read_bytes(), self.files()), (before, files))
         self.press(M1)
@@ -371,13 +373,13 @@ class ModsPage(I.PackSetup):
         self.page(9, 3, 'glass')
         self.press(M2, M2)
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off')
-        self.press(FLIP, M2, NEXT, NEXT, M2, M1)
+        self.press(FLIP, M2, *TO_TIDE, M2, M1)
         self.changes('Changes: 2: Glass Bell=delete; Tide Organ=delete')
         self.waits('+glass', '!glass', '!tide')
         self.press(M1, M2)  # the mark alone: its switch waits as before
         self.changes('Changes: 2: Glass Bell=on; Tide Organ=delete')
         self.waits('+glass', '!tide')
-        self.press(M1, *self.home_row('mods'), BACK, BACK, M2, M1, M1, M3)  # undo all: nothing waits
+        self.press(M1, *self.home_row('mods'), *[BACK] * 7, M2, M1, M1, M3)  # undo all: nothing waits
         self.changes('No changes:')
         self.waits()
         self.assertEqual((self.settings.read_bytes(), self.files()), (before, files))
@@ -395,7 +397,7 @@ class ModsPage(I.PackSetup):
 
     def mark_tide(self):
         """m2 on tide, the menu's home again."""
-        self.press(*self.home_row('mods'), *[BACK] * 9, NEXT, NEXT, M2, M1)
+        self.press(*self.home_row('mods'), *[NEXT] * 8, BACK, M2, M1)
         self.waits('!tide')
 
     def plan_failed(self):
@@ -410,7 +412,7 @@ class ModsPage(I.PackSetup):
     def test_an_xyf_that_knows_no_mark_keeps_a_mod_it_adds_again(self):
         """xyf 0.7.1: once settings.json has a mod on, it sends +ID for each -ID in config.get, nothing else."""
         self.until(lambda: self.lines('] mods: '), 'the mods read', 100)
-        self.press(*self.home_row('mods'), FLIP, M2, NEXT, NEXT, M2)  # glass: off, turned on, then marked; tide: on
+        self.press(*self.home_row('mods'), FLIP, M2, *TO_TIDE, M2)  # glass: off, turned on, then marked; tide: on
         self.waits('+glass', '!glass', '!tide')
         there = self.waiting().split(',')
         self.assertEqual(sorted(there), ['!+glass', '!+tide', '-glass', '-tide'])
@@ -489,7 +491,7 @@ class ModsPage(I.PackSetup):
         ):
             with self.subTest(keys=keys, saved=saved, step=step):
                 self.sim.settle()
-                self.press(*self.home_row('mods'), *[BACK] * 9, NEXT, NEXT, *keys, M1)
+                self.press(*self.home_row('mods'), *[NEXT] * 8, BACK, *keys, M1)
                 self.changes('Changes: 1: Tide Organ=delete')
                 if saved:
                     self.waits('!tide', *(['-tide'] if len(keys) > 1 else []))
@@ -524,7 +526,7 @@ class ModsPage(I.PackSetup):
         (self.inbox / 'test.tfw').write_bytes(self.data[:-4000])
         self.plan_failed()  # before its mods step
         self.sim.settle()
-        self.press(*self.home_row('mods'), *[BACK] * 9, NEXT, NEXT, M2)
+        self.press(*self.home_row('mods'), *[NEXT] * 8, BACK, M2)
         self.waits()
         self.press(M2)
         self.waits('!tide')
@@ -539,7 +541,7 @@ class ModsPage(I.PackSetup):
         self.put_read(path, bytes(damaged))
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(NEXT, NEXT, M2)
+        self.press(*TO_TIDE, M2)
         self.waits('!tide')
         self.sim.settle()
         self.put_read(path, whole)
@@ -566,7 +568,7 @@ class ModsPage(I.PackSetup):
         os.link(tide, kept)
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(NEXT, NEXT, M2, M1)
+        self.press(*TO_TIDE, M2, M1)
         self.waits('!tide')
         self.sim.settle()
         marked = config.read_bytes()
@@ -642,7 +644,7 @@ class ModsPage(I.PackSetup):
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(FLIP, NEXT, FLIP)
+        self.press(FLIP, *[NEXT] * 3, FLIP)
         self.waits('+glass', '+bus')
         self.assertEqual(self.waiting(), '+glass,+bus')
         self.assertEqual(self.switch('-glass,-tide,+gone'), (ids.S_OK, ''))
@@ -667,7 +669,7 @@ class ModsPage(I.PackSetup):
         self.assertEqual(open_xy_mods.enable(self.dev, {'bus': b''}, {}), (True, 'mods turned on: 1'))
         self.waits()
         # to be deleted in the menu: said without the file's print; added or switched by a computer, it stays
-        self.press(*self.home_row('mods'), NEXT)
+        self.press(*self.home_row('mods'), *[NEXT] * 3)
         self.page(9, 4, 'bus')
         self.press(M2)
         self.waits('!bus')
@@ -691,7 +693,7 @@ class ModsPage(I.PackSetup):
         self.page(10, 3)
         self.assertEqual(self.shown()[2], 'glass')  # the selection stays on its mod
         self.press(FLIP, M1)
-        self.changes('Changes: 1: Glass Bell=on')  # SHIFT + m4 is offered once this is known, past the writes above
+        self.changes('Changes: 1: Glass Bell=on')
         self.apply()
         self.mods_saved([*STARTED, 'glass'])
         self.assertEqual(json.loads(self.settings.read_bytes())['theirs'], 1)
@@ -945,7 +947,7 @@ class ModsPage(I.PackSetup):
         self.assertEqual(self.taken(lambda: self.dev.set_startup('opxy-121')), ids.S_OK)  # a computer, the page open
         self.rows('firmware, sound packs, settings')
         self.changes('No changes:')
-        self.press(NEXT, FLIP)
+        self.press(*[NEXT] * 3, FLIP)
         self.page(9, 5, 'bus')
         self.waits('+glass', '+bus')
         self.press(M1)

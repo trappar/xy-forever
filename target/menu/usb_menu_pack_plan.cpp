@@ -77,11 +77,8 @@ static void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* s
     xpk::Pack& p = a.packs[a.count++];
     p.kind = kind;
     p.runs_official = runs;
-    U32 i = 0;
-    for (; id[i] && i + 1 < xpk::name_bytes; ++i) p.id[i] = id[i];
-    p.id[i] = 0;
-    for (i = 0; source[i] && i + 1 < xpk::name_bytes; ++i) p.source[i] = source[i];
-    p.source[i] = 0;
+    xt::copy(p.id, id);
+    xt::copy(p.source, source);
 }
 PackScan pack_scanning XYF_DATA = {};
 const U32 pack_scan_ms = 8;

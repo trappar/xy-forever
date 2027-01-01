@@ -119,26 +119,31 @@ const char* fit(char* out, const char* s, Face face, int max) {
     ++cuts;
 #endif
     const uint32_t n = length(s);
-    add(out, 0, text_bytes, ellipsis_text, 1);
-    char next[text_bytes];
+    // Only one end grows per step (the first two characters both go on the left).
+    // Measure just the added characters and write the last pair that fits once.
+    const FaceData d = face_data(face);
+    int pixels = advance(glyph(d, ellipsis_text[0]));
+    uint32_t prefix = 0, suffix = n;
     for (uint32_t k = 2; k < n && k + 2 < text_bytes; ++k) { // k characters stay, 42 % of them at the end
         const uint32_t tail = (k * 27526u) >> 16;
         uint32_t left = k - tail, from = n - tail;
         while (left && gap_char(s[left - 1])) --left;
         while (from != n && gap_char(s[from])) ++from;
-        uint32_t at = add(next, 0, text_bytes, s, left);
-        at = add(next, at, text_bytes, ellipsis_text, 1);
-        add(next, at, text_bytes, s + from, n - from);
-        if (width(next, face) > max) break;
-        add(out, 0, text_bytes, next, text_bytes - 1);
+        uint32_t i = left != prefix ? prefix : from;
+        const uint32_t until = left != prefix ? left : suffix;
+        for (; i < until; ++i) pixels += advance(glyph(d, uint8_t(s[i])));
+        if (pixels > max) break;
+        prefix = left;
+        suffix = from;
     }
+    add(out, 0, text_bytes, s, prefix);
+    out[prefix++] = ellipsis_text[0];
+    add(out, prefix, text_bytes, s + suffix, n - suffix);
     return out;
 }
 
-int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color bg, int max) {
+int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color bg) {
     if (!s) return x;
-    char room[text_bytes];
-    if (max > 0) s = fit(room, s, face, max);
     const FaceData d = face_data(face);
     Color shade[8];
     for (uint32_t a = 0; a != 8; ++a) shade[a] = blend(bg, fg, a);
@@ -158,6 +163,12 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color b
     return x;
 }
 
+int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color bg, int max) {
+    char room[text_bytes];
+    if (max > 0) s = fit(room, s, face, max);
+    return draw(fb, x, y, s, face, fg, bg);
+}
+
 void paragraph(uint16_t* fb, int x, int y, const char* s, int max, uint32_t k, Color fg, Face face) {
     const FaceData d = face_data(face);
     for (; s && *s && k; --k, y += face == body ? 22 : 16) {
@@ -169,20 +180,19 @@ void paragraph(uint16_t* fb, int x, int y, const char* s, int max, uint32_t k, C
             if (w > max) break;
         }
         if (!s[n] || !end) end = n ? n : 1;
-        add(line, 0, text_bytes, s, end);
+        n = add(line, 0, text_bytes, s, end);
         while (s[end] == ' ') ++end;
         s += end;
         if (k == 1 && *s) {
 #if !defined(__bfin__)
             ++cuts;
 #endif
-            for (n = length(line);; line[--n] = 0) {
+            for (;;) {
+                while (n && (gap_char(line[n - 1]) || line[n - 1] == ',' || line[n - 1] == ';')) --n;
                 add(line, n, text_bytes, ellipsis_text, 1);
                 if (!n || width(line, face) <= max) break;
-                line[n] = 0;
+                --n;
             }
-            while (n && (gap_char(line[n - 1]) || line[n - 1] == ',' || line[n - 1] == ';')) --n;
-            add(line, n, text_bytes, ellipsis_text, 1);
         }
         draw(fb, x, y, line, face, fg);
     }

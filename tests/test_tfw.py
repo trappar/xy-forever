@@ -2,6 +2,7 @@ import hashlib
 import random
 import struct
 import unittest
+import zlib
 
 import pytest
 import xyf_hosttest
@@ -37,6 +38,14 @@ def container(payload, *, short=False, index=0, filename=b'firmware.zip', sku=0x
     struct.pack_into('<I4sHHI4HI', header, base + 0x80, len(payload), b'TESG', 1, 1, sku, 1, 2, 1, 0, len(cipher))
     header[base + 0x9C : base + 0xBC] = hashlib.sha256(cipher).digest()
     return bytes(header) + cipher
+
+
+def test_package_in_parts_layout():
+    source = bytes(range(256)) * 32
+    parts = [(0, 0x480), (2000, 320), (8190, 2)]
+    body = source[:0x480] + source[2000:2320] + source[-2:]
+    trailer = struct.pack('<9I', 0, 0x480, 2000, 320, 8190, 2, 0x54505958, 3, len(source))
+    assert tfw_parts.join(source, parts) == body + trailer + struct.pack('<I', zlib.crc32(trailer))
 
 
 @pytest.mark.gate

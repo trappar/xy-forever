@@ -129,5 +129,7 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
                 folder = self.root / 'content/dlc' / first[0]
                 folder.mkdir()
                 (folder / 'manifest.json').write_bytes(b'{"name":"%s"}' % first[0].encode())
+                starts = self.content().count('-')
                 self.sim.control('power play')
-                self.until(lambda: self.content()[-1:] == ['-'], 'the menu', 1)
+                # (in the log: the row is blank only until the packs are read, which a slow host can miss)
+                self.until(lambda starts=starts: self.content().count('-') > starts, 'the menu', 100)

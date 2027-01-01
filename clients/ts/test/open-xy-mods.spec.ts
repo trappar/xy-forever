@@ -2,7 +2,7 @@
 // (clients/python/src/xy_forever/open_xy_mods.py). Writing them to the OP-XY: files.spec.ts.
 import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
-import { crc32 } from '../src/index.ts';
+import { crc32, readXymod } from '../src/index.ts';
 import {
   changeSettings,
   layoutNumbers,
@@ -37,6 +37,20 @@ function edited(change: (view: DataView) => void): Uint8Array {
   view.setUint32(12, crc32(data) >>> 0, true);
   return data;
 }
+
+test('a package in a Node Buffer or a byte array keeps its checksum, valid or damaged', () => {
+  const data = xymod('karplus');
+  for (const storage of [Buffer.alloc(data.length + 2), new Uint8Array(data.length + 2)]) {
+    const view = storage.subarray(1, -1);
+    view.set(data);
+    expect(readXymod(view)).toEqual({ id: 'karplus' });
+    expect(toHex(view)).toBe(toHex(data));
+    view[12]! ^= 1;
+    const damaged = toHex(view);
+    expect(readXymod(view)).toEqual({ why: 'it is damaged (wrong checksum)' });
+    expect(toHex(view)).toBe(damaged);
+  }
+});
 
 test('a package: magic, format, size, checksum, manifest, and the ID its file is named after', () => {
   const flipped = xymod('karplus');

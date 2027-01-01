@@ -65,12 +65,13 @@ export function modListed(
   return !('kind' in chosen) || mod.kind === chosen.kind;
 }
 
-/** The mods by kind, in the filters' order (a kind not known, or a file that can't be read, last), then name. */
+/** The mods by name, capitals aside (of one name, by ID); files that can't be read, which have no kind, last. */
 export function modsInOrder(files: InstalledMods['files']): InstalledMods['files'] {
-  const kinds: string[] = MOD_FILTERS.flatMap((filter) => ('kind' in filter ? [filter.kind] : []));
-  const place = (kind: string): number => (kinds.includes(kind) ? kinds.indexOf(kind) : kinds.length);
   return files.toSorted(
-    (a, b) => place(a.kind) - place(b.kind) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+    (a, b) =>
+      Number(!a.kind) - Number(!b.kind) ||
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
+      (a.id < b.id ? -1 : 1),
   );
 }
 

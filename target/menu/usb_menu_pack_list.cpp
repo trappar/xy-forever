@@ -26,11 +26,6 @@ static const char inbox_path[] = "/yaffs2/xy-forever/inbox-packs.json";
 static const char inbox_old[] = "/yaffs2/xy-forever/inbox-packs.json.old";
 ContentPage content XYF_DATA = {};
 
-static void content_copy(char* out, const char* in, U32 room) {
-    U32 n = 0;
-    for (; in[n] && n + 1 < room; ++n) out[n] = in[n];
-    out[n] = 0;
-}
 static bool key_same(const uint8_t* a, const uint8_t* b) {
     for (U32 i = 0; i != 8; ++i)
         if (a[i] != b[i]) return false;
@@ -54,7 +49,7 @@ static void content_carry(const xpk::Actual& was, const ContentRow* old, const x
             uint8_t* to = reinterpret_cast<uint8_t*>(&r);
             for (U32 b = 0; b != sizeof(ContentRow); ++b) to[b] = from[b];
         } else {
-            content_copy(r.name, p.id, sizeof(r.name));
+            xt::copy(r.name, p.id);
             r.folder[0] = 0;
             r.bytes = r.file = 0;
         }
@@ -107,8 +102,7 @@ void content_read_pack(U32 i) {
         file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(json), sizeof(json), got, mounted) ==
             P::s_ok) {
         char name[32];
-        if (xpk::manifest_text(json, got, "name", name, sizeof(name)) && name[0])
-            content_copy(r.name, name, sizeof(name));
+        if (xpk::manifest_text(json, got, "name", name, sizeof(name)) && name[0]) xt::copy(r.name, name);
     }
     PackRecord record;
     pack_record_read(p.id, record);
@@ -156,8 +150,8 @@ U32 inbox_load() {
         if (!xt::hex_bytes(id, xt::length(id), f.key, 8)) continue;
         const char* const folder = json::text_field(e, "folder", sizeof(f.folder) - 1);
         const char* const name = json::text_field(e, "name", sizeof(f.name) - 1);
-        content_copy(f.folder, folder ? folder : "", sizeof(f.folder));
-        content_copy(f.name, name ? name : "", sizeof(f.name));
+        xt::copy(f.folder, folder ? folder : "");
+        xt::copy(f.name, name ? name : "");
         f.file = file;
         f.bytes = bytes;
         ++c.kept;
@@ -197,7 +191,7 @@ bool inbox_name(const char* tfw, char* out, U32 room) {
     if (inbox_header(tfw, key, file) != InboxHeader::keyed) return false;
     const InboxFact* f = inbox_find(key, file);
     if (!f || !f->name[0]) return false;
-    content_copy(out, f->name, room);
+    xt::copy(out, f->name, room);
     return true;
 }
 // the kept facts written (the config job: inbox-packs.json whole), only those of
@@ -248,8 +242,8 @@ U32 inbox_store() {
     return code;
 }
 static void content_fill(ContentRow& r, const InboxFact& f, const char* id) {
-    content_copy(r.name, f.name[0] ? f.name : id, sizeof(r.name));
-    content_copy(r.folder, f.folder, sizeof(r.folder));
+    xt::copy(r.name, f.name[0] ? f.name : id);
+    xt::copy(r.folder, f.folder);
     r.bytes = f.bytes;
     r.read = f.bytes ? 1 : 2;
 }
@@ -310,8 +304,8 @@ void content_peeked() {
         }
         for (U32 k = 0; k != 8; ++k) f->key[k] = c.peek_key[k];
         f->file = c.peek_file;
-        content_copy(f->folder, ok ? pack_peek.folder : "", sizeof(f->folder));
-        content_copy(f->name, ok ? pack_peek.name : "", sizeof(f->name));
+        xt::copy(f->folder, ok ? pack_peek.folder : "");
+        xt::copy(f->name, ok ? pack_peek.name : "");
         f->bytes = ok ? pack_peek.bytes : 0;
         if (c.inbox == 1) c.inbox = 2;
         if (same) content_fill(shown_rows()[c.peek_row], *f, pack_peek.tfw);
@@ -422,7 +416,7 @@ bool content_rows(xmenu::State& s) {
         if (short_kib && !disk_refusal()) disk[0] = 0; // deleted packs still free space: not known until they are gone
     }
     if (!xt::same(disk, c.disk)) {
-        content_copy(c.disk, disk, sizeof(c.disk));
+        xt::copy(c.disk, disk);
         changed = true;
     }
     s.disk_text = c.disk;

@@ -4,7 +4,7 @@
 // each written whole by one rename (stream.ts). A copy that an interrupted send of Open-XY's own site left of either file
 // (*.previous.json) is gone on from when the file itself is missing or damaged. The same rules as
 // clients/python/src/xy_forever/open_xy_mods.py (test/open-xy-mods.spec.ts).
-import { hex, sha256 } from './client.ts';
+import { sameBytes, sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { configGet, configSend, modSwitchesSupported } from './config.ts';
 import { isXyfError, orMissing } from './errors.ts';
@@ -79,9 +79,10 @@ export function readXymod(data: Uint8Array): { id: string } | { why: string } {
   if (format !== FORMAT)
     return { why: `it was made for another version of Open-XY (package format ${format}, not ${FORMAT})` };
   if (view.getUint32(8, true) !== data.length) return { why: 'it is damaged (wrong size)' };
-  const zeroed = data.slice();
-  zeroed.fill(0, 12, 16); // the checksum's own word reads as zero
-  if (crc32(zeroed) >>> 0 !== view.getUint32(12, true)) return { why: 'it is damaged (wrong checksum)' };
+  // The checksum's own word reads as zero. Buffer.slice() would share the caller's bytes.
+  const prefixCrc = crc32(new Uint8Array(4), crc32(data.subarray(0, 12)));
+  if (crc32(data.subarray(16), prefixCrc) !== view.getUint32(12, true))
+    return { why: 'it is damaged (wrong checksum)' };
   const at = view.getUint32(20, true);
   const size = view.getUint32(24, true);
   const sections = view.getUint16(16, true);
@@ -541,7 +542,7 @@ export async function sendMods(
     try {
       const same =
         held.get(`${id}.xymod`) === data.length &&
-        hex(await client.fileSha256(path, data.length, options)) === hex(await sha256(data));
+        sameBytes(await client.fileSha256(path, data.length, options), await sha256(data));
       if (!same)
         await client.writeFile(path, data, { ...options, onProgress: (done) => onProgress?.(before + done, total) });
     } catch (error) {
@@ -564,7 +565,7 @@ export async function setMods(
   const { stored, from, copied } = await readStored(client, options);
   const changed = changeSettings(from, changes);
   if (!changed) return false;
-  if (!stored || hex(stored) !== hex(changed)) await writeContract(client, SETTINGS, changed, copied, options);
+  if (!stored || !sameBytes(stored, changed)) await writeContract(client, SETTINGS, changed, copied, options);
   const { mods: waiting, deleting } = await configGet(client, options);
   const older = [...changes].filter(([id, on]) => (waiting.get(id) ?? on) !== on || deleting.has(id));
   if (older.length) await configSend(client, { mods: new Map(older) }, options);

@@ -91,7 +91,7 @@ TEST_CASE("the list: names, kinds, order, damaged and misnamed files") {
     REQUIRE(m->files == 7);
     std::string names;
     for (uint32_t i = 0; i != m->files; ++i) names += std::string(m->rows[m->order[i]].name) + "|";
-    CHECK(names == "apple pie|dog|Bumble \"B\" ?|later|short|size|text|"); // two synths, a sampler, no kind known
+    CHECK(names == "apple pie|Bumble \"B\" ?|dog|later|short|size|text|"); // no kind known: last
     CHECK(
         (std::string(m["zed"].version) == "1.2.0" && !m["bee"].version[0] && std::string(m["bee"].kind) == "sampler"));
     CHECK((m["zed"].crc == 0x11223344 && m["zed"].needs == 5));
@@ -104,6 +104,29 @@ TEST_CASE("the list: names, kinds, order, damaged and misnamed files") {
     list_end(*m);
     sort(*m);
     CHECK((m->files == 1 && !m->more));
+}
+TEST_CASE("the list: by name whatever the kind, of one name by ID") {
+    Mods m;
+    const char* const mods[][3] = {{"e", "echo", "synth"},     {"d", "Delta", "extension"}, {"c", "charlie", "newer"},
+                                   {"b2", "BRAVO", "synth"},   {"b1", "bravo", "player"},   {"a", "Alpha", "drum"},
+                                   {"f", "foxtrot", "effect"}, {"g", "Golf", "sample"}};
+    list_begin(*m);
+    for (const auto& mod : mods)
+        file(m, mod[0], package(manifest(mod[0], std::string(",\"name\":\"") + mod[1] + "\"", mod[2])));
+    file(m, "aaa", "XYMD", 4); // damaged
+    list_end(*m);
+    for (const char* id : {"a", "b2", "d", "e"}) turn(m[id], true);
+    sort(*m);
+    const auto listed = [&](uint32_t filter) {
+        show(*m, filter, true);
+        std::string ids;
+        for (uint32_t i = 0; i != m->shown; ++i) ids += std::string(m->rows[m->list[i]].id) + " ";
+        return ids;
+    };
+    CHECK(listed(filter_all) == "a b1 b2 c d e f g aaa ");
+    CHECK(listed(filter_on) == "a b2 d e ");
+    CHECK(listed(filter_off) == "b1 c f g aaa ");
+    CHECK(listed(filter_kinds) == "b2 e ");
 }
 TEST_CASE("the list: more files than it shows") {
     Mods m;

@@ -75,7 +75,8 @@ def package_refusal(data, mod_id):
         return 'it was made for another version of Open-XY (package format %d, not %d)' % (form, FORMAT)
     if size != len(data):
         return 'it is damaged (wrong size)'
-    if zlib.crc32(data[:12] + bytes(4) + data[16:]) != crc:  # the checksum's own word reads as zero
+    prefix_crc = zlib.crc32(data[:12] + bytes(4))  # the checksum's own word reads as zero
+    if zlib.crc32(memoryview(data)[16:], prefix_crc) != crc:
         return 'it is damaged (wrong checksum)'
     sections, _, at, length, word = struct.unpack_from('<HHIII', data, 16)
     fits = head == HEADER and len(data) % 4 == 0 and sections <= MAX_SECTIONS

@@ -2,8 +2,8 @@
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
-import { checkWaitMs, parseSlot } from '../src/client.ts';
+import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, hex, sha256, SCREEN } from '../src/index.ts';
+import { checkWaitMs, parseSlot, sameBytes } from '../src/client.ts';
 import { sequenceReport } from '../src/config.ts';
 import { macTty, mask } from './tty.ts';
 import type { CallOptions, Transport, TransportSink } from '../src/index.ts';
@@ -572,20 +572,22 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     ['every value', (i: number) => (i * 31 + (i >> 8) * 17) & 0xff, 'asked again'],
   ])('Chrome on a Mac, %s: masked replies (1.53) arrive whole; without: %3$s', async (_, byte, before) => {
     const file = Uint8Array.from({ length: 5 * v1.MAX_DATA + 1234 }, (_, i) => byte(i));
+    vi.useFakeTimers(); // all through: a pause of a busy computer would ask for a piece again
+    const read = async <T>(work: Promise<T>): Promise<T> => (await (await within(1000, work)).outcome) as T;
+    const link = (to: FileDevice) => read(connected(to));
     const dev = new FileDevice();
     dev.file = file;
     dev.tty = true;
-    expect(await (await connected(dev)).readFile('/yaffs2/a')).toEqual(file);
+    expect(await read((await link(dev)).readFile('/yaffs2/a'))).toEqual(file);
     expect([dev.dropped, dev.count(STREAM)]).toEqual([0, 6 + 3]);
-    expect(await (await connected(dev)).readRange('/yaffs2/a', 100, 1024)).toEqual(file.subarray(100, 1124));
+    expect(await read((await link(dev)).readRange('/yaffs2/a', 100, 1024))).toEqual(file.subarray(100, 1124));
     expect([dev.dropped, dev.count(v1.TYPE['file.read'])]).toEqual([0, 0]);
     const old = new FileDevice(PRODUCT_HELLO.replace(`proto=${v1.VERSION}`, 'proto=1.52'));
     old.file = file;
-    const client = await connected(old);
-    expect(await client.readFile('/yaffs2/a')).toEqual(file); // an older device is asked as before
+    const client = await link(old);
+    expect(await read(client.readFile('/yaffs2/a'))).toEqual(file); // an older device is asked as before
     expect(old.sent.at(-1)!.payload.length).toBe('/yaffs2/a'.length + 9);
     old.tty = true;
-    vi.useFakeTimers();
     const run = await within(60_000, client.readFile('/yaffs2/a', { timeoutMs: 500 }));
     if (before === 'timeout') expect(await run.outcome).toMatchObject({ code: 'timeout' });
     else expect(await run.outcome).toEqual(file);
@@ -1034,6 +1036,15 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
 });
 
 describe('helpers', () => {
+  test('byte comparisons and lowercase hex use only the selected range', () => {
+    const bytes = Uint8Array.of(1, 0, 10, 255, 2).subarray(1, 4);
+    expect(hex(bytes)).toBe('000aff');
+    expect(sameBytes(bytes, Uint8Array.of(0, 10, 255))).toBe(true);
+    expect(sameBytes(bytes, Uint8Array.of(0, 10, 254))).toBe(false);
+    expect(sameBytes(bytes, bytes.subarray(0, 2))).toBe(false);
+    expect(sameBytes(bytes.subarray(0, 0), new Uint8Array())).toBe(true);
+  });
+
   test('decodeScreen: columns right to left, RGB565 to RGBA', () => {
     const raw = new Uint8Array(SCREEN.bytes);
     const at = ((SCREEN.width - 1 - 3) * SCREEN.stride + 5) * 2; // pixel x 3, y 5

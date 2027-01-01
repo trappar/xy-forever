@@ -1,4 +1,5 @@
 #include "records/package_record.hpp"
+#include "../../native/text.hpp"
 namespace xyf { namespace package_record {
 namespace {
 xyf_core::json::Status extract(const xyf_core::json::Document& doc, Workspace& work) {
@@ -9,11 +10,10 @@ xyf_core::json::Status extract(const xyf_core::json::Document& doc, Workspace& w
     for (const json_t* p = doc.root->u.c.child; p; p = p->sibling) {
         if (same(p->name, "schema") || same(p->name, "schema_version")) continue;
         if (++fields > field_count) return capacity;
-        uint32_t value_length = 0, name_length = 0;
+        uint32_t value_length = 0;
         const Status status = package_field_size(p, value_length);
         if (status != ok) return status;
-        while (p->name[name_length]) ++name_length;
-        budget += name_length + 2 + value_length;   // the field budget: name=value, LF
+        budget += xyf_core::text::length(p->name) + 2 + value_length;   // the field budget: name=value, LF
         if (budget > manifest::max_text) return capacity;
     }
     if (!get(doc.root, "type")) return value;
@@ -23,14 +23,12 @@ xyf_core::json::Status extract(const xyf_core::json::Document& doc, Workspace& w
     for (const json_t* p = doc.root->u.c.child; p; p = p->sibling) {
         if (same(p->name, "schema") || same(p->name, "schema_version")) continue;
         ++fields;
-        uint32_t name_length = 0, value_length = 0;
-        while (p->name[name_length]) ++name_length;
-        const manifest::Key key = manifest::find_key(p->name, name_length);
+        const manifest::Key key = manifest::find_key(p->name, xyf_core::text::length(p->name));
         if (key == manifest::key_unknown) continue;
         // Known semantic fields are text or unsigned integer scalars; edge spaces are trimmed. line: the field's
         // position (schema fields not counted).
         const char* text = p->u.value;
-        while (text[value_length]) ++value_length;
+        uint32_t value_length = xyf_core::text::length(text);
         while (value_length && *text == ' ') {
             ++text;
             --value_length;

@@ -1,6 +1,6 @@
 // A file sent beside the serial service: the web app's MTP over WebUSB, about four times serial's speed on
 // a Mac. The serial service still checks it (file.hash) and does everything else; any failure falls back to serial.
-import { hex, sha256 } from './client.ts';
+import { hex, sameBytes, sha256 } from './client.ts';
 import type { Client, TransferOptions } from './client.ts';
 import { TMP_ROOT } from './paths.ts';
 
@@ -31,7 +31,7 @@ export async function sendAside(
     await sender.send(path, data, (fraction) => onProgress?.(Math.round(fraction * data.length), data.length));
     onCheck?.(); // file.hash reads the whole file before it answers
     const [stored, expected] = await Promise.all([client.fileSha256(path, data.length, call), sha256(data)]);
-    if (stored.length === expected.length && stored.every((byte, i) => byte === expected[i])) return true;
+    if (sameBytes(stored, expected)) return true;
   } catch {
     /* sent over serial instead */
   }

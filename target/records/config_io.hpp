@@ -41,10 +41,7 @@ static uint32_t find(Scan& scan, uint8_t* raw, volatile uint32_t& mount) {
         const uint8_t n = raw[at + 5];
         const char* name = reinterpret_cast<const char*>(raw + at + 6);
         for (uint32_t k = 0; k != xg::path_count && (scan.choice == 0 || k + 1u < scan.choice); ++k) {
-            const char* expected = xg::names[k];
-            uint32_t len = 0;
-            while (expected[len]) ++len;
-            if (len == n && xg::same_n(name, expected, n)) scan.choice = k + 1u;
+            if (xg::same(name, n, xg::names[k])) scan.choice = k + 1u;
         }
     }
     scan.skip += count;
