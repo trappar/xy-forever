@@ -566,11 +566,10 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await fw.getByLabel('Name', { exact: true }).press('Enter');
   const row = fw.locator('[data-firmware=user-stand-in]');
   await expect(row).toContainText(LONG); // saved meanwhile
-  await expect
-    .poll(() => (JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { name: string }).name, {
-      timeout: 20_000,
-    })
-    .toBe(LONG);
+  await expect(() => {
+    // (not there for a moment while it is replaced: looked at again)
+    expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({ name: LONG });
+  }).toPass({ timeout: 20_000 });
   await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept for recovery
   // a mark shows at once (the OP-XY's clock stands still: nothing waits for its write), is saved at once and written
   // once the OP-XY is quiet: its clock moved on, as idle time passes on a device
