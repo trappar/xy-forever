@@ -13,10 +13,12 @@ To have the menu at every power-on, set **Settings → menu at power-on** to **a
 
 ## The tutorial
 
-After the first setup the OP-XY asks **learn XY Forever?** The tutorial takes about a minute: a light band says what to press or
-turn, and only that works. You move through Home, pick a firmware, turn on a sound pack, review and undo a change, boot, and
-hold PLAY to come back. You practice on examples, so your own setup stays as it is, and nothing boots. **STOP** ends it
-at any time. Start it again from **Settings → tutorial**.
+After the first setup the OP-XY asks **learn XY Forever?** The tutorial takes about a minute. You hold PLAY to open XY Forever,
+look around Home, pick a firmware, turn on a sound pack, review and undo a change, and boot. A light band at the bottom says
+what to do, and a light box explains what you see. If you are stuck, the band also shows which knob or button to use.
+
+You practice on examples, so your own setup stays as it is, and nothing boots. **STOP** ends it at any time. Start it again
+from **Settings → tutorial**.
 
 During an install the website waits for the tutorial, then goes on by itself.
 
@@ -26,9 +28,9 @@ The four buttons under the screen do the same kind of thing on every page, and t
 
 | Control | What it does |
 |---|---|
-| Knob 1 | Moves through the rows. On Mods it picks what is listed, and knob 2 moves through the mods. |
-| Knob 2 | Changes the value with the dark fill: the startup firmware on Home, the selected setting on Settings. |
-| Pushing a knob | Home: knob 1 opens the row. Lists: the knob that moves through them does what **m3** does. |
+| Dark grey knob | Moves through the rows. On Mods it picks what is listed, and the mid grey knob moves through the mods. |
+| Mid grey knob | Changes the value with the dark fill: the startup firmware on Home, the selected setting on Settings. |
+| Pushing a knob | Home: the dark grey knob opens the row. Lists: the knob that moves through them does what **m3** does. |
 | m1 | Back. On Home: **review**, the list of what the next boot changes, while there is something. |
 | m2 | Deletes, or undoes. |
 | m3 | Switches: on or off, or the startup firmware. |
@@ -48,7 +50,7 @@ After power-on, Home may say **checking storage, one moment** until it knows you
 boot anyway. After a power cut or a file transfer the check can take up to about 20 seconds; the screen shows it before
 the menu opens or your firmware starts.
 
-With no startup firmware chosen, the firmware row says **choose one**: turn knob 2 on it to pick one. Until you
+With no startup firmware chosen, the firmware row says **choose one**: turn the mid grey knob on it to pick one. Until you
 do, m4 starts nothing (but for [boot once](#firmware)) and a plain power-on opens the menu. The first firmware you add to an OP-XY that has none is
 chosen for you.
 
@@ -69,8 +71,8 @@ The firmware in your library, one per row. The filled circle is the startup firm
 power-on. One that can't start is red, with an exclamation mark. The size on the right is the firmware's own, without the
 factory files that versions share.
 
-- **Knob 1** moves through the list; **m3**, or a push on knob 1, makes the selected firmware the startup firmware.
-  On Home, knob 2 on the firmware row steps through them.
+- The **dark grey knob** moves through the list; **m3**, or a push on the dark grey knob, makes the selected firmware the startup firmware.
+  On Home, the mid grey knob on the firmware row steps through them.
 - **m2** marks the selected firmware for deletion; the next boot deletes it and frees its space. m2 again keeps it.
   On builds with stock recovery, the installed OP-XY 1.2.1 entry stays available for recovery.
   If you delete the startup firmware, choose another: until then m4 only starts a firmware once (SHIFT + m4 still applies your
@@ -96,7 +98,7 @@ it might not work. Power on holding PLAY and pick another version.
 Your sound packs, each on or off. Packs are shared by every firmware. The top of the page shows the free space after the next
 boot, in red when the packs to unpack won't fit.
 
-- **Knob 1** moves through the packs; **m3**, or a push on knob 1, turns the selected one on or off.
+- The **dark grey knob** moves through the packs; **m3**, or a push on the dark grey knob, turns the selected one on or off.
 - **SHIFT + m3** turns every pack on, or off if they all are.
 - **m2** marks the selected pack for deletion, packs installed without XY Forever too; m2 again keeps it. The next
   boot deletes it.
@@ -112,10 +114,10 @@ kind: **all**, **on only**, **off only**, **synths**, **drums**, **samplers**, *
 **extensions**. The row is on Home only while the startup firmware is an Open-XY build that can load them; your mods and their
 settings stay as they are meanwhile. For a build added before XY Forever noted that, the row shows once you have mods.
 
-- **Knob 1** picks what is listed. The page opens again on the one you left.
-- **Knob 2** moves through the mods. The right side shows the selected mod: its kind, version, size and description.
+- The **dark grey knob** picks what is listed. The page opens again on the one you left.
+- The **mid grey knob** moves through the mods. The right side shows the selected mod: its kind, version, size and description.
 - **m2** deletes the selected mod at the next boot; until then **m2** again keeps it.
-- **m3**, or a push on knob 2, turns the selected mod on or off.
+- **m3**, or a push on the mid grey knob, turns the selected mod on or off.
 - **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.
 
 A mod you turn off under **on only**, or on under **off only**, stays listed until you pick another list.
@@ -154,7 +156,7 @@ If the packs to unpack won't fit, m4 refuses and says how much space is missing:
 
 ## Settings
 
-Knob 1 picks the setting, knob 2 changes its value; **m3** goes to the next one. The text beside the list says what the
+The dark grey knob picks the setting, the mid grey knob changes its value; **m3** goes to the next one. The text beside the list says what the
 selected value does. A change applies at once and is saved by itself; nothing restarts. The same settings
 can be changed from the website's [Settings page](website.md#settings) and with `xyf settings`; a change made there shows here at once.
 

@@ -47,10 +47,13 @@ found."), or "OP-XY 1.2.1 is in the library and starts next." with no previous O
 with or without OP-XY 1.2.1 found, and at no other time: `setup_ended` is its only trigger. On screen it comes after "almost there". Nothing is recorded, so a power cut on
 the offer skips it.
 
+- Its ten steps follow real use: PLAY held for 0.9 s, the logo, Home, Sound packs, Review, the boot, which leads to its last page.
+  The steps name their control the first time. After that the band names it after 6 s without a move (`help_ms`), or after a
+  press that doesn't help.
 - It ends by itself only for a lost storage link, storage that is gone, a change a computer has to repeat, or a boot a
   computer asked for that failed: Home says which. A stuck USB link waits until it is over.
 - The Install page follows it: `menu.tutorial` says how far it is, and can end it as STOP does (the page's **Skip the tutorial**).
-  Asked within the last 10 s (`follow_ms`), its last page says "Continue on your computer." first, and names the website for later.
+  Asked within the last 10 s (`follow_ms`), its last page also says "Continue on your computer."
   The request counts as no USB use: no USB mark, and the battery's `usb_quiet` goes on.
 - Its last page also ends once a computer sends data, so that Home shows it (`lesson_step`). Not while the Install page
   follows it: that page sends OP-XY 1.2.6 meanwhile.
@@ -58,7 +61,7 @@ the offer skips it.
 - "done" on its last page and "boot" on Home are the same button. So, however it ended, a press that boots counts only
   from 400 ms after Home is on the display, as an answer to the USB question does (`home_gate`). Earlier ones are dropped.
 - A firmware's import that a computer asked for at the menu (`menu.converge` mode 4) runs under it: the tutorial keeps the
-  screen, the keys and the knobs (`plan_covers`). Once it is over, the import's progress shows if it still runs, and STOP
+  screen, the keys and the knobs (`plan_covers`), and its times go on while B waits for A (`lesson_time`). Once it is over, the import's progress shows if it still runs, and STOP
   there stops it. Every other plan covers the tutorial.
 - The USB question and an uninstall a computer started cover it and take the keys and turns. The step then comes back as
   it was, without a hold of PLAY.
