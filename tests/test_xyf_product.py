@@ -52,11 +52,13 @@ class FrameLogSwitchTest(unittest.TestCase):
         for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_present.ipp', 'menu.cpp', 'usb_menu_home.cpp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
 
-    def test_only_the_signal_test_reads_the_refresh_signal(self):
-        """The pin's register is read under XYF_DISPLAY_SYNC alone, and no mode but the signal test defines it."""
+    def test_only_the_signal_test_has_the_probes(self):
+        """PLAY uses the panel's pin. The test keys and bars stay in the signal build."""
         source = Path(builder.__file__).read_text()
         self.assertEqual(source.count("'-DXYF_DISPLAY_SYNC=1'"), 1)
-        self.assertIn('-DXYF_DISPLAY_SYNC=1', builder.SIGNAL_DEFINES)
+        self.assertIn('-DXYF_DISPLAY_SYNC=1', builder.DISPLAY_DEFINES)
+        self.assertEqual(builder.SIGNAL_DEFINES, (*builder.FRAMES_DEFINES, '-DXYF_SIGNAL_PROBE=1'))
+        self.assertEqual(source.count("'-DXYF_SIGNAL_PROBE=1'"), 1)
         text = builder.target_source('key_ui.cpp')
         before = text[: text.index('0x2004000cu')]
         self.assertGreater(before.rfind('#if defined(XYF_DISPLAY_SYNC)'), before.rfind('#endif'))

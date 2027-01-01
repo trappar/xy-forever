@@ -234,10 +234,10 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/device/paces.py). The verifier
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
-# The test of the display's refresh signal (target/ui/key_ui_signal.ipp, docs/operating/paces.md): the measuring build plus
-# pictures sent in step with it (XYF_DISPLAY_SYNC) and the test itself. The only mode that reads the signal's pin.
+# The tutorial uses the panel's refresh signal in every device build. Only the signal test has the probes and bars.
+DISPLAY_DEFINES = ('-DXYF_DISPLAY_SYNC=1',)
 SIGNAL_MODE = 'xyf-signal'
-SIGNAL_DEFINES = (*FRAMES_DEFINES, '-DXYF_DISPLAY_SYNC=1', '-DXYF_SIGNAL_PROBE=1')
+SIGNAL_DEFINES = (*FRAMES_DEFINES, '-DXYF_SIGNAL_PROBE=1')
 FRAMES_IN = (FRAMES_MODE, SIGNAL_MODE)
 # The uninstall rehearsal (target/menu/usb_menu_uninstall.cpp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
@@ -1060,6 +1060,7 @@ def start_jobs(out, compiler, tools, mode):
     """The core objects compiled, and the runner for the rest with the mode's compiler flags."""
     commands = []
     flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory'))
+    flags = [*flags, *DISPLAY_DEFINES]
     if mode in FRAMES_IN:
         flags = [*flags, *(SIGNAL_DEFINES if mode == SIGNAL_MODE else FRAMES_DEFINES)]
     if mode in REHEARSAL_IN:

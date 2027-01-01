@@ -57,7 +57,8 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 - **The tutorial is outside the limit** while visible. Its keys and PLAY bar take priority even over transfers and imports.
 - **"almost there" is outside the limit** (`picture_first`): its owner is on the way to the computer, and nobody waits
   for the setup. Once a computer says hello, or sends or reads files, the limit is back, with no debt.
-- **Nothing in it waits for the display.** While a picture is being sent the next one is left out. Exceptions: the
+- **While a picture is being sent the next one is left out.** The tutorial times PLAY to the [refresh signal](#the-refresh-signal).
+  The exceptions that wait for a transfer to finish are the
   crash and fault screens, a start's screens, the last picture before a boot, and a question's first picture and the
   first one after its answer. A press answers it only from 400 ms after its picture is on the display (`gate_ms`),
   and until it is answered no key or knob reaches the page beneath.
@@ -86,7 +87,9 @@ A works on a memory of its own, so a picture slows it only where it waits for B.
 - The stock callback on it (`889efc3a`) never runs on a normal boot because it is never registered: `889ef580` does
   that only with argument 1, and a normal boot passes 0. The same block installs the DMA-done handler, so
   `smc_dma_active` stays 1. The held dev menu passes 1.
-- **In step with the display** (`XYF_DISPLAY_SYNC`, `display_sync.hpp`): a transfer started while the pin is high stays
-  ahead of the refresh, so no picture tears. The pin is polled (`0x2004000c` bit 7, through `smmr.hpp`), nothing is
-  written, a wait ends after 20 ms, and four misses in a row end the waiting until the next start. Off in the product
-  until [its test](../operating/paces.md#the-refresh-signal) has run on an OP-XY.
+- **PLAY in the tutorial** (`XYF_DISPLAY_SYNC`, `display_sync.hpp`) starts the display transfer on the pulse, even
+  during an import. B checks that the pin is an input (`0x20040024` bit 7), then polls it (`0x2004000c` bit 7,
+  through `smmr.hpp`). Both reads are the same as in the [panel test](../operating/paces.md#the-refresh-signal).
+  The first frame waits up to 18 ms for a rising edge. Later ones have 18 ms from the previous send, including
+  work and drawing. A late frame goes out immediately. A disabled input or four consecutive misses put PLAY back
+  on the menu clock until the next start. Other animations use the menu clock throughout.

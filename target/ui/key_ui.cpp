@@ -150,11 +150,12 @@ void clear_busy() { *reinterpret_cast<volatile uint8_t*>(smc_dma_active) = 0; }
 // The panel's refresh signal: port A, pin 7, an input since the bootloader's start (docs/hardware/display.md). A read of a
 // register the stock bootloader reads too, with the anomaly workaround.
 struct SyncPin {
+    bool enabled() const { return (xyf::smmr::read32(0x20040024u) & 0x80u) != 0; }
     bool high() const { return (xyf::smmr::read32(0x2004000cu) & 0x80u) != 0; }
     uint32_t now() const { return cycles_div1024(); }
 };
 const SyncPin sync_pin = {};
-const uint32_t sync_least = 6000; // 15.4 ms: no panel refreshes sooner after the last one
+xyf::display_sync::State sync_state XYF_DATA = {};
 #endif
 struct Drawn;
 // What a picture is for: moves, the next one of a screen that moves by itself (nothing else on it changed; its caller

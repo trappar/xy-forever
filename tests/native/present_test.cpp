@@ -586,6 +586,38 @@ TEST_CASE("display_sync: waits for the display's pause, bounded, and gives a sil
     CHECK((came > 10 && s.misses < display_sync::give_up));
 }
 
+TEST_CASE("PLAY sends on the panel pulse without losing another refresh after late work") {
+    for (uint32_t period : {6250u, 6510u, 6735u, 6836u}) {
+        Pin pin = {0, period, 54};
+        display_sync::State s = {};
+        REQUIRE(display_sync::play(s, pin, true, 0));
+        for (uint32_t i = 0; i != 54; ++i) {
+            const uint32_t sent = pin.t;
+            pin.t += 6030; // display transfer, draw and flush
+            REQUIRE(display_sync::play(s, pin, false, sent));
+            CHECK(pin.t % period < pin.length);
+            CHECK((pin.t - sent >= period - 10 && pin.t - sent <= period + 10));
+        }
+        const uint32_t sent = pin.t;
+        pin.t += display_sync::play_period + 200;
+        CHECK_FALSE(display_sync::play(s, pin, false, sent));
+        CHECK(pin.t - sent < display_sync::play_period + 210);
+    }
+    for (uint32_t length : {0u, 6500u}) { // stuck low or high
+        Pin pin = {0xfffff000u, 6500, length};
+        display_sync::State s = {};
+        for (uint32_t i = 0; i != display_sync::give_up; ++i) {
+            const uint32_t sent = pin.t;
+            pin.t += 6000;
+            CHECK_FALSE(display_sync::play(s, pin, i == 0, sent));
+            CHECK(pin.t - sent <= (i ? 0 : 6000) + display_sync::play_period + 10);
+        }
+        const uint32_t at = pin.t;
+        CHECK_FALSE(display_sync::play(s, pin, true, 0));
+        CHECK(pin.t == at);
+    }
+}
+
 TEST_CASE("motion: steps by the time that went by, a glide never past its goal, never back") {
     CHECK((motion::ticks(6510) == 1 && motion::ticks(6300) == 1 && motion::ticks(9000) == 1));
     CHECK((motion::ticks(13020) == 2 && motion::ticks(19530) == 3 && motion::ticks(~0u) == 8));

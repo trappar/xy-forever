@@ -66,7 +66,8 @@ void picture_paid(uint32_t units, bool sent) {
 bool frame_due(uint32_t pace, bool waits) {
     const uint32_t gone = cycles_div1024() - presented_at;
 #if defined(XYF_DISPLAY_SYNC)
-    if (pace == xyf::motion::full && !operation()) pace -= xyf::motion::lead; // drawn before the display's pause
+    if (pace == xyf::motion::full && lesson_moves() && sync_state.misses < xyf::display_sync::give_up)
+        pace -= xyf::motion::lead; // ready to send in the panel's pause
 #endif
     if (gone < pace || dma_runs()) return false;
     if (!operation() || picture_first()) return true;

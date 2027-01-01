@@ -47,7 +47,7 @@ it with somebody at the OP-XY, who can turn it off and on. Injected keys:
   sending in step can't help.
 - **0:** back to the menu.
 
-To turn it on in the product, add `-DXYF_DISPLAY_SYNC=1` to the flags of every mode in `xyf_build.py` (`start_jobs`).
+Every build uses the signal during the tutorial's PLAY hold. Only this test build has the two bars and the pin report.
 
 ## Paces: every operation timed
 

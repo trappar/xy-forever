@@ -12,16 +12,32 @@ struct State {
     uint32_t misses;
 };
 // True: the pin is high, send now. False: it did not come, send anyway.
-template<class Pin> static inline bool wait(State& s, Pin& pin) {
+template<class Pin> static inline bool wait(State& s, Pin& pin, uint32_t budget = limit, bool edge = false) {
     if (s.misses >= give_up) return false;
     const uint32_t start = pin.now();
-    while (!pin.high())
-        if (pin.now() - start > limit) {
-            ++s.misses;
-            return false;
+    // Require a low before the first rise so a pin stuck high cannot set the pace.
+    do {
+        if (!pin.high()) edge = false;
+        else if (!edge) {
+            s.misses = 0;
+            return true;
         }
-    s.misses = 0;
-    return true;
+    } while (pin.now() - start < budget);
+    ++s.misses;
+    return false;
+}
+
+// Acquire once at the start of PLAY. Then allow 18 ms from the PREVIOUS transfer, including drawing and all
+// work in between. A late frame goes straight out instead of waiting a second refresh for the next pulse.
+static const uint32_t play_period = 7031;
+template<class Pin> static inline bool play(State& s, Pin& pin, bool first, uint32_t previous) {
+    if (s.misses >= give_up) return false;
+    const uint32_t elapsed = first ? 0u : pin.now() - previous;
+    if (elapsed >= play_period) {
+        ++s.misses;
+        return false;
+    }
+    return wait(s, pin, play_period - elapsed, first || s.misses != 0);
 }
 }}
 #endif
