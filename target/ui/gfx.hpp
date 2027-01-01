@@ -26,14 +26,18 @@ void fill(uint16_t* fb, int x, int y, int w, int h, Color color);
 // Built-in 5x7 font (ASCII 32..126), cell 6x8 per scale unit. Returns end x.
 int text(uint16_t* fb, int x, int y, const char* s, Color color, int scale);
 int text_width(const char* s, int scale);
-// An anti-aliased shape, w x h px, the same left and right, top and bottom: its top left quarter (the middle column and row
-// included), a byte a pixel, 0x40 | alpha (0..15), rows top to bottom (0x40: no 32-bit word of it looks like an address to
-// the build's data audits). draw_mask puts it at (x, y) in color blended against black
-// (16 levels; alpha 0 leaves the pixel as it is).
+// A symmetric w x h shape. Each row of its top left quarter (including a middle row or column) is
+// a sequence of runs: 0x60..0x7f skip 1..32 clear pixels, 0x50..0x5f draw 1..16 solid ones,
+// 0x41..0x4e draw one pixel at alpha 1..14 over black. Every byte keeps the 0x40 tag for the data audits.
+constexpr int run_pixels(uint8_t run) { return 1 + (run & 32 ? run & 31 : run & 16 ? run & 15 : 0); }
+// The generated masks' dimensions, checked at compile time.
+constexpr int mask_pixels(const uint8_t* runs, uint32_t n) {
+    return n ? run_pixels(*runs) + mask_pixels(runs + 1, n - 1) : 0;
+}
 // The infinity mark's (a smooth lemniscate, scripts/gen/mark_mask.py): logo_mark here, the saver's in saver.hpp.
 struct Mask {
     int w, h;
-    const uint8_t* alpha;
+    const uint8_t* runs;
 };
 void draw_mask(uint16_t* fb, int x, int y, const Mask& mask, Color color);
 extern const Mask logo_mark;
