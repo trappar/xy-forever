@@ -117,6 +117,16 @@ TEST_CASE("tutorial: a control that the step has no use for changes nothing, but
             }
 }
 
+TEST_CASE("tutorial: the practice mods have no guide") {
+    at(turn_mod);
+    const menu::State& m = practice.menu;
+    for (uint32_t k : {knob1 + 2, down2, knob1 + 2}) { // on each of two mods
+        press(k);
+        CHECK(told().worked == (k == down2 ? 1u : 0u));
+        CHECK((!m.guide_open && !m.guide_pending && !menu::selected_guide(m) && !menu::page_note(m)));
+    }
+}
+
 TEST_CASE("tutorial: a fast turn misses no line of Home") {
     at(look_around);
     CHECK(told().seen == 0);
