@@ -44,6 +44,7 @@ The operation is synchronous at the next simulated boot. Advance the clock befor
 | `ble update` | The owner asks for the update or a repair, with the fixed, synthetic 244,816-byte image. |
 | `ble official` | Use the exact official 1.0.2+0 application placed beside the simulated boot partition as `<bootpart>.ble-input`. |
 | `ble status` | Last result, prepares, chunks, exits and the simulated pending word. Counts are for the last boot. |
+| `set ble_off_at N` | Inject a [switch-off notice](bluetooth-identity.md#pending-shutdown) during an owner action. `ble status` reports `off`. |
 | `set ble_cut N` | Once, cut after data chunk N reached the chip and before its reply (1..988), or use a negative stage below. |
 | `set ble_fault N` | Persistent fault, cleared by setting 0. See `Fault` in `host/sim/ble_model.hpp`. |
 | `power plain` | Restart and let the saved journal decide, before normal startup. |

@@ -26,6 +26,15 @@ const char* blocked = nullptr; // why no OS starts
 bool offered = false;          // button 4 on Home repairs the chip
 const U32 address = 0x11b0128c;
 
+// A delivered switch notice, not a cut. Both processors share it until the board powers on.
+void switch_off_at(int stage) {
+    if (shared->ble_owner && shared->ble_off_at == stage) {
+        shared->ble_off_pending = 1;
+        shared->ble_off_at = 0;
+        log("Bluetooth: shutdown pending at step %d", stage);
+    }
+}
+
 Load read_file(const std::string& path, Bytes& out, size_t max, bool empty = false) {
     int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return errno == ENOENT ? Load::missing : Load::failed;
@@ -76,9 +85,17 @@ struct Board : Model {
         if (shared->ble_owner) {
             Frame f = {};
             if (!decode(wire, f)) return false;
-            // Last gate, immediately before the one destructive command. Consume even on an error.
-            if (f.type == 13 && f.size && f.data[0] == 2 && (!hold || !hold->consume() || !evidence.holds(saved)))
-                return false;
+            if (f.type == 13 && f.size && f.data[0] == 2) {
+                // Spend the decision even on error. Check after the journal and evidence reads.
+                if (!hold || !hold->consume() || !evidence.holds(saved)) return false;
+                switch_off_at(2);
+                if (shared->ble_off_pending) return false;
+            }
+            // Finish an accepted transfer while healthy. Block both exits once off is pending.
+            if (f.type == 13 && f.size && f.data[0] == 0x18) {
+                if (writes && !Model::chip.session) switch_off_at(5); // inject only at the target jump
+                if (shared->ble_off_pending) return false;
+            }
         }
         return port.writing ? port.send(wire) : Model::send(wire);
     }
@@ -237,6 +254,11 @@ struct Board : Model {
     }
     bool persist_flash() override { return publish(chip, media.flash); }
     void point(const char* what, U32 index) override {
+        if (shared->ble_off_at) {
+            if (!std::strcmp(what, "prepare")) switch_off_at(3);
+            if (!std::strcmp(what, "record") && index == 16) switch_off_at(4);
+            if (!std::strcmp(what, "accepted")) switch_off_at(1000 + int(index));
+        }
         const int cut = shared->ble_cut;
         if (!cut) return;
         // Positive: any data chunk, on the chip before ACK. Negative: one-based
@@ -267,6 +289,8 @@ struct Board : Model {
 
 enum Action { inventory = -1, resume = 0, probe = 1, update = 2, official = 3, repair = 4 };
 Result start(Board& board, int action, const Byte* candidate) {
+    if (candidate) switch_off_at(1);
+    if (shared->ble_off_pending) return Result::power_cycle;
     Media& media = board.media;
     const std::string input = std::string(shared->bootpart) + ".ble-input";
     if (shared->ble_owner && !board.evidence.outside_volume()) return Result::identity;
@@ -316,7 +340,9 @@ Result start(Board& board, int action, const Byte* candidate) {
 void work(int action, const Byte* candidate = nullptr, owner::OneAttempt* hold = nullptr) {
     Media media;
     Board board(media, shared->bootpart, hold);
-    const Result result = start(board, action, candidate);
+    const Result attempt = start(board, action, candidate);
+    if (shared->ble_off_pending && attempt == Result::verified) crash("Bluetooth completed during shutdown");
+    const Result result = shared->ble_off_pending ? Result::power_cycle : attempt;
     if (board.unsafe) crash("unsafe simulated Bluetooth command");
     if (shared->ble_owner && result == Result::identity && board.receipt && !board.evidence.invalidate())
         shared->ble_uncertain = 1;
@@ -395,6 +421,7 @@ bool ble_observe() { return shared->ble_observe != 0; }
 bool ble_adapter() { return shared->ble_adapter != 0; }
 bool ble_uncertain() { return shared->ble_uncertain != 0; }
 void ble_power() {
+    shared->ble_off_pending = 0;
     shared->ble_uncertain = 0;
     if (shared->ble_store_hold < 0) shared->ble_store_hold = 0;
     card::Checkpoint checkpoint;
@@ -408,6 +435,7 @@ void ble_power() {
     if (!checkpoint.recover(checkpoint.h.loss) || checkpoint.stray()) shared->ble_uncertain = 1;
 }
 bool ble_storage_step(int stage) {
+    if (stage / 100 == 1 || stage / 100 == 4) switch_off_at(stage);
     if (shared->ble_store_hold == stage) {
         shared->ble_store_hold = -stage;
         wake(2);
@@ -497,7 +525,10 @@ void ble_diagnostic(int result, uint32_t sent) {
     shared->ble_exits = diagnostic.exits;
     shared->ble_marker = r32(address);
 }
-const char* ble_blocked() { return blocked; }
+const char* ble_blocked() {
+    // The link can fail before startup reads the journal on a processor reset.
+    return shared->ble_off_pending ? message(Result::power_cycle) : blocked;
+}
 const char* ble_repair() {
     if (!offered || ble_uncertain()) return blocked;
     if (!shared->ble_harness || shared->ble_owner || (ble_adapter() && shared->ble_trial)) return blocked;

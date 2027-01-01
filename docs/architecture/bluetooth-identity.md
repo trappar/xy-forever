@@ -24,6 +24,41 @@ Neither an old harness job nor a copied card can select this option. A simulator
 no other history must not select that harness. If absolutely all evidence is lost, a healthy
 pre-existing target cannot be distinguished from a target someone previously updated.
 
+## Pending shutdown
+
+In an owner simulation, `set ble_off_at N` delivers one switch-off notice at a chosen boundary.
+It assumes the host received the notice. It neither cuts power nor models a guaranteed grace
+period. The real updater has no such switch service. Hardware loss, low battery or a missed
+notice can still interrupt a write or the first application start.
+
+| N | When the notice arrives |
+|---|---|
+| 1 | After the hold, before starting the attempt |
+| 2 | Just before sending prepare, after consuming the erase decision |
+| 3 | When the chip receives prepare |
+| 4 | After the last word of the validity record |
+| 5 | Just before sending the exit that starts 1.0.2, including a check-only start |
+| 101–112, 401–412 | [Journal steps](bluetooth-durability.md#reproduce-the-failures) for writing and checking |
+| 1001–1988 | After accepting chunk N − 1000, before its reply |
+
+The simulator refuses a new prepare while shutdown is pending. If prepare already reached the
+chip, a healthy transfer continues through finish and publication of the checking record.
+The reservation can therefore be spent without a launch. The host withholds either exit
+still to be sent, stays in the menu and reports a required power cycle. It issues no receipt.
+Normal transfer errors still stop the attempt.
+
+A pending notice can still leave the loader in a session. These deterministic checks run
+before the simulated port send. They do not cover a notice during the UART drain wait
+(up to 50 ms) or at enqueue. A physical implementation cannot rely on this guard. It would
+need to keep servicing the power controller, recheck pending shutdown and power at the actual
+UART enqueue and protect the operation through completion.
+
+`ble status` reports `off=1` until the simulated board powers on again. A processor reset
+preserves the notice. Setting the injector to zero only cancels a future injection.
+After power-on the host checks the loader again. An installed target with an unfinished job
+and matching evidence requires a fresh check-only decision, even if the public file still
+says writing. This decision cannot erase the target.
+
 ## What each file proves
 
 The simulated board has an independent private directory, beside its boot image and outside

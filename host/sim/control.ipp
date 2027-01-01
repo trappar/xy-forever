@@ -8,10 +8,10 @@ std::string command(const std::string& line, bool& quit, int client) {
             char text[256];
             snprintf(
                 text, sizeof(text),
-                R"({"ok":true,"result":%d,"prepares":%d,"chunks":%d,"exits":%d,"marker":%d,"uncertain":%d,"held":%d})",
+                R"({"ok":true,"result":%d,"prepares":%d,"chunks":%d,"exits":%d,"marker":%d,"uncertain":%d,"held":%d,"off":%d})",
                 shared->ble_result.load(), shared->ble_prepares.load(), shared->ble_chunks.load(),
                 shared->ble_exits.load(), shared->ble_marker.load(), shared->ble_uncertain.load(),
-                shared->ble_store_hold.load());
+                shared->ble_store_hold.load(), shared->ble_off_pending.load());
             return text;
         }
         int task = !strcmp(name, "probe")    ? 1 :
@@ -210,6 +210,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"ble_loss", &shared->ble_loss},
                       {"ble_store_cut", &shared->ble_store_cut},
                       {"ble_store_fail", &shared->ble_store_fail},
+                      {"ble_off_at", &shared->ble_off_at},
                       {"ble_store_hold", &shared->ble_store_hold},
                       {"ble_delay_ms", &shared->ble_delay_ms},
                       {"emmc_probe", &shared->emmc_probe},

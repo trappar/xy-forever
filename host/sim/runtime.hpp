@@ -239,6 +239,7 @@ struct Shared {
     std::atomic<int32_t> ble_harness, ble_adapter, ble_owner, ble_trial, ble_observe, ble_flush_fail, ble_delay_ms;
     std::atomic<int32_t> emmc_probe, emmc_keys, emmc_status;
     std::atomic<int32_t> ble_uncertain, ble_flush_fault, ble_loss, ble_store_cut, ble_store_fail, ble_store_hold;
+    std::atomic<int32_t> ble_off_at, ble_off_pending;
     std::atomic<int32_t> ble_task, ble_fault, ble_cut, ble_result, ble_prepares, ble_chunks, ble_exits, ble_marker;
     alignas(8)
         uint8_t ble_chip[5632]; // the Nordic's RAM (ble_model.hpp Chip): zero at power-on, kept by every other restart

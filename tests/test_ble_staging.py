@@ -167,6 +167,111 @@ class BluetoothImport(packs.PackSetup):
         self.sim.advance(12000)
         return self.sim.control('ble status')
 
+    def shutdown(self, step, prepares, chunks, exits):
+        self.sim.set('ble_off_at', step)
+        result = self.install_from_menu()
+        self.assertEqual((result['off'], result['result'], result['uncertain']), (1, 11, 0))
+        self.assertEqual((result['prepares'], result['chunks'], result['exits']), (prepares, chunks, exits))
+        self.assertIn('off and on', self.checked())
+        self.assertFalse(self.compared.exists())
+        self.assertTrue(self.sim.status()['listening'])
+        self.assertEqual(self.sim.status()['cuts'], 0)
+
+    def needs_check(self):
+        self.assertTrue(self.sim.control('power plain')['ok'])
+        self.sim.advance(12000)
+        status = self.sim.control('ble status')
+        self.assertEqual((status['off'], status['result'], status['prepares'], status['exits']), (0, 18, 0, 0))
+        self.assertTrue(self.sim.status()['listening'])
+        self.assertFalse(self.compared.exists())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_before_update_never_starts_the_original(self):
+        self.shutdown(1, 0, 0, 0)
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.job.exists())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_on_final_writing_readback_consumes_the_erase_decision(self):
+        self.shutdown(110, 0, 0, 1)  # only the original started
+        prior = self.job.read_bytes()
+        self.assertEqual(prior[5], 1)
+        status = self.restart_owner()
+        self.assertEqual((status['off'], status['result'], status['prepares'], status['exits']), (0, 16, 0, 0))
+        self.sim.set('ble_off_at', 3)
+        status = self.confirm('repair')  # prepare was accepted before the notice
+        self.assertEqual((status['off'], status['result'], status['prepares'], status['chunks']), (1, 11, 1, 988))
+        self.assertEqual(self.job.read_bytes()[5], 4)
+        self.job.write_bytes(prior)  # replay the pre-erase state over an installed target
+        self.needs_check()
+        status = self.confirm('verify')
+        self.assertEqual((status['result'], status['prepares'], status['chunks'], status['exits']), (2, 0, 0, 1))
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_at_the_last_prepare_gate_blocks_erase(self):
+        self.shutdown(2, 0, 0, 1)
+        self.assertEqual(self.restart_owner()['result'], 16)
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_during_transfer_finishes_data_but_waits_for_a_new_decision(self):
+        self.shutdown(1494, 1, 988, 1)
+        original = self.backup.read_bytes()
+        self.assertEqual(self.job.read_bytes()[5], 4)
+        self.sim.set('ble_off_at', 0)  # disarming the injector cannot clear the notice
+        self.sim.set('hold_clock', 1)  # reset both processors on the same tick
+        for processor in ('a', 'b'):
+            self.assertTrue(self.sim.control(f'reset {processor}')['ok'])
+        self.sim.set('hold_clock', 0)
+        self.sim.advance(12000)
+        status = self.sim.control('ble status')
+        self.assertEqual(
+            (status['off'], status['result'], status['prepares'], status['exits']), (1, 11, 0, 0), self.log()[-15:]
+        )
+        self.assertTrue(self.sim.status()['listening'])
+        self.needs_check()
+        self.sim.set('ble_off_at', 5)
+        status = self.confirm('verify')  # second shutdown, right before the check-only jump
+        self.assertEqual((status['off'], status['result'], status['prepares'], status['exits']), (1, 11, 0, 0))
+        self.needs_check()
+        status = self.confirm('verify')
+        self.assertEqual((status['result'], status['prepares'], status['chunks'], status['exits']), (2, 0, 0, 1))
+        self.assertEqual(self.backup.read_bytes(), original)
+        self.assertEqual(self.job.read_bytes(), self.compared.read_bytes())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_does_not_bypass_a_missing_chunk_reply(self):
+        self.sim.set('ble_off_at', 1494)
+        status = self.install_from_menu(fault=8)
+        self.assertEqual((status['off'], status['result'], status['chunks'], status['exits']), (1, 11, 494, 1))
+        self.assertEqual(self.job.read_bytes()[5], 1)
+        self.assertFalse(self.compared.exists())
+        self.sim.set('ble_fault', 0)
+        status = self.restart_owner()
+        self.assertEqual((status['result'], status['prepares'], status['exits']), (16, 0, 0))
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_after_validity_blocks_both_exits(self):
+        self.shutdown(4, 1, 988, 1)
+        self.needs_check()
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_during_checking_publication_blocks_both_exits(self):
+        self.shutdown(405, 1, 988, 1)
+        self.needs_check()
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_shutdown_after_session_exit_blocks_the_last_jump(self):
+        self.shutdown(5, 1, 988, 2)
+        self.needs_check()
+
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
     def test_owner_cut_uses_up_the_hold_and_leaves_recovery_evidence_only(self):
