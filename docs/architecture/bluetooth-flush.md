@@ -66,3 +66,33 @@ The stock status loop and EXT_CSD reread provide none of those guarantees.
 host and card errors, time limits and reuse across barriers. The model cannot establish
 electrical persistence. During a cut before a completed flush, cached writes can reach flash
 out of order. Independent storage evidence on expendable hardware is still needed.
+
+## Testing the controller boundary
+
+`tests/native/ble_flush_msi_test.cpp` runs the same `barrier` against the scripted host-only
+MSI adapter in `target/link/ble_flush_msi.hpp`. It records the order of register operations.
+No address is dereferenced. The script supplies a response tag independently of the caller.
+A stale response value with the right opcode must still fail if its tag belongs to an old
+command. The script can distinguish these events. RESP0 alone cannot.
+
+The 1.2.1 primitives under `88a07734` suggest where a driver could impose its own deadlines.
+Their normal paths have no mandatory polling loop. Direct calls are unqualified.
+
+- `88a065dc` selects the transfer mode. Mode 0 clears data flags and changes a DMA control bit.
+  `88a066ce` clears nearly all pending events before writing CMDARG then CMD. The stock flag
+  `0x100` suppresses response CRC checking. The mock uses a no-data short reply with
+  CHKRESPCRC set and requires the controller idle before submission.
+- `88a067ac` polls once. It returns 3 until command done, rereads raw events and acknowledges
+  them. The error path can call the logger. Meanwhile the stock ISR at `88a061d6` clears
+  masked events and can latch errors at handle +0xac. The mock rejects pending errors on
+  either path, including an error arriving with completion or while reading the response.
+- `88a0604c` returns RESP0 without validating its origin. The mock requires command start
+  cleared and a fresh completion, consumes one response, acknowledges only command done and
+  checks for leftover events. The MSI field names follow the ADSP-BF70x hardware reference,
+  chapter 33, tables 33-26 and 33-38.
+
+The next audit needs evidence of exclusive access, IRQ ordering, the actual response checks
+and a quiescent transfer engine on A. Compare event traces against the script, including
+lost and late interrupts. Verify every allowed call and its stock spans, and the system
+MMR read workaround in `target/platform/smmr.hpp`. Until that evidence exists, a scripted
+success cannot justify issuing a physical card command.
