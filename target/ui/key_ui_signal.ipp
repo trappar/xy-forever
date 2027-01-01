@@ -84,7 +84,7 @@ void signal_bar() {
     if (!dma_idle(100)) return;
     wait_dma();
     if (dma_busy()) clear_busy();
-    xyf::display_sync::State s = {0};
+    xyf::display_sync::State s = {};
     if (xyf::display_sync::wait(s, sync_pin) && signal_test.key == 3) {
         const uint32_t from = cycles_div1024();
         while (sync_pin.high() && cycles_div1024() - from < xyf::display_sync::limit) {}

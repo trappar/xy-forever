@@ -10,6 +10,7 @@ namespace xyf { namespace display_sync {
 static const uint32_t limit = 7812, give_up = 4; // 20 ms; the misses in a row after which nothing waits any more
 struct State {
     uint32_t misses;
+    bool seen; // a working signal may be tried again on the next page after a busy stretch
 };
 // True: the pin is high, send now. False: it did not come, send anyway.
 template<class Pin> static inline bool wait(State& s, Pin& pin, uint32_t budget = limit, bool edge = false) {
@@ -20,6 +21,7 @@ template<class Pin> static inline bool wait(State& s, Pin& pin, uint32_t budget 
         if (!pin.high()) edge = false;
         else if (!edge) {
             s.misses = 0;
+            s.seen = true;
             return true;
         }
     } while (pin.now() - start < budget);
@@ -27,17 +29,18 @@ template<class Pin> static inline bool wait(State& s, Pin& pin, uint32_t budget 
     return false;
 }
 
-// Acquire once at the start of PLAY. Then allow 18 ms from the PREVIOUS transfer, including drawing and all
+static inline void begin(State& s) {
+    if (s.seen) s.misses = 0;
+    s.seen = false;
+}
+// Acquire on entering an animation. Then allow 18 ms from the PREVIOUS transfer, including drawing and all
 // work in between. A late frame goes straight out instead of waiting a second refresh for the next pulse.
-static const uint32_t play_period = 7031;
-template<class Pin> static inline bool play(State& s, Pin& pin, bool first, uint32_t previous) {
+static const uint32_t frame_limit = 7031;
+template<class Pin> static inline bool align(State& s, Pin& pin, bool first, uint32_t previous) {
     if (s.misses >= give_up) return false;
     const uint32_t elapsed = first ? 0u : pin.now() - previous;
-    if (elapsed >= play_period) {
-        ++s.misses;
-        return false;
-    }
-    return wait(s, pin, play_period - elapsed, first || s.misses != 0);
+    if (elapsed >= frame_limit) return false; // no chance to look, no evidence of a missing signal
+    return wait(s, pin, frame_limit - elapsed, first || s.misses != 0);
 }
 }}
 #endif

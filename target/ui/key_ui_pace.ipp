@@ -13,22 +13,20 @@ bool picture_first() {
     return !measured_pace &&
            (tutorial_visible() || (xy_forever::mods_io::page_waits() && !xy_forever::usb_menu::files_moving()));
 }
-// The pace of the screen that moves by itself now (motion.hpp; still: none does). Outside the tutorial a computer
-// sending or reading files comes first (usb_menu files_moving): 20 steps a second for a picture of dots, 10 for a
-// plan's progress or the Uninstall bar. What else runs thins the pictures out by itself.
+// Outside the tutorial a transfer caps motion at 30 steps a second. The time budget below still applies.
 uint32_t moving_pace() {
     namespace motion = xyf::motion;
     const bool plan = xy_forever::mods_io::converging(), waits = xy_forever::mods_io::page_waits();
     uint32_t pace = motion::still;
     if (uninstall_runs() || (plan_covers() && !waits))
         pace =
-            progress_way.on && xyf::clock::ms() - progress_way.since < motion::glide_ms ? motion::work : motion::rest;
+            progress_way.on && xyf::clock::ms() - progress_way.since < motion::glide_ms ? motion::work : motion::half;
     else if (app.hold || saver.on || xyf::ui::moves() || lesson_moves())
         pace = plan && !picture_first() ? motion::work : motion::full;
     if (measured_pace == 4) return motion::still;
     if (measured_pace == 5 && pace != motion::still) return motion::full;
     if (pace == motion::still || !xy_forever::usb_menu::files_moving() || picture_first()) return pace;
-    return xyf::ui::moves() ? motion::dots : motion::transfer;
+    return motion::half;
 }
 // Something runs that a picture must not hold up: a wait for A or a job's own work asked for it (job_frame), a plan,
 // the uninstall, a computer's transfer, a job or a write window (the pass has no idle pause then). Not the storage check
@@ -61,17 +59,20 @@ void picture_paid(uint32_t units, bool sent) {
     purse_earns();
     purse.credit -= int32_t((units + (sent ? sending_units : 0u)) * share);
 }
+#if defined(XYF_DISPLAY_SYNC)
+// All full-rate animation can use the panel's pulse. Only the first-run screens get that time during work.
+bool panel_pace() { return sync_state.misses < xyf::display_sync::give_up && (!operation() || picture_first()); }
+#endif
 // The next picture of a moving screen is due. waits: B only waits just now, where a picture costs the work least; in
 // the middle of B's own work it comes a step later, so that the next wait can take it.
 bool frame_due(uint32_t pace, bool waits) {
     const uint32_t gone = cycles_div1024() - presented_at;
 #if defined(XYF_DISPLAY_SYNC)
-    if (pace == xyf::motion::full && lesson_moves() && sync_state.misses < xyf::display_sync::give_up)
-        pace -= xyf::motion::lead; // ready to send in the panel's pause
+    if (pace == xyf::motion::full && panel_pace()) pace -= xyf::motion::lead; // ready for the pulse
 #endif
     if (gone < pace || dma_runs()) return false;
     if (!operation() || picture_first()) return true;
-    if (!waits && gone < pace + xyf::motion::work) return false;
+    if (!waits && pace != xyf::motion::half && gone < pace + xyf::motion::work) return false;
     purse_earns();
     return purse.credit > 0;
 }

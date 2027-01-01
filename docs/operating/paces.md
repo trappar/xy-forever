@@ -47,7 +47,7 @@ it with somebody at the OP-XY, who can turn it off and on. Injected keys:
   sending in step can't help.
 - **0:** back to the menu.
 
-Every build uses the signal during the tutorial's PLAY hold. Only this test build has the two bars and the pin report.
+Every build uses the signal for full-rate motion. Only this test build has the two bars and the pin report.
 
 ## Paces: every operation timed
 

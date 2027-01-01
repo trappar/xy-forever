@@ -2,6 +2,14 @@
 
 Part of [the display](display.md). See [frame log and paces](../operating/paces.md) for the measurement tools.
 
+On one OP-XY the panel signalled about every 17.24 ms. The frame log counts sends. Still portions of an
+animation and successive frames with identical shades need no transfer. At the menu, two loops of "almost there"
+took 8.4 s and sent 398 frames. With and without that animation, staging 4 MiB over USB took 0.611 and 0.621 s,
+and reading the stock OS took 0.232 and 0.233 s (medians of three). These differences are within the variation
+between runs. The transfer rate limit still applied.
+
+## Earlier measurements before panel timing
+
 Measured on the OP-XY (medians; an 8 MiB pack, files of 4 and 16 MiB under "almost there"), against nothing moving:
 
 | Work | With the limit | At full pace without it |

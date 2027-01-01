@@ -183,6 +183,16 @@ class UiScreensTest(unittest.TestCase):
             self.assertEqual(before, self.fb)  # nothing else changed
             yield ms, self.dots(top)
 
+    def test_the_button_fades_through_the_intermediate_shades(self):
+        self.lib.ui_render_waiting(self.fb, 0)
+        shades = []
+        for ms in range(0, 551, 17):
+            self.lib.ui_light(self.fb, ms)
+            pixel = self.fb[(P.WIDTH - 8 - 8 * 13) * P.STRIDE + 43 + 8 * 4]
+            shades.append(pixel >> 5 & 63)
+        self.assertEqual(shades, sorted(shades))
+        self.assertGreaterEqual(len(set(shades)), 23)
+
     def test_the_click_lights_up_the_op_xy(self):
         """ "almost there", in 4.2 s: the button brightens and dips (0.95 s); a shimmer gathers over the computer to the
         wire's plug, 30 ms a dot, the farthest first; the light takes 36 ms a dot down the wire, which touches both; the

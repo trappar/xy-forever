@@ -56,7 +56,7 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 |---|---|---|
 | `XYF_MTP_USB` | every device build, not the simulator | the composite MTP USB driver on the stock USB stack (`mtp_usb*.cpp`); the simulator has its own USB |
 | `XYF_FRAME_LOG` | `--xyf-frames`, `--xyf-signal` | the frame log, never in the product (its verifier refuses it) |
-| `XYF_DISPLAY_SYNC` | all | time the tutorial's PLAY bar to the display |
+| `XYF_DISPLAY_SYNC` | all | time full-rate motion to the display |
 | `XYF_SIGNAL_PROBE` | `--xyf-signal` | the refresh signal's test |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |

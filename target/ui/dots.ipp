@@ -199,9 +199,9 @@ Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
                     }
                 }
             }
-            if (w > grid)
-                c = Color((uint32_t(w * 30 + 128) >> 8) * 0x0841u); // a grey of the display's: a fade keeps its tone
-            else c = blend_at(black, fg, uint32_t(most(a, grid)));
+            // Use all six green bits of RGB565. Rounding every channel to five bits halved the steps
+            // of a slow fade, most visibly on the computer button on "almost there".
+            c = blend_at(black, fg, uint32_t(most(w, most(a, grid))));
             const int x = 6 + d.x * 8, y = top + d.y * 8;
             if (fb[middle_of(d.x, d.y, top)] == c) continue;
             fill(fb, x + 1, y, 2, 4, c);

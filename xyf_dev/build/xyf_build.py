@@ -234,7 +234,7 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/device/paces.py). The verifier
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
-# The tutorial uses the panel's refresh signal in every device build. Only the signal test has the probes and bars.
+# Full-rate motion uses the panel's refresh signal in every device build. Only the signal test has the probes and bars.
 DISPLAY_DEFINES = ('-DXYF_DISPLAY_SYNC=1',)
 SIGNAL_MODE = 'xyf-signal'
 SIGNAL_DEFINES = (*FRAMES_DEFINES, '-DXYF_SIGNAL_PROBE=1')

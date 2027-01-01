@@ -39,13 +39,14 @@ with soft edges.
   x, y at the time t) and its loop's length, in the list in `frame.cpp`.
 - **Both buffers hold the same page:** a moving picture whose buffer holds an older page takes a copy of the other one,
   never a page drawn again, whose marks may be newer.
-- **Pace** (`key_ui_pace.ipp` `moving_pace`): a picture each 1/60 s where nothing else runs; at most every 20 ms while
-  a plan's progress moves and 40 ms while only its lamp pulses. "almost there" keeps 1/60 s over the setup.
+- **Pace** (`key_ui_pace.ipp` `moving_pace`) follows the [panel](#the-refresh-signal) when idle. A plan's progress
+  gets up to 50 updates a second as the bar moves and 30 when only the lamp pulses. "Almost there" keeps its
+  full pace over setup. Progress changes behind it no longer redraw the page.
 - **Only what changed** is drawn and flushed, and a picture with nothing new isn't sent.
 - **The USB and MTP marks** blink about four times a second while a computer works: they are drawn over the page
   (`host_marks`), never the whole page for them.
-- **While a computer sends or reads files** (`files_moving`) its speed comes first: a picture of dots then has at most 20
-  steps a second, a progress or Uninstall bar one every 100 ms. The tutorial keeps its full pace.
+- **While a computer sends or reads files** (`files_moving`), animations get up to 30 updates a second within
+  the time budget below. The tutorial keeps its full pace.
 
 ### What runs under a moving screen
 
@@ -57,14 +58,14 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 - **The tutorial is outside the limit** while visible. Its keys and PLAY bar take priority even over transfers and imports.
 - **"almost there" is outside the limit** (`picture_first`): its owner is on the way to the computer, and nobody waits
   for the setup. Once a computer says hello, or sends or reads files, the limit is back, with no debt.
-- **While a picture is being sent the next one is left out.** The tutorial times PLAY to the [refresh signal](#the-refresh-signal).
+- **While a picture is being sent the next one is left out.**
   The exceptions that wait for a transfer to finish are the
   crash and fault screens, a start's screens, the last picture before a boot, and a question's first picture and the
   first one after its answer. A press answers it only from 400 ms after its picture is on the display (`gate_ms`),
   and until it is answered no key or knob reaches the page beneath.
-- **Waits come first:** in the middle of B's own work a picture comes up to 20 ms later, so that B's next wait for A
-  takes it. A loop that asks for pictures (`job_frame`) looks every 2 ms, or every 0.25 ms
-  during the tutorial's PLAY hold. Serial bursts also give the tutorial a turn between requests.
+- **Waits come first.** During work the faster rates can give B another 20 ms to reach a wait for A.
+  A loop that asks for pictures (`job_frame`) looks every 2 ms, or every 0.25 ms during "almost there" and the
+  tutorial's PLAY hold. Serial bursts give the tutorial and moving pages turns between requests.
 
 | Screen | What can run | Where the pictures come from |
 |---|---|---|
@@ -87,9 +88,9 @@ A works on a memory of its own, so a picture slows it only where it waits for B.
 - The stock callback on it (`889efc3a`) never runs on a normal boot because it is never registered: `889ef580` does
   that only with argument 1, and a normal boot passes 0. The same block installs the DMA-done handler, so
   `smc_dma_active` stays 1. The held dev menu passes 1.
-- **PLAY in the tutorial** (`XYF_DISPLAY_SYNC`, `display_sync.hpp`) starts the display transfer on the pulse, even
-  during an import. B checks that the pin is an input (`0x20040024` bit 7), then polls it (`0x2004000c` bit 7,
-  through `smmr.hpp`). Both reads are the same as in the [panel test](../operating/paces.md#the-refresh-signal).
-  The first frame waits up to 18 ms for a rising edge. Later ones have 18 ms from the previous send, including
-  work and drawing. A late frame goes out immediately. A disabled input or four consecutive misses put PLAY back
-  on the menu clock until the next start. Other animations use the menu clock throughout.
+- **Full-rate motion** (`XYF_DISPLAY_SYNC`, `display_sync.hpp`) aims to start the transfer on the pulse. This includes
+  PLAY over an import, "almost there" over setup, and holds, dots and the screen saver when idle. B checks the
+  input enable (`0x20040024` bit 7) and polls the pin (`0x2004000c` bit 7) as in the [panel test](../operating/paces.md#the-refresh-signal).
+  A new screen or hold can wait up to 18 ms for the rising edge. Later frames have 18 ms from the previous one,
+  drawing and work included. A late frame goes out immediately. A disabled input or four missed pulses switch
+  to the menu clock. A new screen or hold can retry a pin that worked before.

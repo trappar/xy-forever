@@ -429,7 +429,7 @@ TEST_CASE("pace: what each moving screen gets, and what counts as work") {
     ui::empty_page(buffer(0), ui::picture_packs, "", 0, 0, false); // a picture that moves
     CHECK((moving_pace() == motion::full && !operation()));
     transferring = true;
-    CHECK((moving_pace() == motion::dots && operation()));
+    CHECK((moving_pace() == motion::half && operation()));
     transferring = false;
     ui::page_start(buffer(0));
     job = true; // a write, or an interrupted job in the menu
@@ -445,9 +445,9 @@ TEST_CASE("pace: what each moving screen gets, and what counts as work") {
     progress_way.since = clock_ms - 10;
     CHECK((moving_pace() == motion::work && operation()));
     clock_ms += motion::glide_ms;
-    CHECK(moving_pace() == motion::rest);
+    CHECK(moving_pace() == motion::half);
     transferring = true;
-    CHECK(moving_pace() == motion::transfer);
+    CHECK(moving_pace() == motion::half);
     // A firmware's import under the tutorial: the page is still but for PLAY's bar, and its pictures come first.
     lesson_over = true;
     CHECK(moving_pace() == motion::still);
@@ -523,9 +523,9 @@ TEST_CASE("pace: \"almost there\" moves at full pace over the setup, never waits
         CHECK((pace == motion::full && r.pictures >= 45 && !waited && !display.wrong && purse.credit == purse_full));
         working = true;
         page_waiting = false; // a computer came: the setup's progress, at its own pace
-        CHECK(moving_pace() == motion::rest);
+        CHECK(moving_pace() == motion::half);
         page_waiting = transferring = true; // files first
-        CHECK((moving_pace() == motion::dots && !picture_first()));
+        CHECK((moving_pace() == motion::half && !picture_first()));
     }
 }
 
@@ -586,22 +586,26 @@ TEST_CASE("display_sync: waits for the display's pause, bounded, and gives a sil
     CHECK((came > 10 && s.misses < display_sync::give_up));
 }
 
-TEST_CASE("PLAY sends on the panel pulse without losing another refresh after late work") {
+TEST_CASE("motion: send on the panel pulse without losing another refresh after late work") {
     for (uint32_t period : {6250u, 6510u, 6735u, 6836u}) {
         Pin pin = {0, period, 54};
         display_sync::State s = {};
-        REQUIRE(display_sync::play(s, pin, true, 0));
+        REQUIRE(display_sync::align(s, pin, true, 0));
         for (uint32_t i = 0; i != 54; ++i) {
             const uint32_t sent = pin.t;
             pin.t += 6030; // display transfer, draw and flush
-            REQUIRE(display_sync::play(s, pin, false, sent));
+            REQUIRE(display_sync::align(s, pin, false, sent));
             CHECK(pin.t % period < pin.length);
             CHECK((pin.t - sent >= period - 10 && pin.t - sent <= period + 10));
         }
         const uint32_t sent = pin.t;
-        pin.t += display_sync::play_period + 200;
-        CHECK_FALSE(display_sync::play(s, pin, false, sent));
-        CHECK(pin.t - sent < display_sync::play_period + 210);
+        pin.t += display_sync::frame_limit + 200;
+        CHECK_FALSE(display_sync::align(s, pin, false, sent));
+        CHECK(pin.t - sent < display_sync::frame_limit + 210);
+        CHECK(s.misses == 0);
+        s.misses = display_sync::give_up; // missed after a successful pulse
+        display_sync::begin(s);
+        CHECK(display_sync::align(s, pin, true, 0));
     }
     for (uint32_t length : {0u, 6500u}) { // stuck low or high
         Pin pin = {0xfffff000u, 6500, length};
@@ -609,11 +613,12 @@ TEST_CASE("PLAY sends on the panel pulse without losing another refresh after la
         for (uint32_t i = 0; i != display_sync::give_up; ++i) {
             const uint32_t sent = pin.t;
             pin.t += 6000;
-            CHECK_FALSE(display_sync::play(s, pin, i == 0, sent));
-            CHECK(pin.t - sent <= (i ? 0 : 6000) + display_sync::play_period + 10);
+            CHECK_FALSE(display_sync::align(s, pin, i == 0, sent));
+            CHECK(pin.t - sent <= (i ? 0 : 6000) + display_sync::frame_limit + 10);
         }
         const uint32_t at = pin.t;
-        CHECK_FALSE(display_sync::play(s, pin, true, 0));
+        display_sync::begin(s); // no pulse ever seen, keep the clock fallback
+        CHECK_FALSE(display_sync::align(s, pin, true, 0));
         CHECK(pin.t == at);
     }
 }
