@@ -8,17 +8,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
-import type { Browser, Locator, Page, Route } from '@playwright/test';
+import type { Browser, Page, Route } from '@playwright/test';
 import { advance, control, findSimulator, simOpener, startAll } from 'xy-forever/test/simulators.ts';
 import type { SimInfo } from 'xy-forever/test/simulators.ts';
 import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from 'xy-forever/test/open-xy-build.ts';
 import { Client, addOpenXyFirmware, parseOpenXyZip, sendMods, setStartup, protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
+import { nav } from './navigation.ts';
 import * as files from '../scripts/files-steps.ts';
-
-/** A page's link; the name of one with a count goes on with it ("Content 0 of 0 packs on"). */
-const nav = (page: Page, name: string): Locator =>
-  page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: new RegExp(`^${name}\\b`) });
 
 const found = findSimulator();
 if (found.why) console.warn(`\nweb e2e skipped: ${found.why}\n`);
