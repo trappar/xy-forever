@@ -79,6 +79,11 @@ class StartWithoutRestart(unittest.TestCase):
     def handed(self, log):
         self.assertEqual((log.count('cold entry (hand-over)'), log.count('stock reset')), (2, 0), log)
         self.assertIn('menu: line: XY Forever installed.', log)
+        # Device time for the new link, independent of the host's polling and the image transfer before entry.
+        entered, listening = [
+            float(t) for t in re.findall(r'sim B .*? d +([0-9.]+)\] (?:cold entry \(hand-over\)|USB on:)', log)
+        ]
+        self.assertLess(listening - entered, 0.2, log)
 
     def fell_back(self, data, reason, fault=0, handed=0):
         """One restart, as before; the log says why, and storage is the user's again."""

@@ -479,9 +479,10 @@ static void reboot(uint8_t seq, const uint8_t* payload, U32 length) {
         else menu_log_restart("restart: device.reboot", "to the menu");
         settle_writes(false);
         const U32 t = now();
+        // CHECK leaves USB running. Count it towards the 50 ms for the reply to get out, even if it refuses.
+        const bool hand = target != reboot_os && installed && xyf_boot::hand_over_ready();
         while (now() - t < 50u) {}
-        // The version just installed starts without a restart when both processors can (boot/hand_over.hpp).
-        if (target != reboot_os && installed && xyf_boot::hand_over_ready()) home_leave = leave_hand_over;
+        if (hand) home_leave = leave_hand_over;
         else home_reboot(target);
     }
 }

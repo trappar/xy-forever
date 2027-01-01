@@ -14,7 +14,8 @@ and the mods (1.5 s at most; a key ends it), and USB is away for about a second.
 2. **A** (command item `0x14`) unmounts and checks the same. It reads the boot partition back as the stock reader
    `88a07240` would (the active partition, header version 3, the sectors decrypted, the CRC-32), each read tried 8 times
    at most, never through the stock reader, which repeats without a limit. The image must have the shape below. Partition
-   0 is selected again and confirmed; the image is copied to `0x8a000000` and checked there. A answers with a reason.
+   0 is selected again and confirmed; the image is copied to `0x8a000000` and checked there. A answers with a reason. These checks count
+   toward the 50 ms B leaves for the USB reply before stopping USB.
 3. **B** ends the menu, stops USB, writes the reboot marker (menu, installed) and sends item `0x15`. A serves the image as
    it serves an OS's. B checks shape and CRC and copies it to `0x8a000000`; then the link's release (op 7) is the
    **commit**, as before an OS start.
@@ -22,7 +23,8 @@ and the mods (1.5 s at most; a key ends it), and USB is away for about a second.
    loader, clears the instruction cache and the branch predictor, and jumps to `0x11a00000`.
 5. **The new start** (`arrive`) knows from the record that it was handed over: A empties the list of file providers, which
    point into the old module, and adopts the unmounted yaffs device; B skips the five words that a USB start changes in
-   the stock code's check. B opens the link after 50 ms, A after 400 ms.
+   the stock code's check. B waits 50 ms before opening the link. A waits 150 ms to give B a head start.
+   The two waits run in parallel.
 
 ## What goes wrong
 

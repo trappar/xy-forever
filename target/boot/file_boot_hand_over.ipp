@@ -2,8 +2,9 @@
 // the commit. B's menu asks A to CHECK while nothing has stopped (xyf_boot::hand_over_ready), then ends; GO serves the
 // image as BOOT serves an OS's.
 namespace ho = xy_forever::hand_over;
-// The new start: B opens the link first and A later, as at every power-on: A comes about 0.5 s after B there.
-const U32 ho_b_wait_ms = 50, ho_a_wait_ms = 400;
+// Both load the same image together. Give B a head start opening the link (as at power-on), allowing for
+// the skew at release and entry. A's delay holds up both the handshake on B and the mount on A.
+const U32 ho_b_wait_ms = 50, ho_a_wait_ms = ho_b_wait_ms + 100;
 // No commit after GO: both restart, at times counted from GO alone, as the link may be gone: A first, B 100 ms later, as at
 // every restart. B's bootloader starts A's, and only an A that has just reset takes it: 0.15 s worked, with 1.4 s (2026-11-14)
 // and with B first (2027-01-01) B waited in its bootloader until a power cycle. B gives up at go_ms. The clock is the
