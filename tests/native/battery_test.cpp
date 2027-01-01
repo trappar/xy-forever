@@ -100,9 +100,11 @@ TEST_CASE("battery: a USB change is read at once and once more when the port has
         else ++bus;
         CHECK(battery::due(s, 10000, bus));
         reading(s, 82, -970, true, 10005);
+        CHECK(!s.stays); // the port may still change its role
         CHECK(!battery::due(s, 10000 + battery::settle_ms - 1, bus));
         CHECK(battery::due(s, 10000 + battery::settle_ms, bus));
         reading(s, 82, -970, true, 10005 + battery::settle_ms);
+        CHECK(s.stays);
         CHECK(!battery::due(s, 10000 + 2 * battery::settle_ms, bus)); // then each minute again
     }
 }

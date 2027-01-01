@@ -29,8 +29,9 @@ The menu asks for both at its start, once a minute, and when USB changes (a `0x4
 
 The OP-XY and a computer can each supply the other over USB-C. The two agree who does when the cable goes in, and keep
 to it until it comes out. When it falls to the OP-XY, it empties its battery into the computer while plugged in.
-`battery::set_supplies` is the one place the menu learns the direction; `battery::correct` then sends `0x96`, stock's own
-message for it, and reads again 3 s after the last USB change:
+`battery::set_supplies` is the one place the menu learns the direction, and the warning waits for a reading made once the
+port has agreed its role; `battery::correct` then sends `0x96`, stock's own message for it, and reads again 3 s after the
+last USB change:
 
 - At most 3 times for one connection, then the warning stays: a device that can only take power (a phone) refuses each
   time. A USB change within 10 s of a `0x96` is its own; a later one is a new connection, with 3 tries again.

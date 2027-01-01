@@ -42,7 +42,9 @@ framing of its own). Code reaches the device only after it passes here.
   never run that way: their launcher passes `--idle-still`, and device time moves only by `advance`, `until`, `settle`.
 - **Resets** (`host/sim/boot.cpp`): a stock reset always lands in the bootloader stand-in (no WDOG0 model). B's probes A
   first: on only if A reset <= 400 ms (`boot_a_window_ms`; device 0.15-1.4 s) before B or later, else waits (`b_waits_a`).
-- **Not hosted:** the menu's drawing and the stock key link, os.ldr itself, CDC ring and USB timing, NAND timing, real encryption,
+- **Pictures:** with `XYF_SIM_PICTURES=FILE` every menu page that is presented is drawn by the OP-XY's own code and added
+  to FILE when it differs from the last one (`key_ui.cpp` `keep_picture`; `tests/test_sim_start_pictures.py`).
+- **Not hosted:** the other screens' drawing and the stock key link, os.ldr itself, CDC ring and USB timing, NAND timing, real encryption,
   stage 2; yaffs is a (case-insensitive) host folder.
 - **Run:** `mise run sim` (`uv run -m xyf_dev.sim`; `SESSIONS/simulator/` in the private folder: seeded `yaffs2/`, `bootpart.bin`,
   the stock image; `uv sync` builds it; `--port`, `--control`, `--plain`, `--version V`, `--ask`), then `uv run xyf-host --sim 127.0.0.1:7341,7342` (endpoint, control port; or `XYF_SIM`),

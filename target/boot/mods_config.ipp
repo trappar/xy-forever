@@ -21,7 +21,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
     namespace P = xyf::usbp;
     auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
     const uint32_t code = config_io::read(io.config_scan, work.raw, bytes, usb_menu::page_mount());
-    if (code == P::s_busy) return code;
+    if (code == P::s_busy || code == P::s_link) return code; // (no answer in time: nothing known about the file)
     io.config_error = nullptr;
     if (require_applied && (code == s_ok || code == P::s_not_found) &&
         !startup_applied(work.raw, code == s_ok ? bytes : 0)) {

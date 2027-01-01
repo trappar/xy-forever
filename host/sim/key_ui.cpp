@@ -1,17 +1,21 @@
 // B's menu in the simulator: key_ui's own keys and menu loop (target/ui/key_ui_keys.ipp, key_ui_where.ipp,
 // key_ui_menu.ipp, compiled here as they are), on the hardware the simulator has. In place of key_ui.cpp's:
 //  - the key link: the PSoC frames and keys its control queued ("knob", "realkey"), taken where the stock poll runs;
-//  - the screen: nothing is drawn; a frame logs what it shows as that changes ("frame: menu at N ms", the USB mark and
-//    line, a wait's where code), and the end of each pass logs the menu's state as it changes (the page and row, home's
-//    rows, the changes list, the Sound packs page); the loop's own events log where they happen (XYF_SIM_LOG);
+//  - the screen: nothing is drawn, but the menu's pages for a test that asks (XYF_SIM_PICTURES); a frame logs what it
+//    shows as that changes ("frame: menu at N ms", the USB mark and line, a wait's where code), and the end of each pass
+//    logs the menu's state as it changes (the page and row, home's rows, the changes list, the Sound packs page); the
+//    loop's own events log where they happen (XYF_SIM_LOG);
 //  - the pass's pause: B waits for USB data or the device time of its next timer (host/sim/clock.cpp cdc_wait);
 //  - the PSoC's side of the battery (control "battery"): its answers into the stock receive queue, the side LED's colour;
 //  - no stock identity check, crash vector, stack paint or key link teardown.
 #include "runtime.hpp"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "ui/key_ui.hpp"
+#include "ui/frame.hpp"
 #include "ui/menu.hpp"
+#include "ui/menu_view.hpp"
 #include "ui/mods.hpp"
 #include "ui/key_repeat.hpp"
 #include "ui/battery.hpp"
@@ -192,6 +196,38 @@ void log_picks_frame() {
                                        "held");
     shift_shown.log(line);
 }
+// The menu's page as key_ui draws it, added to the file XYF_SIM_PICTURES names when it differs from the last one: the
+// device time (ms) and the battery's mark (two 32-bit words), then the framebuffer.
+void keep_picture() {
+    static const char* const path = getenv("XYF_SIM_PICTURES");
+    if (!path) return;
+    namespace U = xy_forever::usb_menu;
+    static uint16_t last[xyf::gfx::framebuffer_halfwords], now[xyf::gfx::framebuffer_halfwords];
+    const uint32_t marks = U::host_marks();
+    const char* const activity = U::host_activity();
+    const xyf::ui::Chrome chrome = {U::version_label(),
+                                    (marks & 1u) != 0,
+                                    activity,
+                                    (marks & 2u) != 0,
+                                    U::image_label(),
+                                    (marks & 4u) != 0,
+                                    (marks & 8u) != 0,
+                                    xyf::battery::mark(),
+                                    xyf::battery::warning(),
+                                    U::host_alarm(activity),
+                                    false};
+    const char* status = ui_status;
+    if (!status || !*status || (status[0] == ' ' && !status[1])) status = xy_forever::xyf_boot::status();
+    xyf::menu::draw(now, app, status, &chrome);
+    if (!memcmp(now, last, sizeof(now))) return;
+    memcpy(last, now, sizeof(now));
+    const uint32_t head[2] = {device_ms(), chrome.battery};
+    if (FILE* const f = fopen(path, "ab")) {
+        fwrite(head, sizeof(head), 1, f);
+        fwrite(now, sizeof(now), 1, f);
+        fclose(f);
+    }
+}
 void present(Picture picture) {
     xyf::screen::Facts f = screen_facts();
     f.starting = ui_screen == 2;
@@ -210,6 +246,7 @@ void present(Picture picture) {
     if (kind == xyf::screen::menu) {
         menu_drawn();
         log_picks_frame();
+        keep_picture();
     }
     namespace U = xy_forever::usb_menu;
     uint32_t done, total, unit;
@@ -431,6 +468,7 @@ extern "C" void xy_forever_key_ui() {
     image_logged = 0;
     battery_logged = 0;
     saver_on = false;
+    first_picture();
     where_screen = 1; // as key_ui's crash_on: the menu has the screen
     r.link_ms = link_ms = ms_since(r.start_cycles);
     run_menu(r);

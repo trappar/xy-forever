@@ -37,7 +37,8 @@ TARGET_SOURCES = (
     'ui/mods',
     'boot/mods_io',  # the menu's saved inputs and the boot plan
     'ui/pages',
-    'ui/gfx',  # the bar's scale() (nothing is drawn)
+    'ui/gfx',
+    'ui/menu_view',  # the menu's pages, drawn for a test that asks (host/sim/key_ui.cpp)
     'ui/knob_input',  # the knob reader
     'ui/battery',  # the battery's readings and the LED
     'usb/mtp_session',
@@ -59,4 +60,4 @@ NATIVE_SOURCES = (
     'fat_volume',  # FatFs, /fat32's provider on A
 )  # the MTP responder; not memory.cpp: the host's libc serves memcpy and the rest (its byte loops took every copy, the
 # stock image's at each processor start among them, a byte at a time)
-SIM_SOURCES = ('clock', 'runtime', 'link', 'stock', 'devices', 'key_ui', 'boot', 'stage2')
+SIM_SOURCES = ('clock', 'runtime', 'link', 'stock', 'devices', 'key_ui', 'frame', 'boot', 'stage2')

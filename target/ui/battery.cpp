@@ -57,6 +57,6 @@ void pass(uint32_t bus, bool quiet) {
     led_pass(now);
 }
 uint32_t mark() { return known(state, clock::ms()) ? mark(state) : 0u; }
-const char* warning() { return known(state, clock::ms()) && state.supplies ? warning_text : 0; }
+const char* warning() { return known(state, clock::ms()) && state.stays ? warning_text : 0; }
 uint32_t view() { return mark() | (warning() ? 0x100u : 0u); }
 }}

@@ -11,6 +11,13 @@ struct Menu {
 // (r.exit_reason set).
 enum Pass { pass_on = 0, pass_next, pass_leave };
 
+// The first picture, before the key link opens: Home as it is while storage answers, and why the menu opened, if there is
+// something to say. The simulator's too.
+void first_picture() {
+    app.storage = xy_forever::xyf_boot::storage_view();
+    show(0, " ");
+}
+
 // The menu's first frame: its pages from the catalog, the first start's note, the progress screen at once when A
 // doubted the saved inputs; then the knobs and the saver start.
 void menu_begin(Result& r, Menu& m) {

@@ -53,6 +53,8 @@ class BatteryTest(T.Driver, unittest.TestCase):
             self.told(*state)
             self.assertEqual(self.battery(dev), reply)
             self.assertEqual(self.sim.status()['led'], led)
+        self.assertNotIn(WARNING, self.log())  # the port may still change its role
+        self.sim.advance(3000)
         self.assertIn('menu: battery: 4 of 6: ' + WARNING, self.log())
         self.assertIn('menu: battery: 5 of 6 charging', self.log())  # the start's 82 %
         self.assertIn('menu: battery: 1 of 6 low', self.log())
@@ -95,6 +97,8 @@ class BatteryTest(T.Driver, unittest.TestCase):
     def test_the_direction_is_corrected(self):
         """At the first and the third try; never: 3 tries, the warning stays, and a replug gives 3 more."""
         self.supplying(1)
+        self.assertEqual(self.shown(), '4 of 6')
+        self.sim.advance(2600)
         self.assertEqual(self.shown(), '4 of 6: ' + WARNING)
         self.sim.advance(60000)
         self.assertEqual(self.sent(), ['takes power'])

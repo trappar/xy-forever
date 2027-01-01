@@ -207,7 +207,7 @@ uint32_t pump() {
     if (rec.state == xg::unread && (sv.stage == sv_idle || settling()) && !usb_menu::page_claim() &&
         !usb_menu::page_held() && usb_menu::page_serving() == s_ok) {
         const uint32_t code = read_record(bytes);
-        if (code != s_ok && code != xyf::usbp::s_busy) rec.state = xg::failed;
+        if (code != s_ok && code != xyf::usbp::s_busy && code != xyf::usbp::s_link) rec.state = xg::failed;
     }
     if (settling()) settle();
     XYF_LAP_AT(lap_mods_rest, 1);

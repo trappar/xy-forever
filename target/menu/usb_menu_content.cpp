@@ -605,6 +605,10 @@ void recovery_turn() {
     }
     const int r = xj::read_step(c.intent_file, c.io);
     if (!r) return;
+    if (c.io.link) { // no answer in time: read again
+        recovery_scan = 0;
+        return;
+    }
     recovery_pending = 0;
     if (r == 2) return;
     journal_present = 1;

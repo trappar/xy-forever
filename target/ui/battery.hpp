@@ -38,6 +38,7 @@ struct State {
     uint32_t voltage_mv;
     int32_t temperature_c;
     uint32_t supplies;    // 1: the OP-XY powers the computer (set_supplies alone writes it)
+    uint32_t stays;       // it still did once the port had settled: the warning
     uint32_t limit_ma;    // the input limit while it takes power
     // the questions
     uint32_t asked, asked_ms; // asked once; when last
@@ -65,7 +66,11 @@ static inline uint32_t led(const State& s) {
     return !charging(s) && s.percent < low_percent ? led_red : led_green;
 }
 // The one place the power's direction becomes known, at each answer to ask_power (correct acts on it).
-static inline void set_supplies(State& s, bool supplies) { s.supplies = supplies ? 1u : 0u; }
+static inline void set_supplies(State& s, bool supplies) {
+    s.supplies = supplies ? 1u : 0u;
+    if (!supplies) s.stays = 0;
+    else if (s.power_ms - s.changed_ms >= settle_ms) s.stays = 1;
+}
 
 // The mark: the nearest sixth (one at least), whether it charges, and low by the LED's own rule.
 static inline uint32_t mark(const State& s) {
