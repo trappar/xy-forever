@@ -26,30 +26,23 @@ TARGET = '/yaffs2/user/stream/song.bin'
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class StreamWriteTest(unittest.TestCase):
+    """One simulator for the class: every test ends with the device at rest and no fault set."""
+
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-stream-')
-        cls.out = sim.build()
-        cls.seeded = sim.seed(Path(cls.tmp.name) / 'seed')
-        cls.runs = 0
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
+        cls.dir = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix='xyf-stream-')))
+        sim.seed(cls.dir / 'yaffs2')
+        cls.sim = sim.Simulator(cls.dir / 'yaffs2', cls.dir / 'bootpart.bin', log=cls.dir / 'log.txt').start()
+        cls.addClassCleanup(cls.sim.stop)
 
     def setUp(self):
-        type(self).runs += 1
-        self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
-        self.sim = sim.Simulator(
-            self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
-        ).start()
+        self.sim.settle()
+        self.cuts = self.sim.status()['cuts']
         self.links = []
 
     def tearDown(self):
         for link in self.links:
             link.t.close()
-        self.sim.stop()
 
     def connect(self, startup_ready=False):
         dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
@@ -165,6 +158,8 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(host_write.write_stream(dev, target, new)[0], 0)
         self.assertEqual(host_write.stored_sha256(dev, target), (0, hashlib.sha256(new).digest()))
         self.assertEqual([name for _, _, name in dev.list_dir('/fat32/xyf-test')[1]], [b'song.bin'])
+        self.assertEqual(dev.change(P.DELETE_FILE, target)[0], 0)
+        self.assertEqual(dev.change(P.REMOVE_DIR, '/fat32/xyf-test')[0], 0)
 
     # -- faults ---------------------------------------------------------------------------------
     @pytest.mark.sim
@@ -343,7 +338,9 @@ class StreamWriteTest(unittest.TestCase):
         self.sim.set('cut_after', 2)  # the second piece's write
         with self.assertRaises((OSError, TimeoutError)):
             host_write.write_stream(dev, TARGET, data)
-        self.until(lambda: self.sim.status()['cuts'] == 1 and self.sim.status()['listening'], 'power cut, restart')
+        self.until(
+            lambda: self.sim.status()['cuts'] == self.cuts + 1 and self.sim.status()['listening'], 'power cut, restart'
+        )
         self.assertEqual(self.local(TARGET).read_bytes(), old)
         self.until(lambda: not self.uploads(), 'the USB start sweep removing the upload')
         self.assertEqual(self.local(TARGET).read_bytes(), old)
@@ -358,7 +355,9 @@ class StreamWriteTest(unittest.TestCase):
         self.sim.set('rename_fault', 1)
         with self.assertRaises((OSError, TimeoutError)):
             host_write.write_stream(dev, TARGET, data)
-        self.until(lambda: self.sim.status()['cuts'] == 1 and self.sim.status()['listening'], 'power cut, restart')
+        self.until(
+            lambda: self.sim.status()['cuts'] == self.cuts + 1 and self.sim.status()['listening'], 'power cut, restart'
+        )
         self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (data, []))
 
 

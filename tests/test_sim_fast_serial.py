@@ -114,30 +114,22 @@ class CutRequests:
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class FastSerialTest(unittest.TestCase):
+    """One simulator for the class (the stock serial fallback's test has its own): every test ends with the device at
+    rest."""
+
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-fast-serial-')
-        cls.out = sim.build()
-        cls.runs = 0
+        cls.dir = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix='xyf-fast-serial-')))
+        cls.sim = cls.machine(cls.dir).start()
+        cls.addClassCleanup(cls.sim.stop)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
+    @staticmethod
+    def machine(folder):
+        sim.seed(folder / 'yaffs2')
+        return sim.Simulator(folder / 'yaffs2', folder / 'bootpart.bin', log=folder / 'log.txt')
 
-    def start(self, stock_serial=False):
-        type(self).runs += 1
-        self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        sim.seed(self.dir / 'yaffs2')
-        machine = sim.Simulator(
-            self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
-        )
-        if stock_serial:  # the device's limits on the stock serial fallback (usb_menu_transport.cpp pipe_depth)
-            os.environ['XYF_SIM_STOCK_SERIAL'] = '1'
-        try:
-            self.sim = machine.start()
-        finally:
-            os.environ.pop('XYF_SIM_STOCK_SERIAL', None)
-        self.addCleanup(self.sim.stop)
+    def setUp(self):
+        self.sim.settle()
 
     def connect(self):
         dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
@@ -175,7 +167,6 @@ class FastSerialTest(unittest.TestCase):
         """Kept: the throughput measure: a 2.3 MB image written and read back whole (max_data pieces, pipe in flight, the
         file kept open): B's requests to A, which the simulator counts (it has no USB timing: the device's own figures
         are measured on it)."""
-        self.start()
         data = hashlib.shake_256(b'xyf').digest(SIZE)
         dev = self.connect()
         self.assertEqual(dev.hello_info.pipe, ids.MAX_PIPE)
@@ -198,7 +189,12 @@ class FastSerialTest(unittest.TestCase):
     def test_the_stock_serial_fallback_keeps_1_kib_one_at_a_time(self):
         """Kept: compatibility: on the stock serial fallback the device says pipe=1 and refuses a 4 KiB piece; the
         hosts then read and write 1 KiB pieces, one at a time."""
-        self.start(stock_serial=True)
+        self.dir = self.dir / 'stock'
+        self.dir.mkdir()
+        # the device's limits on the stock serial fallback (usb_menu_transport.cpp pipe_depth)
+        with mock.patch.dict(os.environ, XYF_SIM_STOCK_SERIAL='1'):
+            self.sim = self.machine(self.dir).start()
+        self.addCleanup(self.sim.stop)
         dev = self.connect()
         self.assertEqual(dev.hello_info.pipe, 1)
         self.assertIn(';pipe=1;', dev.hello_info.text)
@@ -219,7 +215,6 @@ class FastSerialTest(unittest.TestCase):
         """Kept: integrity with requests in flight: a reply whose tail is lost is asked again and the bytes come
         whole; a damaged piece or a write cut short never replaces the target (file.write_end's CRC-32 and SHA-256);
         an aborted read leaves the device answering and the file readable again."""
-        self.start()
         dev = self.connect()
         data = os.urandom(10 * ids.MAX_DATA + 99)
         self.assertEqual(host_write.put(dev, data, TARGET, say=lambda _: None), 0)
@@ -287,7 +282,6 @@ class FastSerialTest(unittest.TestCase):
         """Kept: a frame is received where it is checked, never where its bytes go: a damaged or cut-short piece leaves
         nothing in the staged image (what an install writes) or in the file's next piece, and neither does a resend
         whose bytes differ: refused by the staging, not stored again by the file."""
-        self.start()
         dev = self.connect()
         data, other = os.urandom(3 * ids.MAX_DATA + 11), os.urandom(ids.MAX_DATA)
         header = struct.pack('<II', len(data), zlib.crc32(data)) + hashlib.sha256(data).digest()
@@ -314,7 +308,6 @@ class FastSerialTest(unittest.TestCase):
     def test_a_file_changed_while_a_read_is_ahead_reads_as_it_is_now(self):
         """Kept: A reads up to 16 KiB past the piece asked for. A change of that file, or the write window opening for
         another, drops those bytes: the next piece comes from the file as it is then."""
-        self.start()
         dev = self.connect()
         old, new = os.urandom(9 * ids.MAX_DATA + 3), os.urandom(9 * ids.MAX_DATA + 3)
 
@@ -339,7 +332,6 @@ class FastSerialTest(unittest.TestCase):
     def test_a_piece_sent_again_is_stored_once_and_its_late_first_reply_dropped(self):
         """file.write_data and stage.data answer a piece they have with ok and their unchanged count, storing nothing;
         the first copy's reply, coming after the second's, changes nothing on the host."""
-        self.start()
         dev = self.connect()
         data = os.urandom(9 * ids.MAX_DATA + 77)
         for kind, send in (
@@ -366,7 +358,6 @@ class FastSerialTest(unittest.TestCase):
         """A pipelined file.write_data request that loses bytes on the way counts bad_crc on the device while the
         later requests in flight answer range; the host resumes at the missing offset in 1 KiB pieces, and
         file.write_end still verifies the read-back. Persistent loss fails clearly without replacing the existing file."""
-        self.start()
         dev = self.connect()
         old = b'kept when upload fails\n' * 100
         self.assertEqual(host_write.put(dev, old, TARGET, say=lambda _: None), 0)

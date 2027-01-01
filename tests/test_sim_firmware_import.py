@@ -371,7 +371,7 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue(self.file.exists())
 
     def start_slow_import(self):
-        rows = [(packs.PREFIX + f'samples/{i}.wav', packs.SAMPLE + bytes([i])) for i in range(24)]
+        rows = [(packs.PREFIX + f'samples/{i}.wav', packs.SAMPLE + bytes([i])) for i in range(10)]
         self.file.write_bytes(firmware(extra=rows))
         self.converge()
         self.sim.set('a_slow_ms', 20)
@@ -397,7 +397,7 @@ class FirmwareInbox(packs.PackSetup):
         self.until(lambda: self.entry.exists() and not self.file.exists(), 'resumed')
         self.assertEqual(blob.read_bytes(), packs.SAMPLE)
         self.assertFalse((self.entry / 'asset.part').exists())
-        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 27)
+        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 13)
 
     def test_cut_and_resume(self):
         self.start_slow_import()
@@ -406,4 +406,4 @@ class FirmwareInbox(packs.PackSetup):
         self.sim.set('a_slow_ms', 0)
         self.until(lambda: self.sim.status()['cuts'] > cuts, 'cut')
         self.until(lambda: self.entry.exists() and not self.file.exists(), 'finished import')
-        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 27)
+        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 13)

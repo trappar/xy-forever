@@ -7,7 +7,8 @@
 
 // The doctest binary does not link the simulator's board runtime.
 namespace xyf_sim {
-uintptr_t sdram_base = 0;
+uintptr_t memory_base = 0;
+uint8_t window_has[4096];
 static unsigned char memory[16];
 void* host_mapped(uint32_t address) { return address < sizeof(memory) ? memory + address : nullptr; }
 uint32_t device(uintptr_t pointer) { return uint32_t(pointer - reinterpret_cast<uintptr_t>(memory)); }

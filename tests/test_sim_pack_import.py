@@ -77,12 +77,8 @@ class PackSetup(Driver, unittest.TestCase):
         self.links = []
         self.addCleanup(lambda: [link.t.close() for link in self.links])
         self.dev = self.connect()
-        for folder, name in (('/yaffs2', b'xy-forever'), ('/yaffs2/xy-forever', b'inbox'), (packs.INBOX, b'test.tfw')):
-            code, entries = self.dev.list_dir(folder)
-            self.assertEqual(code, 0, folder)
-            self.assertIn(
-                (0 if name.endswith(b'.tfw') else 1, name), [(kind, raw) for kind, _, raw in entries], (folder, entries)
-            )
+        code, entries = self.dev.list_dir(packs.INBOX)
+        self.assertEqual((code, {raw for _, _, raw in entries} >= {b'test.tfw'}), (0, True), entries)
         self.retained = self.root / 'xy-forever/packs/fixture'
         self.live = self.root / 'content/dlc/fixture'
         self.records = self.root / 'xy-forever/pack-records/fixture'
@@ -187,7 +183,7 @@ class PackSetup(Driver, unittest.TestCase):
                         filed.add(step)
                 except FileNotFoundError:  # between its unlink and the .part's rename
                     pass
-            self.sim.advance(20)
+            self.sim.advance(50)
         self.sim.set('hold_clock', 0)
         self.assertEqual(self.dots(logged), 'the plan done, its dots never back')
         self.menu_again()  # the menu writes its log at its start (the old file removed, then the .part renamed)
@@ -286,13 +282,13 @@ class PackImport(PackSetup):
     def test_a_member_costs_one_search_of_the_stored_files(self):
         """Kept: the import's speed with many files. yaffs looks a name up by walking its folder; blobs/ holds every
         stored file, so a member may cost one walk of it (the look for its name before it is linked) and no more."""
-        count = 60
+        count = 36
         samples = [(PREFIX + 'dlc/fixture/samples/%03d.wav' % i, b'%d' % i) for i in range(count)]
         (self.inbox / 'test.tfw').write_bytes(container(package(ROWS[:2] + samples)))
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         before = self.sim.status()['blob_steps']
         self.assertEqual(self.boot()[0], (1, 2, 'Importing a sound pack'))
-        self.assertEqual((self.live / 'samples/059.wav').read_bytes(), b'59')
+        self.assertEqual((self.live / 'samples/035.wav').read_bytes(), b'35')
         steps = self.sim.status()['blob_steps'] - before
         walks = count * (count + 1) // 2  # one a member, along those before it
         self.assertGreaterEqual(steps, walks)

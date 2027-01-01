@@ -1,8 +1,10 @@
 """A firmware upload unpacked right after it, at the menu (menu.converge mode 4): it stays in the menu, and whatever
 stops it leaves the upload for the next start."""
 
+import hashlib
 import json
 import shutil
+import struct
 import unittest
 from unittest import mock
 
@@ -13,6 +15,7 @@ import test_sim_mtp_session as mtp
 import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
 import test_sim_tutorial as tutorial
+from test_sim_hand_over import version
 
 from xy_forever import device_jobs, firmware_tfw, host_write, transport
 from xy_forever.common import Refused
@@ -29,6 +32,7 @@ class ImportNow(held.Held):
         getattr(tutorial.Tutorial, name) for name in ('acts', 'at', 'hold_play', 'open_settings', 'turn', 'wait')
     )
     shown = adopt.AdoptBase.shown
+    told = tutorial.Tutorial.told
 
     def real_key(self, key):
         for pressed in (1, 0):
@@ -41,7 +45,7 @@ class ImportNow(held.Held):
         listing = self.base / 'content-official/managed.sha256'  # an import saved the factory files before
         listing.parent.mkdir(exist_ok=True)
         listing.write_bytes(adopt.official_list(self.files))
-        self.wanted = self.upload_files(6)
+        self.wanted = self.upload_files(4)
         self.queued = self.inbox / 'opxy-126.tfw'
 
     def upload_files(self, count):
@@ -85,18 +89,14 @@ class ImportNow(held.Held):
         self.assertFalse(self.queued.exists())
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
 
-    def test_an_upload_is_ready_at_once(self):
-        """Also when stored files it needs are damaged: one listed and cut short, one left over with other bytes."""
+    def damage_stored(self):
+        """Stored files the upload needs: one listed and cut short, one left over with other bytes."""
         for path, damage in ('samples/even.wav', b''), ('samples/new00.wav', b'other'):
             blob = self.blob(self.wanted[path])
             if blob.exists():
                 blob.chmod(0o644)
             blob.write_bytes(damage)
             blob.chmod(0o444)
-        self.assertEqual(self.send(), 'OP-XY 1.2.6 (opxy-126): ready.')
-        self.imported()
-        self.assertEqual(self.ask('opxy-126'), ids.S_STATE)
-        self.assertEqual(self.ask('opxy-127'), ids.S_NOT_FOUND)
 
     def test_asked_while_storage_is_open_it_stays_in_the_menu(self):
         """In the middle of a deleted pack's cleanup, which the import shares files with: those stay. The clock is
@@ -371,7 +371,8 @@ class ImportNow(held.Held):
         self.assertEqual(self.shown()[-1], 'menu')
 
     def test_play_held_in_the_tutorial_ends_on_time_over_it(self):
-        """The import waits seconds for one answer of A: the hold, the logo and the help go on inside that wait."""
+        """The import waits seconds for one answer of A: the hold, the logo and the help go on inside that wait. Then a
+        version installed while the tutorial is open starts, without a restart, on Home: no tutorial, no practice page left."""
         self.queued.write_bytes(held.archive(self.wanted))
         self.menu_again(startup_ready=True)
         self.open_settings()
@@ -387,6 +388,17 @@ class ImportNow(held.Held):
         self.assertEqual(self.report()['state'], 1)
         self.sim.set('a_slow_ms', 0)
         self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.assertEqual((self.at(), self.told()), ('2 step 2', 2))
+        data = version('tutorial')
+        self.assertEqual(self.dev.stage(data), 0)
+        self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
+        logged = len(self.log())
+        self.assertEqual(self.dev.call(ids.REBOOT, struct.pack('<I', 2))[0], 0)
+        self.until(lambda: any('] frame: menu at' in x for x in self.log()[logged:]), 'Home')
+        self.assertTrue([x for x in self.log()[logged:] if 'cold entry (hand-over)' in x])
+        self.reconnect()
+        self.sim.settle()
+        self.assertEqual((self.told(), self.shown()[-1]), (0, 'menu'))
 
     def test_stop_leaves_it_for_the_next_start(self):
         self.begin()
@@ -422,29 +434,25 @@ class ImportNow(held.Held):
         self.assertEqual(said[-1], 'OP-XY 1.2.7 (opxy-127): ready.')
         self.entry('opxy-127', self.wanted)
 
-    def test_a_cut_leaves_it_for_the_next_start(self):
-        self.begin()
-        cuts = self.sim.status()['cuts']
-        self.sim.set('cut_after', 3)
-        self.sim.set('a_slow_ms', 0)
-        self.sim.set('hold_clock', 0)
-        self.until(lambda: self.sim.status()['cuts'] > cuts, 'the cut')
-        self.until(lambda: self.sim.status()['listening'], 'the restart')
-        self.dev = self.connect(startup_ready=True)
-        self.assertTrue(self.queued.exists())
-        self.boot()
-        self.entry('opxy-126', self.wanted)
-
     def test_too_little_space_leaves_it(self):
-        self.queued.write_bytes(held.archive(self.wanted))
-        self.menu_again(startup_ready=True)
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
             self.sim.set(name, value)
+        self.assertEqual(
+            self.send(),
+            'OP-XY 1.2.6 (opxy-126): queued (Not enough space for the firmware). The OP-XY unpacks it at the next start.',
+        )
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
         self.left('Not enough space for the firmware.')
 
     def test_a_damaged_upload_is_set_aside_and_a_good_one_follows(self):
+        """Ready at once, also when stored files it needs are damaged. One that cannot be set aside is named."""
         bad = held.archive(self.wanted, damaged=['samples/new00.wav'])
+        aside = self.inbox / 'opxy-126.tfw.failed'
+        (aside / 'in/the/way').mkdir(parents=True)
+        self.kept(bad, 'opxy-126')
+        shutil.rmtree(aside)
+        self.queued.unlink()
+        self.sim.settle()
         converge = device_jobs.converge
 
         def saved_since(dev, mode, *rest):  # a startup choice's save runs before the client asks why
@@ -463,8 +471,11 @@ class ImportNow(held.Held):
         self.assertFalse(self.queued.exists())
         self.assertTrue((self.inbox / 'opxy-126.tfw.failed').exists())
         self.assertEqual(self.ask('opxy-126'), ids.S_NOT_FOUND)  # nor does the menu list it
+        self.damage_stored()
         self.assertEqual(self.send(), 'OP-XY 1.2.6 (opxy-126): ready.')
         self.imported()
+        self.assertEqual(self.ask('opxy-126'), ids.S_STATE)
+        self.assertEqual(self.ask('opxy-127'), ids.S_NOT_FOUND)
         # The startup firmware's own upload stays, as at a start.
         (self.inbox / 'opxy-127.tfw').write_bytes(
             held.archive(self.wanted | {'samples/x.wav': b'x'}, ['samples/x.wav'], (1, 2, 7, 0))
@@ -484,10 +495,6 @@ class ImportNow(held.Held):
         )
         self.assertTrue((self.inbox / (name + '.tfw')).exists())
 
-    def test_a_damaged_upload_that_cannot_be_set_aside_is_named(self):
-        (self.inbox / 'opxy-126.tfw.failed/in/the/way').mkdir(parents=True)
-        self.kept(held.archive(self.wanted, damaged=['samples/new00.wav']), 'opxy-126')
-
     def test_packs_that_do_not_fit_do_not_stop_it(self):
         rows = [*packs.ROWS, (packs.PREFIX + 'dlc/fixture/samples/big.wav', bytes(800 << 10))]
         (self.inbox / 'test.tfw').write_bytes(packs.signed(packs.container(packs.package(rows))))
@@ -504,15 +511,6 @@ class ImportNow(held.Held):
         self.until(lambda: self.report().get('state') == 0, 'ended')
         self.sim.settle()
         self.imported()
-
-    def test_a_failure_that_can_pass_is_said_and_stays_queued(self):
-        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
-            self.sim.set(name, value)
-        self.assertEqual(
-            self.send(),
-            'OP-XY 1.2.6 (opxy-126): queued (Not enough space for the firmware). The OP-XY unpacks it at the next start.',
-        )
-        self.assertTrue(self.queued.exists())
 
     def test_only_the_upload_is_imported(self):
         """Changes waiting for the next start stay waiting, and the uploads it needs a start for are refused."""

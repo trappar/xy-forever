@@ -35,7 +35,8 @@
 
 namespace xyf_sim {
 Shared* shared = 0;
-uintptr_t sdram_base = 0;
+uintptr_t memory_base = 0;
+uint8_t window_has[4096];
 int role = -1;
 int link_fd = -1;
 
@@ -45,6 +46,7 @@ struct Region {
     uint32_t begin, end;
 };
 const Region regions[] = {
+    // whole MiB each (window_has)
     {0x08000000u, 0x08100000u},     // L2
     {0x11800000u, 0x11c00000u},     // L1 data and instruction
     {0x1fc00000u, 0x1fd00000u},     // core MMRs
@@ -77,7 +79,8 @@ void ensure() {
     }
     base = reinterpret_cast<uintptr_t>(window);
     for (const Region& r : regions) map_region(r, -1);
-    sdram_base = base;
+    memory_base = base;
+    for (const Region& r : regions) memset(window_has + (r.begin >> 20), 1, (r.end - r.begin) >> 20);
 }
 }
 bool mapped(uint32_t address, uint32_t bytes) {

@@ -23,8 +23,8 @@ PACKS = ('one', 'two', 'three')  # put in content/dlc by another tool: on
 class PacksUnread(Driver, unittest.TestCase):
     connect = S.SimulatorTest.connect
 
-    def start(self, names=PACKS, saved=None, **faults):
-        """The menu with these packs in content/dlc (ours: none) and, saved, this config.json."""
+    def start(self, names=PACKS, saved=None, bare=False, **faults):
+        """The menu with these packs in content/dlc (ours: none; bare: folders without a file) and, saved, this config.json."""
         tmp = tempfile.TemporaryDirectory(prefix='xyf-unread-')
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name)
@@ -35,6 +35,8 @@ class PacksUnread(Driver, unittest.TestCase):
         for name in names:
             folder = self.root / 'content/dlc' / name
             folder.mkdir(parents=True)
+            if bare:
+                continue
             (folder / 'manifest.json').write_bytes(b'{"name":"%s"}' % name.encode())
         self.sim = sim.Simulator(self.root, path / 'bootpart.bin', otp=OTP, log=path / 'log.txt', faults=faults)
         self.addCleanup(self.sim.stop)

@@ -11,6 +11,7 @@ import pytest
 import test_simulator as T
 
 from xy_forever import usb_proto as P
+from xyf_dev import sim
 
 ORANGE, GREEN, RED = 0x965300, 0x00C800, 0xC80000
 WARNING = 'The OP-XY is charging your computer: replug USB.'
@@ -20,8 +21,12 @@ WARNING = 'The OP-XY is charging your computer: replug USB.'
 class BatteryTest(T.Driver, unittest.TestCase):
     setUpClass = classmethod(T.SimulatorTest.setUpClass.__func__)
     tearDownClass = classmethod(T.SimulatorTest.tearDownClass.__func__)
-    setUp, tearDown = T.SimulatorTest.setUp, T.SimulatorTest.tearDown
+    tearDown = T.SimulatorTest.tearDown
     connect, wait, file = T.SimulatorTest.connect, T.SimulatorTest.wait, T.SimulatorTest.file
+
+    def setUp(self):
+        saver = {} if 'direction' in self._testMethodName else {'saver': 'off'}  # minutes without a screen saver drawn
+        T.SimulatorTest.setUp(self, settings=sim.settings_text(confirm=False, **saver))
 
     def battery(self, dev):
         """(known, percent, mA, supplies, limit mA)"""
@@ -83,18 +88,14 @@ class BatteryTest(T.Driver, unittest.TestCase):
 
     @pytest.mark.sim
     def test_the_direction_is_corrected(self):
-        """At the first and the third try; never: 3 tries, the warning stays, and a replug gives 3 more. Once it stays:
-        asked for under the screen saver, the battery's answer comes and the saver stays; read once a minute meanwhile."""
-        self.supplying(1)
+        """At the third try (at the first: below); never: 3 tries, the warning stays, and a replug gives 3 more. Once it
+        stays: asked for under the screen saver, the battery's answer comes and the saver stays; read once a minute meanwhile."""
+        self.supplying(3)
         self.assertEqual(self.shown(), '4 of 6')
         self.sim.advance(2600)
         self.assertEqual(self.shown(), '4 of 6: ' + WARNING)
-        self.sim.advance(20000)
-        self.assertEqual(self.sent(), ['takes power'])
-        self.assertEqual(self.shown(), '4 of 6 charging')
-        self.supplying(3)
         self.sim.advance(45000)
-        self.assertEqual(self.sent()[1:], ['supplies', 'supplies', 'takes power'])
+        self.assertEqual(self.sent(), ['supplies', 'supplies', 'takes power'])
         self.assertEqual(self.shown(), '4 of 6 charging')
         self.supplying(0)
         self.sim.advance(45000)
@@ -109,12 +110,12 @@ class BatteryTest(T.Driver, unittest.TestCase):
         self.assertNotIn('busy after', saver()[-1])
         self.assertEqual(dev.call(P.STATUS)[0], 0)  # another request ends it
         self.sim.until(lambda: 'busy after' in saver()[-1], 'the saver ended', 1000)
-        self.assertEqual(self.sent()[4:], ['supplies'] * 3)
+        self.assertEqual(self.sent()[3:], ['supplies'] * 3)
         self.assertEqual(self.shown(), '4 of 6: ' + WARNING)
         self.assertEqual(self.sim.status()['led'], GREEN)
         self.assertTrue(self.sim.control('unplug').get('ok'))
         self.sim.advance(45000)
-        self.assertEqual(self.sent()[7:], ['supplies'] * 3)
+        self.assertEqual(self.sent()[6:], ['supplies'] * 3)
 
     @pytest.mark.sim
     def test_the_direction_waits_for_a_transfer(self):
@@ -135,7 +136,7 @@ class BatteryTest(T.Driver, unittest.TestCase):
         self.assertEqual(self.sent(), [])
         self.assertEqual(self.file('/yaffs2/direction.bin'), data)
         self.sim.advance(20000)
-        self.assertEqual(self.sent(), ['takes power'])
+        self.assertEqual((self.sent(), self.shown()), (['takes power'], '4 of 6 charging'))
         self.assertEqual(self.sim.status()['rw_open'], 0)
 
     @pytest.mark.sim

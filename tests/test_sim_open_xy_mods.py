@@ -42,7 +42,9 @@ class ModsPage(I.PackSetup):
         loader = None
         if 'official' in name:  # keep the official startup firmware and add an Open-XY beside it
             entry = shutil.copytree(entry, entry.parent / 'oxy')
-        elif 'loader' in name:  # an older record doesn't say whether it loads mods
+        elif 'restart_asked' in name:  # the other one's too: no official content for its start to check
+            relabel_firmware(entry.parent / 'opxy-121-stock', 'Mine', '1', 'custom')
+        if 'loader' in name:  # an older record doesn't say whether it loads mods
             loader = 'no' if 'without_the_loader' in name else 'yes'
         relabel_firmware(entry, 'Open-XY', '0.0.9', 'open-xy', loader=loader)
         self.settings = self.root / 'open-xy/settings.json'
@@ -233,12 +235,32 @@ class ModsPage(I.PackSetup):
         self.assertEqual(self.saved_packs(), ('fixture', None))
         self.assertTrue(self.live.exists())
 
-    def test_m4_right_after_the_knob_takes_it_along(self):
+    def test_every_boot_makes_them(self):
+        """m4 right after the knob; a boot once; m4 for a mod to delete that is off, which leaves settings.json alone."""
         self.open_mods()
         self.page(9, 3, 'glass')
         self.press(FLIP, M1, M4)
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
+        self.power_play(startup_ready=True)
+        self.open_mods()
+        self.page(9, 4, 'glass')
+        self.press(FLIP)
+        self.waits('-glass')
+        self.assertEqual(self.taken(lambda: jobs.converge(self.dev, 2, 'opxy-121')[0]), ids.S_OK)
+        self.os_runs()
+        self.assertEqual(sorted(self.on()), sorted(STARTED))
+        self.waits()
+        self.power_play(startup_ready=True)
+        before = self.settings.read_bytes()
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(M2, M1, M4)
+        self.os_runs()
+        self.assertEqual((self.settings.read_bytes(), len(self.files())), (before, 8))
+        self.assertNotIn('glass', self.files())
+        shown = [line.split(' title=')[1].split(' ', 2)[:2] for line in self.log() if ' title=Deleting ' in line]
+        self.assertEqual(shown[:1], [['Deleting', 'mods']])
 
     def test_a_switch_and_a_delete_outlast_the_power_and_the_next_start_makes_them(self):
         before = self.settings.read_bytes()
@@ -260,20 +282,10 @@ class ModsPage(I.PackSetup):
         self.plain()  # and the one after has nothing to do
         self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), plans)
 
-    def test_a_boot_once_makes_them_too(self):
-        self.open_mods()
-        self.page(9, 3, 'glass')
-        self.press(FLIP)
-        self.waits('+glass')
-        self.assertEqual(self.taken(lambda: jobs.converge(self.dev, 2, 'opxy-121')[0]), ids.S_OK)
-        self.os_runs()
-        self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
-        self.waits()
-
     def test_a_cut_while_applying_leaves_a_whole_file_and_the_next_start_goes_on(self):
         self.open_mods()
         ends = set()
-        for step in range(1, 6):  # (the cuts after these: as while deleting, below)
+        for step in (3, 4):  # (the cuts before these leave the same files; after them: as while deleting, below)
             self.page(9, len(self.on()), 'glass')
             was = sorted(self.on())
             turned = sorted({*was} ^ {'glass'})
@@ -307,7 +319,7 @@ class ModsPage(I.PackSetup):
             self.waits()
             self.power_play(startup_ready=True)
             self.open_mods()
-        self.assertGreaterEqual(ends, {(True, False), (True, True)})  # before the write, and between it and the record
+        self.assertEqual(ends, {(True, False), (True, True)})  # before the write, and between it and the record
 
     def files(self):
         return {path.stem: path.read_bytes() for path in (self.root / FOLDER).iterdir()}
@@ -353,17 +365,6 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/' + FOLDER + '/tide.xymod', mod_package('Tide Organ', 'tide', 'synth'))
         self.page(7, 2)
         self.waits()
-
-    def test_deleting_a_mod_that_is_off_leaves_the_settings_alone(self):
-        before = self.settings.read_bytes()
-        self.open_mods()
-        self.page(9, 3, 'glass')
-        self.press(M2, M1, M4)  # by the boot, at once
-        self.os_runs()
-        self.assertEqual((self.settings.read_bytes(), len(self.files())), (before, 8))
-        self.assertNotIn('glass', self.files())
-        shown = [line.split(' title=')[1].split(' ', 2)[:2] for line in self.log() if ' title=Deleting ' in line]
-        self.assertEqual(shown[:1], [['Deleting', 'mods']])
 
     def test_a_delete_is_undone_on_its_page_and_on_review(self):
         before, files = self.settings.read_bytes(), self.files()
@@ -559,7 +560,8 @@ class ModsPage(I.PackSetup):
         self.waits()
 
     def test_a_cut_while_deleting_is_finished_by_the_next_start(self):
-        """At each write of the plan. The mod is off before its file goes, and never a file without its mark."""
+        """At each write of the plan that changes what the next start finds. The mod is off before its file goes, and never
+        a file without its mark."""
         ends = set()
         config, tide = self.root / 'xy-forever/config.json', self.root / FOLDER / 'tide.xymod'
         kept = self.root.with_name('kept')  # the very file: its mark is for no other
@@ -570,7 +572,7 @@ class ModsPage(I.PackSetup):
         self.waits('!tide')
         self.sim.settle()
         marked = config.read_bytes()
-        for step in range(1, 12):
+        for step in (3, 4, 5, 9):  # (the cuts between them leave the same files)
             cuts, ended = self.sim.status()['cuts'], len(self.lines('menu: plan ended, the menu stays'))
             self.sim.set('cut_after', step)
             self.key(SHIFT, 1)
@@ -586,13 +588,13 @@ class ModsPage(I.PackSetup):
             on = 'tide' in self.on() if self.settings.exists() else None
             there = 'tide' in self.files()
             self.assertFalse(on and not there)
-            ends.add((cut, on, there))
+            ends.add((cut, on, there, config.read_bytes() == marked))
             self.plain()
             self.assertNotIn('tide', self.files())
             self.assertEqual((sorted(self.on()), len(self.files())), (['paper', 'quiet'], 8))
             self.assertEqual(self.state.read_bytes(), b'{"mine":"open-xy"}')
             self.waits()
-            if not cut or step == 11:
+            if step == 9:
                 break
             self.sim.control('power off')
             os.link(kept, tide)
@@ -601,8 +603,9 @@ class ModsPage(I.PackSetup):
             self.power_play(startup_ready=True)
             self.changes('Changes: 1: Tide Organ=delete')
             self.sim.settle()
-        # before the settings, between them and the file, between it and the record, and none
-        self.assertGreaterEqual(ends, {(True, True, True), (True, False, True), (True, False, False)})
+        # before the settings, between them and the file, between it and the record, and after that
+        cuts = {(True, True, True, True), (True, False, True, True), (True, False, False, True)}
+        self.assertEqual(ends, cuts | {(True, False, False, False)})
 
     def test_all_on_and_off(self):
         before = self.settings.read_bytes()
@@ -739,7 +742,8 @@ class ModsPage(I.PackSetup):
         self.lists('off only 5')
 
     def test_m4_resumes_paused_mods(self):
-        """What the website's button does: the records that pause them go, at once and only those. m4 boots after that."""
+        """What the website's button does: the records that pause them go, at once and only those. One that cannot go is said, and
+        tried again. m4 boots after that."""
         logs, xy = self.root / 'open-xy/logs', self.root / 'open-xy'
         starting = b'{"schema":"open-xy.starting","schema_version":1,"attempts":%d}'
         crash = b'{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":%d}'
@@ -773,6 +777,20 @@ class ModsPage(I.PackSetup):
             self.sim.settle()
         self.assertEqual(self.lines('menu: boots '), [])
         self.mods_saved(STARTED)
+        if os.geteuid():  # (root deletes it all the same)
+            self.put('/yaffs2/open-xy/crash.json', crash % 2)
+            self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', crashed)
+            self.sim.settle()
+            self.addCleanup(xy.chmod, 0o755)
+            xy.chmod(0o555)
+            self.press(M4)
+            self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', "Can't resume: try again.")
+            self.assertTrue((xy / 'crash.json').exists())
+            xy.chmod(0o755)
+            self.press(M4)
+            self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
+            self.assertFalse((xy / 'crash.json').exists())
+            self.sim.settle()
         # paused again, resumed, and m4 at once from another page: the boot waits for it
         self.put('/yaffs2/open-xy/crash.json', crash % 3)
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', crashed)
@@ -791,26 +809,6 @@ class ModsPage(I.PackSetup):
         self.assertFalse((xy / 'crash.json').exists())
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
 
-    @unittest.skipIf(os.geteuid() == 0, 'root deletes it all the same')
-    def test_a_resume_that_fails_says_so_and_tries_again(self):
-        crash = self.root / 'open-xy/crash.json'
-        self.open_mods()
-        self.page(9, 3)
-        record = b'{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}'
-        self.put('/yaffs2/open-xy/crash.json', record)
-        self.sim.settle()
-        crashed = 'Open-XY crashed twice, so your mods are paused.'
-        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', crashed)
-        self.addCleanup(crash.parent.chmod, 0o755)
-        crash.parent.chmod(0o555)
-        self.press(M4)
-        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', "Can't resume: try again.")
-        self.assertTrue(crash.exists())
-        crash.parent.chmod(0o755)
-        self.press(M4)
-        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
-        self.assertFalse(crash.exists())
-
     def test_before_the_first_start_what_a_computer_turned_on_is_no_change(self):
         self.open_mods()
         self.page(9, 3, 'glass')
@@ -824,7 +822,7 @@ class ModsPage(I.PackSetup):
 
     def test_a_switch_and_then_newer_and_damaged_settings(self):
         """Written by a newer Open-XY while a switch waits: never changed, the switch dropped, a computer told why, and a
-        boot and the next start leave them too. Damaged: started afresh."""
+        boot and the next start leave them too. Damaged: started afresh. Full: no more."""
         newer, line = mod_settings(['tide'], version=2), "Open-XY's settings are from a newer version."
         self.open_mods()
         self.page(9, 3)
@@ -850,6 +848,15 @@ class ModsPage(I.PackSetup):
         self.press(FLIP, M1)
         self.apply()
         self.mods_saved(['glass'])
+        # 256 on already: one more goes off again, with a line
+        self.sim.settle()
+        self.put('/yaffs2/open-xy/settings.json', mod_settings(['x%03d' % i for i in range(256)]))
+        self.open_mods()
+        self.page(9, 0)
+        self.press(FLIP)
+        self.page(9, 0, 'glass', 'Glass Bell', 'synth', 'off', '', 'Too many mods on: turn others off first.')
+        self.waits()
+        self.changes('No changes:')
 
     def test_a_switch_waits_while_the_settings_cant_be_read(self):
         whole = self.settings.read_bytes()
@@ -870,16 +877,6 @@ class ModsPage(I.PackSetup):
         self.key(M4, 1)
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
-
-    def test_more_mods_than_open_xy_reads(self):
-        """256 on already: one more goes off again, with a line."""
-        self.put('/yaffs2/open-xy/settings.json', mod_settings(['x%03d' % i for i in range(256)]))
-        self.open_mods()
-        self.page(9, 0)
-        self.press(FLIP)
-        self.page(9, 0, 'glass', 'Glass Bell', 'synth', 'off', '', 'Too many mods on: turn others off first.')
-        self.waits()
-        self.changes('No changes:')
 
     def test_settings_lost_in_an_interrupted_send_go_on_from_their_copy(self):
         """Open-XY's own site keeps settings.previous.json while it replaces settings.json."""

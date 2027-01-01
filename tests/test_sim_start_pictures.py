@@ -39,37 +39,34 @@ def red_in(pixels):
 @pytest.mark.sim  # what a start shows comes from both processors' order
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class StartPictures(Driver, unittest.TestCase):
-    """One simulator for the class: each start is a power cycle of it."""
+    """One simulator a test: each start is a power cycle of it."""
 
     connect = S.SimulatorTest.connect
 
-    @classmethod
-    def setUpClass(cls):
+    def setUp(self):
         """An Open-XY that starts, three sound packs, nine mods."""
-        path = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix='xyf-pictures-')))
-        cls.root = sim.seed(path / 'yaffs2')
-        library = cls.root / 'xy-forever/firmware'
+        path = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='xyf-pictures-')))
+        self.root = sim.seed(path / 'yaffs2')
+        library = self.root / 'xy-forever/firmware'
         shutil.copytree(library / 'opxy-121', library / MINE)
         relabel_firmware(library / MINE, 'Open-XY', '0.9.5', 'open-xy', loader='yes')
-        (cls.root / 'xy-forever/state-a.json').write_bytes(sim.slot_text(MINE, 2))
-        cls.config = cls.root / 'xy-forever/config.json'
-        cls.config.write_bytes(native_json.config_document({'base': MINE}))
+        (self.root / 'xy-forever/state-a.json').write_bytes(sim.slot_text(MINE, 2))
+        self.config = self.root / 'xy-forever/config.json'
+        self.config.write_bytes(native_json.config_document({'base': MINE}))
         for name in ('one', 'two', 'three'):
-            folder = cls.root / 'content/dlc' / name
+            folder = self.root / 'content/dlc' / name
             folder.mkdir(parents=True)
             (folder / 'manifest.json').write_bytes(b'{"name":"%s"}' % name.encode())
-        (cls.root / 'open-xy/modules').mkdir(parents=True)
-        (cls.root / 'open-xy/logs').mkdir()
-        (cls.root / 'open-xy/settings.json').write_bytes(mod_settings(STARTED))
-        (cls.root / 'open-xy/logs/status-audio.json').write_bytes(mod_status(STARTED))
+        (self.root / 'open-xy/modules').mkdir(parents=True)
+        (self.root / 'open-xy/logs').mkdir()
+        (self.root / 'open-xy/settings.json').write_bytes(mod_settings(STARTED))
+        (self.root / 'open-xy/logs/status-audio.json').write_bytes(mod_status(STARTED))
         for title, mod, kind in MODS:
-            (cls.root / 'open-xy/modules' / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind))
-        cls.file = path / 'pictures.bin'
-        cls.enterClassContext(patch.dict(os.environ, {'XYF_SIM_PICTURES': str(cls.file)}))
-        cls.sim = sim.Simulator(cls.root, path / 'bootpart.bin', otp=OTP, log=path / 'log.txt').start()
-        cls.addClassCleanup(cls.sim.stop)
-
-    def setUp(self):
+            (self.root / 'open-xy/modules' / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind))
+        self.file = path / 'pictures.bin'
+        self.enterContext(patch.dict(os.environ, {'XYF_SIM_PICTURES': str(self.file)}))
+        self.sim = sim.Simulator(self.root, path / 'bootpart.bin', otp=OTP, log=path / 'log.txt').start()
+        self.addCleanup(self.sim.stop)
         self.links = []
         self.addCleanup(lambda: [link.t.close() for link in self.links])
 
