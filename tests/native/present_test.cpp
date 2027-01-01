@@ -80,6 +80,7 @@ struct {
 } saver;
 bool uninstall_runs() { return uninstalling; }
 bool plan_covers() { return working && !lesson_over; }
+bool tutorial_visible() { return lesson_over; }
 bool lesson_moves() { return play_held; }
 void owe_picture() { owed = true; }
 enum Picture { moves, changed, must };
@@ -447,15 +448,39 @@ TEST_CASE("pace: what each moving screen gets, and what counts as work") {
     CHECK(moving_pace() == motion::rest);
     transferring = true;
     CHECK(moving_pace() == motion::transfer);
-    // A firmware's import under the tutorial: the page is still but for PLAY's bar, and its pictures are paid for.
+    // A firmware's import under the tutorial: the page is still but for PLAY's bar, and its pictures come first.
     lesson_over = true;
     CHECK(moving_pace() == motion::still);
     play_held = true;
-    CHECK(moving_pace() == motion::transfer);
+    CHECK((moving_pace() == motion::full && picture_first()));
     transferring = false;
-    CHECK((moving_pace() == motion::work && operation() && !picture_first()));
+    CHECK((moving_pace() == motion::full && operation() && picture_first()));
     working = lesson_over = play_held = false;
     CHECK(quiet());
+}
+
+TEST_CASE("pace: the tutorial keeps every tick over transfers and imports, even after a costly setup") {
+    for (bool files : {false, true}) {
+        for (bool waits : {false, true}) {
+            start();
+            display.blank = true;
+            display.kind = screen::tutorial;
+            display.cost = 60;
+            working = lesson_over = true;
+            transferring = files;
+            purse = {display.now, purse_owed};
+            present(changed); // the first page, even with no credit left
+            REQUIRE(display.sent == 1);
+            present(changed); // the display is busy: owe the key's new page
+            REQUIRE(owed);
+            play_held = true;
+            const Ran r = run(390625 * 9 / 10, 40, waits, 0, moving_pace());
+            CHECK((r.pictures >= 53 && !waited && !display.wrong));
+            for (uint32_t i = 1; i < display.sent; ++i)
+                CHECK(display.sent_at[i] - display.sent_at[i - 1] < motion::tick + 150);
+            CHECK(purse.credit == purse_owed);
+        }
+    }
 }
 
 TEST_CASE("pace: work gives its pictures a fiftieth of its time at most, and never waits for the display") {

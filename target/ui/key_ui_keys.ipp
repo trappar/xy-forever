@@ -168,6 +168,7 @@ void starting_name() {
 volatile uint32_t presenting XYF_DATA = 0;
 xyf::motion::Glide progress_way XYF_DATA = {}; // the progress screen's dot
 void owe_picture() { dirty = 1; }
+bool tutorial_visible() { return lesson_shown() && xyf::screen::kind(screen_facts()) == xyf::screen::tutorial; }
 #include "key_ui_pace.ipp" // the pace of what moves, and when a picture may be drawn
 // a frame of a screen that moves by itself is due (the saver's are the loop's: saver_step). waits: frame_due.
 bool moving_frame_due(bool waits) {

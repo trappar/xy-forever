@@ -7,14 +7,15 @@
 // share of the memory the transfer reads, and the next one waits until that is earned. So a dearer picture or a busier
 // job gives fewer pictures by itself. And nothing in an operation ever waits for the display: a picture whose turn it is
 // while the last one is still being sent is left out.
-// "almost there" is the exception: its owner walks to the computer meanwhile and nobody waits for the setup beneath, so its
-// pictures come at full pace and aren't paid for. It too never waits for the display.
+// The tutorial takes priority over even a file transfer. "almost there" takes priority over the setup alone.
+// Neither waits for a busy display.
 bool picture_first() {
-    return xy_forever::mods_io::page_waits() && !xy_forever::usb_menu::files_moving() && !measured_pace;
+    return !measured_pace &&
+           (tutorial_visible() || (xy_forever::mods_io::page_waits() && !xy_forever::usb_menu::files_moving()));
 }
-// The pace of the screen that moves by itself now (motion.hpp; still: none does). The one place it is set, and the rule
-// is: a computer that sends or reads files comes first (usb_menu files_moving). A picture of dots then has 20 steps a
-// second, a plan's progress or a held key's bar a step now and then. What else runs thins the pictures out by itself.
+// The pace of the screen that moves by itself now (motion.hpp; still: none does). Outside the tutorial a computer
+// sending or reading files comes first (usb_menu files_moving): 20 steps a second for a picture of dots, 10 for a
+// plan's progress or the Uninstall bar. What else runs thins the pictures out by itself.
 uint32_t moving_pace() {
     namespace motion = xyf::motion;
     const bool plan = xy_forever::mods_io::converging(), waits = xy_forever::mods_io::page_waits();
@@ -26,7 +27,7 @@ uint32_t moving_pace() {
         pace = plan && !picture_first() ? motion::work : motion::full;
     if (measured_pace == 4) return motion::still;
     if (measured_pace == 5 && pace != motion::still) return motion::full;
-    if (pace == motion::still || !xy_forever::usb_menu::files_moving()) return pace;
+    if (pace == motion::still || !xy_forever::usb_menu::files_moving() || picture_first()) return pace;
     return xyf::ui::moves() ? motion::dots : motion::transfer;
 }
 // Something runs that a picture must not hold up: a wait for A or a job's own work asked for it (job_frame), a plan,
@@ -77,6 +78,7 @@ bool frame_due(uint32_t pace, bool waits) {
 bool change_due() {
     if (!operation()) return true;
     if (dma_runs()) return false;
+    if (picture_first()) return true;
     purse_earns();
     return purse.credit > purse_owed;
 }
