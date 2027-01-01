@@ -143,7 +143,8 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
         to('failed', client.connected ? errorText(error) : 'Your OP-XY disconnected.');
       }
     },
-    retry: (): void => void (state === 'failed' && waits()),
+    /** Again after a failure; while asking, without what was wrong with the last file. */
+    retry: (): void => void ((state === 'failed' || state === 'ask') && waits()),
     /** The OP-XY gives no answer: its file is asked for, or not added. check corrects that once it is back. */
     gone: (): void => {
       if (state === 'unknown') to('ask');
