@@ -14,11 +14,9 @@ struct FaceData {
     const uint8_t* glyphs;
     const uint8_t* pixels;
 };
-inline FaceData face_data(font::Face f) {
-    FaceData d;
-    d.glyphs = f == font::small ? font_small_glyphs : f == font::tiny ? font_tiny_glyphs : font_body_glyphs;
-    d.pixels = f == font::small ? font_small_pixels : f == font::tiny ? font_tiny_pixels : font_body_pixels;
-    return d;
+// Keep the two base addresses together. Inlining the selection duplicates it across the Blackfin text routines.
+__attribute__((noinline)) FaceData face_data(font::Face f) {
+    return {f == font::small ? font_small_glyphs : f == font::tiny ? font_tiny_glyphs : font_body_glyphs, font_pixels};
 }
 const uint32_t lifted = 0xfe; // middle_dot: the font's period, raised
 // A glyph's 8 bytes (scripts/gen/font_tables.py): each 0x40 | six bits.
