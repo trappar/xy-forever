@@ -18,8 +18,20 @@ const REVIEW = 4;
 class OpXy {
   connected = true;
   told: string[] = [];
-  reply = { version: 2, state: OPEN, step: 0, page: 0, line: 0, chosen: 0, seen: 0, control: 0, worked: 0, uses: 0 };
-  async call(_name: string, { action, step }: { action: number; step: number }) {
+  reply = {
+    version: 2,
+    state: OPEN,
+    step: 0,
+    page: 0,
+    line: 0,
+    chosen: 0,
+    seen: 0,
+    control: 0,
+    worked: 0,
+    uses: 0,
+    opened: 1,
+  };
+  async call(_name: string, { action, step }: { action: number; step: number }, _options?: { timeoutMs: number }) {
     if (!this.connected) throw new XyfError('disconnected', 'gone');
     if (action) this.told.push(action === 1 ? 'end' : `begin ${step}`);
     if (action === 1) this.reply = { ...this.reply, state: NONE, step: 0 };
@@ -116,6 +128,37 @@ it('no answer for a while: says so; switched off and on, the same step begins ag
 });
 
 describe('step 8', () => {
+  it('no answer, though the USB connection is still up: off at once; an answer after all takes that back', async () => {
+    const { opXy, flow, ask, v } = await at(8);
+    const call = opXy.call.bind(opXy);
+    const limits: unknown[] = [];
+    opXy.call = async (_name, _request, options?: { timeoutMs: number }) => {
+      limits.push(options?.timeoutMs);
+      await new Promise((resolve) => setTimeout(resolve, options!.timeoutMs));
+      throw new XyfError('timeout', 'no reply');
+    };
+    const began = Date.now();
+    const asking = (async () => {
+      while (v().linked) {
+        await flow.ask(opXy as unknown as Client);
+        await new Promise((resolve) => setTimeout(resolve, ASK_MS));
+      }
+      return Date.now() - began;
+    })();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect([await asking, limits]).toEqual([700, [250, 250]]);
+    opXy.call = call;
+    await ask();
+    expect(v()).toMatchObject({ step: 8, linked: true, late: false });
+  });
+
+  it('off and on again before the page noticed: complete', async () => {
+    const { opXy, ask, v } = await at(8);
+    opXy.reply = { ...opXy.reply, state: NONE, step: 0, uses: 0, opened: 0 };
+    await ask();
+    expect(v()).toMatchObject({ step: OVER, skipped: false });
+  });
+
   it('off, and on with PLAY: complete; the page says when XY Forever takes too long', async () => {
     const { opXy, flow, ask, v } = await at(8);
     opXy.connected = false;

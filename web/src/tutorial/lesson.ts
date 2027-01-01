@@ -12,6 +12,10 @@ export const ASK_MS = 100;
  * 8. */
 export const GONE_MS = 5000,
   LATE_MS = 20_000;
+/** Step 8 asks to switch it off: there, two requests without an answer in ANSWER_MS (it takes milliseconds) say that it is
+ * off, also when its USB connection is still up. */
+const ANSWER_MS = 250,
+  OFF_MS = 300;
 /** From here on the OP-XY shows the page's address (tutorial.hpp follow_ms): what was pressed meanwhile is no news. */
 const ALONE_MS = 10_000;
 
@@ -139,10 +143,11 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
   return {
     view,
     lost,
-    /** One request: what the person chose here, else how far the OP-XY is. */
-    async ask(client: Client): Promise<void> {
+    /** One request: what the person chose here, else how far the OP-XY is. Its answer, if it gave one. */
+    async ask(client: Client): Promise<Tutorial | null> {
       const wanted = want,
-        options = { timeoutMs: 1000 };
+        ends = get().step === power,
+        options = { timeoutMs: ends ? ANSWER_MS : 1000 };
       try {
         if (wanted === 'end') await endTutorial(client, options);
         const reply =
@@ -152,9 +157,11 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
         if (want === wanted) want = null;
         answers();
         if (reply) heard(reply);
+        return reply;
       } catch {
         silentSince ??= Date.now();
-        if (!client.connected || Date.now() - silentSince >= GONE_MS) lost();
+        if (!client.connected || Date.now() - silentSince >= (ends ? OFF_MS : GONE_MS)) lost();
+        return null;
       }
     },
     start: (): void => void (want = lookAround),

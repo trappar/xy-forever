@@ -53,7 +53,7 @@ type Shown = Pick<Tutorial, 'page' | 'line' | 'seen' | 'changes' | 'tapeLoop'>;
 const shownIn = ({ now }: LessonView, step: TutorialStep): Shown =>
   now ?? { ...BEGINS[step], seen: [], changes: ['Open-XY', MOD], tapeLoop: true };
 
-/** What to do, in order, each with whether it is done. */
+/** What to do, in order, each with whether it is done: one row for each thing that the page can tell by itself. */
 const todo = (...rows: readonly (readonly [done: boolean, what: ReactNode])[]) => {
   const next = rows.findIndex(([done]) => !done);
   return (
@@ -260,8 +260,14 @@ function stepText(v: LessonView, step: TutorialStep, waits: boolean): StepText {
         title: 'Open XY Forever again',
         why: (
           <>
-            Usually, your <OpXy /> starts your firmware and you do not see XY Forever. To open XY Forever, hold <Play />{' '}
-            while you switch on your <OpXy />.{!waits && ' Try it now.'}
+            Usually, your <OpXy /> starts your firmware and you do not see XY Forever.{' '}
+            {waits ? (
+              <>
+                To open XY Forever, hold <Play /> while you switch on your <OpXy />.
+              </>
+            ) : (
+              'This is how to open it.'
+            )}
           </>
         ),
         picture: !waits && <OpXyPicture what="power" />,
@@ -275,11 +281,9 @@ function stepText(v: LessonView, step: TutorialStep, waits: boolean): StepText {
             [
               false,
               <>
-                Hold the <Play /> button. Do not release it.
+                Hold <Play /> while you switch on your <OpXy />. Release PLAY when you see the XY Forever boot menu.
               </>,
             ],
-            [false, kept('Switch on your OP-XY.')],
-            [false, 'Release PLAY when you see the XY Forever boot menu.'],
           )
         ),
       };
@@ -365,7 +369,7 @@ function trouble(v: LessonView, step: TutorialStep): ReactNode {
     return (
       v.late && (
         <>
-          XY Forever did not open. Switch off your <OpXy />. Then hold <Play /> while you switch it on.
+          XY Forever did not open. Switch off your <OpXy /> and try again.
         </>
       )
     );
