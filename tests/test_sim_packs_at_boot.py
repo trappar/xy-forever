@@ -12,6 +12,7 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
+from sim_base import relabel_firmware
 from test_sim_pack_import import row
 
 from xy_forever import menu_log, native_json
@@ -42,11 +43,7 @@ def size(k):
 class PacksAtBoot(I.PackSetup):
     def seeded(self):
         if 'not_official' in self._testMethodName:  # the default base as a previous OS, not an official one
-            from xy_forever.xyf_entry import firmware_document
-
-            entry = self.root / 'xy-forever/firmware' / BASE
-            image = (entry / 'os.ldr').read_bytes()
-            (entry / 'manifest.json').write_bytes(firmware_document('Previous OS', '', 'unverified', image))
+            relabel_firmware(self.root / 'xy-forever/firmware' / BASE, 'Previous OS', '', 'unverified')
 
     @pytest.mark.gate  # a simulator sweep: four boots in a chain
     def test_turn_on_import_at_boot_turn_off_then_delete(self):

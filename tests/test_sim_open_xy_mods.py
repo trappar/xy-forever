@@ -14,14 +14,13 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
+from sim_base import relabel_firmware
 from ui_preview import MODS, mod_package, mod_settings, mod_status
 
 from xy_forever import device_jobs as jobs
 from xy_forever import host_write, open_xy_mods
 from xy_forever import usb_proto as P
-from xy_forever.package_records import document
 from xy_forever.usb_proto import ids
-from xy_forever.xyf_entry import firmware_document, firmware_fields
 from xyf_dev.host.xyf_host import KEYS
 
 SHIFT, M1, M2, M3, M4, CLICK1, FLIP = (KEYS[k] for k in ('shift', 'm1', 'm2', 'm3', 'm4', 'click1', 'click2'))
@@ -38,15 +37,12 @@ class ModsPage(I.PackSetup):
     def seeded(self):
         name = self._testMethodName
         entry = self.root / 'xy-forever/firmware/opxy-121'
-        image = (entry / 'os.ldr').read_bytes()
-        if 'official' not in name:  # the startup firmware is an Open-XY
-            record = dict(firmware_fields('Open-XY', '0.0.9', 'open-xy', image))
-            if 'loader' in name:  # its record says whether it loads mods; an older one, or xyf dev's, doesn't
-                record['loader'] = 'no' if 'without_the_loader' in name else 'yes'
-            (entry / 'manifest.json').write_bytes(document(record))
-        else:
-            other = shutil.copytree(entry, entry.parent / 'oxy')
-            (other / 'manifest.json').write_bytes(firmware_document('Open-XY', '0.0.9', 'open-xy', image))
+        loader = None
+        if 'official' in name:  # keep the official startup firmware and add an Open-XY beside it
+            entry = shutil.copytree(entry, entry.parent / 'oxy')
+        elif 'loader' in name:  # an older record doesn't say whether it loads mods
+            loader = 'no' if 'without_the_loader' in name else 'yes'
+        relabel_firmware(entry, 'Open-XY', '0.0.9', 'open-xy', loader=loader)
         self.settings = self.root / 'open-xy/settings.json'
         if 'no_folder' in name:
             return

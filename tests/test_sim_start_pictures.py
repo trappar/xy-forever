@@ -12,13 +12,11 @@ from unittest.mock import patch
 
 import pytest
 import test_simulator as S
-from sim_base import OTP, UNAVAILABLE, Driver
+from sim_base import OTP, UNAVAILABLE, Driver, relabel_firmware
 from ui_preview import MODS, mod_package, mod_settings, mod_status
 
 from xy_forever import native_json
 from xy_forever import usb_proto as P
-from xy_forever.package_records import document
-from xy_forever.xyf_entry import firmware_fields
 from xyf_dev import sim
 
 RED = struct.pack('<H', 0xFB0C)  # frame.hpp tone::red
@@ -49,8 +47,7 @@ class StartPictures(Driver, unittest.TestCase):
         cls.root = sim.seed(path / 'yaffs2')
         library = cls.root / 'xy-forever/firmware'
         shutil.copytree(library / 'opxy-121', library / MINE)
-        record = dict(firmware_fields('Open-XY', '0.9.5', 'open-xy', (library / MINE / 'os.ldr').read_bytes()))
-        (library / MINE / 'manifest.json').write_bytes(document(record | {'loader': 'yes'}))
+        relabel_firmware(library / MINE, 'Open-XY', '0.9.5', 'open-xy', loader='yes')
         (cls.root / 'xy-forever/state-a.json').write_bytes(sim.slot_text(MINE, 2))
         cls.config = cls.root / 'xy-forever/config.json'
         cls.config.write_bytes(native_json.config_document({'base': MINE}))

@@ -11,11 +11,10 @@ import sim_disks
 import test_sim_content_switch as C
 import test_sim_pack_import as I
 import test_simulator as S
-from sim_base import Driver
+from sim_base import Driver, add_firmware
 
 from xy_forever import device_jobs, native_json
 from xy_forever.usb_proto import ids
-from xy_forever.xyf_entry import firmware_document
 from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
@@ -35,12 +34,8 @@ class OsVersion(Driver, unittest.TestCase):
         path = Path(tmp.name)
         self.root = sim.seed(path / 'yaffs2')
         self.file = self.root / 'firmware.version'
-        image = sim.STOCK_OS.read_bytes()
         for entry_id, version, kind in ((NEW, '1.2.5', 'official'), (MINE, '', 'custom')):
-            entry = self.root / 'xy-forever/firmware' / entry_id
-            entry.mkdir(parents=True)
-            (entry / 'os.ldr').write_bytes(image)
-            (entry / 'manifest.json').write_bytes(firmware_document(entry_id, version, kind, image))
+            add_firmware(self.root / 'xy-forever/firmware' / entry_id, entry_id, version, kind)
         settings = {'confirm': False, 'power_on': 'play', 'usb': 'mtp_serial', 'saver': '1', 'workspaces': False}
         (self.root / 'xy-forever/settings.json').write_bytes(native_json.record(native_json.SETTINGS_SCHEMA, settings))
         self.sim = sim.Simulator(self.root, path / 'bootpart.bin', otp=I.OTP, log=path / 'sim.log').start()
