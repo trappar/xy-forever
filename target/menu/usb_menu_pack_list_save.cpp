@@ -218,8 +218,10 @@ bool content_step(xmenu::State& s) {
         }
         const U32 count = shown_packs().count;
         const U32 dup = i == count && c.inbox != 2 ? content_duplicate() : count;
+        // Not written during an upload: the write window's close ends the upload's open file too.
+        const bool store = c.inbox == 2 && !uploading();
         if (!c.peeking && !pack_import_active && now() - c.peek_ms >= 500u && menu_link::usb_idle() && !closing &&
-            !page_busy() && (i != count || c.inbox == 2 || dup != count) && a_serving()) {
+            !page_busy() && (i != count || store || dup != count) && a_serving()) {
             if (!c.inbox) {
                 inbox_load();
                 c.peek_ms = now();
@@ -228,7 +230,7 @@ bool content_step(xmenu::State& s) {
                     content_read_pack(i);
                     c.facts_due = true;
                 } else if (content_read_tfw(i)) c.rows_due = changed = true;
-            } else if (c.inbox == 2) {
+            } else if (store) {
                 content_open();
                 c.peek_ms = now();
             } else {

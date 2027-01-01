@@ -33,6 +33,7 @@ import {
 } from '../src/node.ts';
 import type { FileSender } from '../src/aside.ts';
 import type { FirmwareStage } from '../src/firmware.ts';
+import { whenFree } from '../src/busy.ts';
 import { STOCK_ARCHIVE_SHA256, firmwareFiles, replaceable } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
@@ -1080,6 +1081,37 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     } finally {
       call.mockRestore();
       rmSync(host('/yaffs2/xy-forever/inbox'), { recursive: true, force: true });
+    }
+  });
+
+  test('an upload while the menu has still to save what it read of the .tfw before: the save waits for its end', async () => {
+    const inbox = '/yaffs2/xy-forever/inbox';
+    const data = new Uint8Array(64).fill(1);
+    const begin = { path: `${inbox}/during.bin`, size: data.length, crc: crc32(data), sha256: await sha256(data) };
+    try {
+      // The menu saves the packs switched on, reads the new .tfw, then saves its facts: the upload starts at each of
+      // these, and sends nothing for longer than the menu waits between them
+      for (const [i, after] of [1000, 1200, 1400, 1600, 1800].entries()) {
+        const pack = new Uint8Array(3000);
+        pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
+        pack.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+        pack[0x44] = 6;
+        pack.fill(0xa0 + i, 0x80 + 0x9c, 0x80 + 0x9c + 32); // its identity: each one is read
+        await sendPack(client, pack, `facts${i}.tfw`, await listPacks(client), { untilWritten: false });
+        await client.pause(after);
+        await whenFree(client, () => client.call('file.write_begin', begin));
+        await client.pause(700);
+        await client.call('file.write_data', { offset: 0, data });
+        await client.call('file.write_end', undefined);
+        const facts = host('/yaffs2/xy-forever/inbox-packs.json');
+        await until(
+          sim!.control,
+          'its facts saved',
+          () => existsSync(facts) && readFileSync(facts, 'utf8').includes(`"${(0xa0 + i).toString(16).repeat(8)}"`),
+        );
+      }
+    } finally {
+      rmSync(host(inbox), { recursive: true, force: true });
     }
   });
 
