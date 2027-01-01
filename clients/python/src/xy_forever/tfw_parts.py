@@ -17,10 +17,10 @@ TAIL = 128 << 10  # the official packages' ZIP directory is about 82 KB
 def join(data, parts):
     """The package in parts: the (offset, bytes) ranges of data, their table, and the end."""
     table = b''.join(struct.pack('<II', *part) for part in parts)
-    end = struct.pack('<III', MAGIC, len(parts), len(data))
-    return (
-        b''.join(data[at : at + size] for at, size in parts) + table + end + struct.pack('<I', zlib.crc32(table + end))
-    )
+    trailer = table + struct.pack('<III', MAGIC, len(parts), len(data))
+    source = memoryview(data)
+    ranges = [source[at : at + size] for at, size in parts]
+    return b''.join([*ranges, trailer, struct.pack('<I', zlib.crc32(trailer))])
 
 
 def fits(data, parts):
