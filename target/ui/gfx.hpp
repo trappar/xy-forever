@@ -41,6 +41,8 @@ struct Mask {
 };
 void draw_mask(uint16_t* fb, int x, int y, const Mask& mask, Color color);
 extern const Mask logo_mark;
+enum class LogoWord { xy, forever };
+void logo_word(uint16_t* fb, int x, int y, LogoWord which, Color color, int scale);
 // XY Forever mark: the infinity mark (logo_mark) with "XY" and "FOREVER" beside it, logo_height px tall from y,
 // left edge at x. Returns the logo width in pixels.
 static const int logo_height = 35, logo_gap = 10;

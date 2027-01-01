@@ -95,6 +95,14 @@ class UiScreensTest(unittest.TestCase):
         self.assertEqual(forever[3], 45)  # the same baseline
         self.assertEqual((xy[0] - ring[1] - 1, forever[0] - xy[1] - 1), (10, 10))
 
+        # The compact words in the firmware must draw the same letters as the full preview font.
+        expected = P.framebuffer(self.lib)
+        for word, scale, box, color in ((b'XY', 5, xy, WHITE), (b'FOREVER', 2, forever, ACCENT)):
+            self.lib.ui_render_text(expected, box[0], box[2], word, scale)
+            start = (P.WIDTH - 1 - box[1]) * P.STRIDE
+            end = (P.WIDTH - box[0]) * P.STRIDE
+            self.assertEqual(self.fb[start:end].tolist(), [color if p else 0 for p in expected[start:end]], word)
+
     def test_screen_saver_lights_only_its_moving_mark(self):
         """The saver's frame is black but the infinity mark, inside its box, in shades of one colour; frames
         later the mark is elsewhere, still whole on screen, nothing in the hidden rows."""

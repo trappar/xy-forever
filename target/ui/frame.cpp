@@ -333,8 +333,8 @@ void head(uint16_t* fb, const char* title, const char* detail, bool bad, const C
 
 void home_head(uint16_t* fb, const Chrome* chrome, bool shift, bool bare) {
     shape(fb, shape_logo, 8, 5, accent);
-    text(fb, 66, 5, "XY", tone::fg, 4);
-    text(fb, 118, 19, "FOREVER", accent, 2);
+    logo_word(fb, 66, 5, LogoWord::xy, tone::fg, 4);
+    logo_word(fb, 118, 19, LogoWord::forever, accent, 2);
     fill(fb, 0, 38, frame_w, 1, tone::line);
     if (!bare) marks(fb, 19, chrome, shift);
 }
