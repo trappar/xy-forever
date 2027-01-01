@@ -1,11 +1,12 @@
 #ifndef XYF_SAVE_LOG_HPP
 #define XYF_SAVE_LOG_HPP
 #include <stdint.h>
+#include "platform/decimal.hpp"
 // 8.8 step 0: the save-time log, /yaffs2/xy-forever/log/save-times.txt. B keeps one Times while a Save (the
 // Mods or Settings page), a USB build or a USB content switch runs: the wall time between laps goes to the
 // part that was running (lap). At the end one line is appended inside the last write window of the sequence
 // (a Save: the configuration record's; a USB build: its commit's; a switch: its own); the file keeps the last
-// max_records lines. A failed log write never fails the operation. Freestanding, header only (a host test:
+// max_records lines. A failed log write never fails the operation. Freestanding (a host test:
 // tests/test_save_log.py). Line: `kind=save result=ok mods=30 memory=expanded added=1 removed=0 total=12345`
 // then `<part>=<ms>` for every part (0 included, the same order every time), then the content switch's counts.
 namespace xyf { namespace save_log {
@@ -81,23 +82,10 @@ static inline bool put(char* out, uint32_t room, uint32_t& n, const char* s) {
     }
     return true;
 }
-static inline bool put(char* out, uint32_t room, uint32_t& n, uint32_t v) {   // no division (no libgcc on B)
-    static const uint32_t powers[10] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u,
-                                        10000u,      1000u,      100u,      10u,      1u};
-    bool lead = true;
-    for (uint32_t i = 0; i != 10; ++i) {
-        char d = '0';
-        while (v >= powers[i]) {
-            v -= powers[i];
-            ++d;
-        }
-        if (d != '0' || i == 9) lead = false;
-        if (!lead) {
-            if (n + 1 >= room) return false;
-            out[n++] = d;
-        }
-    }
-    return true;
+static inline bool put(char* out, uint32_t room, uint32_t& n, uint32_t v) {
+    char digits[11];
+    decimal_text(digits, v);
+    return put(out, room, n, digits);
 }
 static inline bool field(char* out, uint32_t room, uint32_t& n, const char* key, uint32_t v) {
     return put(out, room, n, " ") && put(out, room, n, key) && put(out, room, n, "=") && put(out, room, n, v);

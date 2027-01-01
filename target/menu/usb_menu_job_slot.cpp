@@ -349,20 +349,6 @@ bool join(char* out, const char* a, const char* b, const char* c) {
     out[n] = 0;
     return true;
 }
-U32 decimal_text(char* at, U32 v) { // no division (no libgcc)
-    static const U32 tens[10] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u, 10000u, 1000u, 100u, 10u, 1u};
-    U32 n = 0;
-    for (U32 k = 0; k != 10; ++k) {
-        char d = '0';
-        while (v >= tens[k]) {
-            v -= tens[k];
-            ++d;
-        }
-        if (d != '0' || n || k == 9) at[n++] = d;
-    }
-    at[n] = 0;
-    return n;
-}
 static bool inside(const char* path, const char* folder) { // folder/... (folder without its '/')
     U32 i = 0;
     for (; folder[i]; ++i)

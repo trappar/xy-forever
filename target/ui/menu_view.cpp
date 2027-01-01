@@ -1,4 +1,5 @@
 #include "ui/menu_view.hpp"
+#include "platform/decimal.hpp"
 #include "content/pack_plan.hpp"
 #include "platform/hw.hpp"
 #include "ui/frame.hpp"
@@ -25,20 +26,10 @@ struct Text { // a text put together (cut at its room)
         text[n] = 0;
         return *this;
     }
-    Text& add(uint32_t v) { // decimal (no divide)
-        char rev[11];
-        uint32_t at = 10;
-        rev[at] = 0;
-        do {
-            uint32_t q = 0;
-            while (v >= 10) {
-                v -= 10;
-                ++q;
-            }
-            rev[--at] = char('0' + v);
-            v = q;
-        } while (v && at);
-        return add(rev + at);
+    Text& add(uint32_t v) {
+        char digits[11];
+        decimal_text(digits, v);
+        return add(digits);
     }
 };
 uint32_t change_count(const State& s) { return s.changes ? changes::total(*s.changes) : 0u; }

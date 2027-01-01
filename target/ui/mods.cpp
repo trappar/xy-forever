@@ -11,22 +11,6 @@ void put(char*& at, const char* end, const char* s) {
 }
 }
 
-uint32_t decimal(char* out, uint32_t v) {
-    static const uint32_t tens[10] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u,
-                                      10000u,      1000u,      100u,      10u,      1u};
-    uint32_t n = 0;
-    for (uint32_t k = 0; k != 10; ++k) {
-        char d = '0';
-        while (v >= tens[k]) {
-            v -= tens[k];
-            ++d;
-        }
-        if (d != '0' || n || k == 9) out[n++] = d;
-    }
-    out[n] = 0;
-    return n;
-}
-
 Effect progress_key(Progress& r, uint32_t k, bool pressed) {
     if (!pressed || (as_play(k & ~key_turn) != key_stop && k != key_track1) || r.cancel || r.setup)
         return effect_none; // only STOP or m1, once: the running step stops, what is done stays done

@@ -1,13 +1,14 @@
 #ifndef XYF_MENU_LOG_HPP
 #define XYF_MENU_LOG_HPP
 #include <stdint.h>
+#include "platform/decimal.hpp"
 // the menu's log, /yaffs2/xy-forever/log/menu.txt. B keeps a Log in RAM (usb_menu_menu_log.cpp: a slot of
 // its job region): the lines of this boot, and the file's earlier lines once it read them (load: the boot number is
 // the last line's plus one). The file is the last whole lines of both, at most file_max bytes, written whole as
 // menu.txt.part, then renamed over menu.txt (a cut leaves the old file, or only the .part, which load takes), only at
 // safe points (usb_menu_menu_log.cpp). File line: `b<boot> <seconds>.<ms> <text>`; this boot's lines in RAM
 // lack the `b<boot> ` (diag.menu_log sends the boot apart). The time is B's millisecond clock since the boot.
-// Freestanding, header only, no division (no libgcc on B); host-tested (tests/native/menu_log_test.cpp).
+// Freestanding, no division (no libgcc on B); host-tested (tests/native/menu_log_test.cpp).
 namespace xyf { namespace menu_log {
 static const char folder[] = "/yaffs2/xy-forever/log";
 static const char path[] = "/yaffs2/xy-forever/log/menu.txt";
@@ -35,25 +36,10 @@ static inline void begin(Log& l) {
     l.magic = magic;
 }
 static inline uint32_t end(const Log& l) { return l.base + l.n; }
-// v in decimal (no division), at out; its length.
-static inline uint32_t decimal(char* out, uint32_t v) {
-    static const uint32_t powers[10] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u,
-                                        10000u,      1000u,      100u,      10u,      1u};
-    uint32_t n = 0;
-    for (uint32_t i = 0; i != 10; ++i) {
-        char d = '0';
-        while (v >= powers[i]) {
-            v -= powers[i];
-            ++d;
-        }
-        if (n || d != '0' || i == 9) out[n++] = d;
-    }
-    return n;
-}
 // ms as seconds with three decimals ("0.042", "12.345").
 static inline uint32_t seconds(char* out, uint32_t ms) {
     char d[10];
-    uint32_t k = decimal(d, ms), n = 0;
+    uint32_t k = decimal_digits(d, ms), n = 0;
     for (; k < 4; ++k) {   // at least "0.00x"
         for (uint32_t i = k; i != 0; --i) d[i] = d[i - 1];
         d[0] = '0';
@@ -151,7 +137,7 @@ static inline uint32_t assemble(Log& l) {
     char prefix[12];
     uint32_t p = 0;
     prefix[p++] = 'b';
-    p += decimal(prefix + p, l.boot);
+    p += decimal_digits(prefix + p, l.boot);
     prefix[p++] = ' ';
     uint32_t lines = 0;
     for (uint32_t i = 0; i != l.n; ++i) lines += l.lines[i] == '\n';

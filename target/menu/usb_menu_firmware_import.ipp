@@ -518,7 +518,7 @@ __attribute__((noinline)) static U32 firmware_aside(PackImportJob& j, const char
         if (code != P::s_sha) return code;
         if (end + 4 > file_engine::max_path) break;
         path[end] = '.';
-        path[end + 1 + decimal_text(path + end + 1, n)] = 0;
+        decimal_text(path + end + 1, n);
     }
     return P::s_storage;
 }

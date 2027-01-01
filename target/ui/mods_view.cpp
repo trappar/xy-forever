@@ -1,4 +1,5 @@
 #include "ui/mods_view.hpp"
+#include "platform/decimal.hpp"
 #include "ui/gfx.hpp"
 #include "ui/frame.hpp"
 #include "ui/pages.hpp"
@@ -13,13 +14,13 @@ void put(char*& at, const char* end, const char* s) {
 }
 void put_number(char*& at, const char* end, uint32_t v) {
     char d[12];
-    decimal(d, v);
+    decimal_text(d, v);
     put(at, end, d);
 }
 // v with a comma between thousands ("1,644").
 void put_grouped(char*& at, const char* end, uint32_t v) {
     char d[12];
-    const uint32_t n = decimal(d, v);
+    const uint32_t n = decimal_digits(d, v);
     for (uint32_t i = 0; i != n && at < end; ++i) {
         if (i && (n - i == 3 || n - i == 6 || n - i == 9) && at + 1 < end) *at++ = ',';
         *at++ = d[i];

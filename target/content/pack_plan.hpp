@@ -1,6 +1,7 @@
 #ifndef XYF_PACK_PLAN_HPP
 #define XYF_PACK_PLAN_HPP
 #include <stdint.h>
+#include "platform/decimal.hpp"
 #include "../../native/pack_names.hpp"
 #include "../../native/text.hpp"
 // Content packs at boot. Turning a pack on or off, or deleting it, only saves an input (config.json, desired
@@ -487,17 +488,7 @@ static inline void size_text(char* out, uint32_t kib_value) {
         whole >>= 10;
     } else if (!mib) whole = kib_value;
     char digits[10];
-    uint32_t d = 0;
-    static const uint32_t tens[9] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u, 10000u, 1000u, 100u, 10u};
-    for (uint32_t t = 0; t != 9; ++t) {
-        uint32_t q = 0;
-        while (whole >= tens[t]) {
-            whole -= tens[t];
-            ++q;
-        }
-        if (q || d) digits[d++] = char('0' + q);
-    }
-    digits[d++] = char('0' + whole);
+    const uint32_t d = decimal_digits(digits, whole);
     for (uint32_t i = 0; i != d; ++i) {
         if (i && (d - i == 3 || d - i == 6)) out[n++] = ',';
         out[n++] = digits[i];

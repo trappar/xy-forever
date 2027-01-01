@@ -60,7 +60,7 @@ U32 menu_log_job_id XYF_DATA = 0, menu_log_job_state XYF_DATA = 0, menu_log_job_
 
 void menu_log_number(const char* a, U32 v, const char* b = "") {
     char text[12];
-    text[decimal_text(text, v)] = 0;
+    decimal_text(text, v);
     menu_log_add(false, a, text, b, "");
 }
 void menu_log_begin() {
@@ -248,7 +248,7 @@ void menu_log_jobs() {
     JobView v;
     job_view(v);
     char id[12];
-    id[decimal_text(id, v.id)] = 0;
+    decimal_text(id, v.id);
     if (v.id != menu_log_job_id) {
         const char* what = job_kind == 1 ? cslot().job.target :
                            job_kind == 2 ? gslot().path :

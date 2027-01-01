@@ -25,6 +25,7 @@ TARGET_SOURCES = (
     'records/state_write',
     'records/store',
     'platform/crc32',
+    'platform/decimal',
     'platform/boot_services',
     'platform/otp_keys',
     'content/tfw_device_check',

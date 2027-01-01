@@ -2,6 +2,7 @@
 #ifndef XYF_USB_MENU_JOB_SLOT_HPP
 #define XYF_USB_MENU_JOB_SLOT_HPP
 #include "menu/usb_menu_internal.hpp"
+#include "platform/decimal.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_menu_log.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -142,7 +143,7 @@ void stop_idle_gc();
 bool storage_held(U32 type);
 bool busy_refuses(U32 type, bool later);
 bool join(char* out, const char* a, const char* b, const char* c = "");
-U32 decimal_text(char* at, U32 v);
+using xyf::decimal_text;
 // ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit
 const U32 one_entry = 6 + file_client::max_name; // a file.list page of one entry
 enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };

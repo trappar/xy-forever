@@ -204,7 +204,7 @@ static void recovery_mark(ContentSlot& c) {
             again = (first && !c.io.mkdir(sr::retry)) || c.io.mkdir(sr::checked); // no mark fits: again too
         }
         char code[12];
-        code[decimal_text(code, error)] = 0;
+        decimal_text(code, error);
         xy_forever::usb_menu::menu_log_event(
             "stock recovery files not saved:", error ? "error" : "a factory file is missing or changed",
             error ? code : "",

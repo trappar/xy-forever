@@ -343,8 +343,8 @@ U32 take_pump(PackJob& j) {
     if (code == P::s_storage && t.io.lost()) code = P::s_link;
     if (code && code != P::s_busy) { // where it stopped: the stage, the file's step, why; the file (or folder)
         char at[12], file[12];
-        at[decimal_text(at, t.stage << 16 | t.step << 8 | code)] = 0;
-        file[decimal_text(file, t.file)] = 0;
+        decimal_text(at, t.stage << 16 | t.step << 8 | code);
+        decimal_text(file, t.file);
         menu_log_event("take: stopped at", at, t.stage == tk_walk ? t.walk.path : file);
     }
     if (code) return code;

@@ -1,4 +1,5 @@
 #include "ui/frame.hpp"
+#include "platform/decimal.hpp"
 #include "platform/hw.hpp"
 #include "ui/circle.hpp"
 #include "ui/motion.hpp"
@@ -86,23 +87,6 @@ inline void over(uint16_t* fb, int x, int y, Color c, uint32_t w) {
 }
 const int frame_w = 480;
 const int label_x[4] = {49, 177, 305, 433};
-// n as decimal into out (no divide); its end.
-char* number_text(char* out, uint32_t n) {
-    char rev[10];
-    int len = 0;
-    do {
-        uint32_t q = 0;
-        while (n >= 10) {
-            n -= 10;
-            ++q;
-        }
-        rev[len++] = char('0' + n);
-        n = q;
-    } while (n && len != 10);
-    while (len) *out++ = rev[--len];
-    *out = 0;
-    return out;
-}
 // n characters of s into out from at on (room: its size, the NUL kept); the new end.
 uint32_t add(char* out, uint32_t at, uint32_t room, const char* s, uint32_t n) {
     for (; n && at + 1 < room; --n) out[at++] = *s++;
@@ -353,7 +337,7 @@ void big_logo(uint16_t* fb, int y) { logo(fb, 130, y, accent, tone::fg); } // (2
 void label(uint16_t* fb, uint32_t i, const char* text, Color c, uint32_t count, bool lit) {
     if (!text || !*text) return;
     char n[12];
-    if (count) number_text(n, count);
+    if (count) decimal_text(n, count);
     const int pill = count ? font::width(n, font::tiny) + 9 : 0,
               w = font::width(text, font::body) + (pill ? 7 + pill : 0);
     int x = label_x[i] - (w >> 1);
@@ -439,10 +423,8 @@ void band(uint16_t* fb, const Band& b) {
         }
     }
     const int x = 38;
-    char count[12];
-    char* const at = number_text(count, b.step);
-    *at = '/';
-    number_text(at + 1, b.steps);
+    char count[10];
+    decimal_steps(count, b.step, b.steps);
     font::right(fb, 470, line - 1, count, font::small, tone::soft, bg);
     const int room = 462 - font::width(count, font::small) - x;
     const bool small = font::width(b.says, font::body) > room;

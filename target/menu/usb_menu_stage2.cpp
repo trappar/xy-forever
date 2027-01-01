@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): The stage 2 loader (stage2.info).
 #include "menu/usb_menu_stage2.hpp"
+#include "platform/decimal.hpp"
 #include "menu/usb_menu_transport.hpp"
 namespace usb_service {
 // ---- Stage 2 (target/boot/stage2.hpp ABI 3; docs/STORAGE.md) ------------------------
@@ -129,17 +130,8 @@ U32 stage2_hello(uint8_t* p, U32 n, U32 room) {
         d = uint8_t(v < 10 ? '0' + v : 'a' + v - 10);
         break;
     }
-    static const U32 powers[10] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u, 10000u, 1000u, 100u, 10u, 1u};
-    uint8_t digits[10];
-    U32 k = 0, v = s2_header.version;
-    for (U32 i = 0; i != 10; ++i) { // decimal without a division (no libgcc)
-        U32 d = 0;
-        while (v >= powers[i]) {
-            v -= powers[i];
-            ++d;
-        }
-        if (d || k || i == 9) digits[k++] = uint8_t('0' + d);
-    }
+    char digits[10];
+    const U32 k = xyf::decimal_digits(digits, s2_header.version);
     if (n - 1 + k > room) return n;
     --n; // the trailing 0
     for (U32 i = 0; i != k; ++i) p[n++] = digits[i];

@@ -172,7 +172,7 @@ uint32_t fail(const char* a, const char* b = "", const char* c = "") {
 // The same, the status or error code in the menu log only.
 uint32_t fail_code(uint32_t code, const char* a, const char* b = "", const char* c = "") {
     char d[12];
-    m::decimal(d, code);
+    xyf::decimal_text(d, code);
     usb_menu::menu_log_event("plan: error", d);
     return fail(a, b, c);
 }
@@ -194,12 +194,8 @@ uint32_t stopped() {
 }
 // The menu log's line of step i of the plan or the setup (what).
 void step_log(const char* what, uint32_t i, uint32_t of, const char* label) {
-    char n[24];
-    xg::Out o = {n, n + sizeof(n) - 1, true};
-    xg::put_number(o, i);
-    xg::put(o, "/");
-    xg::put_number(o, of);
-    *o.at = 0;
+    char n[10];
+    xyf::decimal_steps(n, i, of);
     usb_menu::menu_log_event(what, n, label);
 }
 // the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
@@ -731,7 +727,7 @@ uint32_t pack_scan_step() {
     sv.stage = pk_plan.count ? sv_plan_mark : sv_pack_step;
     pk_title = run.title;
     char d[12];
-    m::decimal(d, sv.plan_steps);
+    xyf::decimal_text(d, sv.plan_steps);
     usb_menu::menu_log_event("plan: steps", d, sv.base);
     return 1;
 }
@@ -882,7 +878,7 @@ uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     const uint32_t aside = bad && !only ? usb_menu::firmware_set_aside(upload.id) : uint32_t(P::s_state);
     if (aside == P::s_busy) return moved(false);
     char d[12];
-    m::decimal(d, status);
+    xyf::decimal_text(d, status);
     usb_menu::menu_log_event(
         aside == s_ok ? "Firmware import failed, file set aside" : "Firmware import failed, file kept", upload.id, d);
     if (startup) return ~0u;
@@ -943,9 +939,9 @@ uint32_t pack_running() {
     const xpk::Pack& pack = step_pack(step, own);
     if (step.op == xpk::op_import && v.folder[0]) pack_rename(v.folder, pack.id); // one identity
     char removed[12] = "";
-    if (step.op == xpk::op_collect) m::decimal(removed, v.status); // the blobs it removed
-    if (step.op == xpk::op_import) m::decimal(removed, v.members); // the members it extracted this run
-    if (pack.kind == xpk::k_library) m::decimal(removed, v.total); // a firmware: its files, counted and deleted
+    if (step.op == xpk::op_collect) xyf::decimal_text(removed, v.status); // the blobs it removed
+    if (step.op == xpk::op_import) xyf::decimal_text(removed, v.members); // the members it extracted this run
+    if (pack.kind == xpk::k_library) xyf::decimal_text(removed, v.total); // a firmware: its files, counted and deleted
     usb_menu::menu_log_event("plan: done", pk_label, removed);
     ++sv.pack_at;
     sv.stage = sv_pack_step;
@@ -1121,7 +1117,7 @@ uint32_t content_setting() {
     if (sv.cset == 1) { // check()'s: skipped, whatever stopped it
         sv.cset = 3;
         char d[12];
-        m::decimal(d, v.error);
+        xyf::decimal_text(d, v.error);
         usb_menu::menu_log_event("content set: skipped, error", d, sv.base);
         sv.stage = sv_check;
         return 1;

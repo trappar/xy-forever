@@ -64,21 +64,5 @@ static inline void put(Out& o, const char* s) {
         *o.at++ = *s++;
     }
 }
-static inline void put_number(Out& o, uint32_t v) {     // no division (no libgcc)
-    static const uint32_t tens[4] = {1000u, 100u, 10u, 1u};
-    char d[6];
-    uint32_t n = 0;
-    if (v > 9999u) v = 9999u;
-    for (uint32_t k = 0; k != 4; ++k) {
-        char c = '0';
-        while (v >= tens[k]) {
-            v -= tens[k];
-            ++c;
-        }
-        if (c != '0' || n || k == 3) d[n++] = c;
-    }
-    d[n] = 0;
-    put(o, d);
-}
 }}
 #endif

@@ -1071,6 +1071,7 @@ def start_jobs(out, compiler, tools, mode):
 CORE_MODULES = (
     'cold_storage',
     'cold_heap',
+    'decimal',
     'retained_lookup',
     'key_ui',
     'knob_input',
@@ -1160,6 +1161,7 @@ MODULE_OBJECTS = (
     'memory',
     'cold_storage',
     'cold_heap',
+    'decimal',
     'retained_lookup',
     'key_ui',
     'knob_input',

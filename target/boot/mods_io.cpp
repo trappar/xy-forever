@@ -1,4 +1,5 @@
 #include "boot/mods_io.hpp"
+#include "platform/decimal.hpp"
 #include "platform/hw.hpp"
 #if defined(__bfin__) || defined(XYF_SIM)
 #include "platform/clock.hpp"

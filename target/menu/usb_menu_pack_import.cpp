@@ -195,8 +195,8 @@ void pack_import_end(PackImportJob& j, U32 code) {
     if (code) pack_import_site |= (closed ? U32(pack_source_close) : 0u) | (j.io.lost() ? U32(pack_link_lost) : 0u);
     if (code && code != P::s_cancelled && !j.peek) { // where it stopped (pack_change.failure_site reads it)
         char at[12], detail[12];
-        at[decimal_text(at, pack_import_site)] = 0;
-        detail[decimal_text(detail, pack_import_detail)] = 0;
+        decimal_text(at, pack_import_site);
+        decimal_text(detail, pack_import_detail);
         menu_log_event("pack: stopped at", at, detail);
     }
     const bool kept = code == P::s_cancelled && j.pause; // a pause keeps what is done for the resume
