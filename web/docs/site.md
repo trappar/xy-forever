@@ -25,7 +25,7 @@ Open-XY links to `/install/?from=open-xy` (its beta: `open-xy-beta`). The name i
 holds the only addresses this site leads back to; any other name is dropped. It stays in the address through navigation
 and reloads, and changes this, in the same tab:
 
-- Install says so at the top, without the Stable/Canary choice and the header's Connect device.
+- Install says so at the top, without the header's Connect device.
 - "XY Forever is installed" has **Configure and install Open-XY** as its button. XY Forever there already: a dialog with the same button at once. Older than this site: the Device page's
   update, then the button.
 - Manage has **Back to Open-XY** in its sidebar.

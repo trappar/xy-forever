@@ -320,6 +320,17 @@ test('installs the canary when chosen, and keeps it over a reload and a newer de
   await page.close();
 });
 
+test('offers the canary to visitors from Open-XY and its beta too', async () => {
+  const page = await open('Windows', OK_121, {}, undefined, 'canary');
+  for (const from of ['open-xy', 'open-xy-beta']) {
+    await page.goto(`${process.env['XYF_E2E_URL']}install/?from=${from}`);
+    await expect(page.getByTestId('from')).toBeVisible();
+    await expect(page.getByTestId('release-identity')).toHaveAttribute('data-image', PIN.image); // Stable by default
+    await expect(page.getByTestId('channel')).toHaveText('Install the canary build instead');
+  }
+  await page.close();
+});
+
 test('selects the preview build by default on preview deployments, and lets the user switch to Stable', async () => {
   const page = await open('Windows', OK_121, {}, undefined, 'preview');
   const identity = page.getByTestId('release-identity');

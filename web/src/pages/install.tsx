@@ -196,13 +196,11 @@ const InUse = () => (
 
 /** The release this page installs, and the way to the other build when the site offers a canary or preview one. */
 function Build({ v, f }: { v: View; f: InstallFlow }) {
-  const from = useFrom();
   if (!v.release) return null;
   const selected = channelOf(v.release);
   const offered = v.canary ? channelOf(v.canary) : 'stable';
   const other = selected === 'stable' ? offered : 'stable';
-  // a visitor from another site gets the stable release, but for trying a preview
-  const choice = f.stable && !v.copied && other !== selected && (!from || offered === 'preview');
+  const choice = f.stable && !v.copied && other !== selected;
   return (
     <p className="m-0 text-sm text-muted-foreground">
       <span data-testid="release-identity" data-image={v.release.image}>
