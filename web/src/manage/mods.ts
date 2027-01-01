@@ -25,8 +25,14 @@ export function useModsPage(enabled = true): boolean | undefined {
 /** How many mods are on, of how many (the sidebar's count): the Mods page's switches, those waiting for the next boot
  * too, without the mods that boot deletes (as the menu counts them). */
 export const modsOn = ({ files, settings, deleting }: Pick<InstalledMods, 'files' | 'settings' | 'deleting'>) => {
-  const stay = files.filter(({ id }) => !deleting.has(id));
-  return { on: stay.filter(({ id }) => settings.on.has(id)).length, total: stay.length };
+  let on = 0,
+    total = 0;
+  for (const { id } of files) {
+    if (deleting.has(id)) continue;
+    ++total;
+    if (settings.on.has(id)) ++on;
+  }
+  return { on, total };
 };
 
 /** What Open-XY's old installs copied into content/: loaded only on the Mods page, after the mods. */
@@ -65,13 +71,13 @@ export function modListed(
   return !('kind' in chosen) || mod.kind === chosen.kind;
 }
 
+let nameOrder: Intl.Collator | undefined;
+
 /** The mods by name, capitals aside (of one name, by ID); files that can't be read, which have no kind, last. */
 export function modsInOrder(files: InstalledMods['files']): InstalledMods['files'] {
+  const compare = (nameOrder ??= new Intl.Collator('en', { sensitivity: 'base' })).compare;
   return files.toSorted(
-    (a, b) =>
-      Number(!a.kind) - Number(!b.kind) ||
-      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
-      (a.id < b.id ? -1 : 1),
+    (a, b) => Number(!a.kind) - Number(!b.kind) || compare(a.name, b.name) || (a.id < b.id ? -1 : 1),
   );
 }
 
