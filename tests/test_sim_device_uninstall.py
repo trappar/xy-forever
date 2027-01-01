@@ -855,6 +855,7 @@ class DeviceUninstall(UninstallBase):
     def test_a_boot_waiting_for_a_save_goes_only_from_home(self):
         """m4 on home during a save boots once it is written, but not once home is left: it booted
         from any page, the Uninstall page too."""
+        self.sim.set('hold_clock', 1)  # only the test's advances: a slow host would find the save over
         self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10'))
         self.boot_in_a_save()
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
