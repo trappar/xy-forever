@@ -73,6 +73,20 @@ it('brings the first work in progress back exactly as it was left, then adds to 
   }
 });
 
+it('lights both cable ends just above the storage boxes, then the boxes', () => {
+  const draw = frame('storages', 30, 23);
+  const start = draw(0),
+    arrived = draw(810),
+    fading = draw(1170);
+  for (const col of [8, 22]) {
+    expect(start[9]![col]).toEqual([0, 0.3]);
+    expect(arrived[9]![col]).toEqual([1, 0.3]);
+    expect(arrived[10]![col]).toEqual([0.5, 0]);
+    expect(fading[9]![col]).toEqual([0, 0.3]);
+    expect(fading[10]![col]![0]).toBeGreaterThan(0.5);
+  }
+});
+
 it('undoes the changes one at a time and ends exactly as it began', () => {
   for (const [cols, rows] of sizes) {
     const draw = frame('undo', cols, rows);
