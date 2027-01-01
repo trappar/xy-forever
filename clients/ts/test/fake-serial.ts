@@ -39,6 +39,16 @@ export interface PortInfo {
 type Filter = { usbVendorId?: number; usbProductId?: number };
 
 const ADAPTER: PortInfo = { usbVendorId: 0x0403, usbProductId: 0x6001 }; // an FTDI USB serial adapter
+const turns = new MessageChannel(),
+  waits: (() => void)[] = [];
+turns.port1.onmessage = () => waits.shift()?.();
+(turns.port1 as { unref?: () => void }).unref?.(); // (Node ends with it open)
+/** The next turn of the event loop, whoever holds the timers. */
+const turn = (): Promise<void> =>
+  new Promise((resolve) => {
+    waits.push(resolve);
+    turns.port2.postMessage(null);
+  });
 const lost = (): DOMException => new DOMException('The device has been lost.', 'NetworkError');
 
 function checkFilters(filters: Filter[] | undefined): void {
@@ -185,7 +195,7 @@ export class FakePort extends EventTarget {
       start: (c) => {
         this.wc = c;
       },
-      write: (chunk) => {
+      write: async (chunk) => {
         if (!(chunk instanceof ArrayBuffer) && !ArrayBuffer.isView(chunk))
           throw new TypeError('Can only write an ArrayBuffer or ArrayBufferView.');
         if (this.silent) return;
@@ -198,6 +208,8 @@ export class FakePort extends EventTarget {
         const link = this.host ?? this;
         for (const frame of link.sent.feed(view)) if (!(frame.type & protocol.REPLY)) link.waiting.add(frame.seq);
         socket.send(view.slice());
+        // Chrome's write ends once the browser process took the bytes: the writer holds the stream's lock meanwhile
+        await turn();
       },
       close: () => {
         if (this.ws === stream) this.ws = this.wc = null;

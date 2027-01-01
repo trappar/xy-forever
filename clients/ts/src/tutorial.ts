@@ -81,14 +81,15 @@ async function ask(client: Client, action: number, step: number, options?: CallO
   const page = PAGES[r.page] ?? 'waiting';
   const openXy = (r.chosen & 1) !== 0,
     tapeLoop = (r.chosen & 2) !== 0;
+  const changes: Tutorial['changes'] = openXy ? (tapeLoop ? LINES.review : ['Open-XY']) : [];
   return {
     state: STATES[r.state] ?? 'none',
     step: r.step as TutorialStep,
     page,
-    line: LINES[page][r.line] ?? null,
+    line: (page === 'review' ? changes : LINES[page])[r.line] ?? null,
     openXy,
     tapeLoop,
-    changes: openXy ? (tapeLoop ? LINES.review : ['Open-XY']) : [],
+    changes,
     seen: HOME.filter((_, i) => r.seen & (1 << i)),
     control: control(r.control, r.worked === 1),
     uses: r.uses,

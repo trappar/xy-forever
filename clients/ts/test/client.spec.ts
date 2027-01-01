@@ -851,6 +851,38 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     await expect(gone).rejects.toMatchObject({ code: 'disconnected' });
   });
 
+  test('a request beside a transfer waits for the write under way: a port takes one writer', async () => {
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev),
+      write = dev.write.bind(dev);
+    dev.answer = (f) => (f.type === v1.TYPE['battery.get'] ? dev.reply(f, 0, new Uint8Array(36)) : base(f));
+    let writes = false;
+    dev.write = async (data) => {
+      if (writes) throw new TypeError('Cannot lock a stream that is already locked');
+      writes = true;
+      await new Promise((resolve) => setTimeout(resolve));
+      writes = false;
+      await write(data);
+    };
+    const client = await connected(dev);
+    const beside = () => client.call('battery.get', { version: 1 }, { beside: true });
+    const asked: Promise<unknown>[] = [];
+    const sent = client.writeFile('/yaffs2/b', FILE, { onProgress: () => void asked.push(beside(), beside()) });
+    asked.push(beside()); // waits for its turn, and goes as the pieces start
+    await sent;
+    await Promise.all(asked);
+    expect(dev.written).toEqual(FILE);
+  });
+
+  test('a request in its turn whose reply comes before its write returns does not hold up the next', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    dev.answer = (f) => dev.push(v1.encodeFrame(f.type | v1.REPLY, f.seq, new Uint8Array(40)));
+    const ask = () => client.call('battery.get', { version: 1 }, { beside: true, timeoutMs: 500 });
+    await ask();
+    await ask();
+  });
+
   test('staging: MAX_DATA pieces, pipe of them in flight', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);

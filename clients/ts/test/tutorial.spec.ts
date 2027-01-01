@@ -15,6 +15,7 @@ const IDLE = {
   control: 0,
   worked: 0,
   uses: 0,
+  opened: 0,
 };
 function fake(reply: Partial<typeof IDLE> = {}, proto: string = v1.VERSION, cmds = 1n << 0x53n) {
   const hello = v1.parseHello(`XYF1;proto=${proto};cmds=${cmds.toString(16).padStart(32, '0')}`);
@@ -35,6 +36,7 @@ test('what the OP-XY says, in words', async () => {
     seen: [],
     control: null,
     uses: 0,
+    opened: 0,
   });
   expect(
     await told({ state: 1, step: 1, page: 1, line: 3, seen: 0b1011, control: 1, worked: 1, uses: 7 }),
@@ -48,6 +50,9 @@ test('what the OP-XY says, in words', async () => {
   });
   const changes = [0, 1, 2, 3].map(async (chosen) => (await told({ page: 4, chosen })).changes);
   expect(await Promise.all(changes)).toEqual([[], ['Open-XY'], [], ['Open-XY', 'Tape Loop']]);
+  const lines = [0, 1, 3].map(async (chosen) => (await told({ page: 4, chosen, line: chosen && 0 })).line);
+  expect(await Promise.all(lines)).toEqual([null, 'Open-XY', 'Open-XY']);
+  expect((await told({ page: 4, chosen: 3, line: 1 })).line).toBe('Tape Loop');
   const controls = [4, 5, 9, 12, 13, 14, 15].map(async (control) => (await told({ control })).control);
   expect((await Promise.all(controls)).map((c) => c && `${c.kind} ${c.number}`)).toEqual([
     'turn 4',

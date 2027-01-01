@@ -84,6 +84,7 @@ export class Link {
   private readonly besides = new Set<Beside & Pending>();
   private collector: Collector | null = null;
   private queue: Promise<unknown> = Promise.resolve();
+  private writing: Promise<unknown> = Promise.resolve();
   private seq = 0;
   private isClosed = false;
   private trace: Trace | null;
@@ -194,11 +195,11 @@ export class Link {
       else
         void this.serial(undefined, async () => {
           if (entry.sent || !this.besides.has(entry)) return;
-          void entry.send();
           await new Promise<void>((done) => {
             const { resolve: answered, reject: failed } = entry;
             entry.resolve = (reply) => (answered(reply), done());
             entry.reject = (error) => (failed(error), done());
+            void entry.send(); // last: the reply may come before this returns
           });
         }).catch((error: unknown) => entry.reject(error as Error));
     });
@@ -364,9 +365,14 @@ export class Link {
 
   private async send(bytes: Uint8Array): Promise<void> {
     if (this.isClosed) throw new XyfError('disconnected', 'the device is not connected');
-    this.trace?.('>', bytes);
+    // One write at a time: a port takes one writer, and a request beside a transfer may come during one of its writes.
+    const write = this.writing.then(() => {
+      this.trace?.('>', bytes);
+      return this.transport.write(bytes);
+    });
+    this.writing = write.catch(() => undefined);
     try {
-      await this.transport.write(bytes);
+      await write;
     } catch (error) {
       throw new XyfError('disconnected', 'the device is not connected', { cause: error });
     }
