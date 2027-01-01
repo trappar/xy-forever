@@ -39,7 +39,20 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // The pages: Home, then the ones its rows and m1 open. content: the sound packs. changes: Review, what the next boot
 // changes. firmware: the bases. mods: Open-XY's mods, by filter. about and uninstall: opened from Settings. The
 // simulator's log gives the numbers (its tests read them).
-enum class Screen : uint32_t { main = 0, settings = 3, content = 5, changes = 7, about, firmware, uninstall, mods };
+enum class Screen : uint32_t {
+    main = 0,
+    settings = 3,
+    content = 5,
+    changes = 7,
+    about,
+    firmware,
+    uninstall,
+    mods
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    ,
+    bluetooth
+#endif
+};
 enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
@@ -58,6 +71,10 @@ enum class Action : uint32_t {
     apply_stay, // SHIFT + m4 while m4 would change something first (applies): apply's plan, then the menu
     boot_once, // m4 on a firmware that isn't the startup one (State::once): apply's plan, then that firmware, one time
     boot_applied, // the caller's own: a boot once whose plan is done
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    bluetooth_check,
+    bluetooth_confirm,
+#endif
     tutorial // Settings' row: the caller starts it (tutorial.hpp)
 };
 // An action that applies what waits, or boots.
@@ -132,6 +149,10 @@ struct State {
     // Settings' line, its row (settings.hpp Row) and the values, set by the caller every pass (usb_menu settings_view),
     // and by a pick.
     const char* settings_note;
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    const char* bluetooth_line;
+    bool bluetooth_ready, bluetooth_simulated;
+#endif
     uint32_t settings_selected;
     uint8_t setting_value[settings::rows];
     // the sound packs (Screen::content).

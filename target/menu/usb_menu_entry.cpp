@@ -13,7 +13,16 @@
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_install.hpp"
 #include "boot/hand_over.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#include "menu/usb_menu_pack_import.hpp"
+#include "ui/battery.hpp"
+#include "platform/decimal.hpp"
+#include "../../native/ble_update.hpp"
+#endif
 namespace xy_forever { namespace usb_menu {
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#include "menu/usb_menu_bluetooth.ipp"
+#endif
 uint32_t must_repeat() {
     return boot_whole ? 0u : uninstall_last ? U32(P::s_uninstall_again) : U32(P::s_install_again);
 }

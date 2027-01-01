@@ -503,8 +503,33 @@ void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (chrome && chrome->version) version.add("version ").add(chrome->version + (chrome->version[0] == 'v' ? 1 : 0));
     font::middle(fb, 240, 134, version.text, body, tone::fg);
     if (chrome && chrome->image) font::middle(fb, 240, 157, chrome->image, small, tone::grey);
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    labels(fb, s, s.band ? nullptr : "bluetooth", tone::fg, 0, 0);
+#else
     labels(fb, s, 0, 0, 0, 0);
+#endif
 }
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    ui::head(fb, "bluetooth", 0, false, chrome, s.shift_held);
+    font::draw(fb, 12, 53, s.bluetooth_simulated ? "simulated update" : "storage test", small, tone::grey);
+    font::draw(fb, 12, 82, "Bluetooth 1.0.2", body, tone::fg);
+    font::draw(fb, 12, 109, s.bluetooth_simulated ? "Only the simulated chip changes." : "The chip stays unchanged.",
+               body, tone::grey);
+    if (s.bluetooth_line) font::draw(fb, 12, 146, s.bluetooth_line, body, tone::fg, gfx::black, 455);
+    if (s.hold) {
+        ui::Hold h = {};
+        draw_hold(fb, s, h);
+    } else if (!s.shift_held) {
+        label(fb, s, 0, "back");
+        label(fb, s, 1,
+              !s.bluetooth_ready    ? "check" :
+              s.bluetooth_simulated ? "update" :
+                                      "test",
+              s.bluetooth_ready ? tone::amber : tone::fg);
+    }
+}
+#endif
 // the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
 // entries say, OS 1.2.1 when the library has it (or no previous entry either: upgrade/'s copy may still be there), else
 // the previous entry ("Open-XY 0.0.8").
@@ -600,6 +625,11 @@ const char* status_line(const State& s, const char* status, const ui::Chrome* ch
     return said(s, status, chrome, room).text;
 }
 gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    if (s.screen == Screen::bluetooth)
+        return ui::hold_bar(fb, s.bluetooth_simulated ? "simulate update? keep holding" : "test storage? keep holding",
+                            s.hold_for, hold_ms, h);
+#endif
     return ui::hold_bar(fb, "uninstall XY Forever? keep holding", s.hold_for, hold_ms, h);
 }
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
@@ -615,6 +645,9 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     switch (s.screen) {
     case Screen::main: row_end = draw_home(fb, s, chrome); break;
     case Screen::settings: draw_settings(fb, s, boxed, chrome); break;
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    case Screen::bluetooth: draw_bluetooth(fb, s, chrome); break;
+#endif
     case Screen::about: draw_about(fb, s, chrome); break;
     case Screen::uninstall: draw_uninstall(fb, s, chrome); break;
     case Screen::content: draw_content(fb, s, boxed, chrome); break;

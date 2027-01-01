@@ -55,13 +55,7 @@ U32 armed XYF_DATA = 0, since XYF_DATA = 0;
 }
 U32 Port::now_ms() { return clock::ms(); }
 U32 Port::marker() { return word(0x11b0128cu); }
-bool Port::powered() {
-    const battery::State& s = battery::state;
-    const U32 now = now_ms();
-    return battery::known(s, now) && battery::answered(s) && s.asked && !s.again && now - s.power_ms < 10000 &&
-           now - s.battery_ms < 10000 && s.bus == menu::usb_resets() && !s.supplies && s.limit_ma >= 500 &&
-           s.current_ma >= 0 && s.percent >= 30;
-}
+bool Port::powered() { return battery::update_power(battery::state, now_ms(), menu::usb_resets()); }
 bool Port::begin() {
     return binding() && service() && stock<0x11a049aau, U32>(uart, 1u, 1000000u, 1u, "BLE") && byte(uart + 12);
 }

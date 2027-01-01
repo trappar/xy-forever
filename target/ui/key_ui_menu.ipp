@@ -84,14 +84,25 @@ void held_step(Result& r) {
     // only on the Uninstall page as it shows: anything over it, or no OS to go back to any more, ends the hold
     if (app.hold && (xy_forever::usb_menu::trust_prompt() || xy_forever::mods_io::converging() ||
                      xy_forever::mods_io::page_waits() || uninstall_runs() || saver.on ||
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+                     (app.screen == xyf::menu::Screen::bluetooth ?
+                          !app.bluetooth_ready || app.shift_held :
+                          app.screen != xyf::menu::Screen::uninstall || !app.can_uninstall())))
+#else
                      app.screen != xyf::menu::Screen::uninstall || !app.can_uninstall()))
+#endif
         end_hold();
     {
         const bool begins = app.hold && !app.hold_timed;
         const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
         if (begins || held != xyf::menu::Action::none)
             XYF_SIM_LOG("menu: hold %s at %u ms", begins ? "begins" : "done", ms_since(r.start_cycles));
-        if (held == xyf::menu::Action::uninstall) app_action = uint32_t(held);
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+        if (held == xyf::menu::Action::bluetooth_confirm) app_action = uint32_t(held);
+        else
+#endif
+            if (held == xyf::menu::Action::uninstall)
+            app_action = uint32_t(held);
         else if (held != xyf::menu::Action::none) dirty = 1;
     }
     {
@@ -355,6 +366,23 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         if (code) m.status = code == xyf::usbp::s_busy ? "Busy: try again." : "Can't boot this firmware.";
         return pass_next;
     }
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    if (action == uint32_t(Action::bluetooth_check) || action == uint32_t(Action::bluetooth_confirm)) {
+        if (app.screen != xyf::menu::Screen::bluetooth) return pass_next;
+        const bool confirm = action == uint32_t(Action::bluetooth_confirm);
+        app.bluetooth_ready = false;
+        if (!confirm) xyf::battery::state.asked = 0; // refresh both power readings during the hold
+        XYF_SIM_ONLY(app.bluetooth_simulated = !xyf_sim::ble_rehearsal());
+        app.bluetooth_line = confirm ? "Checking storage, keep the OP-XY on" : "Checking the update file...";
+        show(0, m.status);
+        const char* line = xy_forever::usb_menu::bluetooth_check(confirm);
+        app.bluetooth_ready = !confirm && !line;
+        app.bluetooth_line = line ? line : "File verified, hold m2 to continue";
+        XYF_SIM_LOG("menu: Bluetooth: %s", app.bluetooth_line);
+        dirty = 1;
+        return pass_next;
+    }
+#endif
     if (action == uint32_t(Action::uninstall)) { // the Uninstall page's hold, to its end
         app.settings_note = xy_forever::usb_menu::menu_uninstall();
         XYF_SIM_LOG("menu: uninstall: %s", app.settings_note ? app.settings_note : "");

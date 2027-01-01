@@ -43,3 +43,80 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual(target.read_bytes(), data)
         self.add(data[:-1] + bytes([data[-1] ^ 1]))
         self.assertEqual(target.read_bytes(), data)
+
+    def hardware_key(self, key, ms=100):
+        for down in (1, 0):
+            self.assertTrue(self.sim.control(f'realkey {key} {down}')['ok'])
+            self.sim.advance(ms if down else 150)
+
+    def page(self):
+        self.sim.advance(6500)
+        for clicks in (4, 0, 4, 2, 0):
+            if clicks:
+                self.assertTrue(self.sim.control(f'knob 1 2 {clicks}')['ok'])
+                self.sim.advance(200)
+            else:
+                self.hardware_key(10)
+        self.assertTrue(self.lines('menu: screen 8 '), self.log()[-15:])
+        self.hardware_key(7)
+        self.assertTrue(self.lines('menu: Bluetooth: '), self.log()[-16:])
+
+    def checked(self):
+        return self.lines('menu: Bluetooth: ')[-1]
+
+    def test_missing_image_cannot_begin_a_hold(self):
+        self.page()
+        self.assertIn('Add OP-XY', self.checked())
+        self.hardware_key(7, 1500)
+        self.assertFalse(self.lines('menu: hold begins'))
+        self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    def test_owner_rehearses_a_verified_copy_without_transmitting(self):
+        self.sim.set('ble_trial', 1)
+        target = self.root / CANDIDATE
+        target.write_bytes(IMAGE.read_bytes())
+        self.page()
+        self.assertIn('File verified', self.checked())
+        self.hardware_key(7, 300)
+        self.assertFalse(self.lines('menu: hold done'))
+        self.key(7, 1)
+        self.sim.advance(1600)
+        self.key(7, 0)
+        self.assertFalse(self.lines('menu: hold done'))
+        self.hardware_key(7, 1600)
+        self.assertIn('Storage checked', self.checked(), self.log()[-15:])
+        self.assertFalse((self.root / 'xy-forever/bluetooth.trial').exists())
+        self.assertFalse((self.root / 'xy-forever/bluetooth.job').exists())
+        self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
+        self.assertEqual(target.read_bytes(), IMAGE.read_bytes())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    def test_confirmation_rechecks_file_and_power(self):
+        target = self.root / CANDIDATE
+        data = IMAGE.read_bytes()
+        target.write_bytes(data)
+        self.page()
+        self.assertIn('File verified', self.checked())
+        target.write_bytes(data + b'x')
+        self.hardware_key(7, 1600)
+        self.assertIn('did not check', self.checked())
+        target.write_bytes(data)
+        self.sim.control('battery 29 600')
+        self.hardware_key(7)
+        self.hardware_key(7, 1600)
+        self.assertIn('charge', self.checked())
+        self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    def test_firmware_import_to_owner_confirmation_to_running_chip(self):
+        self.add(IMAGE.read_bytes())
+        self.page()
+        self.assertIn('File verified', self.checked())
+        self.hardware_key(7, 1800)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) == 2, 'update result', most=50)
+        self.assertIn('1.0.2 is running', self.checked(), self.log()[-15:])
+        status = self.sim.control('ble status')
+        self.assertEqual((status['result'], status['prepares'], status['chunks'], status['marker']), (2, 1, 988, 0))
+        self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[5], 3)
+        self.assertEqual(self.sim.status()['boot_writes'], 0)

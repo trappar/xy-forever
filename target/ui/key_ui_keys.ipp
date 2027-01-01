@@ -280,6 +280,12 @@ void dispatch(uint32_t key, uint32_t pressed) {
         if (xyf::tutorial::key(lesson, key, pressed != 0, ms_since(result.start_cycles))) lesson_changed();
         return;
     }
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    // Host-injected keys cannot request or confirm an operation on the Bluetooth page.
+    if (key_injected && (app.screen == xyf::menu::Screen::bluetooth ||
+                         (app.screen == xyf::menu::Screen::about && key == xyf::menu::key_track1 + 1)))
+        return end_hold();
+#endif
     const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
     XYF_SIM_ONLY(log_key(action));
     if (home_waits() && xyf::menu::boots(action)) return; // too early: dropped

@@ -159,7 +159,7 @@ struct Board : Model {
 };
 
 enum Action { resume = 0, probe = 1, update = 2, official = 3, repair = 4 };
-Result start(Board& board, int action) {
+Result start(Board& board, int action, const Byte* candidate) {
     Media& media = board.media;
     const std::string input = std::string(shared->bootpart) + ".ble-input";
     const Load journal = read_file(board.job, media.journal, sizeof(Record) + image_bytes);
@@ -173,7 +173,8 @@ Result start(Board& board, int action) {
     if (action == probe) task = Task::probe;
     if (action >= update) {
         task = Task::update;
-        if (!real) scratch = sample();
+        if (candidate) std::memcpy(scratch.data(), candidate, image_bytes);
+        else if (!real) scratch = sample();
         else if (read_file(input, scratch, image_bytes) != Load::present || scratch.size() != image_bytes)
             return Result::corrupt;
         if (chip == Load::missing && !board.persist_flash()) return Result::media;
@@ -196,10 +197,10 @@ Result start(Board& board, int action) {
     board.pass(1600); // the chip has greeted since power-on, as in the captures of an OP-XY
     return run(board, task, scratch.data(), U32(scratch.size()), *board.pin, 0);
 }
-void work(int action) {
+void work(int action, const Byte* candidate = nullptr) {
     Media media;
     Board board(media, shared->bootpart);
-    const Result result = start(board, action);
+    const Result result = start(board, action, candidate);
     if (board.unsafe) crash("unsafe simulated Bluetooth command");
     // What only the simulator can look at: the flash itself.
     if (result == Result::verified && !(board.updated() && board.whole(media.flash.data() + 16)))
@@ -225,6 +226,17 @@ Model diagnostic(uart_media);
 Model* peer = &diagnostic;
 Wire incoming;
 U32 offset = 0;
+}
+bool ble_rehearsal() { return shared->ble_trial != 0; }
+const char* ble_install(const uint8_t* data) {
+    if (ble_rehearsal() || shared->rw_open || shared->partition || !approved(data, official_102))
+        return "Bluetooth update refused";
+    if (blocked && !offered) return blocked;
+    shared->ble_adapter = 1;
+    if (offered) w32(address, 0);
+    blocked = nullptr;
+    work(official, data);
+    return blocked ? blocked : message(Result::verified);
 }
 bool ble_observe() { return shared->ble_observe != 0; }
 bool ble_adapter() { return shared->ble_adapter != 0; }
@@ -292,6 +304,7 @@ void ble_diagnostic(int result, uint32_t sent) {
 const char* ble_blocked() { return blocked; }
 const char* ble_repair() {
     if (!offered) return blocked;
+    if (ble_adapter() && shared->ble_trial) return blocked;
     blocked = nullptr;
     w32(address, 0); // set by this boot's own try
     work(repair);

@@ -8,6 +8,9 @@ struct Buffers;
 }}
 namespace xy_forever { namespace usb_menu {
 #if defined(__bfin__) || defined(XYF_SIM)
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+const char* bluetooth_check(bool confirm);
+#endif
 uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOOT
 // Role 0: set the library default to the entry whose id hashes to hash (the
 // only write; xyf::state_write + cold_storage write_state_slot). Records

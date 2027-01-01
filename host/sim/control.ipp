@@ -202,6 +202,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"ask", &shared->ask},
                       {"ble_flush_fail", &shared->ble_flush_fail},
                       {"ble_delay_ms", &shared->ble_delay_ms},
+                      {"ble_trial", &shared->ble_trial},
                       {"ble_fault", &shared->ble_fault},
                       {"ble_cut", &shared->ble_cut},
                       {"battery_turns", &shared->battery_turns}};

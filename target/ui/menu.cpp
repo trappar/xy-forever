@@ -431,6 +431,31 @@ Action key(State& s, uint32_t k, bool pressed) {
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
     }
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    if (s.screen == Screen::about && pressed && k == m2 && !s.shift_held && !s.band) {
+        s.screen = Screen::bluetooth;
+        s.bluetooth_line = "Checking the update file...";
+        s.bluetooth_ready = false;
+        return Action::bluetooth_check;
+    }
+    if (s.screen == Screen::bluetooth) {
+        if (s.hold && (k == key_stop || (k == m2 && !pressed))) {
+            s.hold = false;
+            return Action::redraw;
+        }
+        if (!pressed || s.hold || s.shift_held) return Action::none;
+        if (k == m1 || k == key_stop) {
+            s.screen = Screen::about;
+            return Action::redraw;
+        }
+        if (k != m2) return Action::none;
+        if (!s.bluetooth_ready) return Action::bluetooth_check;
+        s.hold = true;
+        s.hold_timed = false;
+        s.hold_for = 0;
+        return Action::redraw;
+    }
+#endif
     if (s.hold) { // the bar has the keys: only m2's release counts (let go before the end: how to do it)
         if (k != m2 || pressed) return Action::none;
         s.hold = false;
@@ -489,6 +514,9 @@ Action hold_step(State& s, uint32_t now_ms) {
 #if defined(XYF_FRAME_LOG) // the bar is measured on a real OP-XY: its end must do nothing
     return Action::redraw;
 #else
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    if (s.screen == Screen::bluetooth && s.bluetooth_ready && !s.shift_held) return Action::bluetooth_confirm;
+#endif
     return s.screen == Screen::uninstall ? Action::uninstall : Action::redraw; // the caller starts it
 #endif
 }
