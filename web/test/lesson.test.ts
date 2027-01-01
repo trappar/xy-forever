@@ -151,6 +151,21 @@ it('no answer for a while: says so; switched off and on, the same step begins ag
   expect(opXy.told).toEqual(['begin 5']);
 });
 
+it('a request that waits while the OP-XY checks an uploaded file: no word of trouble, and the step goes on', async () => {
+  const { opXy, ask, v } = await at(5);
+  const call = opXy.call.bind(opXy);
+  opXy.call = async (...request) => {
+    await new Promise((resolve) => setTimeout(resolve, 3 * GONE_MS)); // behind file.write_end, its own time not begun
+    return call(...request);
+  };
+  const asking = ask();
+  await vi.advanceTimersByTimeAsync(3 * GONE_MS - 1);
+  expect(v()).toMatchObject({ step: 5, linked: true });
+  await vi.advanceTimersByTimeAsync(1);
+  await asking;
+  expect(v()).toMatchObject({ step: 5, linked: true });
+});
+
 describe('step 8', () => {
   it('no answer, though the USB connection is still up: off at once; an answer after all takes that back', async () => {
     const { opXy, flow, ask, v } = await at(8);

@@ -851,6 +851,27 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     await expect(gone).rejects.toMatchObject({ code: 'disconnected' });
   });
 
+  test('a request beside a transfer that comes while the OP-XY checks the file waits, and its own time has not begun', async () => {
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev);
+    let checked: (() => void) | undefined;
+    dev.answer = (f) => {
+      if (f.type === v1.TYPE['file.write_end']) checked = () => base(f);
+      else if (f.type === v1.TYPE['battery.get']) dev.reply(f, 0, new Uint8Array(36));
+      else base(f);
+    };
+    const client = await connected(dev);
+    const written = client.writeFile('/yaffs2/b', FILE);
+    while (!dev.count(v1.TYPE['file.write_end'])) await new Promise((resolve) => setTimeout(resolve));
+    // The OP-XY reads nothing until the check has ended: sent now, it would time out.
+    const asked = client.call('battery.get', { version: 1 }, { beside: true, timeoutMs: 20 });
+    asked.catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(dev.count(v1.TYPE['battery.get'])).toBe(0);
+    checked!();
+    await Promise.all([written, asked]);
+  });
+
   test('a request beside a transfer waits for the write under way: a port takes one writer', async () => {
     const dev = new FileDevice();
     const base = dev.answer.bind(dev),
