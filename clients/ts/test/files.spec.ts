@@ -508,7 +508,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(sent.at(-1)).toBe(newer.length); // the image's bytes only
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
     // renamed: the manifest's name and files.sha256's line for it, published together; the image copied on the device
-    await expect(renameFirmware(client, added.id, 'OP-XY 1.2.1')).rejects.toThrow(/already: choose another name/);
+    await expect(renameFirmware(client, added.id, 'OP-XY')).rejects.toThrow(/already: choose another name/);
     await expect(renameFirmware(client, 'opxy-121', 'Mine')).rejects.toThrow(/Only a firmware added before/);
     // what an older website's cut upload and a cut rename left: swept after a package session
     const tmp = '/yaffs2/xy-forever/tmp';

@@ -10,8 +10,8 @@ The steps, in order, stopping at the first failure:
     a verified build is copied to <private>/xy-forever/builds/<image> (its name: the first 8 hex digits of the
     candidate's SHA-256, hello image=; installs take it from there), with check.json naming the tree and commit;
   - lint and type checks: the generated protocol files match protocol/ (protogen --check), `mise run lint`;
-  - the TypeScript suites and type checks (`mise run web-test`) when clients/ts or web differ from the merge base
-    with main (or with --js);
+  - the TypeScript suites and type checks (`mise run web-test`) when clients/ts, web or the simulator the client's
+    tests run against (WEB_TEST) differ from the merge base with main (or with --js);
   - every tier but the sweeps in one pytest run (-m 'not sweep': tests/conftest.py, which enforces the CPU
     budgets). The tests read this checkout's own build/product (paths.verified_build()), which no other checkout
     writes; XYF_REQUIRE_BUILD fails a test that finds no usable build instead of skipping it, and
@@ -192,12 +192,15 @@ def standard_steps(args, root, tree):
     ]
 
 
-JS = ('clients/ts', 'web')  # a change in either runs `mise run web-test` (the suites and type checks of both)
+JS = ('clients/ts', 'web')
+# A change in one of these runs `mise run web-test` (the suites and type checks of JS): the client's tests call the
+# simulator over USB, and it is the device's own code. They press no keys, so the menu's pages (target/ui) are left out.
+WEB_TEST = (*JS, 'host/sim', 'xyf_dev/sim*', 'native', 'target', ':(exclude)target/ui')
 
 
 def js_steps(args, root):
-    """`mise run web-test` when clients/ts or web changed (or with --js)."""
-    if not any((root / rel).is_dir() for rel in JS) or not (args.js or changed(root, *JS)):
+    """`mise run web-test` when one of WEB_TEST changed (or with --js)."""
+    if not any((root / rel).is_dir() for rel in JS) or not (args.js or changed(root, *WEB_TEST)):
         return []
     return [step('web-test', [shutil.which('mise') or 'mise', 'run', '--quiet', 'web-test'], root)]
 

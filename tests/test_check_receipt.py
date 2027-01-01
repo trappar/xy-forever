@@ -261,6 +261,26 @@ class CheckReceiptTests(unittest.TestCase):
         self.commit('clients/ts/a.ts', 'the client web uses')
         self.assertEqual(names(), ['web-test'])
 
+    def test_web_test_runs_when_its_simulator_changes(self):
+        """CI skips the client's tests against the simulator, so a change to it could break them unseen."""
+        self.commit('web/a.ts', 'on main')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        names = lambda: [s['name'] for s in C.js_steps(C.argparse.Namespace(js=False), self.root)]
+        for n, (path, runs) in enumerate(
+            {
+                'host/sim/stock.cpp': True,
+                'xyf_dev/sim.py': True,
+                'native/json.cpp': True,
+                'target/menu/usb_menu_home.cpp': True,
+                'target/ui/menu_view.cpp': False,
+                'host/bind/ui.cpp': False,
+                'docs/a.md': False,
+            }.items()
+        ):
+            self.git('switch', '-q', '-c', 'topic-%d' % n, 'origin/main')
+            self.commit(path, 'changed')
+            self.assertEqual(names(), ['web-test'] if runs else [], path)
+
     def test_the_browser_tests_run_when_what_they_run_on_changes(self):
         """CI skips the ones that need stock files, so a simulator change could break them unseen."""
         self.commit('web/a.ts', 'on main')

@@ -56,7 +56,8 @@ All host C++ (the tests', the host tools', the simulator's) is one CMake build: 
 refused): the product build into
 `build/product` plus `--verify` (cached, below; a verified build is copied to
 `../private/xy-forever/builds/<image>`), `protogen --check`, `mise run lint`, the TypeScript checks in
-`clients/ts` and `web` when they differ from the merge base with `origin/main` (or with `--js`), then one
+`clients/ts` and `web` when they or the simulator's sources (`host/sim`, `xyf_dev/sim*`, `native`, `target` but
+`target/ui`) differ from the merge base with `origin/main` (or with `--js`), then one
 pytest run of every tier but the sweeps, then `mise run web-e2e` (about 25 s) when the web app, `clients/ts`, `host/sim`
 or the menu's install or uninstall differ (CI has no stock files and skips its simulator tests). A missing or stale `node_modules` (a fresh worktree) gets
 `pnpm install` first; `mise run build` does the same. A slow step or run is reported against check.py's

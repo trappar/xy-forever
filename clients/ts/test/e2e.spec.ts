@@ -127,7 +127,7 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
   test('library and state queries, a prepared pick makes the default', async () => {
     expect(await client.readState()).toMatchObject({ default: 'opxy-121' });
     expect(await client.libraryEntry('opxy-121')).toMatchObject({
-      name: 'OP-XY 1.2.1',
+      name: 'OP-XY',
       version: '1.2.1',
       kind: 'official',
     });
