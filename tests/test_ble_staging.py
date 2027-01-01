@@ -164,7 +164,8 @@ class BluetoothImport(packs.PackSetup):
         status = self.install_from_menu(fault=24)
         self.assertIn('identity needs review', self.checked())
         self.assertEqual(status['prepares'], 1)
-        self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[5:7], bytes((1, 1)))
+        checking = (self.root / 'xy-forever/bluetooth.job').read_bytes()
+        self.assertEqual((len(checking), checking[5:7], checking[25]), (64, bytes((4, 1)), 1))
         self.assertTrue(self.sim.control('power plain')['ok'])
         self.sim.advance(12000)
         status = self.sim.control('ble status')
@@ -234,6 +235,36 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual(
             (self.root.parent / 'bootpart.bin.ble-chip').read_bytes()[16 : 16 + 244816], IMAGE.read_bytes()
         )
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_double_cut_retains_private_identity_for_explicit_verification_only(self):
+        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        self.page()
+        self.sim.set('ble_loss', 3)  # checking grant durable, older public job reappears
+        self.sim.set('ble_store_cut', 408)
+        self.hardware_key(7, 1800)
+        self.sim.advance(12000)
+        ticket = self.root.parent / 'bootpart.bin.ble-owner'
+        auth = ticket.read_bytes()
+        self.assertEqual((auth[5], auth[25]), (4, 1))
+        self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[5], 1)
+        self.sim.set('ble_loss', 0)
+        self.page()
+        self.assertIn('repair', self.checked())
+        self.sim.set('ble_store_cut', 401)
+        self.hardware_key(7, 1800)
+        self.sim.advance(12000)
+        self.assertEqual(self.sim.status()['cuts'], 2)
+        self.assertEqual(ticket.read_bytes(), auth)
+        self.assertEqual(self.sim.control('ble status')['prepares'], 0)
+        self.page()
+        self.assertIn('repair', self.checked())
+        self.hardware_key(7, 1800)
+        self.sim.advance(12000)
+        status = self.sim.control('ble status')
+        self.assertEqual((status['result'], status['prepares'], status['chunks']), (2, 0, 0))
+        self.assertEqual(ticket.read_bytes()[64:], auth[64:])
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate

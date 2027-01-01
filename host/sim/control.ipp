@@ -6,9 +6,12 @@ std::string command(const std::string& line, bool& quit, int client) {
     if (n == 2 && !strcmp(verb, "ble")) {
         if (!strcmp(name, "status")) {
             char text[256];
-            snprintf(text, sizeof(text), R"({"ok":true,"result":%d,"prepares":%d,"chunks":%d,"exits":%d,"marker":%d})",
-                     shared->ble_result.load(), shared->ble_prepares.load(), shared->ble_chunks.load(),
-                     shared->ble_exits.load(), shared->ble_marker.load());
+            snprintf(
+                text, sizeof(text),
+                R"({"ok":true,"result":%d,"prepares":%d,"chunks":%d,"exits":%d,"marker":%d,"uncertain":%d,"held":%d})",
+                shared->ble_result.load(), shared->ble_prepares.load(), shared->ble_chunks.load(),
+                shared->ble_exits.load(), shared->ble_marker.load(), shared->ble_uncertain.load(),
+                shared->ble_store_hold.load());
             return text;
         }
         int task = !strcmp(name, "probe")    ? 1 :
@@ -18,7 +21,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                    !strcmp(name, "adapter")  ? 6 :
                    !strcmp(name, "staged")   ? 7 :
                                                0;
-        if (!task || shared->ble_owner || !shared->b_listening || shared->rw_open || shared->partition)
+        if (!task || shared->ble_owner || (shared->ble_adapter && task < 6) || !shared->b_listening ||
+            shared->rw_open || shared->partition)
             return R"({"ok":false})";
         shared->ble_result = -1;
         shared->ble_observe = task == 5;
@@ -202,6 +206,11 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"log_open_passes", &shared->log_open_passes},
                       {"ask", &shared->ask},
                       {"ble_flush_fail", &shared->ble_flush_fail},
+                      {"ble_flush_fault", &shared->ble_flush_fault},
+                      {"ble_loss", &shared->ble_loss},
+                      {"ble_store_cut", &shared->ble_store_cut},
+                      {"ble_store_fail", &shared->ble_store_fail},
+                      {"ble_store_hold", &shared->ble_store_hold},
                       {"ble_delay_ms", &shared->ble_delay_ms},
                       {"ble_trial", &shared->ble_trial},
                       {"ble_fault", &shared->ble_fault},

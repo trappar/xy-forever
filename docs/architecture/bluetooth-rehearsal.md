@@ -90,8 +90,10 @@ The simulated independent store (`.ble-owner` beside the simulated boot partitio
 the current 64-byte record and the original application reply. Format 2 binds that reply to the
 record checksum. Raw identity bytes stay out of the public job and logs. After application start,
 compare everything following the version byte for byte, without interpreting separators in the
-name. A mismatch stops completion. The receipt is still pending, so a restart checks again without
-erasing a loader-confirmed 1.0.2. There is no identity-page writer.
+name. Before each launch the [card model](bluetooth-durability.md) saves a checking record
+(phase 4, byte 25 counts starts). A mismatch stops completion. After three checks a fresh owner
+decision is required. Neither a mismatch nor a lost reply authorizes another automatic erase.
+There is no identity-page writer.
 
 A lost or damaged job needs an explicit repair via About. A file on the user volume alone cannot
 authorize an automatic write. If even the original identity is lost and there is no application

@@ -87,6 +87,9 @@ bool a_mount_scan(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySe
 // library it changed), and the unmount once the session agreed.
 void a_before_poll(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
                    xyf::library::Library& lib, U32& catalog_bytes) {
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_uncertain()) return; // no rescan or retry while the card might still be busy
+#endif
     if (session.follow_now(now())) a_follow(storage);   // F1: b's bootloader asks
     // B took the catalog whose word says "repair pending" and asks again at once: repair
     // before that ask is answered, so B waits for it as for the first mount (its menu runs).
@@ -121,6 +124,16 @@ void a_check_or_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnl
 void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
                xyf::library::Library& lib, U32& catalog_bytes, U32 command, U32& bytes, U32& crc) {
     const U32 item = (command >> 8) & 0xffu;
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_uncertain()) {
+        // Only an existing in-memory catalog and the link for storage refusals. No boot, hand-over or reset.
+        if (item == xyf_boot::item_catalog && mounted) {
+            session.set_rpc(false);
+            a_catalog(session, storage, mounted, lib, catalog_bytes);
+        } else session.set_rpc(true);
+        return;
+    }
+#endif
     if (a_file_access(session, storage, mounted, lib, catalog_bytes, item)) return;
     // b reboots (target chosen by b's marker).
     if (item == storage_server::reboot_item) {

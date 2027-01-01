@@ -439,6 +439,7 @@ void power_cycle(bool play, const char* why, bool keep_sdram = false) {
         shared->in_bootloader[k] = 0;
         reset_ms[k] = -1;
     }
+    ble_power(); // discard volatile card writes before either processor can scan the volume
     memset(shared->ble_chip, 0, sizeof(shared->ble_chip));
     shared->b_waits_a = 0;
     shared->b_gate = 0;

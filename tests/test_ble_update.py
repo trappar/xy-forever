@@ -151,13 +151,13 @@ class BluetoothTest(Board, unittest.TestCase):
         self.assertEqual(self.command('power plain')['result'], 3)
         self.assertTrue(self.sim.status()['listening'])
 
-    def test_adapter_cut_between_rename_and_authorization_blocks_automatic_writes(self):
+    def test_adapter_cut_without_a_grant_stops_but_a_prior_grant_recovers_a_receipt(self):
         for stage in (-3, -18):
             self.sim.set('ble_cut', stage)
             self.assertTrue(self.sim.control('ble adapter')['ok'])
             self.sim.advance(12000)
             result = self.sim.control('ble status')
-            self.assertEqual((result['result'], result['prepares'], result['chunks']), (3, 0, 0))
+            self.assertEqual((result['result'], result['prepares'], result['chunks']), (3 if stage == -3 else 2, 0, 0))
             self.assertTrue(self.sim.status()['listening'])
             self.assertEqual(self.sim.status()['boot_writes'], 0)
 

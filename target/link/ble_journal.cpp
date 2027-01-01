@@ -1,6 +1,11 @@
 // Processor B's journal transport. Exercised on both processors in the simulator only.
 // Neither an ordinary unmount nor a read from a write-back cache counts as a durable publication.
+#if !defined(XYF_SIM)
+#error The Bluetooth journal has no qualified device durability provider.
+#endif
 #include "link/ble_journal.hpp"
+#include "platform/hw.hpp"
+#include "usb/usb_proto.hpp"
 #include "link/file_client.hpp"
 #include "link/menu_link.hpp"
 #include "link/storage_server.hpp"
@@ -47,7 +52,7 @@ Load read(Record& record, Byte* image, U32& size) {
 }
 // Only a distinct positive answer after closing a write window counts. An older A answers 1 or 3.
 bool barrier(bool ok) {
-    const fc::Reply r = fc::close_ble_job();
+    const fc::Reply r = ok ? fc::close_ble_job() : fc::unmount();
     return ok && !r.outcome && r.value == int(flushed) && !r.error;
 }
 bool enter(volatile uint32_t& mounted) {
@@ -69,17 +74,20 @@ bool replace(const Record& record, const Byte* image, U32 size) {
     file_engine::upload_name(temp, sizeof(record) + size, 0x454c4258u);
     volatile uint32_t mounted = 0;
     if (!enter(mounted)) return false;
+    const int step = record.bytes[5] * 100;
     int fd;
     uint32_t written = 0;
-    bool ok = !fc::open_write(temp, fd, mounted);
+    bool ok = fc::missing(temp, mounted) == xyf::usbp::s_not_found && !fc::open_write(temp, fd, mounted);
     if (ok) {
         ok = !fc::write_more(fd, record.bytes, sizeof(record), written, mounted) &&
-             (!size || !fc::write_more(fd, image, size, written, mounted));
+             xyf_sim::ble_storage_step(step + 2) && (!size || !fc::write_more(fd, image, size, written, mounted));
         if (mounted != fc::mounted_stale && fc::close_write(fd, mounted)) ok = false;
     }
     // The temporary must be whole on media before publishing the name. Never unlink the old job first.
-    if (!barrier(ok && written == sizeof(record) + size) || !enter(mounted)) return false;
+    if (!barrier(ok && written == sizeof(record) + size && xyf_sim::ble_storage_step(step + 3)) ||
+        !xyf_sim::ble_storage_step(step + 4) || !enter(mounted))
+        return false;
     uint32_t error;
-    return barrier(!fc::rename(temp, path, error, mounted, true));
+    return barrier(!fc::rename(temp, path, error, mounted, true) && xyf_sim::ble_storage_step(step + 5));
 }
 }}

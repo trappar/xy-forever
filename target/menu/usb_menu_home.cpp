@@ -329,6 +329,9 @@ uint32_t home_pump() {
         return 0;
     } // the flag, then the boot's only start
 #endif
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_uncertain()) return home_receive(); // no storage jobs until a cold power cycle
+#endif
     if (!pack_import_active && !uninstall_active()) stage2_turn();
     XYF_LAP(lap_stage2);
     if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
@@ -587,6 +590,7 @@ static const Command* command(uint8_t type) {
 #if defined(XYF_SIM)
 // While blocked only a restart into this menu is safe. write_staged refuses both install and uninstall.
 static bool ble_refuses(U32 type, const uint8_t* payload, U32 length) {
+    if (xyf_sim::ble_uncertain()) return type != P::t_status && type != P::t_screen && type != P::t_battery_get;
     if (!xyf_sim::ble_blocked()) return false;
     if (type == P::t_reboot) return length == 4 && P::get32(payload) == reboot_os;
     return type == P::t_continue || type == P::t_library_boot || type == P::t_menu_converge ||

@@ -24,6 +24,9 @@ The controls below run only on the simulator's control port. Each `ble` action i
   chunks and 17 other boundaries. The six temporary-file boundaries are specific to the sidecar. The tests
   above cover refusal between the adapter's two publications and on either flush failure.
 
+For journal cuts, card faults, cache loss and fresh-process tests see
+[Bluetooth journal durability](bluetooth-durability.md#reproduce-the-failures).
+
 ## Controls
 
 Start from a disposable board at the menu, with no open write window. Use `Simulator.control`.
@@ -36,7 +39,7 @@ The operation is synchronous at the next simulated boot. Advance the clock befor
 | `ble uart` | Supply the diagnostic boot chord and exercise the target driver with split UART replies. |
 | `ble adapter` | Simulate an update through the target file client, storage server and UART with the synthetic image. |
 | `ble staged` | Same path with the pinned official input from `ble official`. |
-| `set ble_flush_fail N` | Fail the Nth adapter flush, 1 for the temporary file or 2 after rename. |
+| `set ble_flush_fail N` | Fail the Nth adapter flush. Odd flushes commit temporary data, even flushes commit a rename. |
 | `set ble_delay_ms N` | Delay each receive frame on the adapter by N ms on the board clock. |
 | `ble update` | The owner asks for the update or a repair, with the fixed, synthetic 244,816-byte image. |
 | `ble official` | Use the exact official 1.0.2+0 application placed beside the simulated boot partition as `<bootpart>.ble-input`. |

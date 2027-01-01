@@ -2,6 +2,7 @@
 
 uv run python scripts/dev/ble_sweep.py [--official] [--adapter] [--owner]
 uv run python scripts/dev/ble_sweep.py --packages
+uv run python scripts/dev/ble_sweep.py --durability [--owner]
 """
 
 import argparse
@@ -118,6 +119,7 @@ def sweep(folder, official, cuts, adapter=False, owner=False):
             job.unlink(missing_ok=True)
             if adapter:
                 ticket.unlink(missing_ok=True)
+                (folder / 'bootpart.ble-card').unlink(missing_ok=True)
             chip.unlink(missing_ok=True)
             if owner:
                 from_menu(board, cut)
@@ -151,6 +153,62 @@ def sweep(folder, official, cuts, adapter=False, owner=False):
     return len(cuts)
 
 
+def durability(owner, parts):
+    """Each store boundary as both a power cut and a failed operation, plus every card protocol fault."""
+    cases = [
+        (name, 100 * phase + step)
+        for phase in ((1, 4, 3) if owner else (1, 3))
+        for step in range(1, 13)
+        for name in ('ble_store_cut', 'ble_store_fail')
+    ]
+    cases.extend(('ble_flush_fault', n) for n in range(1, 8))
+    binary = sim.build()
+
+    def one(case):
+        name, value = case
+        with TemporaryDirectory(prefix='xyf-ble-storage-') as tmp:
+            folder = Path(tmp)
+            root = sim.seed(folder / 'yaffs2')
+            base = root / 'xy-forever'
+            if owner:
+                shutil.copyfile(OFFICIAL, base / 'bluetooth-102.bin')
+            with sim.Simulator(root, folder / 'bootpart', binary=binary, log=folder / 'board.log') as board:
+                board.advance(3000)
+                board.set(name, value)
+                if owner:
+                    from_menu(board, 0)
+                elif not board.control('ble adapter')['ok']:
+                    raise RuntimeError(f'{case}: no adapter')
+                board.advance(15000)
+                if name != 'ble_store_cut':
+                    failed = board.control('ble status')
+                    if failed['result'] != 3 or not failed['uncertain'] or (value < 200 and failed['prepares']):
+                        raise RuntimeError(f'{case}: error was not latched: {failed}')
+                    board.set(name, 0)
+                    board.control('power play')
+                    board.advance(15000)
+                elif board.status()['cuts'] != 1:
+                    raise RuntimeError(f'{case}: cut missed')
+                result = board.control('ble status')
+                first = value < 200
+                issued = 8 <= value % 100 <= 10
+                blocked = first and not issued
+                expected = 3 if blocked else 0 if 300 < value < 400 and issued else 2
+                if result['result'] != expected or result['prepares'] != int(first and issued):
+                    raise RuntimeError(f'{case}: unexpected recovery: {result}')
+                if not board.status()['listening'] or board.status()['boot_writes']:
+                    raise RuntimeError(f'{case}: boot interlock failed')
+                if not blocked:
+                    receipt = (base / 'bluetooth.job').read_bytes()
+                    grant = (folder / ('bootpart.ble-owner' if owner else 'bootpart.ble-job')).read_bytes()
+                    if len(receipt) != 64 or grant[:64] != receipt or receipt[5] != 3 or receipt[6] != 1 + int(first):
+                        raise RuntimeError(f'{case}: invalid completion')
+
+    with ThreadPoolExecutor(parts) as pool:
+        list(pool.map(one, cases))
+    print(f'{len(cases)} storage interruption and card failure scenarios passed')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--official', action='store_true', help='use the private stock 1.2.5 application')
@@ -159,6 +217,7 @@ def main():
     parser.add_argument(
         '--packages', action='store_true', help='run both complete private firmware imports and menu flows'
     )
+    parser.add_argument('--durability', action='store_true', help='journal publication, recovery and card faults')
     args = parser.parse_args()
     if args.packages:
         return packages()
@@ -172,6 +231,9 @@ def main():
         # intentionally blocks automatic retry and has its own test.
         cuts = [cut for cut in cuts if cut not in (-1, -2, -3, -16, -17, -18)]
     parts = max(2, min(8, (os.cpu_count() or 2) - 2))
+
+    if args.durability:
+        return durability(args.owner, parts)
 
     def native(part):
         subprocess.run(
