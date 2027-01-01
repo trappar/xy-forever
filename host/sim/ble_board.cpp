@@ -112,7 +112,7 @@ struct Board : Model {
             if (got == Load::missing && auth == Load::missing) return Load::missing;
             if (auth != Load::present || ticket.size() < sizeof(r)) return Load::failed;
             if (original_identity()) {
-                if (ticket.size() == sizeof(r)) return Load::failed;
+                if (ticket.size() == sizeof(r) && ticket[4] != 3) return Load::failed;
                 saved.size = Byte(ticket.size() - sizeof(r));
                 std::memcpy(saved.bytes, ticket.data() + sizeof(r), saved.size);
             } else if (ticket.size() != sizeof(r)) return Load::failed;
@@ -173,7 +173,7 @@ Result start(Board& board, int action, const Byte* candidate) {
     const Load chip = read_file(board.chip, media.flash, media.flash.size());
     if (chip == Load::failed || media.flash.size() != Media().flash.size()) return Result::media;
     bool real = journal == Load::present && media.journal.size() > 24 && media.journal[24] == 1;
-    if (action >= update) real = action == official || (action == repair && access(input.c_str(), F_OK) == 0);
+    if (action >= update) real = action == official || (action == repair && (real || access(input.c_str(), F_OK) == 0));
     if (real || shared->ble_owner) board.pin = &official_102;
     Bytes scratch(image_bytes);
     Task task = Task::startup;
@@ -210,6 +210,8 @@ void work(int action, const Byte* candidate = nullptr) {
     Board board(media, shared->bootpart);
     const Result result = start(board, action, candidate);
     if (board.unsafe) crash("unsafe simulated Bluetooth command");
+    if (result == Result::verified && shared->ble_owner && !board.saved.size)
+        log("Bluetooth repair completed without an original identity");
     // What only the simulator can look at: the flash itself.
     if (result == Result::verified && !(board.updated() && board.whole(media.flash.data() + 16)))
         crash("Bluetooth reported done without the whole application");

@@ -672,8 +672,14 @@ int main(int argc, char** argv) {
     if (!shared->root[0] || !shared->bootpart[0] || !stock_path) return usage();
     // The owner flow has a dedicated trusted record outside the simulated MTP volume.
     // A new simulator process must not mistake it for the protocol harness's sidecar.
-    if (access((std::string(shared->bootpart) + ".ble-owner").c_str(), F_OK) == 0)
-        shared->ble_owner = shared->ble_adapter = 1;
+    const std::string partition_path = shared->bootpart;
+    if (access((partition_path + ".ble-owner").c_str(), F_OK) == 0) shared->ble_owner = shared->ble_adapter = 1;
+    else if (access((std::string(shared->root) + "/xy-forever/bluetooth.job").c_str(), F_OK) == 0) {
+        // A copy of the public job alone authorizes nothing. Select the adapter so the missing
+        // authority blocks startup, even after losing all of the old process's RAM.
+        shared->ble_adapter = 1;
+        shared->ble_owner = access((partition_path + ".ble-job").c_str(), F_OK) != 0;
+    }
     if (otp && !load_otp()) {
         wipe_otp();
         fprintf(stderr, "xyf_sim: bad OTP records on stdin\n");

@@ -81,7 +81,7 @@ void settings_step(Menu& m) {
 void held_step(Result& r) {
     if (xyf::key_repeat::due(held, ms_since(r.start_cycles)) && !lesson_shown())
         dispatch(held.key, 1); // a held - / + repeats
-    // only on the Uninstall page as it shows: anything over it, or no OS to go back to any more, ends the hold
+    // A hold ends when its page is obscured or its operation is no longer available.
     if (app.hold && (xy_forever::usb_menu::trust_prompt() || xy_forever::mods_io::converging() ||
                      xy_forever::mods_io::page_waits() || uninstall_runs() || saver.on ||
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
@@ -97,11 +97,11 @@ void held_step(Result& r) {
         const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
         if (begins || held != xyf::menu::Action::none)
             XYF_SIM_LOG("menu: hold %s at %u ms", begins ? "begins" : "done", ms_since(r.start_cycles));
+        if (held == xyf::menu::Action::uninstall
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
-        if (held == xyf::menu::Action::bluetooth_confirm) app_action = uint32_t(held);
-        else
+            || held == xyf::menu::Action::bluetooth_confirm
 #endif
-            if (held == xyf::menu::Action::uninstall)
+        )
             app_action = uint32_t(held);
         else if (held != xyf::menu::Action::none) dirty = 1;
     }

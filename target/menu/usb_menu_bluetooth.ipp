@@ -44,7 +44,6 @@ bool storage_test(uint8_t* data) {
 }
 
 const char* bluetooth_check(bool confirm) {
-    namespace bt = xyf_core::ble;
     if (menu_busy() || settings_waiting() || startup_busy() || pack_import_busy() || writes_due)
         return "Busy: try again.";
     pack_scan_end();

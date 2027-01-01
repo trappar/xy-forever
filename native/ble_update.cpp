@@ -61,7 +61,9 @@ bool record(const Job& job, const hash::Digest& pin, Record& r) {
     p[1] = 'B';
     p[2] = 'L';
     p[3] = 'E';
-    p[4] = job.original ? 2 : 1;
+    // 3: a deliberate repair when even the independent identity record was lost. Never claim
+    // to have verified an identity that was unavailable at the time of the repair.
+    p[4] = !job.original ? 1 : job.original->size ? 2 : 3;
     p[5] = job.phase;
     p[6] = Byte(job.spent);
     p[7] = 0xb0;
@@ -73,8 +75,8 @@ bool record(const Job& job, const hash::Digest& pin, Record& r) {
     hash::Sha256 sha;
     hash::Digest digest;
     if (!sha.update(p, 32) || !sha.update(pin.bytes, 32)) return false;
-    if (job.original && (!job.original->size || job.original->size > sizeof(job.original->bytes) ||
-                         !sha.update(job.original->bytes, job.original->size)))
+    if (job.original && job.original->size &&
+        (job.original->size > sizeof(job.original->bytes) || !sha.update(job.original->bytes, job.original->size)))
         return false;
     if (!sha.finish(digest)) return false;
     for (U32 i = 0; i < 32; ++i) p[32 + i] = digest.bytes[i];
@@ -197,7 +199,8 @@ struct Session : Serial<Platform> {
 Result finish(Platform& io, Session& link, Job& job, const hash::Digest& pin, Byte* image, bool in_session) {
     const Start start = link.launch(Version::target, in_session);
     if (start == Start::waiting) return Result::unconfirmed;
-    if (start == Start::running && job.original && !link.identity(*job.original, false)) return Result::identity;
+    if (start == Start::running && job.original && job.original->size && !link.identity(*job.original, false))
+        return Result::identity;
     job.phase = start == Start::running ? complete : failed; // failed: the next start writes again
     if (!save(io, job, pin, image)) return Result::media;
     if (start == Start::failed) return Result::unconfirmed;
@@ -241,10 +244,14 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
         return stored == Stored::damaged || stored == Stored::alone ? Result::corrupt : Result::idle;
     }
     if (!known) return link.heard ? Result::peer : Result::power_cycle;
-    if (installing) {
+    // A cut between the first rename and its authorization can leave an intact original but
+    // no identity. Capture it on the next explicit request as for a fresh install.
+    const bool capture = installing || (task == Task::update && job.original && !job.original->size &&
+                                        peer.version == Version::original);
+    if (capture) {
         if (peer.version == Version::target) return Result::current;
         if (peer.version != Version::original) return Result::conflict;
-        // Start only a known, intact version after the loader's own fresh reply. Never launch an
+        // Start only a known version after the loader's own fresh reply. Never launch an
         // original just to recover a partial write. Recovery uses the saved answer instead.
         if (peer.loader && (!link.greet(0xbb) || link.launch(Version::original, false) != Start::running))
             return Result::unconfirmed;
@@ -256,7 +263,8 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
     if (!explained && peer.version == Version::unknown) return Result::conflict;
     if (!link.loader(peer)) return Result::power_cycle;
     if (!explained && peer.version == Version::unknown) return Result::conflict;
-    if (installing && peer.version != Version::original) return Result::conflict;
+    if (capture && peer.version != Version::original) return Result::conflict;
+    if (task == Task::update && job.original && !job.original->size && !absent(peer.version)) return Result::identity;
     if (task == Task::update || installing) job.spent = 0;
     else {
         // Prepare erases the version record before any page and only finish writes it: a loader that answers 1.0.2 holds
