@@ -5,16 +5,18 @@
 #include "ui/frame.hpp"
 #include "ui/menu.hpp"
 // The interactive tutorial (docs/guide/menu.md "The tutorial"): offered once, after the first start's setup, and started from
-// Settings. Ten steps on practice copies of Home, Sound packs and Review, which are drawn and answer keys with the pages'
-// own code (menu.hpp) on a State of their own. Its rule: nothing done in it reaches the real setup. key() hands a key
+// Settings. It follows real use: PLAY held, the logo, Home, Sound packs, Review, the boot. Its ten steps run on practice copies
+// of those pages, which are drawn and answer keys with the pages' own code (menu.hpp) on a State of their own. The band says
+// what to do, the tip what something is; both name only what the screen shows. A control is named the first time, later
+// only to somebody who is stuck: help_ms without a move, or a press that doesn't help. Its rule: nothing done in it reaches the real setup. key() hands a key
 // to that State only when the step asks for it, and what the State answers is carried out on the practice tables here; the
 // caller gets nothing back but whether to draw. Pure: no storage, no stock call.
 namespace xyf { namespace tutorial {
-enum Page : uint32_t { off = 0, offer, steps, starting, play, end };
+enum Page : uint32_t { off = 0, offer, steps, play, opened, end }; // play: step 0; opened: the logo
 // How far it is, as menu.tutorial says it (protocol/v1.json).
 enum Stage : uint32_t { none = 0, offered, runs, ended };
 static const uint32_t step_count = 10, packs = 3;
-static const uint32_t play_ms = 900, blink_ms = 140, starting_ms = 1600;
+static const uint32_t play_ms = 900, blink_ms = 140, opened_ms = 900, help_ms = 6000;
 static const uint32_t follow_ms = 10000; // the install page asks about once a second
 // The practice pages' tables: too large for the module (key_ui: XYF_TUTORIAL_BEGIN). begin() fills them.
 struct Practice {
@@ -30,9 +32,11 @@ struct Practice {
 struct State {
     Practice* practice; // the caller's, set once
     uint32_t page, step; // step: 0 to step_count - 1
-    uint32_t since;      // starting: when it began; play: PLAY held since
+    uint32_t since;      // play: PLAY held since; opened: when it began; steps: the last move
     uint32_t blink;      // the band is white since
     bool holds, blinks;
+    bool helps; // the band names the control of a step that doesn't at first
+    bool moved; // knob 1 moved on Home: each row explains itself from then on
     bool followed;       // the install page follows it: the last page sends back to the computer
     uint32_t asked;      // when that page last asked (0: never)
 };

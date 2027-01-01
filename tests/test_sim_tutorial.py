@@ -35,7 +35,7 @@ class Tutorial(AdoptBase):
         self.real_key(KNOB1)
         self.turn(1, 5)
         self.real_key(KNOB1)
-        self.assertEqual(self.at(), '2 step 1')
+        self.assertEqual(self.at(), '3 step 1')
 
     def turn(self, knob, rows):
         for _ in range(abs(rows)):  # one detent at a time, slowly: one row each
@@ -61,9 +61,17 @@ class Tutorial(AdoptBase):
             for down in (1, 0):
                 self.assertTrue(self.sim.control('realkey %d %d' % (key, down)).get('ok'))
 
+    def hold_play(self):
+        """The first step: PLAY held, the logo, then Home."""
+        self.sim.control('realkey %d 1' % PLAY)
+        self.wait(lambda: self.at() == '4 step 1', 'the logo')
+        self.sim.control('realkey %d 0' % PLAY)
+        self.wait(lambda: self.at() == '2 step 2', 'Home')
+
     def acts(self):
         """What each step asks for."""
         return (
+            self.hold_play,
             lambda: self.turn(1, 2),
             lambda: self.turn(1, -2),
             lambda: self.turn(2, 1),
@@ -80,18 +88,14 @@ class Tutorial(AdoptBase):
         self.offered()
         before, status = self.held(), self.sim.status()
         self.real_key(M4)
-        for step, act in enumerate(self.acts(), 1):
-            self.assertEqual(self.at(), '2 step %d' % step)
-            act()
-        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.sim.control('realkey %d 1' % PLAY)
         self.sim.advance(400)
         self.sim.control('realkey %d 0' % PLAY)  # let go too early
         self.sim.advance(2000)
-        self.assertEqual(self.at(), '4 step 10')
-        self.sim.control('realkey %d 1' % PLAY)
-        self.wait(lambda: self.at().startswith('5 '), 'the last page')
-        self.sim.control('realkey %d 0' % PLAY)
+        for step, act in enumerate(self.acts(), 1):
+            self.assertEqual(self.at(), '%d step %d' % (2 if step > 1 else 3, step))
+            act()
+        self.assertEqual(self.at(), '5 step 10')
         self.real_key(M4)
         self.assertEqual(self.shown()[-1], 'menu')
         self.assertFalse(self.in_os())
@@ -108,16 +112,16 @@ class Tutorial(AdoptBase):
         self.from_settings()
         idle = 61_000  # past the screen saver's time
         self.sim.advance(idle)
-        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 1', 'tutorial'))
-        for act in self.acts():
+        self.assertEqual((self.at(), self.shown()[-1]), ('3 step 1', 'tutorial'))
+        acts = self.acts()
+        for act in acts[:3]:
             act()
-        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.sim.advance(idle)
-        self.assertEqual((self.at(), self.shown()[-1]), ('4 step 10', 'tutorial'))
-        self.sim.control('realkey %d 1' % PLAY)
-        self.wait(lambda: self.at().startswith('5 '), 'the last page')
-        self.sim.control('realkey %d 0' % PLAY)
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 4', 'tutorial'))
+        for act in acts[3:]:
+            act()
         self.sim.advance(idle)
+        self.assertEqual((self.at(), self.shown()[-1]), ('5 step 10', 'tutorial'))
         self.assertEqual(self.lines('saver: on'), [])
         self.real_key(STOP)
         self.assertEqual(self.shown()[-1], 'menu')
@@ -129,19 +133,19 @@ class Tutorial(AdoptBase):
         self.real_key(M4)
         for act in self.acts()[: last - 1]:
             act()
-        self.assertEqual(self.at(), '2 step %d' % last)
+        self.assertEqual(self.at(), '%d step %d' % (2 if last > 1 else 3, last))
 
     @pytest.mark.gate
     def test_a_stuck_usb_link_does_not_end_it(self):
         """The step that asks for m4: the tutorial gone by itself, that m4 would start the firmware."""
-        self.steps(9)
+        self.steps(10)
         self.sim.set('stall_replies', 1)
         self.dev.t.write(P.encode(P.STATUS, 7, b''))
         self.wait(lambda: 'USB is stuck: reconnect the cable.' in str(self.lines('menu: usb line: ')), 'the stuck link')
         self.sim.advance(1000)
-        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 9', 'tutorial'))
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 10', 'tutorial'))
         self.press(M4)
-        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
+        self.wait(lambda: self.at() == '5 step 10', 'the last page')
         self.assertFalse(self.in_os())
 
     def test_m4_right_behind_stop_starts_nothing(self):
@@ -157,12 +161,9 @@ class Tutorial(AdoptBase):
     def test_a_press_that_boots_counts_once_home_was_read(self):
         """m4 (done) pressed twice, or m4 soon after STOP, starts nothing, also not later; once Home was on the
         display for 400 ms it starts the firmware."""
-        self.steps(9)
+        self.steps(10)
         self.real_key(M4)
-        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
-        self.sim.control('realkey %d 1' % PLAY)
-        self.wait(lambda: self.at().startswith('5 '), 'the last page')
-        self.sim.control('realkey %d 0' % PLAY)
+        self.wait(lambda: self.at() == '5 step 10', 'the last page')
         self.sim.advance(100)
 
         def early(close):  # on a clock that only moves here
@@ -186,7 +187,7 @@ class Tutorial(AdoptBase):
     @pytest.mark.gate
     def test_a_boot_a_computer_asked_for_that_fails_ends_it(self):
         """Home then says why, not covered by the tutorial."""
-        self.steps(2)
+        self.steps(3)
         for image in (self.root / 'xy-forever/firmware').glob('*/os.ldr'):
             data = bytearray(image.read_bytes())
             data[-1] ^= 0xFF  # its CRC no longer matches its manifest
@@ -210,7 +211,7 @@ class Tutorial(AdoptBase):
         before = self.held()
         self.assertEqual(self.told(), 1)
         self.real_key(M4)
-        self.acts()[0]()
+        self.hold_play()
         self.assertEqual((self.told(), self.at()), (2, '2 step 2'))
         self.sim.set('hold_clock', 1)
         self.assertEqual(self.told(1), 0)
@@ -229,12 +230,9 @@ class Tutorial(AdoptBase):
     def test_its_last_page_ends_once_a_computer_sends_a_file(self):
         """Home's USB mark then shows it; reading alone leaves the page, and so does the install page's own upload, which
         asks how far the tutorial is meanwhile."""
-        self.steps(9)
+        self.steps(10)
         self.real_key(M4)
-        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
-        self.sim.control('realkey %d 1' % PLAY)
-        self.wait(lambda: self.at().startswith('5 '), 'the last page')
-        self.sim.control('realkey %d 0' % PLAY)
+        self.wait(lambda: self.at() == '5 step 10', 'the last page')
         self.assertEqual(self.dev.call(P.ids.READ_FILE, b'/yaffs2/xy-forever/config.json\0')[0], P.OK)
         self.sim.advance(2000)
         self.assertEqual((self.told(), self.shown()[-1]), (3, 'tutorial'))
@@ -286,22 +284,6 @@ class Tutorial(AdoptBase):
         self.sim.start()
         self.sim.settle()
         self.open_settings()
-        acts = self.acts()
-        for act in acts[:2]:
-            act()
-        self.assertEqual(self.at(), '2 step 3')
-        self.asked()
-        self.turn(2, 1)
-        self.answered()
-        self.assertEqual(self.at(), '2 step 3')
-        for act in acts[2:8]:
-            act()
-        self.assertEqual(self.at(), '2 step 9')
-        self.asked()
-        self.answered()
-        self.assertEqual(self.at(), '2 step 9')
-        self.real_key(M4)
-        self.wait(lambda: self.at() == '4 step 10', 'the page about PLAY')
         self.sim.control('realkey %d 1' % PLAY)
         self.sim.advance(200)
         self.asked()
@@ -310,26 +292,40 @@ class Tutorial(AdoptBase):
         self.sim.advance(5000)
         self.sim.control('realkey %d 0' % PLAY)
         self.sim.advance(300)
-        self.assertEqual((self.at(), self.shown()[-1]), ('4 step 10', 'tutorial'))
+        self.assertEqual((self.at(), self.shown()[-1]), ('3 step 1', 'tutorial'))
+        acts = self.acts()
+        for act in acts[:3]:
+            act()
+        self.assertEqual(self.at(), '2 step 4')
+        self.asked()
+        self.turn(2, 1)
+        self.answered()
+        self.assertEqual(self.at(), '2 step 4')
+        for act in acts[3:9]:
+            act()
+        self.assertEqual(self.at(), '2 step 10')
+        self.asked()
+        self.answered()
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 10', 'tutorial'))
         self.assertFalse(self.in_os())
 
     @pytest.mark.gate
     def test_an_uninstall_a_computer_started_covers_the_step(self):
         """Its screen has the keys; one that fails leaves the step as it was."""
-        self.steps(5)
+        self.steps(6)
         self.sim.set('a_slow_ms', 300)
         self.assertEqual(self.dev.call(P.ids.UNINSTALL_START, struct.pack('<I', 1))[0], P.OK)
         self.wait(lambda: self.shown()[-1] == 'uninstall', 'its screen')
         self.press(KNOB1)
         self.sim.advance(100)
-        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 5', 'uninstall'))
+        self.assertEqual((self.at(), self.shown()[-1]), ('2 step 6', 'uninstall'))
         self.sim.set('a_slow_ms', 0)
         self.wait(lambda: self.lines('menu: uninstall end: '), 'its end')
         self.press(M1)
         self.wait(lambda: self.shown()[-1] == 'tutorial', 'the step again')
-        self.assertEqual(self.at(), '2 step 5')
-        self.real_key(KNOB1)
         self.assertEqual(self.at(), '2 step 6')
+        self.real_key(KNOB1)
+        self.assertEqual(self.at(), '2 step 7')
 
 
 if __name__ == '__main__':

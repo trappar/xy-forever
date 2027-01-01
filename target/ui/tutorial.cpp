@@ -6,7 +6,8 @@ namespace {
 using menu::Action;
 using menu::Screen;
 enum Step : uint32_t {
-    go_down = 0,
+    hold_play = 0,
+    look_around,
     go_back,
     pick_firmware,
     open_packs,
@@ -14,8 +15,7 @@ enum Step : uint32_t {
     leave_packs,
     open_review,
     undo,
-    boot,
-    hold_play
+    boot
 };
 const char* const pack_names[packs] = {"Night Drive", "Paper Moon", "Field Notes"};
 const uint32_t pack_kib[packs] = {20071, 33383, 42496}; // 19.6, 32.6 and 41.5 MiB
@@ -31,46 +31,92 @@ uint32_t home_row(const menu::State& m) {
 const catalog::Item* now_runs(const Practice& p) { return &p.firmware.items[0]; }
 bool on(const Practice& p, uint32_t pack) { return (p.pack_flags[pack] & menu::pf_on) != 0; }
 
-// What the step asks for now. Whoever turned past a row is asked to turn back.
-struct Ask {
-    uint32_t control, number;
-    const char *says, *about;
+// What the step asks for now: the control, what the band says, and instead for somebody who is stuck (0: the control is
+// named at once); the tip (0: none) and what it is about; the key that does the same (0: none). Whoever turned past a row
+// is asked to turn back.
+struct Ask { // (16 bytes: GCC copies a larger one with memcpy, which B has not)
+    uint8_t control, number, about, also;
+    const char *says, *help, *tip;
 };
+#define XYF_MOVE_TO(where) "Move to " where " with the dark grey knob."
 Ask ask(const State& t) {
+    using namespace ui;
     const Practice& p = *t.practice;
     const menu::State& m = p.menu;
     const uint32_t row = home_row(m);
-    static const char list[] = "In a list, a push turns things on and off.",
-                      review[] = "This is everything the next boot changes.",
-                      to_firmware[] = "Turn knob 1 (dark grey) back to firmware.",
-                      to_pack[] = "Turn knob 1 (dark grey) to Night Drive.";
+    const char* const about = row == menu::item_firmware ? "Your OP-XY starts this firmware." :
+                              row == menu::item_content  ? "Sound packs add more sounds." :
+                                                           "Settings control XY Forever.";
+    static const char until_boot[] = "Nothing changes until you boot.";
+    const bool pack = m.pack_selected == night_drive;
     switch (t.step) {
-    case go_down:
-        return {ui::control_turn, 1, "Turn knob 1 (dark grey) down to settings.", "Knob 1 moves through the menu."};
-    case go_back: return {ui::control_turn, 1, to_firmware, 0};
+    case hold_play: return {control_play, 0, 0, 0, "To practice, hold PLAY now.", 0, 0};
+    case look_around:
+        return {control_turn,
+                1,
+                uint8_t(t.moved ? about_row : about_page),
+                0,
+                "Turn the dark grey knob to move down the list.",
+                0,
+                t.moved ? about : "Welcome to the XY Forever boot menu."};
     case pick_firmware:
-        if (row != menu::item_firmware) return {ui::control_turn, 1, to_firmware, 0};
-        return {ui::control_turn, 2, "Turn knob 2 (mid grey) to OP-XY 1.2.1.",
-                "Knob 1 picks a row, knob 2 changes its value."};
+        if (row == menu::item_firmware)
+            return {control_turn, 2, about_row, 0, "Turn the mid grey knob to change the firmware.", 0, about};
+        // fall through
+    case go_back:
+        return {control_turn, 1, about_row, 0, "To change the firmware, move up to it.", XYF_MOVE_TO("firmware"),
+                about};
     case open_packs:
-        if (row != menu::item_content) return {ui::control_turn, 1, "Turn knob 1 (dark grey) to sound packs.", 0};
-        return {ui::control_push, 1, "Push knob 1 (dark grey) to open it.", 0};
+        if (row == menu::item_content)
+            return {control_push, 1, about_row, 0, "Push the dark grey knob to open sound packs.", 0, about};
+        return {control_turn,
+                1,
+                about_row,
+                0,
+                "To add sounds, move to sound packs.",
+                XYF_MOVE_TO("sound packs"),
+                row == menu::item_firmware ? 0 : about};
     case turn_pack:
-        if (m.pack_selected != night_drive) return {ui::control_turn, 1, to_pack, list};
-        return {ui::control_push, 1, "Push knob 1 (dark grey) to turn it on.", list};
+        if (!pack) return {control_turn, 1, 0, 0, "Move to Night Drive.", XYF_MOVE_TO("Night Drive"), 0};
+        return {control_push,
+                1,
+                about_item,
+                menu::key_track1 + 2,
+                "Push the dark grey knob to turn on Night Drive.",
+                0,
+                "This sound pack is off."};
     case leave_packs:
-        return {ui::control_button, 1, "Press button 1 to go back.",
-                "Orange means it changes at the next boot, not now."};
-    case open_review: return {ui::control_button, 1, "Press button 1 to review the changes.", 0};
+        return {control_button, 1, about_item, 0, "Press button 1 to go back.", 0, pack ? "This sound pack is on." : 0};
+    case open_review:
+        return {control_button,
+                1,
+                about_row,
+                0,
+                "Press button 1 to review your changes.",
+                0,
+                row == menu::item_settings ? 0 : "Your changes are orange."};
     case undo:
-        if (p.changes.rows[m.changes_selected].kind != changes::k_pack) return {ui::control_turn, 1, to_pack, review};
-        return {ui::control_button, 2, "Press button 2 to undo it.", review};
-    case boot:
-        return {ui::control_button, 4, "Press button 4 to boot.",
-                "It works on every page, and makes your changes first."};
-    default: return {ui::control_play, 0, "Try it: hold PLAY.", 0};
+        if (p.changes.rows[m.changes_selected].kind != changes::k_pack)
+            return {control_turn,
+                    1,
+                    about_list,
+                    0,
+                    "You can undo a change. Move to Night Drive.",
+                    XYF_MOVE_TO("Night Drive"),
+                    until_boot};
+        return {control_button, 2, about_list, 0, "Undo this change.", "Press button 2 to undo this change.",
+                until_boot};
+    default:
+        return {control_button,
+                4,
+                about_list,
+                0,
+                "To finish, boot your OP-XY.",
+                "Press button 4 to boot.",
+                "When you boot, OP-XY 1.2.1 starts."};
     }
 }
+#undef XYF_MOVE_TO
 // Only what the step asks for works, and knob 1, which moves through the rows of every page here.
 bool allowed(const State& t, uint32_t k) {
     const Ask a = ask(t);
@@ -79,12 +125,12 @@ bool allowed(const State& t, uint32_t k) {
         return knob == 1 || (a.control == ui::control_turn && knob == a.number);
     }
     return (a.control == ui::control_push && k == menu::key_knob1 + a.number - 1) ||
-           (a.control == ui::control_button && k == menu::key_track1 + a.number - 1);
+           (a.control == ui::control_button && k == menu::key_track1 + a.number - 1) || (a.also && k == a.also);
 }
 bool solved(const State& t) {
     const Practice& p = *t.practice;
     switch (t.step) {
-    case go_down: return home_row(p.menu) == menu::item_settings;
+    case look_around: return home_row(p.menu) == menu::item_settings;
     case go_back: return home_row(p.menu) == menu::item_firmware;
     case pick_firmware: return menu::next_startup(p.menu) != now_runs(p);
     case open_packs: return p.menu.screen == Screen::content;
@@ -92,8 +138,14 @@ bool solved(const State& t) {
     case leave_packs: return p.menu.screen == Screen::main;
     case open_review: return p.menu.screen == Screen::changes;
     case undo: return !on(p, night_drive);
-    default: return false; // boot: once the practice boot is over; hold_play: once PLAY was held
+    default: return false; // hold_play: once the logo was shown; boot: its key is the last one
     }
+}
+// Where somebody is: another value after a key is a move.
+uint32_t place(const State& t) {
+    const menu::State& m = t.practice->menu;
+    return t.step | uint32_t(m.screen) << 4 | home_row(m) << 8 | m.pack_selected << 12 | m.changes_selected << 16 |
+           t.practice->changes.count << 20;
 }
 
 // What follows from the tables, as the menu's caller sets it for the real pages (mods_io menu_state): the changes list, the
@@ -146,6 +198,14 @@ bool blink(State& t, uint32_t now) { // one that runs goes on: no blinks wait be
     t.blink = now;
     return true;
 }
+bool help(State& t) { // whether that shows something new
+    if (t.page != steps || t.helps || !ask(t).help) return false;
+    return t.helps = true;
+}
+bool refuse(State& t, uint32_t now) {
+    const bool helps = help(t);
+    return blink(t, now) || helps;
+}
 }
 
 bool follow(State& t, uint32_t now) {
@@ -189,14 +249,15 @@ void begin(State& t) {
     m.disk_text = "1.8 GiB free";
     m.band = &p.band;
     settle(p);
-    t.step = 0;
-    go(t, steps, 0);
+    t.step = hold_play;
+    t.helps = t.moved = false;
+    go(t, play, 0);
 }
 
-// PLAY was held for as long as the page asks: the last page.
+// PLAY was held for as long as the page asks: the logo, as at power-on.
 bool held_out(State& t, uint32_t now) {
     if (t.page != play || !t.holds || now - t.since < play_ms) return false;
-    go(t, end, now);
+    go(t, opened, now);
     return true;
 }
 
@@ -215,22 +276,27 @@ bool key(State& t, uint32_t k, bool pressed, uint32_t now) {
     }
     if (t.page == play) {
         if (t.holds) return false;
-        if (k != menu::key_play) return blink(t, now);
+        if (k != menu::key_play) return refuse(t, now);
         go(t, play, now);
         t.holds = true;
         return true;
     }
     if (t.page != steps) return false;
-    if (!allowed(t, k)) return blink(t, now);
+    if (!allowed(t, k)) return refuse(t, now);
     Practice& p = *t.practice;
+    const uint32_t was = place(t), row = home_row(p.menu);
+    const char* const says = ask(t).says;
     const Action action = menu::key(p.menu, k, true);
-    if (menu::boots(action)) { // only to the practice starting screen
-        go(t, starting, now);
+    if (menu::boots(action)) { // only to the last page
+        go(t, end, now);
         return true;
     }
     carry_out(p, action);
     settle(p);
+    t.moved = t.moved || home_row(p.menu) != row;
     while (solved(t)) ++t.step;
+    if (place(t) != was) t.since = now;
+    if (ask(t).says != says) t.helps = false;
     return action != Action::none;
 }
 
@@ -245,17 +311,21 @@ bool pass(State& t, uint32_t now) {
         t.blinks = false;
         return true;
     }
-    if (t.page == starting && now - t.since >= starting_ms) {
-        t.step = hold_play;
-        go(t, play, now);
+    if (t.page == opened && now - t.since >= opened_ms) {
+        t.step = look_around;
+        go(t, steps, now);
         return true;
     }
+    if (t.page == steps && now - t.since >= help_ms && help(t)) return true;
     return held_out(t, now);
 }
 
 uint32_t due(const State& t) {
     if (t.page == off) return 0;
-    uint32_t at = t.page == starting ? t.since + starting_ms : t.page == play && t.holds ? t.since + play_ms : 0;
+    uint32_t at = t.page == opened                                ? t.since + opened_ms :
+                  t.page == play && t.holds                       ? t.since + play_ms :
+                  t.page == steps && !t.helps && ask(t).help != 0 ? t.since + help_ms :
+                                                                    0;
     if (t.blinks && (!at || t.blink + blink_ms < at)) at = t.blink + blink_ms;
     return at;
 }
@@ -263,11 +333,13 @@ uint32_t due(const State& t) {
 void set_band(State& t) {
     const Ask a = ask(t);
     ui::Band& b = t.practice->band;
-    b.control = uint8_t(a.control);
-    b.number = uint8_t(a.number);
+    const bool named = !a.help || t.helps;
+    b.control = named ? a.control : uint8_t(ui::control_none);
+    b.number = a.number;
     b.step = uint8_t(t.step + 1);
     b.steps = uint8_t(step_count);
-    b.says = a.says;
+    b.says = t.helps && a.help ? a.help : a.says;
+    b.tip = a.tip;
     b.about = a.about;
     b.white = t.blinks;
 }

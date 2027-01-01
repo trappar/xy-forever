@@ -267,12 +267,16 @@ async function turn(sim: SimInfo, knob: number, rows: number): Promise<void> {
     await control(sim.control, 'advance 300');
   }
 }
-/** The tutorial's pages the OP-XY went through ("2 step 1": tutorial.hpp Page), from the simulator's log. */
+/** The tutorial's pages the OP-XY went through ("2 step 2": tutorial.hpp Page), from the simulator's log. */
 const lessons = (sim: SimInfo): string[] =>
   [...readFileSync(join(sim.root, '../sim.log'), 'utf8').matchAll(/tutorial: page (.*)/g)].map((m) => m[1]!);
 /** Taken on the OP-XY, from the offer to its last page. */
 async function takeTutorial(sim: SimInfo): Promise<void> {
   await key(sim, M4);
+  await control(sim.control, `realkey ${PLAY} 1`);
+  await until('the logo', () => lessons(sim).at(-1) === '4 step 1');
+  await control(sim.control, `realkey ${PLAY} 0`);
+  await until('the practice Home', () => lessons(sim).at(-1) === '2 step 2');
   await turn(sim, 1, 2);
   await turn(sim, 1, -2);
   await turn(sim, 2, 1);
@@ -281,10 +285,7 @@ async function takeTutorial(sim: SimInfo): Promise<void> {
   await turn(sim, 1, 1);
   await key(sim, M2);
   await key(sim, M4);
-  await until('the page about PLAY', () => lessons(sim).at(-1) === '4 step 10');
-  await control(sim.control, `realkey ${PLAY} 1`);
-  await until('the last page', () => lessons(sim).at(-1)!.startsWith('5 '));
-  await control(sim.control, `realkey ${PLAY} 0`);
+  await until('the last page', () => lessons(sim).at(-1) === '5 step 10');
 }
 
 /** XY Forever was already there: the page switched to Manage's Device page by itself, connected, no installed notice. */
@@ -1028,7 +1029,7 @@ test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial, which go
   await untilPage(page, 'the import', () => unpacks(page));
   await key(sim, M4);
   await untilPage(page, 'the tutorial', () => step(page, 6).getByText('The tutorial is running').isVisible());
-  expect(lessons(sim).at(-1)).toBe('2 step 1');
+  expect(lessons(sim).at(-1)).toBe('3 step 1');
   await press(page, 'Skip the tutorial');
   await expect(page.getByRole('button', { name: 'Skip the tutorial' })).toHaveCount(0);
   await newerIs(page, 'adding');

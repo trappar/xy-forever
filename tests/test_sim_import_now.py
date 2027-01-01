@@ -25,8 +25,8 @@ from xyf_dev.host import xyf_host
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class ImportNow(held.Held):
     until, report, key = (getattr(resume.ImportStopResume, name) for name in ('until', 'report', 'key'))
-    acts, at, open_settings, turn = (
-        getattr(tutorial.Tutorial, name) for name in ('acts', 'at', 'open_settings', 'turn')
+    acts, at, hold_play, open_settings, turn, wait = (
+        getattr(tutorial.Tutorial, name) for name in ('acts', 'at', 'hold_play', 'open_settings', 'turn', 'wait')
     )
     shown = adopt.AdoptBase.shown
 
@@ -358,10 +358,7 @@ class ImportNow(held.Held):
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
         for act in self.acts():
             act()
-        self.until(lambda: self.at() == '4 step 10', 'the page about PLAY')
-        self.sim.control('realkey %d 1' % adopt.PLAY)
-        self.until(lambda: self.at().startswith('5 '), 'the last page')
-        self.sim.control('realkey %d 0' % adopt.PLAY)
+        self.assertEqual(self.at(), '5 step 10')
         self.sim.advance(1000)
         self.assertEqual((self.report()['state'], self.shown()), (1, before))
         self.real_key(adopt.M4)

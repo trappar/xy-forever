@@ -233,13 +233,17 @@ void page_start(uint16_t* fb) {
 
 void round(uint16_t* fb, int x, int y, int w, int h, Color c, int r) {
     // a corner's coverage in 16ths, from the outside in
-    static const uint8_t corner[2][9] = {{6, 15, 0, 15, 16, 0, 0, 0, 0}, {0, 9, 15, 9, 16, 16, 15, 16, 16}};
+    static const uint8_t corner[30] = {13,                       // r 1
+                                       6,  15, 15, 16,           // r 2
+                                       0,  9,  15, 9,  16, 16, 15, 16, 16, 0,  3,  11, 16,
+                                       3,  15, 16, 16, 11, 16, 16, 16, 16, 16, 16, 16};
+    static const uint8_t first[5] = {0, 0, 1, 5, 14};
     fill(fb, x + r, y, w - 2 * r, h, c);
     fill(fb, x, y + r, r, h - 2 * r, c);
     fill(fb, x + w - r, y + r, r, h - 2 * r, c);
     for (int j = 0; j != r; ++j)
         for (int i = 0; i != r; ++i) {
-            const uint32_t a = uint32_t(corner[r - 2][j * 3 + i]) << 4;
+            const uint32_t a = uint32_t(corner[first[r] + j * r + i]) << 4;
             over(fb, x + i, y + j, c, a);
             over(fb, x + w - 1 - i, y + j, c, a);
             over(fb, x + i, y + h - 1 - j, c, a);
@@ -402,9 +406,9 @@ namespace {
 const Color knob_grey[2] = {0x39e8, 0x7bf0}; // the first two knobs' own
 }
 void band(uint16_t* fb, const Band& b) {
-    const int top = band_top(b), y = (top + 191) >> 1, line = b.about ? 184 : 185;
+    const int y = 179;
     const Color bg = b.white ? white : tone::band;
-    round(fb, 2, top, 476, 191 - top, bg);
+    round(fb, 2, 167, 476, 24, bg);
     // The controls as the OP-XY's guide draws them, about x = 18: a knob with a ring in its middle, an arrow that follows
     // its edge (turn) or a triangle above it (push); a key, a circle in it with the button's number or PLAY's sign.
     if (b.control <= control_push) {
@@ -423,7 +427,7 @@ void band(uint16_t* fb, const Band& b) {
         circle(fb, 18 * 16, cy, 8 * 16, c);
         circle(fb, 18 * 16, cy, 64, tone::fg);
         circle(fb, 18 * 16, cy, 46, c);
-    } else {
+    } else if (b.control != control_none) {
         const bool play = b.control == control_play; // PLAY's sign has an odd number of rows: the key with it
         const int cy = y * 16 + (play ? 8 : 0);
         round(fb, 8, y - 10, 20, play ? 21 : 20, tone::ink, 3);
@@ -437,14 +441,24 @@ void band(uint16_t* fb, const Band& b) {
             font::middle(fb, 18 - (b.number != 2), y + 4, number, font::tiny, tone::ink, bg);
         }
     }
-    const int x = 38;
+    const int x = b.control == control_none ? 12 : 38;
     char count[10];
     decimal_steps(count, b.step, b.steps);
-    const int left = font::right(fb, 470, line - 1, count, font::small, tone::soft, bg);
-    const int room = left - 8 - x;
-    const bool small = font::width(b.says, font::body) > room;
-    font::draw(fb, x, line - (small ? 1 : 0), b.says, small ? font::small : font::body, tone::ink, bg, room);
-    if (b.about) font::draw(fb, x, 163, b.about, font::small, tone::soft, bg, 470 - x);
+    const int left = font::right(fb, 470, 184, count, font::small, tone::soft, bg);
+    font::draw(fb, x, 185, b.says, font::body, tone::ink, bg, left - 6 - x);
+}
+void tip(uint16_t* fb, int x, int y, const char* text, Point point) {
+    round(fb, x, y, tip_width(text), 22, tone::band);
+    for (int i = 0; point != point_none && i != 6; ++i)
+        if (point == point_up) fill(fb, x + 14 - i, y - 6 + i, 2 * i + 1, 1, tone::band);
+        else fill(fb, x - 6 + i, y + 11 - i, 1, 2 * i + 1, tone::band);
+#if !defined(__bfin__)
+    const uint32_t before = font::touches;
+#endif
+    font::draw(fb, x + 8, y + 17, text, font::body, tone::ink, tone::band);
+#if !defined(__bfin__)
+    font::touches = before; // (what it covers, on purpose)
+#endif
 }
 
 namespace {

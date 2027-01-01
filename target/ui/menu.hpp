@@ -204,8 +204,8 @@ struct State {
     char base_id[sizeof(catalog::Item::id)];
     const char* base_note;
     char once[sizeof(catalog::Item::id)]; // boot_once's firmware
-    // a practice page's (tutorial.hpp): the light band in the status box's place, which lights the label it asks for and dims
-    // the others. 0 on the real pages.
+    // a practice page's (tutorial.hpp): the light band in the status box's place, which lights the label it names, and the
+    // tip. 0 on the real pages.
     const ui::Band* band;
 };
 // Holding + or - moves through lists.

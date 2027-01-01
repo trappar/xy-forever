@@ -72,55 +72,85 @@ WEB_MENUS = {
 }
 
 
+# The tutorial's pictures: how many of its moves come first (TUTORIAL_MOVES), then what else.
+TUTORIAL_PICTURES = {
+    '01': (0,),
+    '01-held': (0, 'play'),
+    '01-opened': (1,),
+    '02': (2,),
+    '02-moved': (2, 'down'),
+    '03': (3,),
+    '03-help': (3, 'help'),
+    '03-half': (3, 'up'),
+    '04': (4,),
+    '04-past': (4, 'down', 'help'),
+    '05': (5,),
+    '05-help': (5, 'help'),
+    '05-past': (5, 'down', 'down'),
+    '05-there': (6,),
+    '06': (7,),
+    '06-past': (7, 'down'),
+    '06-past-help': (7, 'down', 'help'),
+    '07': (8,),
+    '07-past': (8, 'down'),
+    '08': (9,),
+    '08-firmware': (9, 'up'),
+    '08-settings': (9, 'down'),
+    '09': (10,),
+    '09-help': (10, 'help'),
+    '09-there': (11,),
+    '09-there-help': (11, 'help'),
+    '10': (12,),
+    '10-help': (12, 'help'),
+    'end': (13,),
+    'end-followed': (13, 'follow'),
+}
+TUTORIAL_MOVES = (
+    'hold', 'logo', 'settings', 'firmware', 'other', 'down', 'push', 'push', 'm1', 'm1', 'down', 'm2', 'm4',
+)  # fmt: skip
+
+
 def tutorial(lib, name):
     """Take the tutorial to the picture `name` (tutorial_pictures); the time to draw it at."""
     lib.tutorial_offer()
     if name == 'offer':
         return 0
     lib.tutorial_begin()
+    now = 1000
 
-    def push(*keys):
-        for key in keys:
-            lib.tutorial_key(key, True, 0)
+    def passes(ms):
+        nonlocal now
+        now += ms
+        lib.tutorial_pass(now)
 
     def turn(knob, on, rows=1):
         for _ in range(rows):
-            lib.tutorial_turn(knob, on, 0)
+            lib.tutorial_turn(knob, on, now)
 
-    parts = (
-        (lambda: turn(1, True, 2),),
-        (lambda: turn(1, False, 2),),
-        (lambda: turn(2, True),),
-        (lambda: turn(1, True), lambda: push(KNOB1)),
-        (lambda: push(KNOB1),),
-        (lambda: push(M1),),
-        (lambda: push(M1),),
-        (lambda: turn(1, True), lambda: push(M2)),
-        (lambda: push(M4),),
-    )
-    for step, acts in enumerate(parts, 1):
-        for part, act in enumerate(acts):
-            if name == '%02d%s' % (step, '-b' * part):
-                return 0
-            act()
-    if name == 'starting':
-        return 0
-    lib.tutorial_pass(1600)
-    if name == '10-b':
-        lib.tutorial_key(PLAY, True, 1600)
-        return 2050  # half held
-    if name in ('end', 'end-followed'):
-        lib.tutorial_key(PLAY, True, 1600)
-        if name == 'end-followed':
-            lib.tutorial_follow(2000)
-        lib.tutorial_pass(2500)
-    return 1600
+    acts = {
+        'play': lambda: (lib.tutorial_key(PLAY, True, now), passes(450)),  # half held
+        'hold': lambda: (lib.tutorial_key(PLAY, True, now), passes(900), lib.tutorial_key(PLAY, False, now)),
+        'logo': lambda: passes(900),
+        'settings': lambda: turn(1, True, 2),
+        'firmware': lambda: turn(1, False, 2),
+        'other': lambda: turn(2, True),
+        'down': lambda: turn(1, True),
+        'up': lambda: turn(1, False),
+        'push': lambda: lib.tutorial_key(KNOB1, True, now),
+        'm1': lambda: lib.tutorial_key(M1, True, now),
+        'm2': lambda: lib.tutorial_key(M2, True, now),
+        'm4': lambda: lib.tutorial_key(M4, True, now),
+        'help': lambda: passes(6000),
+        'follow': lambda: lib.tutorial_follow(now),
+    }
+    count, *more = TUTORIAL_PICTURES[name]
+    for act in (*TUTORIAL_MOVES[:count], *more):
+        acts[act]()
+    return now
 
 
 def tutorial_pictures():
-    two = (4, 8, 10)  # steps in two parts
-    steps = ['%02d%s' % (n, part) for n in range(1, 11) for part in (('', '-b') if n in two else ('',))]
-    return ['offer', *steps[:-2], 'starting', *steps[-2:], 'end', 'end-followed']
+    return ['offer', *TUTORIAL_PICTURES]
 
 
 def web_menu(lib, fb, firmware):

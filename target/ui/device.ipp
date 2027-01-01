@@ -1,52 +1,100 @@
-// Part of frame.cpp: the OP-XY from above, 233 x 83 px in its real proportions, from the tables of scripts/gen/op_xy.svg
-// (shapes.ipp). What the page is about is lit and stands on whole pixels, so it stays sharp; the rest is dark.
+// Part of frame.cpp: the OP-XY from above, 275 x 98 px: 17 x 6 tiles of 15 px, as on the real one, so every line stands on
+// whole pixels. What the page is about is lit; the rest keeps its look at less than half the light.
 namespace {
-void disc(uint16_t* fb, int x, int y, int r, Color c) { circle(fb, x * 16, y * 16, r, c); } // r in 1/16 px
-void rounded(uint16_t* fb, int x, int y, int w, int h, int r, Color c) {
-    fill(fb, x + r, y, w - 2 * r, h, c);
-    fill(fb, x, y + r, w, h - 2 * r, c);
-    for (int i = 0; i != 4; ++i) disc(fb, i & 1 ? x + w - r : x + r, i & 2 ? y + h - r : y + r, r * 16, c);
-}
-void framed(uint16_t* fb, int x, int y, const uint8_t* box, int r, Color inside) {
-    static const Color edge = 0x6b6d;
-    rounded(fb, x + box[0], y + box[1], box[2], box[3], r, edge);
-    rounded(fb, x + box[0] + 1, y + box[1] + 1, box[2] - 2, box[3] - 2, r - 1, inside);
-}
+// A grey of 32 without a tint: green has a bit more than the other two.
+constexpr Color level(uint32_t n) { return Color(n << 11 | (2 * n + (n > 15)) << 5 | n); }
+const Color tile_grey = level(5), gap_grey = level(1), edge_grey = level(11), key_grey = level(8),
+            mark_grey = level(17);
+// Where the tiles start, and what stands on them. half: twice the column (the lowest rows' tiles start between two).
+struct Tiles {
+    uint16_t* fb;
+    int x, y;
+    int column(int half) const { return x + (15 * half >> 1); }
+    int row(int r) const { return y + 15 * r; }
+    void tile(int c, int r, int w = 1, int h = 1, Color grey = tile_grey) const {
+        round(fb, x + 15 * c, row(r), 15 * w - 1, 15 * h - 1, grey, 1);
+    }
+    // A round key in the middle of the tile that starts there, r in 1/16 px, in its gap.
+    void key(int half, int r, Color grey = key_grey, int size = 80) const {
+        const int cx = (column(half) + 7) * 16, cy = (row(r) + 7) * 16;
+        circle(fb, cx, cy, size + 14, gap_grey);
+        circle(fb, cx, cy, size, grey);
+    }
+};
 }
 void op_xy(uint16_t* fb, int x, int y, Lit lit) {
-    static const Color key = tone::fill, on = tone::band, line = 0x6b6d;
-    framed(fb, x, y, device_body, 4, tone::ink);
-    framed(fb, x, y, device_screen, 2, lit == lit_menu ? Color(0x3186) : black);
-    for (const auto& k : device_keys) circle(fb, x * 16 + k[0], y * 16 + k[1], device_key_r, key);
-    for (int i = 0; i != 16; ++i) {
-        const int w = i == 15 ? 12 : device_white[i + 1] - device_white[i] - 1;
-        fill(fb, x + device_white[i], y + device_white_y, w, device_white_h, key);
+    const Tiles at = {fb, x + 5, y + 4};
+    const bool menu = lit == lit_menu;
+    round(fb, x, y, 275, 98, edge_grey, 4);
+    round(fb, x + 1, y + 1, 273, 96, level(3), 3);
+    round(fb, at.x - 1, at.y - 1, 256, 91, gap_grey, 2);
+    at.tile(0, 0, 2, 2); // the speaker
+    for (int j = -11; j <= 11; j += 2)
+        for (int i = -11; i <= 11; i += 2)
+            if (i * i + j * j < 144) fill(fb, at.x + 14 + i, at.y + 14 + j, 1, 1, mark_grey);
+    at.tile(2, 0, 2); // the volume
+    at.key(4, 0, level(15), 72);
+    for (int c = 2; c != 4; ++c) {
+        at.tile(c, 1);
+        at.key(2 * c, 1);
     }
-    for (const auto& k : device_knobs) circle(fb, x * 16 + k[0], y * 16 + k[1], device_knob_r, key);
-    if (lit == lit_menu) {
-        for (int i = 0; i != 3; ++i)
-            fill(fb, x + device_screen[0] + 4, y + device_screen[1] + 4 + 4 * i, i == 1 ? 30 : 22, 2,
-                 i == 1 ? tone::fg : line);
-        for (int i = 0; i != 2; ++i) {
-            const int cx = x + ((device_knobs[i][0] + 8) >> 4), cy = y + ((device_knobs[i][1] + 8) >> 4);
-            const char number[2] = {char('1' + i), 0};
-            circle(fb, cx * 16, cy * 16 + 8, 11 * 16, on);
-            circle(fb, cx * 16, cy * 16 + 8, 152, knob_grey[i]);
-            // the 1 a column left: its ink is heavy on the right
-            font::middle(fb, cx - !i, cy + 6, number, font::small, tone::fg, knob_grey[i]);
-        }
-        for (int i = 1; i != 5; ++i) circle(fb, x * 16 + device_keys[i][0], y * 16 + device_keys[i][1], 88, on);
-        return;
+    fill(fb, at.column(8), at.y, 59, 29, 0x0821); // the screen
+    if (menu) {
+        fill(fb, at.column(8) + 6, at.y + 6, 22, 2, mark_grey);
+        fill(fb, at.column(8) + 6, at.y + 12, 34, 2, tone::fg);
+        fill(fb, at.column(8) + 6, at.y + 18, 26, 2, mark_grey);
     }
-    const int px = x + ((device_keys[0][0] + 8) >> 4), py = y + ((device_keys[0][1] + 8) >> 4),
-              sx = x + device_switch[0], sy = y + device_switch[1];
-    circle(fb, px * 16, py * 16 + 8, 11 * 16, black); // (the sign's rows are py - 4 to py + 4)
-    circle(fb, px * 16, py * 16 + 8, 10 * 16, on);
+    static const uint8_t knobs[4] = {6, 11, 16, 22};
+    for (int n = 0; n != 4; ++n) {
+        const int cx = (at.column(16 + 4 * n) + 14) * 16, cy = (at.y + 14) * 16;
+        const bool on = menu && n < 2;
+        at.tile(8 + 2 * n, 0, 2, 2);
+        circle(fb, cx, cy, on ? 192 : 160, on ? tone::fg : gap_grey);
+        circle(fb, cx, cy, on ? 168 : 112, on ? knob_grey[n] : level(knobs[n]));
+    }
+    for (int r = 0; r != 2; ++r) {
+        at.tile(16, r);
+        at.key(32, r);
+    }
+    for (int c = 0; c != 17; ++c) { // the buttons: 1 to 4 under the screen
+        const bool on = menu && c > 3 && c < 8;
+        at.tile(c, 2);
+        at.key(2 * c, 2, on ? tone::fg : key_grey, on ? 88 : 80);
+    }
+    for (int c = 0; c != 16; ++c) { // the steps, from dark to white
+        const uint32_t n = 6 + 2 * uint32_t(c >> 1);
+        const int cx = (at.column(2 * c) + 7) * 16, cy = (at.row(3) + 7) * 16;
+        at.tile(c, 3, 1, 1, level(n));
+        circle(fb, cx, cy, 80, level(n - 2));
+        circle(fb, cx, cy, 64, level(n));
+    }
+    at.tile(16, 3);
+    at.key(32, 3);
+    for (int c = 0; c != 3; ++c) {
+        at.tile(c, 4);
+        at.key(2 * c, 4);
+    }
+    // the black keys: where each tile starts and its key's (twice the column)
+    static const uint8_t black_keys[11][2] = {{6, 7},   {9, 9},   {11, 11}, {14, 15}, {17, 17}, {20, 21},
+                                              {23, 23}, {25, 25}, {28, 29}, {31, 31}, {34, 0}};
+    for (int i = 0; i != 10; ++i) {
+        const int left = at.column(black_keys[i][0]);
+        round(fb, left, at.row(4), at.column(black_keys[i + 1][0]) - left - 1, 14, tile_grey, 1);
+        at.key(black_keys[i][1], 4);
+    }
+    for (int c = 0; c != 17; ++c) {
+        at.tile(c, 5);
+        at.key(2 * c, 5);
+    }
+    fill(fb, x + 275, y + 75, 3, 9, menu ? edge_grey : tone::fg); // the power switch
+    if (menu) return;
+    const int px = at.column(2) + 7, py = at.row(4) + 7;
+    circle(fb, px * 16, py * 16 + 8, 184, gap_grey); // (the sign's rows are py - 4 to py + 4)
+    circle(fb, px * 16, py * 16 + 8, 160, tone::fg);
     play_sign(fb, px, py, black);
-    fill(fb, px - 46, py, 33, 1, on);
-    font::right(fb, px - 50, py + 4, "hold PLAY", font::small, tone::fg);
-    round(fb, sx - 2, sy - 8, 7, 16, black, 2);
-    rounded(fb, sx - 1, sy - 7, 5, 14, 1, on);
-    fill(fb, sx + 8, sy, 30, 1, on);
-    font::draw(fb, sx + 43, sy + 4, "switch on", font::small, tone::fg);
+    fill(fb, px - 47, py, 35, 1, tone::fg);
+    font::right(fb, px - 51, py + 4, "hold PLAY", font::small, tone::fg);
+    fill(fb, x + 274, y + 73, 5, 13, tone::fg);
+    fill(fb, x + 282, y + 79, 18, 1, tone::fg);
+    font::draw(fb, x + 304, y + 83, "switch on", font::small, tone::fg);
 }

@@ -36,10 +36,12 @@ def off_centre(rows, x, y, r, under, full, beside, mark, reach):
     return weighed(ink, 0) - x, (min(at) + max(at)) / 2 - y
 
 
+BAND_TOP = 167  # the band's first row
+
+
 def band_of(rows):
-    """The band's top, its row for the signs, and its colour's green."""
-    top = 148 if green(rows, 240, 150) > 128 else 167
-    return top, (top + 191) // 2, green(rows, 240, top + 1)
+    """The green of the band's colour."""
+    return green(rows, 240, BAND_TOP + 1)
 
 
 def box(rows, x0, x1, y0, y1, under):
@@ -54,7 +56,7 @@ class TutorialPictures(unittest.TestCase):
         """What each picture adds while PLAY is held, against the page drawn whole at that time."""
         lib = P.build()
         held, whole = P.framebuffer(lib), P.framebuffer(lib)
-        P.tutorial(lib, '10')
+        P.tutorial(lib, '01')
         lib.tutorial_draw(held, 3000)
         lib.tutorial_key(P.PLAY, True, 3000)
         for ms in range(3000, 3900, 17):
@@ -69,26 +71,24 @@ class TutorialPictures(unittest.TestCase):
         return P.pixels(fb)
 
     def test_the_marks_in_circles_look_centred(self):
-        """The knobs' numbers on the offer's OP-XY and PLAY's sign on the last step's; the buttons' numbers and PLAY's sign
-        in the band's keys, whose circles also sit in the middle of their squares. A number's ink is within half a pixel of
-        the middle (it moves by whole pixels), PLAY's triangle within a quarter."""
+        """PLAY's sign on the first step's OP-XY; the buttons' numbers and PLAY's sign in the band's keys, whose circles also
+        sit in the middle of their squares. A number's ink is within half a pixel of the middle (it moves by whole pixels),
+        PLAY's triangle within a quarter."""
         lib = P.build()
-        offer, play = self.page(lib, 'offer'), self.page(lib, '10')
-        body, on = green(offer, 130, 40), green(offer, 241, 41)
+        play = self.page(lib, '01')
+        on = green(play, 122, 101)
         cases = [  # name, picture, the circle, the colour beside the mark, the mark's, its reach, allowed sideways
-            ('knob 1', offer, (241, 51, 11, body, on), green(offer, 235, 51), 255, 6.8, 0.25),
-            ('knob 2', offer, (266, 51, 11, body, on), green(offer, 260, 51), 255, 6.8, 0.25),
-            ("the OP-XY's PLAY", play, (145, 94, 10, green(play, 145, 84), on), on, 0, 6.8, 0.25),
+            ("the OP-XY's PLAY", play, (129, 101, 10, green(play, 129, 90), on), on, 0, 6.8, 0.25),
         ]
         for name, step, sideways in (
-            ('button 1', '06', 0.5),
-            ('button 2', '08-b', 0.5),
-            ('button 4', '09', 0.5),
-            ('PLAY', '10', 0.25),
+            ('button 1', '08', 0.5),
+            ('button 2', '09-there-help', 0.5),
+            ('button 4', '10-help', 0.5),
+            ('PLAY', '01', 0.25),
         ):
             rows = self.page(lib, step)
-            top, y, band = band_of(rows)
-            left, above, right, below = box(rows, 4, 34, top + 2, 190, band)
+            band = band_of(rows)
+            left, above, right, below = box(rows, 4, 34, BAND_TOP + 2, 190, band)
             x, y = (left + right) / 2, (above + below) / 2
             ink = green(rows, int(x) - 10, int(y))  # the key's outline
             cases.append((name, rows, (x, y, 7.5, band, ink), band, ink, 6.0, sideways))
@@ -98,16 +98,25 @@ class TutorialPictures(unittest.TestCase):
                 self.assertAlmostEqual(x, 0, delta=sideways)
                 self.assertAlmostEqual(y, 0, delta=0.25)
 
-    def test_every_step_has_its_sign_and_starts_its_words_at_the_same_place(self):
-        lib = P.build()
-        for name in ('01', '02', '03', '04', '04-b', '05', '06', '07', '08', '08-b', '09', '10'):
+    def test_a_named_control_is_drawn_and_its_label_lit(self):
+        """The words start at the same place beside every sign, and further left without one; of the buttons' labels only
+        the one of the button named stands on the band's colour."""
+        lib, labels = P.build(), {1: 49, 2: 177, 3: 305, 4: 433}
+        named = {'01': 0, '02': 0, '03-help': 0, '04': 0, '05-there': 0, '06': 0, '07': 1, '08': 1}
+        named |= {'09-there-help': 2, '10-help': 4}
+        for name in P.TUTORIAL_PICTURES:
+            if name not in named and name not in ('03', '05', '06-past', '09', '09-there', '10'):
+                continue
             with self.subTest(name):
                 rows = self.page(lib, name)
-                top, y, band = band_of(rows)
-                left, _, right, _ = box(rows, 3, 35, top + 2, 189, band)
-                self.assertAlmostEqual((left + right) / 2, 18, delta=0.25)
-                words = box(rows, 33, 300, 170, 189, band)
-                self.assertIn(words[0], (38, 39, 40))
+                band = band_of(rows)
+                if name in named:
+                    left, _, right, _ = box(rows, 3, 35, BAND_TOP + 2, 189, band)
+                    self.assertAlmostEqual((left + right) / 2, 18, delta=0.25)
+                words = box(rows, 33 if name in named else 3, 300, 170, 189, band)
+                self.assertIn(words[0], (38, 39, 40) if name in named else (12, 13, 14))
+                lit = [n for n, x in labels.items() if green(rows, x, 195) == band]
+                self.assertEqual(lit, [named[name]] if named.get(name) else [])
 
 
 if __name__ == '__main__':

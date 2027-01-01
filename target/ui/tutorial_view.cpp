@@ -1,6 +1,6 @@
 #include "ui/tutorial.hpp"
 #include "ui/menu_view.hpp"
-// The tutorial's pages: the practice ones are menu_view's, with the band.
+// The tutorial's pages: the practice ones are menu_view's, with the band and the tip.
 namespace xyf { namespace tutorial {
 namespace {
 namespace font = ui::font;
@@ -9,35 +9,35 @@ const int middle = 240;
 void draw_offer(uint16_t* fb, const ui::Chrome& chrome) {
     ui::page_start(fb);
     ui::head(fb, "tutorial", 0, false, &chrome, false);
-    ui::op_xy(fb, 121, 33, ui::lit_menu);
-    font::middle(fb, middle, 143, "learn XY Forever?", font::body, tone::fg);
-    font::middle(fb, middle, 163, "It takes about a minute. You practice on examples.", font::small, tone::grey);
-    font::middle(fb, middle, 182, "STOP ends it. You can start it again from settings.", font::small, tone::fg);
+    ui::op_xy(fb, 102, 30, ui::lit_menu);
+    font::middle(fb, middle, 146, "learn XY Forever?", font::body, tone::fg);
+    font::middle(fb, middle, 163, "The tutorial takes about one minute. It does not change your OP-XY.", font::small,
+                 tone::grey);
+    font::middle(fb, middle, 180, "Press STOP to end it. You can start it again in settings.", font::small, tone::grey);
     ui::label(fb, 0, "skip");
     ui::label(fb, 3, "start");
 }
 void draw_play_page(uint16_t* fb, const ui::Chrome& chrome, const ui::Band& band) {
     ui::page_start(fb);
-    ui::head(fb, "back to XY Forever", 0, false, &chrome, false);
-    ui::op_xy(fb, 121, 31, ui::lit_power);
-    font::middle(fb, middle, 141, "Hold PLAY while you switch the OP-XY on.", font::body, tone::fg);
-    font::middle(fb, middle, 159, "That opens XY Forever. Without PLAY, your firmware starts.", font::small,
-                 tone::grey);
+    ui::head(fb, "open XY Forever", 0, false, &chrome, false);
+    ui::op_xy(fb, 102, 30, ui::lit_power);
+    font::middle(fb, middle, 146, "Hold PLAY while you switch on your OP-XY.", font::body, tone::fg);
+    font::middle(fb, middle, 161, "If you do not hold PLAY, your OP-XY starts normally.", font::small, tone::grey);
     ui::band(fb, band);
+}
+void draw_opened(uint16_t* fb) {
+    ui::page_start(fb);
+    ui::big_logo(fb, 80);
 }
 void draw_end(uint16_t* fb, const ui::Chrome& chrome, bool followed) {
     ui::page_start(fb);
     ui::head(fb, "tutorial", 0, false, &chrome, false);
-    ui::picture(fb, ui::picture_done, 32);
-    font::middle(fb, middle, 115, "that's XY Forever", font::body, tone::fg);
-    if (followed) {
-        font::middle(fb, middle, 137, "Continue on your computer.", font::body, tone::fg);
-        font::middle(fb, middle, 163, "Later, add firmware, sound packs, or mods at", font::body, tone::grey);
-    } else {
-        font::middle(fb, middle, 140, "To set up your device with new firmware,", font::body, tone::grey);
-        font::middle(fb, middle, 159, "sound packs, or mods, visit", font::body, tone::grey);
-    }
-    font::middle(fb, middle, 182, ui::website, font::body, tone::fg);
+    ui::picture(fb, ui::picture_done, followed ? 31 : 34);
+    font::middle(fb, middle, followed ? 135 : 145, "The tutorial is complete.", font::body, tone::fg);
+    if (followed) font::middle(fb, middle, 154, "Continue on your computer.", font::body, tone::fg);
+    font::middle(fb, middle, followed ? 172 : 165, "Add firmware, sound packs, and mods to your OP-XY at", font::small,
+                 tone::grey);
+    font::middle(fb, middle, followed ? 190 : 184, ui::website, font::body, tone::fg);
     ui::label(fb, 0, "again");
     ui::label(fb, 3, "done");
 }
@@ -54,10 +54,8 @@ void draw(uint16_t* fb, State& t, const ui::Chrome& menu_chrome) {
     chrome.tutorial = true;
     Practice& p = *t.practice;
     set_band(t);
-    if (t.page == starting) {
-        char name[64];
-        ui::draw_starting(fb, menu::firmware_name(name, sizeof(name), *menu::next_startup(p.menu)), 0);
-    } else if (t.page == play) draw_play_page(fb, chrome, p.band);
+    if (t.page == opened) draw_opened(fb);
+    else if (t.page == play) draw_play_page(fb, chrome, p.band);
     else if (t.page == end) draw_end(fb, chrome, t.followed);
     else menu::draw(fb, p.menu, 0, &chrome);
 }

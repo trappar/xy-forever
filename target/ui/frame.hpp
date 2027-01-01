@@ -44,7 +44,7 @@ extern uint32_t cuts, small_lines, touches;
 static const char middle_dot[] = "\xfe", ellipsis_text[] = "\x7f";
 // The screen black (what every page starts with).
 void page_start(uint16_t* fb);
-// A box w x h px with round corners (r 2 or 3) over what is there; outline: its edge only, black inside.
+// A box w x h px with round corners (r 1 to 4) over what is there; outline: its edge only, black inside.
 void round(uint16_t* fb, int x, int y, int w, int h, gfx::Color c, int r = 3);
 void outline(uint16_t* fb, int x, int y, int w, int h, gfx::Color c, int r = 3);
 // fg over bg at w of 256.
@@ -78,20 +78,32 @@ void label(uint16_t* fb, uint32_t i, const char* text, gfx::Color c = tone::fg, 
 // The status box above the labels (y 169 to 190). Its page shows nothing else there.
 enum Says : uint32_t { says_wrong = 0, says_info, says_busy };
 void notice(uint16_t* fb, const char* text, Says kind);
-// The tutorial's light band (tutorial.hpp), in the status box's place: the control to use, what to do with it, and above
-// that what it is about (0: nothing; the band is then as high as the status box, else two lines high).
-enum Control : uint8_t { control_turn = 0, control_push, control_button, control_play }; // a knob, a button, PLAY
+// The tutorial's two texts (tutorial.hpp). The light band, in the status box's place: what to do, and the control to use when
+// the text names one. The tip, a light box beside what it explains: the selected row of Home, the selected item of a list,
+// the whole list, or the page (menu_view.cpp puts it there).
+enum Control : uint8_t {
+    control_turn = 0,
+    control_push,
+    control_button,
+    control_play,
+    control_none
+}; // knob, button, PLAY
+enum About : uint8_t { about_row = 0, about_item, about_list, about_page };
 struct Band {
     uint8_t control, number, step, steps; // number: the knob's or the button's; step of steps
-    const char *says, *about;
+    const char *says, *tip; // tip 0: none
+    uint8_t about;
     bool white; // a moment after a press it didn't ask for
 };
-static inline int band_top(const Band& b) { return b.about ? 148 : 167; }
 void band(uint16_t* fb, const Band& b);
+// The tip's box, 22 px high, its top left at x, y. Its point: at its left, at its top, or none.
+enum Point : uint8_t { point_left = 0, point_up, point_none };
+static inline int tip_width(const char* text) { return font::width(text, font::body) + 16; }
+void tip(uint16_t* fb, int x, int y, const char* text, Point point);
 // PLAY's triangle, 8 x 9 px, around x, y.
 void play_sign(uint16_t* fb, int x, int y, gfx::Color c);
-// The OP-XY from above, its body's corner 2 px in from x, y (233 x 83 px), with what the page is about lit: the first two knobs
-// and the four buttons, or PLAY and the power switch, both named.
+// The OP-XY from above, 275 x 98 px from x, y, with what the page is about lit: the first two knobs and the four buttons, or
+// PLAY and the power switch, both named.
 enum Lit : uint32_t { lit_menu = 0, lit_power };
 void op_xy(uint16_t* fb, int x, int y, Lit lit);
 // The pictures in dots. Those before picture_wrong move (light). usb: a computer and the OP-XY, a click that connects
@@ -136,7 +148,7 @@ struct Hold {
     uint16_t under[24];       // that column without it
 };
 gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h);
-// The same for PLAY held on the tutorial's band of one line, which darkens as it fills.
+// The same for PLAY held on the tutorial's band, which darkens as it fills.
 gfx::Span band_fill(uint16_t* fb, uint32_t held, uint32_t total, Hold& h);
 // A message as a page of its own: its title in the top bar, back and yes: m1's and m4's labels (0: none).
 void draw_message(uint16_t* fb, const char* heading, Picture p, const char* title, const char* why, const char* next,

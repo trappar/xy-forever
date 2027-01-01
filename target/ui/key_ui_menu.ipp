@@ -110,7 +110,15 @@ void held_step(Result& r) {
     }
 }
 
-// The tutorial's own pass. What covers it takes the keys, so PLAY's hold ends. It ends for what Home has to say: storage that
+// What goes on by itself in the tutorial: PLAY's hold, the logo's time, the help. What covers it takes the keys, so PLAY's hold
+// ends.
+void lesson_time() {
+    if (!lesson_shown()) return;
+    if (xy_forever::usb_menu::trust_prompt() || uninstall_runs() || plan_covers() || xy_forever::mods_io::page_waits())
+        end_hold();
+    if (xyf::tutorial::pass(lesson, ms_since(result.start_cycles))) lesson_changed();
+}
+// The tutorial's own pass. It ends for what Home has to say: storage that
 // is gone, a change a computer has to repeat. Its last page also ends once a computer sends something: Home's USB mark
 // shows that. Not while the install page follows it, whose upload that is. A stuck USB link waits for Home.
 void lesson_step(bool lost) {
@@ -122,8 +130,7 @@ void lesson_step(bool lost) {
         xyf::tutorial::leave(lesson);
         return lesson_changed();
     }
-    if (U::trust_prompt() || uninstall_runs() || plan_covers() || xy_forever::mods_io::page_waits()) end_hold();
-    if (xyf::tutorial::pass(lesson, t)) lesson_changed();
+    lesson_time();
 }
 
 // home answers every USB command; CONTINUE leaves home to boot the default. True: it left.

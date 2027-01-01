@@ -1,11 +1,11 @@
-// Part of frame.cpp: the pictures made of dots, 59 x 11 of them (picture_done: 59 x 8), 8 px apart. A dot never leaves the
+// Part of frame.cpp: the pictures made of dots, 59 x 11 of them, 8 px apart. A dot never leaves the
 // grid nor changes its shape: what moves is the light, dots fade in and out where they are.
 //
 // A picture that moves is a function here, "how bright is this dot at t ms into the loop", and its loop's length: a new one
 // is a line in moving_dot and one in loop_ms (in the order of Picture). A page drawn with it then moves by itself.
 // Light is of 256. Whole numbers only: B links no libgcc, so there is no division either.
 namespace {
-const int across = 59, down = 11, done_down = 8, picture_top = 42; // done_down: picture_done's rows
+const int across = 59, down = 11, picture_top = 42;
 struct Dot {
     int x, y, u, v; // u, v: how far from the middle
     int own; // the picture's light there at rest (0: only the grid's)
@@ -35,9 +35,10 @@ int still_dot(Picture p, const Dot& d) {
     if (p == picture_usb || p == picture_ask) return share(uint32_t(usb_dot(d, p == picture_usb ? 36 : 47)));
     if (p == picture_wait) return 0; // (its light: the trace)
     if (p == picture_same) return d.v == 2 && d.u <= 6 ? share(63) : 0;
-    if (p == picture_done) { // two strokes, each two dots wide
+    if (p == picture_done) { // two strokes through 24, 6 and 27, 9 and 35, 1 and the dots right beside them
         const int down_ = d.x - d.y, up = d.x + d.y;
-        return d.y >= 1 && d.y <= 6 && (d.x < 28 ? d.x >= 25 && (down_ == 21 || down_ == 22) : up == 33 || up == 34) ?
+        return (up >= 30 && up <= 36 && down_ >= 17 && down_ <= 19) ||
+                       (down_ >= 18 && down_ <= 34 && up >= 35 && up <= 37) ?
                    share(63) :
                    0;
     }
@@ -182,7 +183,7 @@ Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
         const int bar = !whole && p == picture_packs ? wave_height(d, ms) : 0;
         if (bar == still) continue;
         const int grid = share(picture_rest[d.u]);
-        for (d.y = 0; d.y != (p == picture_done ? done_down : down); ++d.y) {
+        for (d.y = 0; d.y != down; ++d.y) {
             d.v = d.y < 5 ? 5 - d.y : d.y - 5;
             d.own = still_dot(p, d);
             const int w = whole ? still : moving_dot(p, d, int(ms), bar);
