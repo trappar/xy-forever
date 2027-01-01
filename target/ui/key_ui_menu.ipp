@@ -115,6 +115,7 @@ void held_step(Result& r) {
 
 // The tutorial's own pass. It ends for what Home has to say: storage that is gone, a change a computer has to repeat.
 void lesson_step(bool lost) {
+    if (!lesson_shown() && !lesson.linked) return; // (no look at the clock in every pass of the menu)
     if (lesson_shown() &&
         (lost || app.storage == xyf::menu::storage_unavailable || xy_forever::usb_menu::must_repeat())) {
         xyf::tutorial::leave(lesson, xyf::tutorial::over);
