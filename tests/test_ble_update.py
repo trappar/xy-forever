@@ -1,10 +1,12 @@
 """Offline only. A native virtual peer in CI, plus the complete two-processor simulator with stock fixtures."""
 
+import functools
 import hashlib
 import re
 import struct
 import subprocess
 import unittest
+from unittest.mock import patch
 
 import pytest
 import test_sim_device_uninstall as U
@@ -81,7 +83,7 @@ class Board(T.Driver):
     connect = T.SimulatorTest.connect
 
     def setUp(self):
-        T.SimulatorTest.setUp(self, otp=self.otp)
+        T.SimulatorTest.setUp(self, otp=self.otp, ble_harness=True)
         self.journal = self.dir / 'bootpart.bin.ble-job'
         self.chip = self.dir / 'bootpart.bin.ble-chip'
         self.sim.advance(2500)
@@ -141,6 +143,9 @@ class BluetoothTest(Board, unittest.TestCase):
 
     def test_adapter_does_not_start_after_a_failed_barrier(self):
         for step in (1, 2):
+            if step == 2:
+                self.assertFalse(self.sim.control('ble adapter')['ok'])
+                self.command('power play')
             self.sim.set('ble_flush_fail', step)
             result = self.command('ble adapter')
             self.assertEqual((result['result'], result['prepares'], result['chunks']), (3, 0, 0))
@@ -279,7 +284,12 @@ class BluetoothTest(Board, unittest.TestCase):
         self.assertEqual(self.command('ble update')['exits'], 0)
         self.sim.stop()
         self.sim = sim.Simulator(
-            self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'second.log', play=False
+            self.dir / 'yaffs2',
+            self.dir / 'bootpart.bin',
+            binary=self.out,
+            log=self.dir / 'second.log',
+            play=False,
+            ble_harness=True,
         ).start()
         self.sim.advance(5000)
         self.assertEqual(self.sim.status()['b'], 'os')
@@ -382,7 +392,8 @@ class BlockedUninstallTest(U.UninstallBase):
     otp = U.OTP
 
     def setUp(self):
-        super().setUp()
+        with patch.object(sim, 'Simulator', functools.partial(sim.Simulator, ble_harness=True)):
+            super().setUp()
         self.sim.set('ble_fault', 8)
         self.assertTrue(self.sim.control('ble update')['ok'])
         self.sim.advance(5000)

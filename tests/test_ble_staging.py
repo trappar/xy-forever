@@ -142,129 +142,233 @@ class BluetoothImport(packs.PackSetup):
             self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) == 2, 'update result', most=50)
         return self.sim.control('ble status')
 
+    @property
+    def backup(self):
+        return self.root.parent / 'bootpart.bin.ble-original'
+
+    @property
+    def compared(self):
+        return self.root.parent / 'bootpart.bin.ble-compared'
+
+    @property
+    def job(self):
+        return self.root / 'xy-forever/bluetooth.job'
+
+    def restart_owner(self):
+        self.assertTrue(self.sim.control('power play')['ok'])
+        self.sim.advance(12000)
+        self.assertTrue(self.sim.status()['listening'])
+        return self.sim.control('ble status')
+
+    def confirm(self, expected):
+        self.page()
+        self.assertIn(expected, self.checked())
+        self.hardware_key(7, 1800)
+        self.sim.advance(12000)
+        return self.sim.control('ble status')
+
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
-    def test_owner_cut_recovers_identity_and_does_not_offer_another_write(self):
-        status = self.install_from_menu(cut=494)
-        self.assertEqual((status['result'], status['prepares'], status['marker']), (2, 1, 0))
-        ticket = (self.root.parent / 'bootpart.bin.ble-owner').read_bytes()
-        job = (self.root / 'xy-forever/bluetooth.job').read_bytes()
-        self.assertEqual((ticket[:64], job[4:7]), (job, bytes([2, 3, 2])))
-        self.assertIn(b'sw_version:1.0.1+0;', ticket[64:])
-        self.assertNotIn(b'serial:', job)
+    def test_owner_cut_uses_up_the_hold_and_leaves_recovery_evidence_only(self):
+        result = self.install_from_menu(cut=494)
+        self.assertEqual((result['result'], result['prepares'], result['chunks'], result['exits']), (16, 0, 0, 0))
+        pending = self.job.read_bytes()
+        original = self.backup.read_bytes()
+        self.assertEqual(self.backup.stat().st_mode & 0o777, 0o400)
+        self.assertTrue(pending[96:] == IMAGE.read_bytes())
+        self.assertNotIn(b'serial:', pending[:96])
         self.assertFalse(any('serial:XXXXXXXX' in line for line in self.log()))
+        self.assertFalse((self.root.parent / 'bootpart.bin.ble-owner').exists())
+        self.assertFalse(self.compared.exists())
+        for _ in range(2):
+            self.assertEqual(self.restart_owner()['result'], 16)
+            self.hardware_key(9, 1600)
+            self.assertEqual(self.sim.control('ble status')['prepares'], 0)
+        self.dev = self.connect(startup_ready=True)
+        self.page()
+        self.assertIn('repair', self.checked())
+        self.key(7, 1)
+        self.sim.advance(1700)
+        self.key(7, 0)
+        self.hardware_key(7, 200)
+        self.assertEqual(self.sim.control('ble status')['prepares'], 0)
+        self.assertEqual(self.job.read_bytes(), pending)
+        self.hardware_key(7, 1800)
+        self.sim.advance(12000)
+        result = self.sim.control('ble status')
+        self.assertEqual((result['result'], result['prepares'], result['chunks']), (2, 1, 988))
+        receipt = self.job.read_bytes()
+        self.assertEqual((len(receipt), receipt[4:7]), (96, bytes((2, 3, 1))))
+        self.assertEqual(receipt, self.compared.read_bytes())
+        self.assertEqual(self.backup.read_bytes(), original)
+        self.assertEqual(self.restart_owner()['result'], 0)
         self.page()
         self.assertIn('already installed', self.checked())
         self.hardware_key(7, 1600)
-        self.assertEqual((self.root.parent / 'bootpart.bin.ble-owner').read_bytes(), ticket)
+        self.assertEqual(self.job.read_bytes(), receipt)
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
-    def test_changed_identity_blocks_completion_without_another_erase(self):
+    def test_changed_identity_and_forged_completion_cannot_clear_review(self):
+        import hashlib
+
         status = self.install_from_menu(fault=24)
-        self.assertIn('identity needs review', self.checked())
-        self.assertEqual(status['prepares'], 1)
-        checking = (self.root / 'xy-forever/bluetooth.job').read_bytes()
-        self.assertEqual((len(checking), checking[5:7], checking[25]), (64, bytes((4, 1)), 1))
-        self.assertTrue(self.sim.control('power plain')['ok'])
-        self.sim.advance(12000)
-        status = self.sim.control('ble status')
+        self.assertEqual((status['result'], status['prepares']), (15, 1))
+        checking = self.job.read_bytes()
+        self.assertEqual((len(checking), checking[5:7], checking[25]), (96, bytes((4, 1)), 1))
+        self.assertFalse(self.compared.exists())
+        original = self.backup.read_bytes()
+        # Match the public record checksum exactly. Only a live comparison can support a receipt.
+        forged = bytearray(checking)
+        forged[5] = 3
+        forged[25] = 0
+        pin = hashlib.sha256(IMAGE.read_bytes()).digest()
+        forged[32:64] = hashlib.sha256(forged[:32] + pin + forged[64:]).digest()
+        self.job.write_bytes(forged)
+        result = self.restart_owner()
+        self.assertEqual((result['result'], result['prepares'], result['exits']), (18, 0, 0))
+        status = self.confirm('verify')
         self.assertEqual((status['result'], status['prepares']), (15, 0))
-        self.assertTrue(self.sim.status()['listening'])
+        self.assertEqual(self.backup.read_bytes(), original)
+        self.assertFalse(self.compared.exists())
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
-    def test_owner_identity_binding_survives_process_restart(self):
+    def test_no_replay_or_missing_original_can_erase_after_process_restart(self):
         self.assertEqual(self.install_from_menu(fault=8)['result'], 8)
         self.sim.stop()
-        ticket = self.root.parent / 'bootpart.bin.ble-owner'
-        original = ticket.read_bytes()
-        ticket.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+        original = self.backup.read_bytes()
+        job = self.job.read_bytes()
+        for name, backup, public, expected in (
+            ('damaged', original[:-1] + bytes([original[-1] ^ 1]), job, 15),
+            ('missing', None, job, 15),
+            ('both-missing', None, None, 15),
+            ('intact', original, job, 16),
+            ('no-job', original, None, 12),
+        ):
+            self.backup.unlink(missing_ok=True)
+            self.job.unlink(missing_ok=True)
+            if backup:
+                self.backup.write_bytes(backup)
+                self.backup.chmod(0o400)
+            if public:
+                self.job.write_bytes(public)
+            with sim.Simulator(
+                self.root, self.root.parent / 'bootpart.bin', log=self.root.parent / (name + '.log'), play=False
+            ) as board:
+                board.advance(12000)
+                result = board.control('ble status')
+                self.assertEqual((result['result'], result['prepares'], result['exits']), (expected, 0, 0), name)
+                self.assertTrue(board.status()['listening'])
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_loss_of_all_history_does_not_enable_the_protocol_harness(self):
+        self.assertEqual(self.install_from_menu(fault=8)['result'], 8)
+        self.sim.stop()
+        self.backup.unlink()
+        self.job.unlink()
+        (self.root.parent / 'bootpart.bin.ble-card').unlink()
         with sim.Simulator(
-            self.root, self.root.parent / 'bootpart.bin', log=self.root.parent / 'second.log', play=False
+            self.root, self.root.parent / 'bootpart.bin', log=self.root.parent / 'orphan.log', play=False
         ) as board:
             board.advance(12000)
+            self.assertFalse(board.control('ble update')['ok'])
+            for pressed in (1, 0):
+                board.control(f'realkey 9 {pressed}')
+                board.advance(1000)
             status = board.control('ble status')
-            self.assertEqual((status['result'], status['prepares']), (12, 0))
+            self.assertEqual((status['result'], status['prepares'], status['exits']), (15, 0, 0))
             self.assertTrue(board.status()['listening'])
-        ticket.unlink()
-        with sim.Simulator(
-            self.root, self.root.parent / 'bootpart.bin', log=self.root.parent / 'missing.log', play=False
-        ) as missing:
-            missing.advance(12000)
-            self.assertEqual(missing.control('ble status')['prepares'], 0)
-            self.assertTrue(missing.status()['listening'])
-        ticket.write_bytes(original)
-        board = sim.Simulator(
-            self.root, self.root.parent / 'bootpart.bin', log=self.root.parent / 'third.log', play=True
-        )
-        self.addCleanup(board.stop)
-        board.start()
-        board.advance(12000)
-        status = board.control('ble status')
-        self.assertEqual((status['result'], status['prepares']), (2, 1))
-        self.assertTrue(board.control('power plain')['ok'])
-        board.advance(6000)
-        self.assertEqual(board.status()['b'], 'os')
+            self.assertFalse(self.job.exists())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_orphaned_peer_must_still_answer_and_identify_itself(self):
+        self.assertEqual(self.install_from_menu(cut=-4)['prepares'], 0)
+        self.sim.stop()
+        self.backup.unlink()
+        self.job.unlink()
+        (self.root.parent / 'bootpart.bin.ble-card').unlink()
+        chip = self.root.parent / 'bootpart.bin.ble-chip'
+        flash = bytearray(chip.read_bytes())
+        flash[8] = 7
+        chip.write_bytes(flash)
+        for fault, expected in ((0, 10), (1, 11), (4, 7)):
+            with sim.Simulator(
+                self.root,
+                self.root.parent / 'bootpart.bin',
+                log=self.root.parent / 'orphan.log',
+                faults={'ble_fault': fault},
+                play=False,
+            ) as board:
+                board.advance(12000)
+                state = board.control('ble status')
+                self.assertEqual((state['result'], state['prepares'], state['exits']), (expected, 0, 0))
+                self.assertTrue(board.status()['listening'])
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_a_forged_failed_launch_is_verification_only_and_invalidates_old_receipts(self):
+        import hashlib
+
+        self.assertEqual(self.install_from_menu()['result'], 2)
+        receipt = self.job.read_bytes()
+        forged = bytearray(receipt)
+        forged[5], forged[25] = 2, 1
+        pin = hashlib.sha256(IMAGE.read_bytes()).digest()
+        forged[32:64] = hashlib.sha256(forged[:32] + pin + forged[64:]).digest()
+        self.job.write_bytes(forged)
+        self.sim.set('ble_fault', 24)
+        self.assertEqual(self.restart_owner()['result'], 18)
+        status = self.confirm('verify')
+        self.assertEqual((status['result'], status['prepares']), (15, 0))
+        self.assertFalse(self.compared.exists())
+        self.job.write_bytes(receipt)
+        self.assertEqual(self.restart_owner()['result'], 18)
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
     def test_interrupted_publication_requires_fresh_approval(self):
         result = self.install_from_menu(cut=-3)
-        self.assertEqual((result['result'], result['prepares']), (3, 0))
-        self.page()
-        self.assertIn('repair', self.checked())
-        self.hardware_key(7, 1800)
-        self.sim.until(lambda: self.sim.control('ble status')['result'] == 2, 'owner repair', most=50)
-        self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[4:7], bytes((2, 3, 1)))
+        self.assertEqual((result['result'], result['prepares']), (16, 0))
+        self.assertEqual(self.confirm('repair')['result'], 2)
+        self.assertEqual(self.job.read_bytes()[4:7], bytes((2, 3, 1)))
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
-    def test_missing_authority_never_auto_writes_and_home_cannot_supply_test_data(self):
+    def test_lost_public_job_can_be_repaired_only_with_a_new_hold(self):
         self.assertEqual(self.install_from_menu(fault=8)['result'], 8)
-        (self.root.parent / 'bootpart.bin.ble-owner').unlink()
+        self.job.unlink()
         self.sim.set('ble_fault', 0)
-        self.menu_again(startup_ready=True)
+        self.assertEqual(self.restart_owner()['prepares'], 0)
         self.hardware_key(9)
         self.assertEqual(self.sim.control('ble status')['prepares'], 0)
-        self.page()
-        self.assertIn('repair', self.checked())
-        self.hardware_key(7, 1800)
-        self.sim.until(lambda: self.sim.control('ble status')['result'] == 2, 'repair without identity', most=50)
-        self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[4:7], bytes((3, 3, 1)))
+        self.assertEqual(self.confirm('repair')['result'], 2)
         self.assertEqual(
             (self.root.parent / 'bootpart.bin.ble-chip').read_bytes()[16 : 16 + 244816], IMAGE.read_bytes()
         )
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
-    def test_double_cut_retains_private_identity_for_explicit_verification_only(self):
+    def test_double_cut_retains_identity_but_requires_new_launch_only_decisions(self):
         (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
         self.page()
-        self.sim.set('ble_loss', 3)  # checking grant durable, older public job reappears
+        self.sim.set('ble_loss', 3)
         self.sim.set('ble_store_cut', 408)
         self.hardware_key(7, 1800)
         self.sim.advance(12000)
-        ticket = self.root.parent / 'bootpart.bin.ble-owner'
-        auth = ticket.read_bytes()
-        self.assertEqual((auth[5], auth[25]), (4, 1))
-        self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[5], 1)
+        original = self.backup.read_bytes()
+        self.assertEqual(self.job.read_bytes()[5], 1)
         self.sim.set('ble_loss', 0)
-        self.page()
-        self.assertIn('repair', self.checked())
         self.sim.set('ble_store_cut', 401)
-        self.hardware_key(7, 1800)
-        self.sim.advance(12000)
+        status = self.confirm('verify')
         self.assertEqual(self.sim.status()['cuts'], 2)
-        self.assertEqual(ticket.read_bytes(), auth)
-        self.assertEqual(self.sim.control('ble status')['prepares'], 0)
-        self.page()
-        self.assertIn('repair', self.checked())
-        self.hardware_key(7, 1800)
-        self.sim.advance(12000)
-        status = self.sim.control('ble status')
-        self.assertEqual((status['result'], status['prepares'], status['chunks']), (2, 0, 0))
-        self.assertEqual(ticket.read_bytes()[64:], auth[64:])
+        self.assertEqual(self.backup.read_bytes(), original)
+        self.assertEqual((status['result'], status['prepares'], status['exits']), (18, 0, 0))
+        result = self.confirm('verify')
+        self.assertEqual((result['result'], result['prepares'], result['chunks']), (2, 0, 0))
+        self.assertEqual(self.backup.read_bytes(), original)
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
@@ -276,7 +380,7 @@ class BluetoothImport(packs.PackSetup):
             self.sim.set(name, value)
         self.hardware_key(7, 1600)
         self.assertIn('test stopped', self.checked())
-        self.assertFalse((self.root / 'xy-forever/tmp/put-0003bc90-54534554').exists())
+        self.assertFalse((self.root / 'xy-forever/tmp/put-0003bcb0-54534554').exists())
         self.assertFalse((self.root / 'xy-forever/bluetooth.trial').exists())
         self.assertFalse(self.sim.status()['rw_open'])
 

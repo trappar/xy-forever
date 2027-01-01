@@ -17,9 +17,9 @@ The controls below run only on the simulator's control port. Each `ble` action i
 - `uv run python scripts/dev/ble_sweep.py --packages` imports the complete private 1.2.5 and 1.2.6
   packages on fresh boards, then exercises the [storage test](bluetooth-rehearsal.md) and the simulated
   update from About. `mise run test tests/test_ble_staging.py` covers file changes, power and confirmation.
-- `uv run python scripts/dev/ble_sweep.py --owner` starts every transfer with a simulated button hold.
-  It requires the pinned official image. Cuts -14 and -15 now hit the first launch of the original
-  application for identity capture, before any write. Neither should produce a journal.
+- `uv run python scripts/dev/ble_sweep.py --owner` requires the pinned image and a simulated
+  button hold for every erase or interrupted launch. Unknown versions stay blocked.
+  Cuts -14 and -15 precede identity capture and leave no job.
 - Add `--adapter` to the sweep for the two-processor journal path and UART driver. This covers all 988
   chunks and 17 other boundaries. The six temporary-file boundaries are specific to the sidecar. The tests
   above cover refusal between the adapter's two publications and on either flush failure.
@@ -48,14 +48,16 @@ The operation is synchronous at the next simulated boot. Advance the clock befor
 | `set ble_fault N` | Persistent fault, cleared by setting 0. See `Fault` in `host/sim/ble_model.hpp`. |
 | `power plain` | Restart and let the saved journal decide, before normal startup. |
 
-Use a fresh simulator for each storage model. The adapter stays selected across cuts. The owner flow retains a private
-identity record and resumes across simulator processes. Its job file and separate authorization record use a different layout from the sidecar sweep.
+Use a fresh simulator for each model. The protocol controls require an explicit
+`Simulator(..., ble_harness=True)` or `--ble-harness` at process start. Only this model retries writes.
+The [owner flow](bluetooth-identity.md) preserves identity evidence across simulator restarts.
 Allow 12 s of simulated time for `ble uart`, and longer with delayed frames. The mode check takes the
 menu's real battery readings from the simulated PSoC. The adapter's update uses simulated power inputs.
 
 Results in order from 0 are idle, mode check passed, verified, storage error, invalid record or image,
 tries used up, power insufficient, peer not recognized, transfer failed, application unconfirmed,
-update not possible, power cycle needed, no application on the chip, original version, current version and identity mismatch. A new command reports -1 until processed.
+update not possible, power cycle needed, no application on the chip, original version, current version, identity mismatch, new erase decision, legacy repair without identity
+and new launch decision. A new command reports -1 until processed.
 Faults 7, 8 and 9 lose the prepare, chunk 494 and finish replies. Fault 6 restarts the chip at chunk 494, fault 19
 sends one more greeting just as the session opens, and with fault 20 one flash bit never programs. With faults 21 and 22
 the session command is lost or arrives twice. Fault 23 addresses the spare loader and fault 24 changes the

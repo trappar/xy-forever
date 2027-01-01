@@ -26,7 +26,11 @@ class Card(ble.Board, unittest.TestCase):
     def restart(self):
         self.sim.stop()
         self.sim = sim.Simulator(
-            self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'restart.log'
+            self.dir / 'yaffs2',
+            self.dir / 'bootpart.bin',
+            binary=self.out,
+            log=self.dir / 'restart.log',
+            ble_harness=True,
         ).start()
         self.sim.advance(15000)
         return self.sim.control('ble status')
@@ -194,6 +198,7 @@ class Card(ble.Board, unittest.TestCase):
                     self.assertEqual(mine.read_bytes(), b'unchanged')
                     self.assertTrue(name.exists())
                     name.unlink()
+                    self.command('power play')  # each storage fault ends the current card session
         self.assertFalse(self.journal.exists())
 
     def test_committed_grant_survives_an_unrelated_temporary_after_rename(self):
@@ -257,3 +262,21 @@ class Card(ble.Board, unittest.TestCase):
         self.idle(self.restart())
         self.assertEqual(self.job.read_bytes(), b'')
         self.assertEqual(self.scratch.read_bytes(), scratch)
+
+    def test_a_copied_harness_and_chip_cannot_opt_in_a_new_process(self):
+        self.sim.set('ble_fault', 8)
+        self.assertEqual(self.command('ble adapter')['result'], 8)
+        self.sim.stop()
+        before = self.chip.read_bytes()
+        for keep_card in (True, False):
+            if not keep_card:
+                self.card.unlink()
+            with sim.Simulator(
+                self.dir / 'yaffs2', self.dir / 'bootpart.bin', log=self.dir / 'default.log', play=False
+            ) as sim_owner:
+                sim_owner.advance(10000)
+                result = sim_owner.control('ble status')
+                self.assertNotIn(result['result'], (0, 2))
+                self.assertEqual((result['prepares'], result['chunks'], result['exits']), (0, 0, 0))
+                self.assertFalse(sim_owner.control('ble adapter')['ok'])
+                self.assertEqual(before, self.chip.read_bytes())

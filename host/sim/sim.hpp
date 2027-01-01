@@ -7,6 +7,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <type_traits>
+namespace xyf_core { namespace ble { namespace owner {
+class OneAttempt;
+}}}
 namespace xyf_sim {
 bool emmc_mode();
 bool emmc_status_mode();
@@ -16,7 +19,8 @@ void ble_startup();
 bool ble_adapter();
 bool ble_rehearsal();
 const char* ble_inventory();
-const char* ble_install(const uint8_t* data);
+bool ble_needs_launch();
+const char* ble_install(const uint8_t* data, xyf_core::ble::owner::OneAttempt& hold);
 bool ble_observe();
 bool ble_flush();
 bool ble_uncertain();

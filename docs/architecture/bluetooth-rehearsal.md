@@ -35,7 +35,7 @@ and an installed official 1.2.5 or 1.2.6 with its stored files intact. Check the
 candidate, trial, job, unfinished upload or import. Preserve what was there.
 
 - `bluetooth-102.bin`, `bluetooth.trial`, `bluetooth.job`
-- `tmp/put-0003bc50-b10bcace` (candidate staging), `tmp/put-0003bc90-54534554` (trial staging)
+- `tmp/put-0003bc50-b10bcace` (candidate staging), `tmp/put-0003bcb0-54534554` (trial staging)
 - `tmp/pkg-r-*` and `inbox/opxy-125.tfw` or `inbox/opxy-126.tfw`
 
 1. From the checked commit, build, verify and inspect the plan offline. Use a fresh output directory.
@@ -66,8 +66,8 @@ candidate, trial, job, unfinished upload or import. Preserve what was there.
    current and at least 500 mA input with no export. Keep the device on. Leave host traffic idle
    until the result. The three write closes can each block USB for up to 45 seconds.
 5. Expect “Storage checked, chip unchanged”. Under the lease, collect `xyf-host menu-log` and look
-   for “Bluetooth storage test” with elapsed milliseconds. The test writes an inert 64-byte TEST
-   record and the image to `tmp/put-0003bc90-54534554` below `/yaffs2/xy-forever/`. It closes
+   for “Bluetooth storage test” with elapsed milliseconds. The test writes an inert 96-byte TEST
+   header (record and synthetic identity digest) and the image to `tmp/put-0003bcb0-54534554` below `/yaffs2/xy-forever/`. It closes
    the window, renames to `bluetooth.trial`, closes again, reopens and checks the complete CRC
    and image SHA-256, then deletes that trial and closes. Both scratch names must have been absent.
    Neither can resume a live job. No `bluetooth.job` should be created.
@@ -86,18 +86,15 @@ checks the original application's identity, then returns to the loader and asks 
 Only an intact response from the known loader can authorize the original application's launch.
 These actions are absent from the Blackfin rehearsal.
 
-The simulated independent store (`.ble-owner` beside the simulated boot partition) atomically keeps
-the current 64-byte record and the original application reply. Format 2 binds that reply to the
-record checksum. Raw identity bytes stay out of the public job and logs. After application start,
-compare everything following the version byte for byte, without interpreting separators in the
-name. Before each launch the [card model](bluetooth-durability.md) saves a checking record
-(phase 4, byte 25 counts starts). A mismatch stops completion. After three checks a fresh owner
-decision is required. Neither a mismatch nor a lost reply authorizes another automatic erase.
-There is no identity-page writer.
+The storage rehearsal uses the same single-use decision and 96-byte public evidence
+layout as the simulator. It exercises the decision a second time after read-back and
+requires the second attempt to need fresh confirmation. The synthetic digest represents
+no actual identity. TEST cannot resume an update.
 
-A lost or damaged job needs an explicit repair via About. A file on the user volume alone cannot
-authorize an automatic write. If even the original identity is lost and there is no application
-to query, an explicit repair records format 3 and makes no identity comparison. It uses the same
-pinned candidate. The simulator never substitutes its synthetic test image for this operation.
-A physical authority store, verified card persistence and preservation of identity on real hardware
-remain open. See [the remaining risks](bluetooth-probe.md#before-considering-a-first-write).
+Only the simulator implements [owner recovery](bluetooth-update.md#owner-recovery-through-about).
+The [recovery evidence](bluetooth-identity.md) can hold an unsafe start for review.
+No file is permission to erase. A failed or interrupted attempt needs another hold.
+A target already present can instead need a separate hold to start and verify it.
+A lost identity cannot be repaired from a digest. Even starting a complete application
+can damage the identity page if power fails. No physical writer or restore path is
+qualified. See [the remaining risks](bluetooth-probe.md#before-considering-a-first-write).

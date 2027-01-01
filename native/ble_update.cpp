@@ -286,11 +286,12 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
     if (task == Task::probe) return link.probe();
     const bool known = link.info(peer);
     if (asks) {
+        // Even complete loss of owner history cannot make an unidentified peer safe.
+        if (job.original && !known) return link.heard ? Result::peer : Result::power_cycle;
+        if (job.original && peer.version == Version::unknown) return Result::conflict;
         if (job.original && stored == Stored::done) {
             // A corroborated receipt is history. The live chip can still contradict it.
             // Query a running target again without changing mode or starting the app.
-            if (!known) return link.heard ? Result::peer : Result::power_cycle;
-            if (peer.version == Version::unknown) return Result::conflict;
             if (absent(peer.version)) return Result::broken;
             if (peer.version == Version::original) return Result::confirmation;
             if (!peer.loader && !link.identity(*job.original, false)) return Result::identity;
@@ -310,8 +311,8 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
         if (!bound && job.original->size) return Result::identity;
         if (verifying && peer.version != Version::target) return Result::conflict;
         if (!fresh && job.phase == writing && (!job.has_image || !approved(image, pin))) return Result::corrupt;
-        if (installing && peer.version != Version::original)
-            return peer.version == Version::target ? Result::current : Result::conflict;
+        // A new install must still see the version presented for the hold.
+        if (installing && peer.version != Version::original) return Result::conflict;
         const auto action = owner::decide(observed_version(peer.version), evidence(stored, job), fresh,
                                           job.original->size != 0, job.starts);
         if (action == owner::Action::review)

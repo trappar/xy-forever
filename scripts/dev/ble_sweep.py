@@ -96,7 +96,8 @@ def packages():
 def sweep(folder, official, cuts, adapter=False, owner=False):
     root = folder / 'yaffs2'
     partition = folder / 'bootpart'
-    ticket = folder / ('bootpart.ble-owner' if owner else 'bootpart.ble-job')
+    ticket = folder / ('bootpart.ble-compared' if owner else 'bootpart.ble-job')
+    backup = folder / 'bootpart.ble-original'
     job = root / 'xy-forever/bluetooth.job' if adapter else ticket
     command = (
         ('ble staged' if official else 'ble adapter') if adapter else ('ble official' if official else 'ble update')
@@ -111,7 +112,8 @@ def sweep(folder, official, cuts, adapter=False, owner=False):
         target.write_bytes(data)
     else:
         data = bytes((i * 37 + (i >> 8)) & 255 for i in range(244816))
-    with sim.Simulator(root, partition, log=folder / 'board.log', deadline_s=600) as board:
+    reviewed = []
+    with sim.Simulator(root, partition, log=folder / 'board.log', deadline_s=600, ble_harness=not owner) as board:
         board.advance(3000)
         for idx, cut in enumerate(cuts, 1):
             # The board is idle at the menu. Reset the simulated chip and job files
@@ -119,6 +121,7 @@ def sweep(folder, official, cuts, adapter=False, owner=False):
             job.unlink(missing_ok=True)
             if adapter:
                 ticket.unlink(missing_ok=True)
+                backup.unlink(missing_ok=True)
                 (folder / 'bootpart.ble-card').unlink(missing_ok=True)
             chip.unlink(missing_ok=True)
             if owner:
@@ -130,17 +133,43 @@ def sweep(folder, official, cuts, adapter=False, owner=False):
             board.advance(12000 if adapter else 4000)
             result = board.control('ble status')
             state = board.status()
-            if state['cuts'] != idx or not state['listening'] or result['marker'] or state['boot_writes']:
+            if (
+                state['cuts'] != idx
+                or not state['listening']
+                or (not owner and result['marker'])
+                or state['boot_writes']
+            ):
                 raise RuntimeError(f'cut {cut}: missing reset, marker or boot write: {state}, {result}')
             # The normal owner flow starts 1.0.1 to take the identity before the first write.
             if cut in (-1, -2) or (owner and cut in (-14, -15)):
                 if result['result'] or job.exists() or chip.read_bytes()[8] != 1:
                     raise RuntimeError('write before journal publication')
-            elif (
+                continue
+            if owner:
+                if result['prepares'] or result['chunks'] or result['exits']:
+                    raise RuntimeError(f'cut {cut}: unsolicited write or launch')
+                if result['result'] == 10 and cut in (-10, -11, -22, -23):
+                    # A torn version may be a newer application. No automatic or requested transition.
+                    if ticket.exists():
+                        raise RuntimeError('ambiguous state reported complete')
+                    reviewed.append(cut)
+                    continue
+                if result['result'] in (16, 18):
+                    launch = result['result'] == 18
+                    from_menu(board, 0)  # a fresh decision after the interrupted one
+                    board.advance(12000)
+                    result = board.control('ble status')
+                    if result['result'] != 2 or result['prepares'] != int(not launch):
+                        raise RuntimeError(f'cut {cut}: fresh decision did not recover: {result}')
+                elif result['result'] != 0:
+                    raise RuntimeError(f'cut {cut}: unexpected state: {result}')
+                if not backup.is_file():
+                    raise RuntimeError('missing backup')
+            if (
                 result['result'] not in (0, 2)
-                or job.stat().st_size != 64
-                or (adapter and ticket.read_bytes()[:64] != job.read_bytes())
-                or (owner and (job.read_bytes()[4] != 2 or b'sw_version:1.0.1+0;' not in ticket.read_bytes()[64:]))
+                or job.stat().st_size != (96 if owner else 64)
+                or (adapter and ticket.read_bytes() != job.read_bytes())
+                or (owner and (job.read_bytes()[4] != 2 or job.read_bytes()[6] != 1 or b'serial:' in job.read_bytes()))
                 or job.read_bytes()[5] != 3
                 or chip.read_bytes()[16 : 16 + len(data)] != data
             ):
@@ -150,7 +179,7 @@ def sweep(folder, official, cuts, adapter=False, owner=False):
         board.advance(5000)
         if not all(board.status()[cpu] == 'os' for cpu in ('a', 'b')):
             raise RuntimeError('boot still blocked after successful recovery')
-    return len(cuts)
+    return len(cuts), reviewed
 
 
 def durability(owner, parts):
@@ -172,7 +201,9 @@ def durability(owner, parts):
             base = root / 'xy-forever'
             if owner:
                 shutil.copyfile(OFFICIAL, base / 'bluetooth-102.bin')
-            with sim.Simulator(root, folder / 'bootpart', binary=binary, log=folder / 'board.log') as board:
+            with sim.Simulator(
+                root, folder / 'bootpart', binary=binary, log=folder / 'board.log', ble_harness=not owner
+            ) as board:
                 board.advance(3000)
                 board.set(name, value)
                 if owner:
@@ -190,6 +221,29 @@ def durability(owner, parts):
                 elif board.status()['cuts'] != 1:
                     raise RuntimeError(f'{case}: cut missed')
                 result = board.control('ble status')
+                if owner:
+                    if result['prepares'] or result['chunks'] or result['exits']:
+                        raise RuntimeError(f'{case}: automatic erase or launch')
+                    receipt = 308 <= value <= 310
+                    expected = (
+                        0 if receipt else 18 if value >= 300 else 16 if value in (106, 107, 108, 109, 110, 112) else 3
+                    )
+                    if result['result'] != expected or not board.status()['listening'] or board.status()['boot_writes']:
+                        raise RuntimeError(f'{case}: unexpected owner recovery: {result}')
+                    if not receipt:
+                        from_menu(board, 0)
+                        board.advance(12000)
+                        result = board.control('ble status')
+                        if result['result'] != 2 or result['prepares'] != int(expected != 18):
+                            raise RuntimeError(f'{case}: fresh decision failed: {result}')
+                    job = (base / 'bluetooth.job').read_bytes()
+                    if (
+                        len(job) != 96
+                        or job[5:7] != bytes((3, 1))
+                        or job != (folder / 'bootpart.ble-compared').read_bytes()
+                    ):
+                        raise RuntimeError(f'{case}: invalid verified identity evidence')
+                    return
                 first = value < 200
                 issued = 8 <= value % 100 <= 10
                 blocked = first and not issued
@@ -200,7 +254,7 @@ def durability(owner, parts):
                     raise RuntimeError(f'{case}: boot interlock failed')
                 if not blocked:
                     receipt = (base / 'bluetooth.job').read_bytes()
-                    grant = (folder / ('bootpart.ble-owner' if owner else 'bootpart.ble-job')).read_bytes()
+                    grant = (folder / 'bootpart.ble-job').read_bytes()
                     if len(receipt) != 64 or grant[:64] != receipt or receipt[5] != 3 or receipt[6] != 1 + int(first):
                         raise RuntimeError(f'{case}: invalid completion')
 
@@ -248,7 +302,11 @@ def main():
         if not args.adapter:
             list(pool.map(native, range(parts)))
             print('every cut of the model passed', flush=True)
-        print(f'{sum(pool.map(board, range(parts)))} board cuts passed, and every board booted')
+        totals = list(pool.map(board, range(parts)))
+        review = sorted(cut for _, stopped in totals for cut in stopped)
+        print(f'{sum(n for n, _ in totals)} board cuts passed, every board booted after its last clean recovery')
+        if review:
+            print('Ambiguous versions held for review at cuts', review)
 
 
 if __name__ == '__main__':

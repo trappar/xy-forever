@@ -515,8 +515,12 @@ void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     font::draw(fb, 12, 53, s.bluetooth_simulated ? "simulated update" : "storage test", small, tone::grey);
     font::draw(fb, 12, 82, "Bluetooth 1.0.2", body, tone::fg);
     font::draw(fb, 12, 109,
-               s.bluetooth_simulated ? "Hold m2 to update the simulated chip." : "The chip stays unchanged.", body,
-               tone::grey);
+#if defined(XYF_SIM)
+               s.bluetooth_verify ? "First start can change identity." :
+#endif
+               s.bluetooth_simulated ? "One hold allows one erase attempt." :
+                                       "The chip stays unchanged.",
+               body, tone::grey);
     if (s.bluetooth_line) font::draw(fb, 12, 146, s.bluetooth_line, body, tone::fg, gfx::black, 455);
     if (s.hold) {
         ui::Hold h = {};
@@ -524,7 +528,10 @@ void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     } else if (!s.shift_held) {
         label(fb, s, 0, "back");
         label(fb, s, 1,
-              !s.bluetooth_ready    ? "check" :
+              !s.bluetooth_ready ? "check" :
+#if defined(XYF_SIM)
+              s.bluetooth_verify ? "verify" :
+#endif
               s.bluetooth_simulated ? "update" :
                                       "test",
               s.bluetooth_ready ? tone::amber : tone::fg);
@@ -628,7 +635,12 @@ const char* status_line(const State& s, const char* status, const ui::Chrome* ch
 gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
     if (s.screen == Screen::bluetooth)
-        return ui::hold_bar(fb, s.bluetooth_simulated ? "simulate update? keep holding" : "test storage? keep holding",
+        return ui::hold_bar(fb,
+#if defined(XYF_SIM)
+                            s.bluetooth_verify ? "start and verify? keep holding" :
+#endif
+                            s.bluetooth_simulated ? "simulate update? keep holding" :
+                                                    "test storage? keep holding",
                             s.hold_for, hold_ms, h);
 #endif
     return ui::hold_bar(fb, "uninstall XY Forever? keep holding", s.hold_for, hold_ms, h);

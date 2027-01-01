@@ -24,7 +24,7 @@ struct Rig : Model {
     bool whole(const Byte* application) const override { return !std::memcmp(application, image.data(), image_bytes); }
     Result boot(Task task = Task::startup) {
         Bytes scratch(image_bytes, 0);
-        if (task == Task::update || task == Task::verify) scratch = image;
+        if (task == Task::update || task == Task::verify || task == Task::install) scratch = image;
         Result result = run(*this, task, scratch.data(), U32(scratch.size()), pin, 0);
         assert(!unsafe);
         assert(result != Result::verified || (updated() && whole(media.flash.data() + 16)));
@@ -679,6 +679,17 @@ void owner_recovery(const Bytes& image, const hash::Digest& pin) {
     factory.journal.clear();
     Original no_history = {};
     Owner(factory, image, pin, no_history).blocked(Result::idle);
+    for (Fault fault : {Fault::silence, Fault::foreign, Fault::none}) {
+        Media orphan = factory;
+        if (fault == Fault::none) version(orphan, 7);
+        Owner unknown(orphan, image, pin, no_history);
+        unknown.fault = fault;
+        unknown.blocked(fault == Fault::silence ? Result::power_cycle :
+                        fault == Fault::foreign ? Result::peer :
+                                                  Result::conflict);
+    }
+    Owner changed_peer(factory, image, pin, no_history);
+    assert(changed_peer.boot(Task::install) == Result::conflict && !changed_peer.prepares && !changed_peer.exits);
     Owner(factory, image, pin, identity).blocked(Result::launch_confirmation);
     Owner no_evidence(factory, image, pin, no_history);
     assert(no_evidence.boot(Task::verify) == Result::identity && !no_evidence.changes && !no_evidence.writes);

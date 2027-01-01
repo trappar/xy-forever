@@ -1,6 +1,7 @@
 // Only the simulator provides journal storage and a Nordic transport. Sidecars next to
 // the simulated boot partition survive board restarts and aren't reachable through MTP.
 #include "ble_model.hpp"
+#include "../../native/ble_evidence.hpp"
 #include "runtime.hpp"
 #include "link/ble_journal.hpp"
 #include "link/ble_flush.hpp"
@@ -64,27 +65,46 @@ bool publish(const std::string& path, const Bytes& data, Model* observer = nullp
 }
 
 #include "ble_media.ipp"
+#include "ble_original.ipp"
 static_assert(sizeof(Chip) <= sizeof(Shared::ble_chip) && alignof(Chip) <= 4 && std::is_trivially_copyable<Chip>::value,
               "the chip's RAM in the board's shared memory");
 extern Model* peer;
 struct Board : Model {
     xyf::ble_uart::Port port = {};
     U32 now_ms() override { return port.writing ? port.now_ms() : Model::now_ms(); }
-    bool send(const Wire& wire) override { return port.writing ? port.send(wire) : Model::send(wire); }
+    bool send(const Wire& wire) override {
+        if (shared->ble_owner) {
+            Frame f = {};
+            if (!decode(wire, f)) return false;
+            // Last gate, immediately before the one destructive command. Consume even on an error.
+            if (f.type == 13 && f.size && f.data[0] == 2 && (!hold || !hold->consume() || !evidence.holds(saved)))
+                return false;
+        }
+        return port.writing ? port.send(wire) : Model::send(wire);
+    }
     bool receive(Wire& wire, U32 timeout) override {
         return port.writing ? port.receive(wire, timeout) : Model::receive(wire, timeout);
     }
     Original saved = {};
-    Record trusted = {};
-    bool granted = false;
+    RecoveryEvidence evidence;
+    owner::OneAttempt* hold;
+    bool compared = false, receipt = false;
     int check = 0;
-    const Record* trusted_record() override { return granted ? &trusted : nullptr; }
+    bool protocol_harness() override { return shared->ble_harness && !shared->ble_owner; }
+    bool corroborates_receipt() override { return receipt; }
+    bool backup_original(const Byte* data, U32 n) override { return shared->ble_owner && evidence.capture(data, n); }
+    bool matches_original(const Byte* data, U32 n) override {
+        Original current = {};
+        compared = shared->ble_owner && identity_digest(data, n, false, current) &&
+                   RecoveryEvidence::same(current, saved) && evidence.holds(current);
+        return compared;
+    }
     Original* original_identity() override { return shared->ble_owner ? &saved : nullptr; }
     std::string job, chip;
     const hash::Digest* pin = &fixture;
-    explicit Board(Media& storage, const std::string& path)
-        : Model(storage, reinterpret_cast<Chip*>(shared->ble_chip)),
-          job(path + (shared->ble_owner ? ".ble-owner" : ".ble-job")), chip(path + ".ble-chip") {}
+    explicit Board(Media& storage, const std::string& path, owner::OneAttempt* fresh = nullptr)
+        : Model(storage, reinterpret_cast<Chip*>(shared->ble_chip)), hold(fresh), job(path + ".ble-job"),
+          chip(path + ".ble-chip") {}
     bool whole(const Byte* application) const override { return approved(application, *pin); }
     bool powered() override {
         return Model::powered() && !shared->battery_silent && !shared->battery_supplies &&
@@ -114,28 +134,42 @@ struct Board : Model {
     }
     Load load(Record& r, Byte* image, U32& size) override {
         if (port.writing) {
-            granted = false;
+            receipt = false;
             card::Checkpoint checkpoint;
             const Load state = checkpoint.load();
             if (ble_uncertain() || state == Load::failed || checkpoint.active() || !checkpoint.safe())
                 return Load::failed;
-            Bytes ticket;
-            const Load auth = read_file(job, ticket, card::max_ticket);
-            const Load got = xy_forever::ble_journal::load(r, image, size);
-            if (state == Load::missing && auth == Load::missing && got == Load::missing) return Load::missing;
-            if (state != Load::present || checkpoint.h.owner != shared->ble_owner || auth != Load::present ||
-                ticket.size() < sizeof(r) || !hash::equal(card::digest(ticket), checkpoint.h.head))
-                return Load::failed;
-            if (original_identity()) {
-                if (ticket[4] != (ticket.size() == sizeof(r) ? 3 : 2)) return Load::failed;
-                saved.size = Byte(ticket.size() - sizeof(r));
-                std::memcpy(saved.bytes, ticket.data() + sizeof(r), saved.size);
-            } else if (ticket.size() != sizeof(r) || ticket[4] != 1) return Load::failed;
-            std::memcpy(trusted.bytes, ticket.data(), sizeof(r));
-            granted = true;
-            if (checkpoint.h.stage != card::stable || got != Load::present ||
-                std::memcmp(ticket.data(), r.bytes, sizeof(r)))
-                return Load::failed;
+            if (shared->ble_owner) {
+                Original evidence_digest = {};
+                const auto got = xy_forever::ble_journal::load(r, image, size, &evidence_digest);
+                if (got != Load::present) {
+                    // A missing public job is a clean start only if there is no other evidence.
+                    if (!saved.size && (state != Load::missing || !card::regular(evidence.compared, true) ||
+                                        !card::regular(std::string(shared->bootpart) + ".ble-owner", true))) {
+                        saved.size = 0xff;
+                        return Load::failed;
+                    }
+                    return got;
+                }
+                if (r.bytes[4] == 2 && !RecoveryEvidence::same(saved, evidence_digest)) {
+                    if (!saved.size) saved.size = 0xff; // identity evidence lost, never permission for a new capture
+                    return Load::failed;
+                }
+                if (r.bytes[4] == 3 && saved.size) return Load::failed;
+                if (state == Load::present && (!checkpoint.h.owner || checkpoint.h.stage != card::stable))
+                    return Load::failed;
+                if (r.bytes[5] == 3) receipt = evidence.receipt(r, saved);
+            } else {
+                Bytes ticket;
+                const Load auth = read_file(job, ticket, card::max_ticket);
+                const Load got = xy_forever::ble_journal::load(r, image, size);
+                if (state == Load::missing && auth == Load::missing && got == Load::missing) return Load::missing;
+                if (state != Load::present || checkpoint.h.owner || auth != Load::present ||
+                    ticket.size() != sizeof(r) || ticket[4] != 1 ||
+                    !hash::equal(card::digest(ticket), checkpoint.h.head) || checkpoint.h.stage != card::stable ||
+                    got != Load::present || std::memcmp(ticket.data(), r.bytes, sizeof(r)))
+                    return Load::failed;
+            }
             if (check) {
                 if (!ble_storage_step(check + 10) || fault == Fault::bad_readback) {
                     shared->ble_uncertain = 1;
@@ -143,7 +177,7 @@ struct Board : Model {
                 }
                 check = 0;
             }
-            return got;
+            return Load::present;
         }
         media.journal.clear();
         auto got = read_file(job, media.journal, sizeof(Record) + image_bytes);
@@ -160,24 +194,43 @@ struct Board : Model {
         const int step = r.bytes[5] * 100;
         Bytes proposed(r.bytes, r.bytes + sizeof(r));
         Bytes ticket = proposed;
-        if (original_identity()) ticket.insert(ticket.end(), saved.bytes, saved.bytes + saved.size);
+        if (shared->ble_owner) {
+            if (!evidence.holds(saved)) return false;
+            if (r.bytes[5] == 3) {
+                if (!compared) return false;
+            } else if (!evidence.invalidate()) return false;
+            Byte public_digest[owner::digest_bytes];
+            if (!owner::encode_digest(public_digest, r, saved)) return false;
+            proposed.insert(proposed.end(), public_digest, public_digest + sizeof(public_digest));
+        }
         if (size) proposed.insert(proposed.end(), image, image + size);
         card::Checkpoint checkpoint;
         if (!checkpoint.begin(proposed, ticket) || !ble_storage_step(step + 1) ||
-            !xy_forever::ble_journal::replace(r, image, size) || !ble_storage_step(step + 6))
+            !xy_forever::ble_journal::replace(r, image, size, original_identity()) || !ble_storage_step(step + 6))
             return false;
         point("renamed", r.bytes[5] == 3 ? 2 : r.bytes[5] == 1 ? 1 : 0);
-        // Verify the actual file on B before publishing the independent authority. Native save
-        // verifies both again after publication and only then can a session start.
+        // Verify the actual public file on B before the card checkpoint is closed. The test
+        // harness alone uses a grant. Native save reads the public file again before prepare.
         Record record;
+        Original readback = {};
         Bytes back(image_bytes);
         U32 length = 0;
         card::Checkpoint committed;
-        if (xy_forever::ble_journal::load(record, back.data(), length) != Load::present || length != size ||
-            std::memcmp(record.bytes, r.bytes, sizeof(r)) || (size && std::memcmp(back.data(), image, size)) ||
-            !ble_storage_step(step + 7) || !committed.grant(ticket) || !ble_storage_step(step + 8) ||
-            !committed.finish() || !ble_storage_step(step + 9))
+        if (xy_forever::ble_journal::load(record, back.data(), length, shared->ble_owner ? &readback : nullptr) !=
+                Load::present ||
+            length != size || std::memcmp(record.bytes, r.bytes, sizeof(r)) ||
+            (size && std::memcmp(back.data(), image, size)) || !ble_storage_step(step + 7))
             return false;
+        if (shared->ble_owner) {
+            if (!RecoveryEvidence::same(readback, saved) || committed.load() != Load::present ||
+                committed.h.stage != card::renamed || !committed.h.owner)
+                return false;
+            if (r.bytes[5] == 3 && (!publish(evidence.compared, proposed) || !evidence.receipt(r, saved))) return false;
+            if (!ble_storage_step(step + 8) || !committed.settle(true)) return false;
+            // The peer model's assertion uses the logical record and image with no transport trailer.
+            proposed.erase(proposed.begin() + sizeof(Record), proposed.begin() + owner::header_bytes);
+        } else if (!committed.grant(ticket) || !ble_storage_step(step + 8) || !committed.finish()) return false;
+        if (!ble_storage_step(step + 9)) return false;
         check = step;
         media.journal.swap(proposed);
         return true;
@@ -216,7 +269,11 @@ enum Action { inventory = -1, resume = 0, probe = 1, update = 2, official = 3, r
 Result start(Board& board, int action, const Byte* candidate) {
     Media& media = board.media;
     const std::string input = std::string(shared->bootpart) + ".ble-input";
-    const Load journal = read_file(board.job, media.journal, sizeof(Record) + image_bytes);
+    if (shared->ble_owner && !board.evidence.outside_volume()) return Result::identity;
+    const Load journal = shared->ble_owner ? board.evidence.read(board.saved) :
+                                             read_file(board.job, media.journal, sizeof(Record) + image_bytes);
+    if (shared->ble_owner && journal == Load::failed) return Result::identity;
+    if (shared->ble_owner && candidate && !board.evidence.invalidate()) return Result::media;
     const Load chip = read_file(board.chip, media.flash, media.flash.size());
     if (ble_uncertain() || chip == Load::failed || media.flash.size() != Media().flash.size()) return Result::media;
     // No fixture yet means a new board only before the first transaction. Never synthesize
@@ -231,7 +288,7 @@ Result start(Board& board, int action, const Byte* candidate) {
     if (action == inventory) task = Task::inventory;
     if (action == probe) task = Task::probe;
     if (action >= update) {
-        task = candidate && !offered ? Task::install : Task::update;
+        task = candidate && ble_needs_launch() ? Task::verify : candidate && !offered ? Task::install : Task::update;
         if (candidate) std::memcpy(scratch.data(), candidate, image_bytes);
         else if (!real) scratch = sample();
         else if (read_file(input, scratch, image_bytes) != Load::present || scratch.size() != image_bytes)
@@ -256,13 +313,15 @@ Result start(Board& board, int action, const Byte* candidate) {
     board.pass(1600); // the chip has greeted since power-on, as in the captures of an OP-XY
     return run(board, task, scratch.data(), U32(scratch.size()), *board.pin, 0);
 }
-void work(int action, const Byte* candidate = nullptr) {
+void work(int action, const Byte* candidate = nullptr, owner::OneAttempt* hold = nullptr) {
     Media media;
-    Board board(media, shared->bootpart);
+    Board board(media, shared->bootpart, hold);
     const Result result = start(board, action, candidate);
     if (board.unsafe) crash("unsafe simulated Bluetooth command");
+    if (shared->ble_owner && result == Result::identity && board.receipt && !board.evidence.invalidate())
+        shared->ble_uncertain = 1;
     if (result == Result::verified && shared->ble_owner && !board.saved.size)
-        log("Bluetooth repair completed without an original identity");
+        crash("owner verification without a backed-up identity");
     // What only the simulator can look at: the flash itself.
     if (result == Result::verified && !(board.updated() && board.whole(media.flash.data() + 16)))
         crash("Bluetooth reported done without the whole application");
@@ -287,7 +346,9 @@ void work(int action, const Byte* candidate = nullptr) {
     }
     blocked =
         result == Result::idle || result == Result::probed || result == Result::verified ? nullptr : message(result);
-    if (shared->ble_owner && offered) blocked = "Bluetooth repair: open About";
+    if (shared->ble_owner && offered)
+        blocked =
+            result == Result::launch_confirmation ? "Bluetooth start: open About" : "Bluetooth repair: open About";
     if (blocked) board.show(blocked);
 }
 }
@@ -305,6 +366,7 @@ U32 offset = 0;
 }
 bool ble_rehearsal() { return shared->ble_trial != 0; }
 const char* ble_inventory() {
+    if (shared->ble_harness) return "Protocol harness active";
     if (blocked) return offered ? nullptr : blocked;
     const int adapter = shared->ble_adapter;
     shared->ble_adapter = 1;
@@ -315,14 +377,18 @@ const char* ble_inventory() {
     if (board.unsafe || board.changes) crash("Bluetooth inventory changed the chip");
     return r == Result::original ? nullptr : message(r);
 }
-const char* ble_install(const uint8_t* data) {
-    if (ble_uncertain() || ble_rehearsal() || shared->rw_open || shared->partition || !approved(data, official_102))
+bool ble_needs_launch() { return offered && shared->ble_result == int(Result::launch_confirmation); }
+const char* ble_install(const uint8_t* data, owner::OneAttempt& hold) {
+    if (shared->ble_harness || ble_uncertain() || ble_rehearsal() || shared->rw_open || shared->partition ||
+        !approved(data, official_102))
         return "Bluetooth update refused";
     if (blocked && !offered) return blocked;
     shared->ble_owner = shared->ble_adapter = 1;
     if (offered) w32(address, 0);
+    const bool verify = ble_needs_launch();
+    if (verify && !hold.consume()) return "No new confirmation";
     blocked = nullptr;
-    work(official, data);
+    work(official, data, verify ? nullptr : &hold);
     return blocked ? blocked : message(Result(shared->ble_result.load()));
 }
 bool ble_observe() { return shared->ble_observe != 0; }
@@ -335,8 +401,11 @@ void ble_power() {
     const auto load = checkpoint.load();
     if (load == Load::missing) return;
     shared->ble_adapter = 1;
-    shared->ble_owner = load == Load::failed || checkpoint.h.owner;
-    if (load == Load::failed || !checkpoint.recover(checkpoint.h.loss) || checkpoint.stray()) shared->ble_uncertain = 1;
+    if (load == Load::failed || bool(shared->ble_owner) != bool(checkpoint.h.owner)) {
+        shared->ble_uncertain = 1; // a different model's checkpoint never opts an owner into automatic retries
+        return;
+    }
+    if (!checkpoint.recover(checkpoint.h.loss) || checkpoint.stray()) shared->ble_uncertain = 1;
 }
 bool ble_storage_step(int stage) {
     if (shared->ble_store_hold == stage) {
@@ -431,7 +500,7 @@ void ble_diagnostic(int result, uint32_t sent) {
 const char* ble_blocked() { return blocked; }
 const char* ble_repair() {
     if (!offered || ble_uncertain()) return blocked;
-    if (shared->ble_owner || (ble_adapter() && shared->ble_trial)) return blocked;
+    if (!shared->ble_harness || shared->ble_owner || (ble_adapter() && shared->ble_trial)) return blocked;
     blocked = nullptr;
     w32(address, 0); // set by this boot's own try
     work(repair);

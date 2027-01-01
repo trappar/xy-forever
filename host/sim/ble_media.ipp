@@ -2,7 +2,8 @@
 // directory is the card's live view. During a transaction the checkpoint records what a
 // cold start may see instead. A stable checkpoint has no data that can restore a user file.
 namespace card {
-constexpr U32 max_job = sizeof(Record) + image_bytes, max_ticket = sizeof(Record) + sizeof(Original::bytes);
+constexpr U32 max_job = owner::header_bytes + image_bytes, max_ticket = sizeof(Record);
+constexpr U32 harness_job = sizeof(Record) + image_bytes;
 enum Stage : Byte { stable, cached, data, renamed, uncertain };
 constexpr Byte uncertain_before = 1, empty_before = 2;
 struct Header {
@@ -37,18 +38,23 @@ struct Checkpoint {
     std::string base = std::string(shared->root) + "/xy-forever", job = base + "/bluetooth.job";
     Header h;
     Bytes before, next;
-    std::string ticket() const { return partition + (h.owner ? ".ble-owner" : ".ble-job"); }
+    std::string ticket() const { return partition + ".ble-job"; }
     std::string scratch(U32 size) const {
-        return base + "/tmp/put-" + (size == max_job ? "0003bc90" : "00000040") + "-454c4258";
+        const char* bytes = size == max_job             ? "0003bcb0" :
+                            size == harness_job         ? "0003bc90" :
+                            size == owner::header_bytes ? "00000060" :
+                                                          "00000040";
+        return base + "/tmp/put-" + bytes + "-454c4258";
     }
     std::string temp() const { return scratch(h.new_size); }
     bool stray() const {
         // Keep the ordinary startup sweep away from an unidentified upload after recovery.
-        return !regular(scratch(max_job), true) || !regular(scratch(sizeof(Record)), true);
+        return !regular(scratch(max_job), true) || !regular(scratch(harness_job), true) ||
+               !regular(scratch(owner::header_bytes), true) || !regular(scratch(sizeof(Record)), true);
     }
     bool safe() const {
         return directory(shared->root) && directory(base) && directory(base + "/tmp", true) && regular(job) &&
-               regular(ticket()) && regular(path) && regular(temp());
+               (h.owner || regular(ticket())) && regular(path) && regular(temp());
     }
     bool active() const { return h.stage == cached || h.stage == data || h.stage == renamed; }
     bool valid_intent() const {
@@ -60,12 +66,13 @@ struct Checkpoint {
         const Byte* p = next.data();
         const bool writing = p[5] == 1, checking = p[5] == 4, failed = p[5] == 2;
         const bool with_image = writing || (failed && !h.owner);
+        const U32 header = h.owner ? owner::header_bytes : sizeof(Record);
         if (std::memcmp(p, "XBLE", 4) || (h.owner ? (p[4] != 2 && p[4] != 3) : p[4] != 1) || !p[5] || p[5] > 4 ||
             !p[6] || p[6] > attempts || p[7] != 0xb0 || p[24] > 1 || (h.owner && !p[24]) || (checking && !h.owner) ||
             p[25] > attempts || bool(p[25]) != (h.owner && (checking || failed)) ||
-            with_image != (next.size() == max_job))
+            next.size() != header + (with_image ? image_bytes : 0u))
             return false;
-        return !with_image || approved(p + sizeof(Record), p[24] ? official_102 : fixture);
+        return !with_image || approved(p + header, p[24] ? official_102 : fixture);
     }
     Load load() {
         Bytes raw;
@@ -77,9 +84,10 @@ struct Checkpoint {
         raw.resize(raw.size() - 32);
         if (!hash::equal(sum, digest(raw))) return Load::failed;
         std::memcpy(&h, raw.data(), sizeof(h));
+        const U32 header = h.owner ? owner::header_bytes : sizeof(Record);
         if (std::memcmp(h.magic, Header{}.magic, 4) || h.owner > 1 || h.stage > uncertain || h.old_size > max_job ||
             h.new_size > max_job || raw.size() != sizeof(h) + h.old_size + h.new_size ||
-            (active() ? (h.new_size != sizeof(Record) && h.new_size != max_job) : (h.new_size || h.old_size)))
+            (active() ? (h.new_size != header && h.new_size != header + image_bytes) : (h.new_size || h.old_size)))
             return Load::failed;
         before.assign(raw.begin() + sizeof(h), raw.begin() + sizeof(h) + h.old_size);
         next.assign(raw.begin() + sizeof(h) + h.old_size, raw.end());
@@ -117,7 +125,7 @@ struct Checkpoint {
         const auto was = read_file(job, before, max_job, true);
         if (was == Load::failed) return false;
         h.old_size = U32(before.size());
-        h.proposed = digest(grant);
+        if (!h.owner) h.proposed = digest(grant); // the legacy adapter's synthetic authority only
         // Retain a private identity even through a second cut during explicit recovery.
         // It is never an automatic fallback if the previous publication was uncertain.
         h.prior =
@@ -158,7 +166,7 @@ struct Checkpoint {
         Bytes visible, tmp, grant;
         const auto current = read_file(job, visible, max_job, true);
         const auto scratch = read_file(temp(), tmp, max_job, true);
-        const auto ticket_state = read_file(ticket(), grant, max_ticket);
+        const auto ticket_state = h.owner ? Load::missing : read_file(ticket(), grant, max_ticket);
         const bool previous = !(h.prior & uncertain_before) && ticket_state == Load::present &&
                               hash::equal(digest(grant), h.head) && grant.size() >= sizeof(Record) &&
                               before.size() >= sizeof(Record) &&
@@ -174,7 +182,7 @@ struct Checkpoint {
         if (scratch == Load::present) {
             // Never claim a stray temporary after a committed rename. A flushed temporary must
             // be complete. Before the flush require our entire record and exact remaining prefix.
-            if (h.stage == renamed || !prior_visible || tmp.size() < sizeof(Record) ||
+            if (h.stage == renamed || !prior_visible || tmp.size() < (h.owner ? owner::header_bytes : sizeof(Record)) ||
                 (h.stage == data && tmp != next) || tmp.size() > next.size() ||
                 !std::equal(tmp.begin(), tmp.end(), next.begin()))
                 return settle(false, issued);
@@ -193,6 +201,13 @@ struct Checkpoint {
             for (size_t i = 0; i < mixed.size() / 2; ++i) mixed[i] = i < before.size() ? before[i] : 0xff;
             if (mixed == next || mixed == before) mixed.back() ^= 1;
             return settle(false) && publish(job, mixed);
+        }
+        if (h.owner) {
+            // Only card persistence matters here. No private record can authorize another erase.
+            if (visible == next && !prior_visible &&
+                ((h.stage == data && loss == 0) || (h.stage == renamed && loss == 3)))
+                return restore() && settle(false);
+            return settle(h.stage == renamed && visible == next);
         }
         if (issued) {
             // A later public rollback cannot restore the old authority or refund a spent try.

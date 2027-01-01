@@ -152,6 +152,9 @@ struct State {
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
     const char* bluetooth_line;
     bool bluetooth_ready, bluetooth_simulated;
+#if defined(XYF_SIM)
+    bool bluetooth_verify;
+#endif
 #endif
     uint32_t settings_selected;
     uint8_t setting_value[settings::rows];

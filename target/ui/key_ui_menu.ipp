@@ -374,6 +374,9 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         // Refresh both readings without cutting short the settling period after a role change.
         if (!confirm && !xyf::battery::state.again) xyf::battery::state.asked = 0;
         XYF_SIM_ONLY(app.bluetooth_simulated = !xyf_sim::ble_rehearsal());
+#if defined(XYF_SIM)
+        app.bluetooth_verify = app.bluetooth_simulated && xyf_sim::ble_needs_launch();
+#endif
         app.bluetooth_line = confirm ? "Checking storage, keep the OP-XY on" : "Checking the update file...";
         show(0, m.status);
         const char* line = xy_forever::usb_menu::bluetooth_check(confirm);
@@ -381,8 +384,9 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         app.bluetooth_line = line ? line : "File verified, hold m2 to continue";
 #if defined(XYF_SIM)
         if (app.bluetooth_ready && app.bluetooth_simulated)
-            app.bluetooth_line =
-                xyf_sim::ble_blocked() ? "File verified, hold m2 to repair" : "File verified, 1.0.1 installed";
+            app.bluetooth_line = app.bluetooth_verify   ? "Hold m2 to start and verify 1.0.2" :
+                                 xyf_sim::ble_blocked() ? "File verified, hold m2 to repair" :
+                                                          "File verified, 1.0.1 installed";
 #endif
         XYF_SIM_LOG("menu: Bluetooth: %s", app.bluetooth_line);
         dirty = 1;

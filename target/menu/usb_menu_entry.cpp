@@ -17,7 +17,7 @@
 #include "menu/usb_menu_pack_import.hpp"
 #include "ui/battery.hpp"
 #include "platform/decimal.hpp"
-#include "../../native/ble_update.hpp"
+#include "../../native/ble_evidence.hpp"
 #endif
 namespace xy_forever { namespace usb_menu {
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
