@@ -42,7 +42,6 @@ struct Said {
 };
 const char* storage_text(uint32_t storage) {
     switch (storage) {
-    case storage_starting: return "Starting storage, one moment.";
     case storage_repairing: return "Repairing storage, one moment.";
     case storage_retrying: return "Can't open storage, trying again.";
     default: return "Checking storage, one moment.";

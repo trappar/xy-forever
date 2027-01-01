@@ -155,15 +155,15 @@ bool home_step(Result& r) {
 }
 
 // Storage serves and home does not know the packs yet: its wait goes on, at once after one that showed (was: the
-// view before), else once it lasts 400 ms, as a mount's. Only the message: the firmware can be started meanwhile.
+// view before), else once it lasts as long as a mount has to. Only the message: the firmware can be started meanwhile.
 void packs_wait_step(uint32_t was) {
     using namespace xyf::menu;
     const uint32_t t = xyf::clock::ms();
     if (app.screen != Screen::main || app.storage != storage_ready || !xy_forever::usb_menu::content_reading() ||
         xy_forever::mods_io::converging())
         packs_from = 0;
-    else if (!packs_from) packs_from = (storage_waits(was) ? t - 401u : t) | 1u;
-    const bool wait = packs_from && int32_t(t - packs_from) >= 400;
+    else if (!packs_from) packs_from = (storage_waits(was) ? t - storage_long_ms - 1u : t) | 1u;
+    const bool wait = packs_from && int32_t(t - packs_from) >= int32_t(storage_long_ms);
     if (wait == app.packs_wait) return;
     app.packs_wait = wait;
     XYF_SIM_LOG("menu: packs wait %u", wait ? 1u : 0u);

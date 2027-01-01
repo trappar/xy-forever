@@ -71,24 +71,23 @@ inline bool boots(Action a) {
 enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_mods = 2, item_settings = 3, main_items = 4 };
 // what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not set yet (start());
-// waiting: the first 400 ms of A's mount (Home's values stay blank: a normal library arrives in about
-// 250 ms); starting / checking (a long mount: yaffs's full scan, no checkpoint) / repairing: Home is dimmed and the
-// status box says why; unavailable: the library cannot be read this boot (nothing can boot). ready: the library is
+// waiting: A mounts (Home's values stay blank); checking: that takes longer than storage_long_ms (yaffs's full scan, no
+// checkpoint) / repairing: Home is dimmed and the status box says why; unavailable: the library cannot be read this boot (nothing can boot). ready: the library is
 // known.
 enum StorageView : uint32_t {
     storage_unknown = 0,
     storage_ready,
     storage_waiting,
-    storage_starting,
     storage_checking,
     storage_repairing,
     storage_unavailable,
     storage_retrying // it did not open: asked again
 };
+// A mount answers within 0.7 s, or scans for 4.5 s and more: between the two, so what Home says stays to be read.
+static const uint32_t storage_long_ms = 1500;
 // The views that end by themselves.
 inline bool storage_waits(uint32_t view) {
-    return view == storage_starting || view == storage_checking || view == storage_repairing ||
-           view == storage_retrying;
+    return view == storage_checking || view == storage_repairing || view == storage_retrying;
 }
 // Keys 6..9 (key_track1..) are m1-m4, the buttons under the screen. (Keys 10..13 are the knob pushes.)
 struct State {

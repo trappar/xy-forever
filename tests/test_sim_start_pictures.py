@@ -2,6 +2,7 @@
 With a healthy setup none has anything red, whatever answers late or in another order; what is wrong shows as soon as it is
 known. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
+import hashlib
 import os
 import shutil
 import struct
@@ -131,6 +132,22 @@ class StartPictures(Driver, unittest.TestCase):
                 self.calm(late=late)
                 for name in faults:
                     self.sim.set(name, 0)
+
+    def test_storage_is_said_to_be_checked_only_when_that_takes_long(self):
+        """A box that is gone again at once cannot be read: a mount answers within 0.7 s, or scans for 4.5 s and more."""
+        self.addCleanup(lambda: self.sim.set('scan_ms', 0))
+        for mount, stall, views, packs in ((700, 0, '1', 0), (4500, 0, '31', 1), (0, 700, '1', 0), (0, 4500, '1', 1)):
+            with self.subTest(mount=mount, stall=stall):
+                self.sim.set('scan_ms', mount)
+                if mount:  # a power cut with a file just written: no checkpoint
+                    dev, path = self.connect(startup_ready=True), '/yaffs2/xy-forever/log/w/cut.txt'
+                    self.assertEqual(dev.stage(b'new'), 0)
+                    self.assertEqual(dev.file_write(path, hashlib.sha256(b'new').digest(), timeout=10.0)[0], 0)
+                logged = len(self.log())
+                self.calm(late=(2, 'set a_stall_now %d' % stall) if stall else ())
+                lines = self.log()[logged:]
+                self.assertEqual(''.join(x.split('view ')[1][0] for x in lines if '] menu: storage view ' in x), views)
+                self.assertEqual(sum('] menu: packs wait 1' in x for x in lines), packs)
 
     def test_storage_that_answers_late_is_no_error(self):
         """A stands still for longer than a request waits, at each part of the reading."""

@@ -335,7 +335,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     save('home-changes.png')
     with_shift('home-changes-shift.png')
     start()
-    for view, name in (4, 'checking'), (5, 'repairing'), (3, 'starting'), (7, 'retry'), (6, 'unavailable'):
+    for view, name in (3, 'checking'), (4, 'repairing'), (6, 'retry'), (5, 'unavailable'):
         lib.flow_storage(view)
         save(f'home-storage-{name}.png')
     save('home-link-lost.png', b'Turn the OP-XY off and on.')
@@ -362,7 +362,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     line('home-install-again.png', install_again, alarm=True)
     line('home-uninstall-again.png', b'Uninstall failed: do not turn off, uninstall again.', (61, True, -970), True)
     line('home-usb-stuck.png', b'USB is stuck: reconnect the cable.', alarm=True)
-    lib.flow_storage(6)
+    lib.flow_storage(5)
     line('home-unavailable-install-again.png', install_again, alarm=True)
     lib.flow_storage(1)
     lib.flow_unchosen()

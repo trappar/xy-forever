@@ -245,7 +245,7 @@ TEST_CASE("Home while storage is not there: no key does anything") {
     REQUIRE(s.storage == menu::storage_unknown);
     s.storage = menu::storage_waiting;
     REQUIRE(!strcmp(menu::boot_label(s), ""));
-    for (uint32_t view : {menu::storage_starting, menu::storage_checking, menu::storage_unavailable}) {
+    for (uint32_t view : {menu::storage_checking, menu::storage_unavailable}) {
         s.storage = view;
         REQUIRE(!strcmp(menu::boot_label(s),
                         view == menu::storage_unavailable ? "Storage unavailable" : "Starting storage..."));
@@ -609,7 +609,7 @@ TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and st
     s.refusal_disk = "Too little space for the packs: 2 KiB short.";
     REQUIRE((shift_m4(s) == Action::redraw && s.note == s.refusal_disk));
     s.refusal_disk = 0;
-    s.storage = menu::storage_starting;
+    s.storage = menu::storage_checking;
     s.note = 0;
     REQUIRE((shift_m4(s) == Action::none && !s.note));
     s.storage = menu::storage_ready;

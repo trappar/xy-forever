@@ -95,8 +95,8 @@ bool refresh_catalog() {
     return b_session && !b_lost && b_fetch_catalog(*b_session);
 }
 // the menu's view of A's storage (menu StorageView). A rescan after a write (answered before)
-// keeps the library the menu shows; the first mount's first 400 ms stay blank (a normal mount answers in
-// about 250 ms); past 2 s it is yaffs's full scan, which runs whenever the mount finds no checkpoint: after an unclean
+// keeps the library the menu shows; the first mount's first storage_long_ms stay blank;
+// past that it is yaffs's full scan, which runs whenever the mount finds no checkpoint: after an unclean
 // shutdown, and also after another tool's writes, as the OS's own MTP (normal: 0.25 s, scan 4.5-17 s, tens of s).
 uint32_t storage_view() {
     namespace m = xyf::menu;
@@ -110,7 +110,7 @@ uint32_t storage_view() {
     }
     if (b_catalog_ok || st.answered_ms) return m::storage_ready;
     const U32 waited = b_fetching ? now() - b_fetch_at : 0u;
-    return waited < 400u ? m::storage_waiting : waited < 2000u ? m::storage_starting : m::storage_checking;
+    return waited < m::storage_long_ms ? m::storage_waiting : m::storage_checking;
 }
 // Home's bottom line: only what the owner has to do or know beside storage's state, which the header says whole
 // (menu_view storage_detail).
