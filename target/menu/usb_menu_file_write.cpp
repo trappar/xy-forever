@@ -29,8 +29,7 @@ U32 enter_writes() {
 // Path NUL + 32-byte confirmation (the SHA-256 of the path bytes). The path's length (0: the
 // request does not match its path), else 0.
 static U32 confirmed_path(const uint8_t* payload, U32 length, bool& confirmed) {
-    U32 n = 0;
-    while (n < length && payload[n]) ++n;
+    const U32 n = P::field_end(payload, length);
     confirmed = false;
     if (n + 1 + 32 != length || n + 1 > storage_server::max_path) return 0;
     confirmed = sha_is(payload, n, payload + n + 1);
@@ -39,9 +38,8 @@ static U32 confirmed_path(const uint8_t* payload, U32 length, bool& confirmed) {
 // Source NUL + target NUL + 32-byte confirmation (the SHA-256 of source, NUL, target): the target, 0 when the request
 // is not that.
 static const char* confirmed_paths(const uint8_t* payload, U32 length, bool& confirmed) {
-    U32 a = 0, b;
-    while (a < length && payload[a]) ++a;
-    for (b = a + 1; b < length && payload[b]; ++b) {}
+    const U32 a = P::field_end(payload, length);
+    const U32 b = P::field_end(payload, length, a + 1);
     if (a >= length || b + 1 + 32 != length || a + 1 > storage_server::max_path || b - a > storage_server::max_path)
         return 0;
     confirmed = sha_is(payload, b, payload + b + 1);
@@ -146,8 +144,7 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
 void file_write(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = P::s_ok;
     uint32_t written = 0, back = 0;
-    U32 path_bytes = 0;
-    while (path_bytes < length && payload[path_bytes]) ++path_bytes;
+    const U32 path_bytes = P::field_end(payload, length);
     const char* path = reinterpret_cast<const char*>(payload);
     if (path_bytes + 1 + 32 != length) code = P::s_bad_request;
     else if (!storage_server::valid_write_path(path)) code = P::s_refused;
@@ -275,8 +272,7 @@ static U32 rs_fill(bool ahead) {
 }
 void read_stream(uint8_t seq, const uint8_t* payload, U32 length) {
     namespace fc = file_client;
-    U32 path_bytes = 0;
-    while (path_bytes != length && payload[path_bytes]) ++path_bytes;
+    const U32 path_bytes = P::field_end(payload, length);
     const char* path = reinterpret_cast<const char*>(payload);
     const U32 rest = length - path_bytes; // the NUL and the numbers
     const bool sized = rest == 9 || rest == 13;
@@ -389,8 +385,7 @@ static U32 list_open(const char* path, U32 skip, bool& ended) {
     return P::s_ok;
 }
 void list_dir(uint8_t seq, const uint8_t* payload, U32 length) {
-    U32 n = 0;
-    while (n != length && payload[n]) ++n;
+    const U32 n = P::field_end(payload, length);
     const char* path = reinterpret_cast<const char*>(payload);
     const U32 skip = n + 5 == length ? P::get32(payload + n + 1) : 0;
     uint32_t count = 0, more = 0, bytes = 0;

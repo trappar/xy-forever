@@ -11,8 +11,7 @@ namespace usb_service {
 // status, then data: the whole file (<= max_data), or the range (length <=
 // read_range_max; fewer bytes = end of file).
 void read_file(uint8_t seq, const uint8_t* payload, U32 length) {
-    U32 path_bytes = 0;
-    while (path_bytes != length && payload[path_bytes]) ++path_bytes;
+    const U32 path_bytes = P::field_end(payload, length);
     const bool ranged = path_bytes + 9 == length;                  // NUL + u32 offset + u32 length
     if (length < 9 || path_bytes + 1 > storage_server::max_path || (path_bytes + 1 != length && !ranged)) {
         status_only(P::t_read_file, seq, P::s_bad_request);
@@ -473,8 +472,7 @@ U32 prepare_now(const char* request_id, U32 n) {
 // menu's converge sequence (the product) it runs as menu.converge mode 2 (busy while a save is written): the saved pack
 // changes first, then the boot; else returns the catalog index + 1 to boot after the ok reply, else 0.
 U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
-    U32 n = 0;
-    while (n < length && payload[n]) ++n;
+    const U32 n = P::field_end(payload, length);
     const char* const sent = reinterpret_cast<const char*>(payload);
     char id[xyf::store::max_id + 1] = {};
     U32 code = P::s_ok, chosen = 0;

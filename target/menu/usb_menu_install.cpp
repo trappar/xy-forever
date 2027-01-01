@@ -41,8 +41,7 @@ static int check_read(void* context, U32 offset, uint8_t* out, U32 count) {
 void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
     uint8_t p[4 + 8 + 32];
     for (U32 i = 0; i != sizeof(p); ++i) p[i] = 0;
-    U32 path_bytes = 0;
-    while (path_bytes != length && payload[path_bytes]) ++path_bytes;
+    const U32 path_bytes = P::field_end(payload, length);
     U32 code = P::s_ok;
     if (length < 10 || path_bytes + 1 != length || length > storage_server::max_path) code = P::s_bad_request;
     else if (!a_serving()) code = P::s_link;

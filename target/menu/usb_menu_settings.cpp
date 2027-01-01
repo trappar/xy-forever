@@ -149,7 +149,7 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 end = 8;
     const char* id = reinterpret_cast<const char*>(payload + 8);
     if (code == P::s_ok) {
-        while (end < length && payload[end]) ++end;
+        end = P::field_end(payload, length, end);
         const bool named = end != 8;
         if (end + 1 + 32 != length || named != (P::get32(payload + 4) >= 2) ||
             (named && (end - 8 > xyf::store::max_id || !xyf::store::valid_id(id))))
