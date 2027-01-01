@@ -141,7 +141,8 @@ class PacksAtBoot(I.PackSetup):
         for key, down in ((SHIFT, 1), (M4, 1), (M4, 0), (SHIFT, 0)):  # apply, no boot
             self.assertTrue(self.sim.control(f'realkey {key} {down}').get('ok'))
         self.until(lambda: count('frame: progress'), 'the progress screen', 5)
-        self.assertEqual(self.dev.once(ids.JOB_STATUS, struct.pack('<I', 0))[0], ids.S_WAITING)
+        self.sim.set('hold_clock', 1)  # from the question to the m1: a slow host's comes too early as well
+        self.assertEqual(self.held(lambda: self.dev.once(ids.JOB_STATUS, struct.pack('<I', 0))[0]), ids.S_WAITING)
         self.assertEqual(count('frame: ask'), 1)
         press(M1)
         self.until(lambda: count('trust: key 6 pressed'), 'the early m1', 5)
