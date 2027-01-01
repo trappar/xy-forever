@@ -259,6 +259,15 @@ static U32 bluetooth_stage(PackImportJob& j) {
         xy_forever::usb_menu::menu_log_event("Bluetooth image ignored");
         return P::s_ok;
     }
+    // No replacement during a rehearsal. The normal importer unlinks its scratch before writing.
+    // Use a local name here so a refused pre-existing file never becomes this job's cleanup target.
+    const int missing = j.io.absent(ble::candidate);
+    if (missing < 0) return P::s_storage;
+    if (!missing) return bluetooth_present(j);
+    char temp[file_engine::upload_bytes];
+    xyf::blob::scratch_name(temp, ble::image_bytes);
+    if (j.io.absent(temp) != 1) return P::s_storage;
+    if (const U32 space = firmware_space(j, ble::image_bytes)) return space;
     return firmware_retain(j, ble::candidate, firmware_buffer(), ble::image_bytes, hex);
 }
 #endif
@@ -707,6 +716,9 @@ static U32 firmware_relink(PackImportJob& j) {
 // The end of an installed firmware's import (code: how it went). What a failed one brought back goes live too: its
 // upload may be set aside now.
 static U32 firmware_repaired(PackImportJob& j, U32 code) {
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    if (j.trial_duplicate()) return code; // a partial upload can include adjacent bytes: never relink live content
+#endif
     if (!(j.installed || j.repair || j.replace) || !j.firmware.id[0] || !j.refs || code == P::s_cancelled ||
         j.io.lost())
         return code;

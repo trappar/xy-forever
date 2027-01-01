@@ -371,7 +371,8 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         if (app.screen != xyf::menu::Screen::bluetooth) return pass_next;
         const bool confirm = action == uint32_t(Action::bluetooth_confirm);
         app.bluetooth_ready = false;
-        if (!confirm) xyf::battery::state.asked = 0; // refresh both power readings during the hold
+        // Refresh both readings without cutting short the settling period after a role change.
+        if (!confirm && !xyf::battery::state.again) xyf::battery::state.asked = 0;
         XYF_SIM_ONLY(app.bluetooth_simulated = !xyf_sim::ble_rehearsal());
         app.bluetooth_line = confirm ? "Checking storage, keep the OP-XY on" : "Checking the update file...";
         show(0, m.status);

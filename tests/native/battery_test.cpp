@@ -109,6 +109,23 @@ TEST_CASE("battery: a USB change is read at once and once more when the port has
     }
 }
 
+TEST_CASE("battery: the storage test needs answers to a request made after USB settled") {
+    battery::State s = {};
+    CHECK(battery::due(s, 10000, 1));
+    reading(s, 80, 600, false, 10005);
+    CHECK(!battery::update_power(s, 11200, 1));
+    s.asked = 0; // even a forced refresh must not authorize an early confirmation
+    CHECK(battery::due(s, 11200, 1));
+    reading(s, 80, 600, false, 11205);
+    CHECK(!battery::update_power(s, 13000, 1));
+    s.asked = 0;
+    CHECK(battery::due(s, 13000, 1));
+    reading(s, 80, 600, false, 13005);
+    CHECK(battery::update_power(s, 13005, 1));
+    CHECK(!battery::update_power(s, 13005, 2));
+    CHECK(!battery::update_power(s, 23005, 1));
+}
+
 TEST_CASE("battery: a burst of bus resets asks at most every gap_ms") {
     battery::State s = {};
     CHECK(battery::due(s, 0, 0));

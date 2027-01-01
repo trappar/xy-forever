@@ -5,9 +5,8 @@ namespace fc = xy_forever::file_client;
 namespace bt = xyf_core::ble;
 const char trial_path[] = "/yaffs2/xy-forever/bluetooth.trial";
 bool absent(const char* path) {
-    uint8_t record[fc::record_bytes];
-    const auto r = fc::stat(path, record);
-    return !r.outcome && r.value < 0 && r.error == fc::enoent;
+    // Check the name itself too. A stat alone can follow a dangling link.
+    return fc::missing(path, mounted) == P::s_not_found;
 }
 bool close_window(bool wrote) {
     if (mounted == fc::mounted_stale && !a_serving()) return false;
@@ -20,7 +19,10 @@ bool storage_test(uint8_t* data) {
     constexpr U32 total = sizeof(bt::Record) + bt::image_bytes;
     char temp[file_engine::upload_bytes];
     file_engine::upload_name(temp, total, 0x54534554u);
-    if (!absent(temp) || !absent(trial_path) || !writing()) return false;
+    U32 kib, room;
+    if (system_free(kib, &room) || room < total + (128u << 10) || !absent(temp) || !absent(trial_path) ||
+        !absent("/yaffs2/xy-forever/bluetooth.job") || !writing())
+        return false;
     // Inert record, with its own magic, that no recovery path accepts.
     for (U32 i = 0; i < sizeof(bt::Record); ++i) data[i] = 0;
     data[0] = 'T';

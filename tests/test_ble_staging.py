@@ -237,6 +237,20 @@ class BluetoothImport(packs.PackSetup):
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
+    def test_storage_test_requires_space_before_a_write(self):
+        self.sim.set('ble_trial', 1)
+        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        self.page()
+        for name, value in (('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1)):
+            self.sim.set(name, value)
+        self.hardware_key(7, 1600)
+        self.assertIn('test stopped', self.checked())
+        self.assertFalse((self.root / 'xy-forever/tmp/put-0003bc90-54534554').exists())
+        self.assertFalse((self.root / 'xy-forever/bluetooth.trial').exists())
+        self.assertFalse(self.sim.status()['rw_open'])
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
     def test_storage_test_preserves_an_existing_trial(self):
         self.sim.set('ble_trial', 1)
         (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())

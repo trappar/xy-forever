@@ -65,6 +65,13 @@ static U32 firmware_plan(PackImportJob& j) {
     plan_package = out.package;
     bool complete = j.refs == j.layout.files;
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    if (j.trial_duplicate()) {
+        // The rehearsal must need only the Bluetooth candidate, never a baseline save or a repair.
+        xyf::managed_asset::File baseline;
+        if (!complete || j.hashed || j.ble_index == ~0u || j.io.stat_asset(xc::managed_list, baseline) ||
+            !baseline.size)
+            return P::s_state;
+    }
     if (j.ble_index != ~0u) {
         const U32 present = bluetooth_present(j);
         if (present == P::s_cancelled || j.io.lost()) return present;

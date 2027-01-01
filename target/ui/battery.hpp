@@ -117,9 +117,9 @@ static inline bool answered(const State& s) {
 }
 // A recent pair from this USB connection, after role negotiation settled.
 static inline bool update_power(const State& s, uint32_t now, uint32_t bus) {
-    return known(s, now) && answered(s) && s.asked && !s.again && now - s.power_ms < 10000 &&
-           now - s.battery_ms < 10000 && s.bus == bus && !s.supplies && s.limit_ma >= 500 && s.current_ma >= 0 &&
-           s.percent >= 30;
+    return known(s, now) && answered(s) && s.asked && !s.again && s.asked_ms - s.changed_ms >= settle_ms &&
+           now - s.power_ms < 10000 && now - s.battery_ms < 10000 && s.bus == bus && !s.supplies && s.limit_ma >= 500 &&
+           s.current_ma >= 0 && s.percent >= 30;
 }
 // Whether to ask now. bus: the USB bus resets so far.
 static inline bool due(State& s, uint32_t now, uint32_t bus) {

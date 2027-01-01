@@ -29,8 +29,14 @@ Observe [device safety](../SAFETY.md) and the [device lease](../operating/device
 Get independent review and approval for this experimental install with the maintainer present.
 Use the same known-good build, dev-menu kit, stock 1.2.1 and powered conditions as the
 [mode-check preflight](bluetooth-probe.md#before-touching-the-op-xy). Record the current image,
-startup, saved packs, free space and the three paths below before starting. Preserve any existing
-files. Do not replace an existing candidate without the owner's agreement.
+startup, saved packs and free space. Require a clean inbox, no pending changes, a saved factory list
+and an installed official 1.2.5 or 1.2.6 with its stored files intact. Check these names under
+`/yaffs2/xy-forever/` before installing, since startup can sweep `tmp/put-*` files. Stop on any existing
+candidate, trial, job, unfinished upload or import. Preserve what was there.
+
+- `bluetooth-102.bin`, `bluetooth.trial`, `bluetooth.job`
+- `tmp/put-0003bc50-b10bcace` (candidate staging), `tmp/put-0003bc90-54534554` (trial staging)
+- `tmp/pkg-r-*` and `inbox/opxy-125.tfw` or `inbox/opxy-126.tfw`
 
 1. From the checked commit, build, verify and inspect the plan offline. Use a fresh output directory.
 
@@ -40,14 +46,25 @@ files. Do not replace an existing candidate without the owner's agreement.
    XYF_NO_DEVICE=1 uv run scripts/device/device_pass.py --plan --stages read --install build/ble-rehearsal
    ```
 
-2. Follow [build and install](../operating/build-install.md). Require successful install read-back
-   and confirm the expected image and mode. Use the usual firmware import with an official 1.2.5 or
-   1.2.6 package. Prefer the version already installed. Check that the startup choice stayed put.
+2. Confirm manifest mode `xyf-ble-rehearsal` and the candidate SHA-256. Follow
+   [build and install](../operating/build-install.md). Require successful install read-back and check
+   HELLO for the exact image and `mode=ble-rehearsal`. Use the official archive for the installed version.
+
+   ```sh
+   uv run xyf-host library-import FILE.tfw --ble-rehearsal --yes-write
+   ```
+
+   This requires a partial upload plus 8 MiB free. Only this build and the simulator with
+   `set ble_trial 1` let `menu.converge` mode 4 unpack that duplicate in the menu. The normal client
+   leaves it queued for the next start. The rehearsal checks the OS and factory list and skips
+   repairs and live relinking. Expect “Bluetooth candidate staged”, an empty inbox, unchanged
+   startup and packs and the menu still open. Stop on any discrepancy. Never boot to finish this test.
 3. Open Settings, About, then button 2 (bluetooth). Expect “storage test” and “The chip stays unchanged.”
    Stop on a different page, an unrecognized build, or a missing or invalid file. A host key cannot confirm.
 4. Release button 2 early once. No test should run. Hold it again for 1.2 seconds. B requires both
    settled power replies, each under ten seconds old, at least 30% charge, a nonnegative battery
-   current and at least 500 mA input with no export. Keep the device on. Do not interrupt a write.
+   current and at least 500 mA input with no export. Keep the device on. Leave host traffic idle
+   until the result. The three write closes can each block USB for up to 45 seconds.
 5. Expect “Storage checked, chip unchanged”. Under the lease, collect `xyf-host menu-log` and look
    for “Bluetooth storage test” with elapsed milliseconds. The test writes an inert 64-byte TEST
    record and the image to `tmp/put-0003bc90-54534554` below `/yaffs2/xy-forever/`. It closes
@@ -56,7 +73,8 @@ files. Do not replace an existing candidate without the owner's agreement.
    Neither can resume a live job. No `bluetooth.job` should be created.
 6. Failure ends the run. Preserve any unexpected file for inspection. Stop on suspected hangs and
    request a manual power cycle. After a clean run remove only the candidate this test created,
-   restore the original verified build, verify HELLO, choices and dry-run boot, end hold and the lease,
+   restore the original verified build, check its install read-back, HELLO, startup, packs and
+   dry-run boot, end hold and the lease,
    and record the evidence privately. The storage test measures time and read-back only.
 
 ## What the simulator does after the hold
