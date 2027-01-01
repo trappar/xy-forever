@@ -133,6 +133,19 @@ TEST_CASE("Home: knob 1 the rows, its push opens one, knob 2 the startup firmwar
     menu::key(s, menu::key_shift, false);
     REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::changes));
     REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::main));
+    listed(s, {});
+    for (uint32_t made = 0; made != 4; ++made) { // one the caller has not listed yet
+        REQUIRE(press(s, m1) == Action::none);
+        s.unlisted = made == 0;
+        s.picked[0] = made == 1 ? 'a' : 0;
+        s.mods_edited = made == 2;
+        s.pack_op = made == 3 ? menu::pack_op_toggle : 0;
+        REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::changes));
+        s.screen = Screen::main;
+        s.unlisted = s.mods_edited = false;
+        s.picked[0] = 0;
+        s.pack_op = 0;
+    }
     menu::start(s, 0);
     REQUIRE((menu::key(s, m4, false) == Action::none && menu::key(s, 99, true) == Action::none));
 }
@@ -403,7 +416,7 @@ TEST_CASE("Firmware and Review: the selection stays on its item when the list ch
     REQUIRE((press(s, knob1) == Action::redraw && turn(s, 1, 1) == Action::redraw && turn(s, 1, 1) == Action::redraw));
     menu::rescan(s, &after);
     REQUIRE(s.base_selected == 0);
-    REQUIRE((press(s, m2) == Action::mark_base && !strcmp(after.items[s.entry].id, "c")));
+    REQUIRE((press(s, m2) == Action::mark_base && !strcmp(after.items[s.entry].id, "c") && s.unlisted));
     REQUIRE(menu::still_marks(s));
     menu::rescan(s, &before); // m2's firmware moves before the caller looks: entry follows it
     REQUIRE((menu::still_marks(s) && !strcmp(before.items[s.entry].id, "c")));

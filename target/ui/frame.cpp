@@ -257,11 +257,14 @@ Color mixed(Color bg, Color fg, uint32_t w) { return blend_at(bg, fg, w); }
 void shape(uint16_t* fb, Shape s, int x, int y, Color c) {
     const uint16_t* const t = shape_table[s];
     const int w = t[0], h = t[1];
-    const uint8_t* const p = shape_pixels + t[2];
-    uint32_t k = 0;
-    for (int j = 0; j != h; ++j)
-        for (int i = 0; i != w; ++i, ++k)
-            if (const uint32_t a = k & 1u ? p[k >> 1] & 7u : p[k >> 1] >> 3 & 7u) over(fb, x + i, y + j, c, weight[a]);
+    for (int j = 0; j != h; ++j) {
+        const uint8_t* p = shape_pixels + shape_rows[t[2] + j];
+        for (int i = 0; i < w; i += 2) {
+            const uint32_t pair = *p++;
+            if (const uint32_t a = pair >> 3 & 7u) over(fb, x + i, y + j, c, weight[a]);
+            if (const uint32_t a = pair & 7u) over(fb, x + i + 1, y + j, c, weight[a]); // odd width: zero padding
+        }
+    }
 #if !defined(__bfin__)
     touch(x, y, x + w, y + h);
 #endif
