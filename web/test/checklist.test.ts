@@ -826,7 +826,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     const sent = held<typeof queued>();
     os.add.mockReturnValue(sent.work);
     os.unpack.mockResolvedValue(ready);
-    await ends(null);
+    await ends(OPEN); // its own, of before 1.62, which this page can't follow
     expect(v()).toMatchObject({ current: 5, setUp: true, newer: { state: 'adding' } });
     sent.end(queued);
     await vi.waitFor(() => expect(handed).toEqual([true]));

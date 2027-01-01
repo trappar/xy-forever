@@ -996,7 +996,7 @@ test('the tutorial: a wrong control named, all eight steps, the last over a rest
   await page.close();
 });
 
-test('the tutorial with an XY Forever that is too old for it: says to update first', async () => {
+test('the tutorial with an XY Forever that is too old for it: says to update first, and Settings does not offer it', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await setupDone(sim);
@@ -1005,6 +1005,9 @@ test('the tutorial with an XY Forever that is too old for it: says to update fir
   await expect(page.getByTestId('too-old')).toContainText('Update XY Forever first');
   await press(page, 'Update XY Forever');
   await page.waitForURL((url) => url.pathname === '/manage/');
+  await nav(page, 'Settings').click();
+  await expect(page.getByTestId('settings')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start the tutorial' })).toHaveCount(0);
   await page.close();
 });
 

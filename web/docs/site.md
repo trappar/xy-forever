@@ -50,7 +50,8 @@ changed between two answers.
 - **A hidden tab**: browsers slow its timers to once a second, or once a minute. After 10 s without a request the OP-XY
   shows the page's address; the page asks at once when it is shown again, and goes on.
 - **The page** connects by itself in a browser that was given the OP-XY before, else with **Find my OP-XY**. An XY Forever
-  before protocol 1.62 has to be updated first. Settings' **Start the tutorial** leads here.
+  before protocol 1.62 has to be updated first. Settings' **Start the tutorial** leads here; it shows only for
+  an XY Forever with the tutorial.
 
 The picture of the OP-XY is `src/components/op-xy-picture.tsx`; buttons in a text are `DeviceButton`, as everywhere.
 
