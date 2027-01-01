@@ -2,8 +2,8 @@
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
-import { checkWaitMs, parseSlot } from '../src/client.ts';
+import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, hex, sha256, SCREEN } from '../src/index.ts';
+import { checkWaitMs, parseSlot, sameBytes } from '../src/client.ts';
 import { sequenceReport } from '../src/config.ts';
 import { macTty, mask } from './tty.ts';
 import type { CallOptions, Transport, TransportSink } from '../src/index.ts';
@@ -1034,6 +1034,15 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
 });
 
 describe('helpers', () => {
+  test('byte comparisons and lowercase hex use only the selected range', () => {
+    const bytes = Uint8Array.of(1, 0, 10, 255, 2).subarray(1, 4);
+    expect(hex(bytes)).toBe('000aff');
+    expect(sameBytes(bytes, Uint8Array.of(0, 10, 255))).toBe(true);
+    expect(sameBytes(bytes, Uint8Array.of(0, 10, 254))).toBe(false);
+    expect(sameBytes(bytes, bytes.subarray(0, 2))).toBe(false);
+    expect(sameBytes(bytes.subarray(0, 0), new Uint8Array())).toBe(true);
+  });
+
   test('decodeScreen: columns right to left, RGB565 to RGBA', () => {
     const raw = new Uint8Array(SCREEN.bytes);
     const at = ((SCREEN.width - 1 - 3) * SCREEN.stride + 5) * 2; // pixel x 3, y 5

@@ -4,7 +4,7 @@
 // each written whole by one rename (stream.ts). A copy that an interrupted send of Open-XY's own site left of either file
 // (*.previous.json) is gone on from when the file itself is missing or damaged. The same rules as
 // clients/python/src/xy_forever/open_xy_mods.py (test/open-xy-mods.spec.ts).
-import { hex, sha256 } from './client.ts';
+import { sameBytes, sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { configGet, configSend, modSwitchesSupported } from './config.ts';
 import { isXyfError, orMissing } from './errors.ts';
@@ -541,7 +541,7 @@ export async function sendMods(
     try {
       const same =
         held.get(`${id}.xymod`) === data.length &&
-        hex(await client.fileSha256(path, data.length, options)) === hex(await sha256(data));
+        sameBytes(await client.fileSha256(path, data.length, options), await sha256(data));
       if (!same)
         await client.writeFile(path, data, { ...options, onProgress: (done) => onProgress?.(before + done, total) });
     } catch (error) {
@@ -564,7 +564,7 @@ export async function setMods(
   const { stored, from, copied } = await readStored(client, options);
   const changed = changeSettings(from, changes);
   if (!changed) return false;
-  if (!stored || hex(stored) !== hex(changed)) await writeContract(client, SETTINGS, changed, copied, options);
+  if (!stored || !sameBytes(stored, changed)) await writeContract(client, SETTINGS, changed, copied, options);
   const { mods: waiting, deleting } = await configGet(client, options);
   const older = [...changes].filter(([id, on]) => (waiting.get(id) ?? on) !== on || deleting.has(id));
   if (older.length) await configSend(client, { mods: new Map(older) }, options);
