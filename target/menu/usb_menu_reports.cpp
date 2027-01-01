@@ -129,7 +129,7 @@ static void report_step() {
     if (!reporting) return;
     PackageReport& r = report_slot();
     if (r.stage == 0) {
-        static const char* const roots[2] = {"/yaffs2/xy-forever/inbox", "/yaffs2/xy-forever/firmware"};
+        static const char* const roots[2] = {"/yaffs2/xy-forever/inbox", firmware_root};
         uint32_t kind = 0;
         const int found = r.io.list_one(roots[r.area], r.outer, r.name, kind);
         if (found < 0) {

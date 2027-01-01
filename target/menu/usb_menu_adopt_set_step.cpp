@@ -16,7 +16,7 @@ static void content_entry(AdoptSlot& a) {
     if (!stock && a.copy == us::adopt_content)
         return adopt_fail(a, found ? xc::e_info : xc::e_open, found ? P::s_refused : P::s_not_found);
     if (stock) {
-        join(a.path, xa::firmware, "/", a.target);
+        join(a.path, firmware_root, "/", a.target);
         join(a.path, a.path, "/content.sha256");
         if (!stat_there(a, a.path, a.stock)) return; // it has one: nothing to do
     }
@@ -66,7 +66,7 @@ static void state_read(AdoptSlot& a, bool tidy) {
 // cs_state: the official state: no record (or state=official), no record mid-replace.
 static void content_state(AdoptSlot& a) {
     uint8_t record[file_client::record_bytes];
-    const file_client::Reply r = file_client::stat(xa::state_old, record);
+    const file_client::Reply r = file_client::stat(xc::record_old, record);
     if (link_lost(a, r)) return;
     const bool tidy =
         a.copy == us::adopt_uninstall_tidy; // another firmware's content (or none known): nothing to clean
@@ -191,7 +191,7 @@ static void catalog_piece(AdoptSlot& a) {
 static void keep_open(AdoptSlot& a) {
     if (a.leg) join(a.path, xa::live_catalog, "");
     else {
-        join(a.path, xa::firmware, "/", a.target);
+        join(a.path, firmware_root, "/", a.target);
         join(a.path, a.path, "/content.sha256");
     }
     a.in = a.io.open(a.path, false);
@@ -264,7 +264,7 @@ static void content_compare(AdoptSlot& a) {
 static void content_window(AdoptSlot& a) {
     save_lap(xl::p_cset_write);
     if (!adopt_window(a)) return;
-    if (a.io.mkdir(xa::tmp) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+    if (a.io.mkdir(scratch_folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
     if (a.keep && a.io.mkdir(xyf::content::saved_folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
     if (a.copy != us::adopt_uninstall_tidy) return cs_next(a);
     if (cwork().restored_n) a.step = cs_sweep, a.sub = out_catalog;

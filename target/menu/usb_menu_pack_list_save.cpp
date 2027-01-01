@@ -111,7 +111,7 @@ static void content_open() {
         c.inbox = 1; // the facts stay in RAM (the next boot reads the .tfw again)
         return;
     }
-    if (file_client::mkdir_start(window_folder).outcome) {
+    if (file_client::mkdir_start(scratch_folder).outcome) {
         settle_quiet = 1;
         settle_begin(); // not sent: again later
     } else c.waiting = 1;

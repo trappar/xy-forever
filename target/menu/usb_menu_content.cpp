@@ -27,7 +27,6 @@ volatile U32 recovery_offer XYF_DATA = 0; // 1 missing source, 2 invalid, 3 newe
 
 // the switch opens A's write window first without waiting in it (B keeps answering USB: job.status
 // says "opening storage for writing"); the first read-write mount after an unclean shutdown is slow.
-extern const char window_folder[] = "/yaffs2/xy-forever/tmp";
 const char opening_text[] = "opening storage for writing";
 // One line appended to the log inside A's open write window (before its close); every failure ignored.
 static void save_log_write(bool ok) {
@@ -158,8 +157,8 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     c.id = ++job_counter;
     c.started_ms = c.ended_ms = now();
     c.longest_ms = 0;
-    c.stage =
-        file_client::mkdir_start(window_folder).outcome ? cs_switch : cs_opening; // not sent: the first change opens it
+    c.stage = file_client::mkdir_start(scratch_folder).outcome ? cs_switch :
+                                                                 cs_opening; // not sent: the first change opens it
     xj::begin(c.intent_file);
     c.source.fd = -1;
     c.prepared = 0;

@@ -218,7 +218,6 @@ int ContentIo::absent(const char* path) {
 }
 
 static_assert(menu_log_area + menu_log_bytes == mtp_slot, "the menu log's slot, then the MTP session's");
-extern const char job_tmp[] = "/yaffs2/xy-forever/tmp";
 
 static_assert(sizeof(JobSlot) <= job_slot_bytes, "the job's state fits before its work region");
 volatile U32 job_state XYF_DATA = job_none;
@@ -369,7 +368,7 @@ U32 gone_path(char* out) {
     for (U32 n = 1;; ++n) {
         char digits[12], records[file_engine::max_path];
         decimal_text(digits, n);
-        if (!join(out, job_tmp, "/", gone_head) || !join(out, out, digits) || !join(records, out, "-records"))
+        if (!join(out, scratch_folder, "/", gone_head) || !join(out, out, digits) || !join(records, out, "-records"))
             return P::s_bad_request;
         bool taken = false;
         for (U32 i = 0; i != 2 && !taken; ++i) {
@@ -383,7 +382,7 @@ U32 gone_path(char* out) {
     }
 }
 static bool tmp_ok(const char* path) {
-    return storage_server::valid_path(path) && inside(path, job_tmp) && storage_server::valid_write_path(path);
+    return storage_server::valid_path(path) && inside(path, scratch_folder) && storage_server::valid_write_path(path);
 }
 bool tree_begin(Tree& t, const char* folder) {
     if (!tmp_ok(folder) || !join(t.path, folder, "")) return false;
@@ -535,7 +534,8 @@ static U32 sweep_step(Sweep& w, uint8_t* page) {
         return tree_more;
     }
     uint32_t count = 0, more = 0, bytes = 0;
-    if (file_client::list(job_tmp, w.skip, page, one_entry, count, more, bytes, mounted) != P::s_ok) return tree_failed;
+    if (file_client::list(scratch_folder, w.skip, page, one_entry, count, more, bytes, mounted) != P::s_ok)
+        return tree_failed;
     if (!count) return tree_done;
     char path[file_engine::max_path], name[file_client::max_name + 1];
     const U32 n = page[5];
@@ -543,7 +543,7 @@ static U32 sweep_step(Sweep& w, uint8_t* page) {
     name[n] = 0;
     const bool gone = page[0] == 1 && gone_folder(name);
     if (gone || w.gone) {
-        if (gone && w.gone && join(path, job_tmp, "/", name) && tree_begin(w.tree, path)) w.removing = 1;
+        if (gone && w.gone && join(path, scratch_folder, "/", name) && tree_begin(w.tree, path)) w.removing = 1;
         else ++w.skip;
         if (gone && !cleanup_due) cleanup_later();
         return tree_more;
@@ -553,12 +553,12 @@ static U32 sweep_step(Sweep& w, uint8_t* page) {
     const bool kept = found && w.resumable;
     if (kept) w.resumable = 2;
     uint32_t size; // an upload's tmp file left behind; a progress record not kept
-    if (page[0] == 0 && join(path, job_tmp, "/", name) &&
+    if (page[0] == 0 && join(path, scratch_folder, "/", name) &&
         (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
         return tree_change(0x25u, path) == P::s_ok ? tree_more :
                                                      tree_failed; // unlink (uploading(): never the open one)
-    if (page[0] == 1 && swept_folder(name) && !kept && join(path, job_tmp, "/", name) && !xt::same(path, w.keep) &&
-        tree_begin(w.tree, path))
+    if (page[0] == 1 && swept_folder(name) && !kept && join(path, scratch_folder, "/", name) &&
+        !xt::same(path, w.keep) && tree_begin(w.tree, path))
         w.removing = 1;
     else ++w.skip;
     return tree_more;
@@ -585,7 +585,7 @@ bool cleanup_blocked() {
     char name[file_client::max_name + 1];
     uint32_t kind = 0;
     int n;
-    for (U32 i = 0; (n = io.list_one(job_tmp, i, name, kind)) > 0; ++i)
+    for (U32 i = 0; (n = io.list_one(scratch_folder, i, name, kind)) > 0; ++i)
         if (kind == 1 && !gone_folder(name)) return true;
     return n < 0;
 }
@@ -635,7 +635,7 @@ void sweep_yield() {
     if (boot_sweep < 2) boot_sweep = 2;
 }
 void sweep_yield_to(const char* path) {
-    if (inside(path, job_tmp)) sweep_yield();
+    if (inside(path, scratch_folder)) sweep_yield();
 }
 // Background collection yields only between completed IO calls. Foreground
 // jobs may then reuse the workspace; deletion was based on a complete snapshot.

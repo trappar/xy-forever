@@ -130,9 +130,9 @@ uint32_t content_set_check(const char* id, const char*& why) {
         return found ? P::s_refused : P::s_not_found;
     }
     char path[file_engine::max_path];
-    join(path, xa::firmware, "/", id);
+    join(path, firmware_root, "/", id);
     join(path, path, "/content.sha256");
-    const char* const probes[2] = {path, xa::state_old};
+    const char* const probes[2] = {path, xc::record_old};
     for (U32 k = 0; k != 2; ++k) {
         uint8_t record[file_client::record_bytes];
         const file_client::Reply r = file_client::stat(probes[k], record);
@@ -157,7 +157,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
 bool official_copy_due() {
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return false;
     if (file_client::mount_ready(mounted) != P::s_ok) return false;
-    const char* const probes[2] = {xyf::content::saved_catalog, xa::state_old};
+    const char* const probes[2] = {xyf::content::saved_catalog, xc::record_old};
     for (U32 k = 0; k != 2; ++k) {
         uint8_t record[file_client::record_bytes];
         const file_client::Reply r = file_client::stat(probes[k], record);
@@ -256,7 +256,7 @@ bool import_paused() {
     io.link = 0;
     char name[file_client::max_name + 1];
     uint32_t kind = 0;
-    for (U32 i = 0; io.list_one(job_tmp, i, name, kind) > 0; ++i)
+    for (U32 i = 0; io.list_one(scratch_folder, i, name, kind) > 0; ++i)
         if (kind == 1 && resumable(name, true)) return true;
     return false;
 }

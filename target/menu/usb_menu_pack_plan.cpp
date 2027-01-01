@@ -208,7 +208,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         j.files = 0; // counted first (pj_count): "0 of ..." until then
         const U32 named = gone_path(j.to[0]);
         if (named) return named;
-        if (!join(j.from[0], "/yaffs2/xy-forever/firmware", "/", p.id)) return P::s_bad_request;
+        if (!join(j.from[0], firmware_root, "/", p.id)) return P::s_bad_request;
         j.from[1][0] = j.to[1][0] = 0;
         // also remove this firmware's parked workspace folder on /fat32 if it is not the active workspace.
         // Kept with empty j.to[1] so pj_move erases it directly on /fat32 (no cross-volume rename to /yaffs2 tmp/).
@@ -315,7 +315,7 @@ void pack_job_pump() {
         if (window) return pack_job_end(pack_error, window);
         ContentIo io = {};
         const int tmp = pack_kind(io, "/yaffs2/xy-forever", "tmp");
-        if (tmp == -2 && io.mkdir(job_tmp)) return pack_job_end(pack_error, P::s_storage);
+        if (tmp == -2 && io.mkdir(scratch_folder)) return pack_job_end(pack_error, P::s_storage);
         for (; j.moved != 2; ++j.moved) {
             if (!j.from[j.moved][0]) { // a firmware: no records
                 j.to[j.moved][0] = 0;

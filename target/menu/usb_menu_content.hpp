@@ -18,7 +18,6 @@ enum ContentStage : U32 {
     cs_cleanup,
     cs_clean_close
 };
-extern const char window_folder[];
 // Only a confirmed uninstall can prepare these copies. Index and size refer to the
 // pinned stock list. The two content jobs share this table until the restore ends.
 struct StockCopies {

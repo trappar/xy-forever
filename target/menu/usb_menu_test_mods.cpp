@@ -88,7 +88,7 @@ int test_mods_step(WorkspaceSlot& w) {
         if (live) return next(tm_forget);
         char gone[file_engine::max_path];
         if (!test) {
-            if (io.mkdir(job_tmp) || gone_path(gone) != P::s_ok || io.rename(om::test_folder, gone)) return -1;
+            if (io.mkdir(scratch_folder) || gone_path(gone) != P::s_ok || io.rename(om::test_folder, gone)) return -1;
             cleanup_later();
         }
         return next(tm_park_test);

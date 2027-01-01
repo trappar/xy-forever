@@ -118,7 +118,7 @@ U32 adopt_begin(const char* id, U32 mode) {
     for (; id[n] && n + 1 != sizeof(a.target); ++n) a.target[n] = id[n];
     a.target[n] = 0;
     join(a.detail, "adopt ", a.target);
-    join(a.folder, xa::tmp, "/adopt-", a.target);
+    join(a.folder, scratch_folder, "/adopt-", a.target);
     a.io.link = 0;
     a.in = a.out = -1;
     a.at = a.error = a.code = a.bytes = a.crc = a.sub = a.debris = a.removed = a.restored = 0;

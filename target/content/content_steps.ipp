@@ -282,9 +282,8 @@ template<class Io> static void keep_step(Job& j, Io& io) {
 template<class Io> static void mark_step(Job& j, Io& io) {
     if (j.leg == 0) {
         if (!plan(j, true)) return;
-        static const char temporary[] = "/yaffs2/xy-forever/tmp";
-        if (io.mkdir(temporary) < 0) {
-            fail(j, io.lost() ? e_link : e_write, 0, temporary);
+        if (io.mkdir(records::scratch_folder) < 0) {
+            fail(j, io.lost() ? e_link : e_write, 0, records::scratch_folder);
             return;
         }
         j.leg = 1;

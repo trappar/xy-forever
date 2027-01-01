@@ -86,10 +86,9 @@ const char* const check_manifests[] = {"/yaffs2/xy-forever/firmware/previous/man
                                        "/yaffs2/xy-forever/firmware/upgrade/manifest.json"};
 // upgrade/'s os.ldr's own version text ("1.2.5+0@<commit>"), for the upgrade entry's name
 XYF_SHARED_CONST char upgrade_version[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.version";
-XYF_SHARED_CONST char root[] = "/yaffs2/xy-forever", tmp[] = "/yaffs2/xy-forever/tmp",
-                      firmware[] = "/yaffs2/xy-forever/firmware";
+XYF_SHARED_CONST char root[] = "/yaffs2/xy-forever";
 const char* const names[3] = {"os.ldr", "manifest.json", "files.sha256"};
-XYF_SHARED_CONST char content[] = "/yaffs2/content", state_old[] = "/yaffs2/xy-forever/content-state.json.old";
+XYF_SHARED_CONST char content[] = "/yaffs2/content";
 XYF_SHARED_CONST char live_catalog[] = "/yaffs2/content/op1_factory.json";
 // The list's bounds (docs/storage/packages.md: files.sha256's 4096 entries of at most 160 path bytes). An entry's own
 // content: at most kept_max files beside op1_factory.json, manifest.json and os.ldr.

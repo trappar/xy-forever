@@ -13,7 +13,7 @@ namespace us = usb_menu;
 // ad_find: firmware/ID there already: not replaced.
 static void find_entry(AdoptSlot& a) {
     if (!xyf_boot::catalog()) return adopt_fail(a, xc::e_list, P::s_storage); // A's library unread: nothing adopted
-    join(a.path, xa::firmware, "/", a.target);
+    join(a.path, firmware_root, "/", a.target);
     U32 there = 0;
     if (!stat_there(a, a.path, there)) return;
     if (!there) // in A's catalog: an entry unusable (incomplete); else A's scan failed
@@ -174,7 +174,7 @@ static void remove_cut_folder(AdoptSlot& a) {
 // ad_mkdir: xy-forever/, tmp/, firmware/, tmp/adopt-ID/ (and its content/).
 static void make_folder(AdoptSlot& a) {
     join(a.path, a.folder, "/content");
-    const char* folders[5] = {xa::root, xa::tmp, xa::firmware, a.folder, a.path};
+    const char* folders[5] = {xa::root, scratch_folder, firmware_root, a.folder, a.path};
     uint32_t error = 0;
     const U32 code = file_client::change(0x26u, folders[a.sub], error, mounted);
     if (code != P::s_ok && error != file_client::eexist)
@@ -261,7 +261,7 @@ static void next_kept_file(AdoptSlot& a) {
 }
 // ad_rename: the entry appears whole, or not at all.
 static void rename_entry(AdoptSlot& a) {
-    join(a.path, xa::firmware, "/", a.target);
+    join(a.path, firmware_root, "/", a.target);
     if (a.io.rename(a.folder, a.path) < 0) return adopt_fail(a, xc::e_rename, P::s_storage);
     a.debris = 0;
     cs_next(a);

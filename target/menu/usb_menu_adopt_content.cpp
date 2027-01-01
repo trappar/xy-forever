@@ -225,7 +225,7 @@ void cs_place(AdoptSlot& a, xyf::content::Use& use) {
         join(a.path, a.folder, a.sub == out_manifest ? "/manifest.json" : "/files.sha256");
         use = c::Use::blob;
     } else {
-        join(a.path, xa::firmware, "/", a.target);
+        join(a.path, firmware_root, "/", a.target);
         join(a.path, a.path, a.sub == out_list ? "/content.sha256" : "/firmware.version");
         use = c::Use::blob;
     }

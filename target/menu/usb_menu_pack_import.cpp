@@ -392,14 +392,14 @@ U32 pack_import_window(PackImportJob& j) {
     if (tmp != -2 && tmp != 1) return P::s_refused;
     char name[24];
     pack_resume_name(j, name);
-    if (!join(j.staging, job_tmp, "/", name) || !join(j.records, j.staging, "-record") ||
+    if (!join(j.staging, scratch_folder, "/", name) || !join(j.records, j.staging, "-record") ||
         !join(j.progress[0], j.staging, ".p0") || !join(j.progress[1], j.staging, ".p1"))
         return P::s_refused;
-    const int was = tmp == 1 ? pack_kind(j.io, job_tmp, name) : -2;
+    const int was = tmp == 1 ? pack_kind(j.io, scratch_folder, name) : -2;
     if (was != -2 && was != 1) return was == -1 ? P::s_storage : P::s_state;
     U32 code = enter_writes();
     if (code) return code;
-    if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || (!j.firmware.id[0] && j.io.mkdir(kept_packs) < 0))
+    if ((tmp == -2 && j.io.mkdir(scratch_folder) < 0) || (!j.firmware.id[0] && j.io.mkdir(kept_packs) < 0))
         return P::s_storage;
     if (was == 1) { // resumed: what its record says is done stays done
         j.resumed = true;

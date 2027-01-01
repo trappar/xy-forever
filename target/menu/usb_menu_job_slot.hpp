@@ -3,6 +3,8 @@
 #define XYF_USB_MENU_JOB_SLOT_HPP
 #include "menu/usb_menu_internal.hpp"
 #include "platform/decimal.hpp"
+#include "records/replace.hpp"
+#include "../../native/shared_const.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_menu_log.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -79,7 +81,8 @@ const U32 job_slot_bytes = 0x40000u, job_slice_ms = 20, job_say_ms = 1000;
 // the menu log's slot (usb_menu_menu_log.cpp) above the work, then the MTP session's slot at the top.
 const U32 job_work_end = menu_log_area;
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
-extern const char job_tmp[];
+using xyf::records::scratch_folder;
+XYF_SHARED_CONST char firmware_root[] = "/yaffs2/xy-forever/firmware";
 bool resumable(const char* name, bool folder);
 const U32 uninstall_kind = 5;
 void uninstall_view(JobView& view);

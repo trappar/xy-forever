@@ -2,6 +2,7 @@
 #ifndef XYF_USB_MENU_PACK_LIST_HPP
 #define XYF_USB_MENU_PACK_LIST_HPP
 #include "menu/usb_menu_internal.hpp"
+#include "../../native/shared_const.hpp"
 #include "menu/usb_menu_transport.hpp"
 namespace xy_forever { namespace usb_menu {
 struct ContentRow {
@@ -60,7 +61,7 @@ struct ContentPage {
     U32 inbox_job;
 };
 extern ContentPage content;
-static const char pack_not_saved[] = "Can't save the pack change.";
+XYF_SHARED_CONST char pack_not_saved[] = "Can't save the pack change.";
 __attribute__((always_inline)) inline xpk::Actual& shown_packs() { return content.lists[content.front]; }
 __attribute__((always_inline)) inline ContentRow* shown_rows() { return tables().rows[content.front]; }
 // the page's own change left out on A (waiting): serial file requests answer busy (storage_held), MTP's wait
