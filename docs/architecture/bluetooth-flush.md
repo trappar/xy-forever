@@ -70,10 +70,21 @@ out of order. Independent storage evidence on expendable hardware is still neede
 ## Testing the controller boundary
 
 `tests/native/ble_flush_msi_test.cpp` runs the same `barrier` against the scripted host-only
-MSI adapter in `target/link/ble_flush_msi.hpp`. It records the order of register operations.
-No address is dereferenced. The script supplies a response tag independently of the caller.
-A stale response value with the right opcode must still fail if its tag belongs to an old
-command. The script can distinguish these events. RESP0 alone cannot.
+MSI adapter in `target/link/ble_flush_msi.hpp`. It shares the [passive checks](../hardware/emmc-probe.md)
+with the diagnostic. No address is dereferenced. The fake models exclusive access and
+a transfer engine known to be idle, prerequisites the physical observer cannot prove.
+The mock temporarily masks controller interrupts, reads the mask back, and checks raw
+events and the IRQ error latch throughout. Failure after taking control is terminal.
+Only success allows it to restore the original mask and check ownership again.
+
+The adapter requires an idle command register and no stale completion before submission.
+It must observe START set with the exact command, then START clear with a new CMDDONE.
+A controller can accept a command too quickly for software to see START. This model
+deliberately refuses that case. An earlier event, command mismatch, error or missing
+acknowledgement fails the attempt. Only the checked transition produces a local receipt.
+The fake supplies no echoed tag. A stale ready value with raw status `0x104` (timeout
+and done) fails, as does done alone with the timeout latched. A first ready R1 of
+`0x80900` stops the sequence even if the next CMD13 would say `0x900`.
 
 The 1.2.1 primitives under `88a07734` suggest where a driver could impose its own deadlines.
 Their normal paths have no mandatory polling loop. Direct calls are unqualified.

@@ -14,6 +14,7 @@ raw listing: Ghidra's decompiler C is unreliable for parallel instructions and i
 - [Display timings](hardware/display-timings.md) during transfers, imports and the first setup
 - [Battery, USB-C power, side LED](hardware/battery.md): the PSoC's messages for them, which way the power goes
 - [Boot partition](hardware/boot-partition.md): the stock writer, its encryption, what it checks, the install check
+- [eMMC controller](hardware/emmc-probe.md) covers the read-only observation and the limitations of stock command polling.
 - [Boot partition and USB](hardware/usb.md): USB (B), forbidden targets, the stock USB function-driver API and ownership rules
 - [USB identity](hardware/usb-identity.md): ids, names and the serial in each mode, who sets them, what a browser remembers a permission by
 - [/fat32](hardware/fat32.md): the OS's user volume on the eMMC, its layout, how A serves it (MTP `user`), hazards
