@@ -1,6 +1,5 @@
 // The mod package check and the settings.json merge (src/open-xy-mods.ts), with the same answers and bytes from Python
 // (clients/python/src/xy_forever/open_xy_mods.py). Writing them to the OP-XY: files.spec.ts.
-import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import { crc32, readXymod } from '../src/index.ts';
 import {
@@ -13,20 +12,11 @@ import {
   xymodRefusal,
 } from '../src/open-xy-mods.ts';
 import { modSettings, utf8, xymod } from './open-xy-build.ts';
-import { PYTHON, REPO } from './simulators.ts';
+import { pythonParity } from './python-parity.ts';
 
 const toHex = (data: Uint8Array): string => Buffer.from(data).toString('hex');
 
-function python<T>(code: string, input: unknown): T {
-  const run = spawnSync(PYTHON, ['-c', 'import json,sys\nfrom xy_forever import open_xy_mods as m\n' + code], {
-    cwd: REPO,
-    input: JSON.stringify(input),
-    encoding: 'utf8',
-    maxBuffer: 1 << 26,
-  });
-  expect(run.status, run.stderr).toBe(0);
-  return JSON.parse(run.stdout) as T;
-}
+const python = pythonParity('open_xy_mods as m');
 
 /** A package with its bytes changed, and its checksum made right again. */
 function edited(change: (view: DataView) => void): Uint8Array {
@@ -87,7 +77,7 @@ test('a package: magic, format, size, checksum, manifest, and the ID its file is
   const mine = cases.map(([id, data]) => xymodRefusal(data, id));
   expect(mine).toEqual(cases.map(([, , why]) => why));
   const theirs = python(
-    'print(json.dumps([m.package_refusal(bytes.fromhex(d), i) for i, d in json.load(sys.stdin)]))',
+    'print(json.dumps([m.package_refusal(bytes.fromhex(d), i) for i, d in given]))',
     cases.map(([id, data]) => [id, toHex(data)]),
   );
   expect(theirs).toEqual(mine);
@@ -154,7 +144,7 @@ test('settings.json: the mods on, everything else kept; a newer version left alo
       ' try: d = m.merge_settings(None if h is None else bytes.fromhex(h), ["weave", "karplus"])\n' +
       ' except m.Refused: return "refused"\n' +
       ' return d and d.decode()\n' +
-      'print(json.dumps([merge(h) for h in json.load(sys.stdin)]))',
+      'print(json.dumps([merge(h) for h in given]))',
     [...cases.map(([existing]) => existing), ...over].map((data) => data && toHex(data)),
   );
   expect(theirs).toEqual([...mine, ...over.map(() => 'refused')]);
@@ -183,7 +173,7 @@ test('settings.json from a newer version: afresh, with what it says plainly of e
     { karplus: { enabled: true }, weave: { enabled: true } },
   ]);
   const theirs = python(
-    'print(json.dumps([m.older_settings(bytes.fromhex(h), ["weave", "karplus"]).decode() for h in json.load(sys.stdin)]))',
+    'print(json.dumps([m.older_settings(bytes.fromhex(h), ["weave", "karplus"]).decode() for h in given]))',
     cases.map(toHex),
   );
   expect(theirs).toEqual(mine);
@@ -201,7 +191,7 @@ function checkState(machines: unknown, ids: string[], cases: StateCase[]): void 
   });
   expect(mine).toEqual(cases.map(([, seeded, unskipped = null]) => [seeded, unskipped]));
   const theirs = python(
-    'd = json.load(sys.stdin)\n' +
+    'd = given\n' +
       'n = m.layout_numbers(d["machines"], d["ids"])\n' +
       'text = lambda s: s and s.decode()\n' +
       'cases = [None if s is None else s.encode() for s in d["cases"]]\n' +

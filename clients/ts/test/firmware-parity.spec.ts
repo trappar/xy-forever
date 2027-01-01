@@ -1,7 +1,6 @@
 // One mechanism for an added firmware (src/firmware.ts, src/ldr.ts) and xyf dev (clients/python/src/xy_forever/dev_entry.py): the same
 // limits, the same answer of the image check on small synthetic LDRs, and the same entry files byte for byte. Python
 // runs over the shared cases, as package-manifest.spec.ts does.
-import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import {
   ALLOWED,
@@ -12,18 +11,9 @@ import {
   firmwareFiles,
   firmwareRefusal,
 } from '../src/firmware.ts';
-import { PYTHON, REPO } from './simulators.ts';
+import { pythonParity } from './python-parity.ts';
 
-function python<T>(code: string, input: unknown): T {
-  const run = spawnSync(PYTHON, ['-c', 'import json,sys\nfrom xy_forever import dev_entry\n' + code], {
-    cwd: REPO,
-    input: JSON.stringify(input),
-    encoding: 'utf8',
-    maxBuffer: 1 << 26,
-  });
-  expect(run.status, run.stderr).toBe(0);
-  return JSON.parse(run.stdout) as T;
-}
+const python = pythonParity('dev_entry');
 
 /** A record header as an OP-XY image holds one: its 16 bytes XOR to 0 (byte 2), byte 3 0xad. */
 function header(flags: number, target: number, count: number, argument = 0): Uint8Array {
@@ -87,7 +77,7 @@ test('the image check accepts and refuses what dev_entry.check_image does', () =
   };
   const accepted = python<boolean[]>(
     'def ok(data):\n try: dev_entry.check_image(data); return True\n except dev_entry.Refused: return False\n' +
-      'print(json.dumps([ok(bytes.fromhex(h)) for h in json.load(sys.stdin)]))',
+      'print(json.dumps([ok(bytes.fromhex(h)) for h in given]))',
     Object.values(cases).map((data) => Buffer.from(data).toString('hex')),
   );
   expect(
@@ -99,7 +89,7 @@ test('the image check accepts and refuses what dev_entry.check_image does', () =
 test('the entry files are the ones xyf dev writes, byte for byte: one-shot, and a --persist slot', async () => {
   const data = ldr([code()]);
   const [shot, slot] = python<{ name: string; source: string; files: Record<string, string> }[]>(
-    'data = bytes.fromhex(json.load(sys.stdin))\n' +
+    'data = bytes.fromhex(given)\n' +
       'def entry(**kw):\n files = dev_entry.entry_files(data, {}, dev_entry.KIND_CUSTOM, **kw)\n' +
       ' fields = dev_entry.package_records.parse(files["manifest.json"])\n' +
       ' return dict(name=fields["name"], source=fields.get("source", ""), files={k: v.hex() for k, v in files.items()})\n' +
