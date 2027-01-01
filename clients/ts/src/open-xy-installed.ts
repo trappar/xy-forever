@@ -152,22 +152,17 @@ export function modStatus(data: Uint8Array | null): ModStatus | null {
   const modules = value?.['modules'];
   if (!isObject(modules)) return null;
   const imports = value?.['imports'];
-  const rows = Object.entries(modules).flatMap(([id, row]): [string, StatusRow][] =>
-    isObject(row) && typeof row['reason'] === 'number'
-      ? [
-          [
-            id,
-            {
-              state: text(row['state']),
-              reason: row['reason'],
-              why: text(row['why']),
-              crc32: text(row['crc32']) || NO_CRC,
-            },
-          ],
-        ]
-      : [],
-  );
-  return { offers: isObject(imports) ? text(imports['open-xy']) : '', rows: new Map(rows) };
+  const rows = new Map<string, StatusRow>();
+  for (const [id, row] of Object.entries(modules)) {
+    if (!isObject(row) || typeof row['reason'] !== 'number') continue;
+    rows.set(id, {
+      state: text(row['state']),
+      reason: row['reason'],
+      why: text(row['why']),
+      crc32: text(row['crc32']) || NO_CRC,
+    });
+  }
+  return { offers: isObject(imports) ? text(imports['open-xy']) : '', rows };
 }
 
 /** Whether one processor's record of its unfinished starts keeps every mod off at the next start. */
@@ -257,7 +252,10 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
 /** @internal The mods turned on at Open-XY's last start; null: it has not started yet, or left no readable status. */
 export function onAtLastStart({ audio, gui }: Pick<InstalledMods, 'audio' | 'gui'>): ReadonlySet<string> | null {
   const rows = (audio ?? gui)?.rows;
-  return rows ? new Set([...rows].filter(([, row]) => row.reason !== 22).map(([id]) => id)) : null;
+  if (!rows) return null;
+  const on = new Set<string>();
+  for (const [id, row] of rows) if (row.reason !== 22) on.add(id);
+  return on;
 }
 
 /** Whether firmware loads mods from files, by the menu's rule (target/ui/menu.hpp loads_mods): an Open-XY whose record
@@ -349,12 +347,11 @@ export function modProblems(mods: InstalledMods): ReadonlyMap<string, string> {
   };
   const { on } = mods.settings;
   const before = onAtLastStart(mods);
+  const statuses = [mods.audio, mods.gui];
   const unchanged =
     before?.size === on.size &&
     [...on].every((id) => before.has(id)) &&
-    [mods.audio, mods.gui].every((status) =>
-      [...(status?.rows ?? [])].every(([id, row]) => row.reason === 22 || current(id, row)),
-    );
+    statuses.every((status) => [...(status?.rows ?? [])].every(([id, row]) => row.reason === 22 || current(id, row)));
   const problems = new Map<string, string>();
   for (const file of mods.files) {
     if (file.problem) {
@@ -362,14 +359,17 @@ export function modProblems(mods: InstalledMods): ReadonlyMap<string, string> {
       continue;
     }
     if (!on.has(file.id)) continue;
-    const reasons = [mods.audio, mods.gui].flatMap((status) => {
-      const row = status?.rows.get(file.id);
-      if (!row || !current(file.id, row)) return [];
-      if (!['refused', 'skipped'].includes(row.state) && !NOT_LOADED.has(row.reason)) return [];
-      return SHARED.has(row.reason) && !unchanged ? [] : [{ row, offers: status!.offers }];
-    });
-    // one processor's "the other refused it" (23) says less than the other's own reason
-    const told = reasons.find(({ row }) => row.reason !== 23) ?? reasons[0];
+    let told: { row: StatusRow; offers: string } | undefined;
+    for (const status of statuses) {
+      if (!status) continue;
+      const row = status.rows.get(file.id);
+      if (!row || !current(file.id, row)) continue;
+      if (row.state !== 'refused' && row.state !== 'skipped' && !NOT_LOADED.has(row.reason)) continue;
+      if (SHARED.has(row.reason) && !unchanged) continue;
+      // Keep "the other refused it" (23) only when neither processor has a more specific reason.
+      if (!told || row.reason !== 23) told = { row, offers: status.offers };
+      if (row.reason !== 23) break;
+    }
     if (told) problems.set(file.id, reasonText(told.row, file, told.offers, nameOf));
   }
   return problems;

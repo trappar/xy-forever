@@ -69,6 +69,8 @@ test('why a mod did not load, in plain words; resting, loaded and off ones say n
   expect(why(99, 'new-reason')).toBe("It didn't load.");
   // the other processor's own reason, before "processors disagree"
   expect(why(23, 'processors-disagree', [28, 'heap-budget', crc('a')])).toContain('memory');
+  expect(why(28, 'heap-budget', [23, 'processors-disagree', crc('a')])).toContain('memory');
+  expect(why(28, 'heap-budget', [26, 'no-number', crc('a')])).toContain('memory');
   expect(why(23, 'processors-disagree', [0, '', crc('a')])).toBe('It loaded on only one of the two processors.');
   // its interface against the one Open-XY offered
   const offered = (offers: string) => {
