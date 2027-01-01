@@ -228,8 +228,7 @@ def decode_reply(kind, payload, version=1):
 
 
 class Parser:
-    """Incremental decoder with resynchronisation (same algorithm as the device:
-    iterative, drops one byte per failed check)."""
+    """Incremental decoder. After a bad header or CRC, look for the next XF one byte past the rejected start."""
 
     def __init__(self):
         self.buffer = bytearray()
@@ -237,13 +236,13 @@ class Parser:
 
     def _settle(self):
         b = self.buffer
-        while True:
-            if len(b) >= 1 and b[0] != 0x58:
-                del b[0]
-                continue
-            if len(b) >= 2 and b[1] != 0x46:
-                del b[0]
-                continue
+        while b:
+            start = b.find(b'XF')
+            if start < 0:
+                b[:] = b'X' if b.endswith(b'X') else b''  # the marker can straddle two reads
+                return None
+            if start:
+                del b[:start]
             if len(b) < 8:
                 return None
             length = struct.unpack_from('<I', b, 4)[0]
@@ -259,15 +258,14 @@ class Parser:
                 return (body[2], body[3], body[8:])
             self.bad_crc += 1
             del b[0]
+        return None
 
     def feed(self, data):
         """Returns a list of (type, seq, payload) for every complete valid frame."""
         self.buffer += data  # whole chunks: the same frames as one byte at a time
         frames = []
-        frame = self._settle()
-        while frame:
+        while frame := self._settle():
             frames.append(frame)
-            frame = self._settle()
         return frames
 
     def reset(self):
