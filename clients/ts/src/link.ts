@@ -20,6 +20,12 @@ export interface RequestOptions {
 /** Called with every frame received ('<') and every byte block sent ('>'): for debugging. */
 export type Trace = (direction: '<' | '>', data: Frame | Uint8Array) => void;
 
+/** A request that need not wait for a transfer's end (Link.beside). */
+interface Beside {
+  send(): Promise<void>;
+  sent: boolean;
+}
+
 interface Pending {
   type: number;
   /** Of each copy sent. */
@@ -75,6 +81,7 @@ export class Link {
   private readonly closeWaiters = new Set<() => void>();
   private pending: Pending | null = null;
   private flight: Flight | null = null;
+  private readonly besides = new Set<Beside & Pending>();
   private collector: Collector | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private seq = 0;
@@ -145,6 +152,59 @@ export class Link {
   }
 
   /**
+   * One request as request(), which goes at once while a transfer runs (pipeline) instead of after it: for
+   * menu.tutorial, whose page asks all the time (rule one_outstanding).
+   */
+  beside(type: number, payload: Uint8Array, options: RequestOptions): Promise<Uint8Array> {
+    const { signal, timeoutMs } = options;
+    return new Promise<Uint8Array>((resolve, reject) => {
+      const seqs: number[] = [];
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settle = (): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        this.besides.delete(entry);
+      };
+      const onAbort = (): void => entry.reject(aborted(signal));
+      const entry: Beside & Pending = {
+        type,
+        seqs,
+        sent: false,
+        resolve: (reply) => {
+          settle();
+          resolve(reply);
+        },
+        reject: (error) => {
+          settle();
+          reject(error);
+        },
+        send: async () => {
+          if (entry.sent || !this.besides.has(entry)) return;
+          entry.sent = true;
+          seqs.push(this.nextSeq());
+          timer = setTimeout(() => entry.reject(noReply(type, timeoutMs)), timeoutMs);
+          await this.send(encodeFrame(type, seqs[0]!, payload)).catch((error: unknown) => entry.reject(error as Error));
+        },
+      };
+      if (signal?.aborted) return reject(aborted(signal));
+      signal?.addEventListener('abort', onAbort, { once: true });
+      this.besides.add(entry);
+      if (this.flight) void entry.send();
+      // Else in its turn, unless a transfer that starts before that takes it along.
+      else
+        void this.serial(undefined, async () => {
+          if (entry.sent || !this.besides.has(entry)) return;
+          void entry.send();
+          await new Promise<void>((done) => {
+            const { resolve: answered, reject: failed } = entry;
+            entry.resolve = (reply) => (answered(reply), done());
+            entry.reject = (error) => (failed(error), done());
+          });
+        }).catch((error: unknown) => entry.reject(error as Error));
+    });
+  }
+
+  /**
    * Requests of one type with up to options.depth in flight (hello `pipe`: file.read_stream and
    * file.write_data only). The device answers in order, so a reply that is missing while a later one came was lost on
    * the way: that request is sent once more (both commands answer a resend), as is the oldest when its reply has not
@@ -201,6 +261,7 @@ export class Link {
         wake?.();
       };
       options.signal?.addEventListener('abort', onAbort, { once: true });
+      for (const waiting of this.besides) void waiting.send();
       try {
         await fill();
         while (out.length) {
@@ -326,7 +387,11 @@ export class Link {
     for (const f of this.parser.feed(bytes)) {
       this.trace?.('<', f);
       const p = this.pending;
-      if (p && f.type === (p.type | REPLY) && p.seqs.includes(f.seq)) {
+      const aside = [...this.besides].find((b) => f.type === (b.type | REPLY) && b.seqs.includes(f.seq));
+      if (aside) {
+        if (f.payload.length < 4) aside.reject(new XyfError('protocol', 'a reply without a status'));
+        else aside.resolve(f.payload);
+      } else if (p && f.type === (p.type | REPLY) && p.seqs.includes(f.seq)) {
         this.pending = null;
         if (f.payload.length < 4) p.reject(new XyfError('protocol', 'a reply without a status'));
         else p.resolve(f.payload);
@@ -348,6 +413,7 @@ export class Link {
     this.isClosed = true;
     this.pending?.reject(new XyfError('disconnected', 'the device went away'));
     this.pending = null;
+    for (const waiting of [...this.besides]) waiting.reject(new XyfError('disconnected', 'the device went away'));
     this.flight?.closed();
     this.collector?.done();
     for (const wake of [...this.closeWaiters]) wake();

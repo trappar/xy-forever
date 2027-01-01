@@ -822,6 +822,35 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.mostOutstanding).toBe(v1.MAX_PIPE);
   });
 
+  test('a request beside a transfer is answered in the middle of it, in its turn without one, and never blocks', async () => {
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev);
+    let silent = false;
+    dev.answer = (f) =>
+      f.type !== v1.TYPE['battery.get'] ? base(f) : silent ? undefined : dev.reply(f, 0, new Uint8Array(36));
+    const client = await connected(dev);
+    const beside = (timeoutMs = 1000) => client.call('battery.get', { version: 1 }, { beside: true, timeoutMs });
+    const at: number[] = [],
+      long = new Uint8Array(20 * v1.MAX_DATA);
+    await client.writeFile('/yaffs2/b', long, {
+      onProgress: (done) => done === 4096 && void beside().then(() => at.push(dev.received)),
+    });
+    expect(dev.written).toEqual(long);
+    expect(at).toHaveLength(1);
+    expect(at[0]).toBeLessThan(long.length);
+    await Promise.all([client.status(), beside(), beside()]);
+    silent = true;
+    await expect(beside(20)).rejects.toMatchObject({ code: 'timeout' });
+    const cancel = new AbortController();
+    const cancelled = client.call('battery.get', { version: 1 }, { beside: true, signal: cancel.signal });
+    cancel.abort();
+    await expect(cancelled).rejects.toMatchObject({ code: 'aborted' });
+    await client.status(); // the next request goes
+    const gone = beside();
+    dev.end();
+    await expect(gone).rejects.toMatchObject({ code: 'disconnected' });
+  });
+
   test('staging: MAX_DATA pieces, pipe of them in flight', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);

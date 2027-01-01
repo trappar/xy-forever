@@ -36,6 +36,8 @@ export interface CallOptions {
   signal?: AbortSignal | undefined;
   /** RequestOptions.again (link.ts): only for a request that may run twice. */
   again?: ((copy: number) => number | undefined) | undefined;
+  /** Link.beside: it goes at once, also while a transfer runs. */
+  beside?: boolean | undefined;
   /** false: a file command answered `busy` for a job of the OP-XY's own throws that at once, for a caller that looks
    * again by itself. Default: it waits for the job's end (busy.ts whenFree), however many jobs follow one another. */
   awaitJobs?: boolean | undefined;
@@ -377,6 +379,7 @@ async function requestOnce(
   options: CallOptions,
 ): Promise<Uint8Array> {
   const timeoutMs = options.timeoutMs ?? command.timeoutMs;
+  if (options.beside) return link.beside(command.type, payload, { timeoutMs, signal: options.signal });
   if (options.again) return link.request(command.type, payload, { ...options, timeoutMs });
   if (RESENT.has(command.name) && timeoutMs > RESEND_MS) {
     try {
