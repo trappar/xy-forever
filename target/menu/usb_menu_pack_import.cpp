@@ -412,6 +412,10 @@ U32 pack_import_window(PackImportJob& j) {
         if (mkdir.outcome) return file_client::status(mkdir.outcome);
         if (mkdir.value < 0) return P::s_storage;
     }
+    for (U32 i = 0; i != j.archive.count; ++i)
+        if (!j.entries[i].directory && !sp::same(j.entries[i].name, sp::marker))
+            j.whole += extract_share(j.entries[i]) + store_share;
+    for (U32 r = 0; r != j.refs; ++r) j.unpacked += extract_share(j.entries[j.ref_members[r]]); // a resumed one's
     j.created = true;
     pack_import_phase = pack_staging;
     pack_import_total = j.layout.files;

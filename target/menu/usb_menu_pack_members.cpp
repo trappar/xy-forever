@@ -11,6 +11,7 @@
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_recovery.hpp"
 #include "content/stock_recovery.hpp"
+#include "ui/pages.hpp"
 namespace usb_service {
 static U32 pack_import_member(PackImportJob& j) {
     const auto& member = j.entries[j.member++];
@@ -68,6 +69,7 @@ static U32 pack_import_member(PackImportJob& j) {
     j.ref_members[j.refs] = uint16_t(j.member - 1);
     j.ref_order[j.refs] = uint16_t(j.refs);
     ++j.refs;
+    j.unpacked += extract_share(member);
     return P::s_ok;
 }
 // Publish and link the verified members only after closing the TFW reader. Each member is already a sealed file
@@ -280,17 +282,16 @@ static U32 pack_import_publish(PackImportJob& j) {
 }
 
 static U32 pack_import_member_index(const PackImportJob& j) { return j.member << 16 | U32(j.blob_step); }
-// the import's count, as the progress screen (its bar, percent and "X of Y") and job.status show it: its files,
-// each seven eighths done when extracted (its reference: a resumed import's too) and whole when linked (dc, 1 816
-// files: extracting took 345 s, linking 63 s; eighths: no division on B), so it rises from the first member to the
-// end with no pause at the total while linking runs.
+// the import's count, as the progress screen (its bar, percent and "X of Y") and job.status show it: of its files the
+// part its work done so far is of all its work, so it rises at one pace from the first member to the last link. A
+// firmware's files are seven eighths of its count (its records are the rest).
 U32 pack_import_count() {
     if (!pack_import_active) return pack_import_done;
     const PackImportJob& j = import_job();
-    const bool linking = j.step >= ps_blob_begin && j.step != ps_list;
-    const U32 extracted = linking ? pack_import_total : j.refs;
-    const U32 linked = j.step == ps_blobs ? pack_import_done : linking && j.step > ps_blobs ? pack_import_total : 0u;
-    return (extracted * 7 + linked) >> 3;
+    if (j.step > ps_blobs && j.step != ps_list) return pack_import_total;
+    if (j.firmware.id[0]) return (j.step == ps_blob_begin ? pack_import_total : j.refs) * 7 >> 3;
+    return xyf::ui::scale(pack_import_total, j.unpacked + (j.step == ps_blobs ? pack_import_done * store_share : 0u),
+                          j.whole);
 }
 
 static void pack_import_step(PackImportJob& j);

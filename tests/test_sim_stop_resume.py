@@ -71,11 +71,12 @@ class ImportStopResume(I.Driver, unittest.TestCase):
     def pack_step(self):
         """job.status of test.tfw's import step (its detail: the .tfw, then the folder): (linked: members linked to
         their blobs while it runs, at least, steps: members extracted this run), (0, 0) while another job is the latest.
-        Its done counts a file seven eighths when extracted, whole when linked: done * 8 - total * 7 linked."""
+        Its done is the work's part of total: of a file under 1 KiB 8 of 14 when extracted, whole when linked
+        (usb_menu_pack_import.hpp extract_share)."""
         code, f = device_jobs.job_status(self.dev)
         if code != ids.S_OK or f['detail'] not in ('test.tfw', 'fixture'):
             return 0, 0
-        return max(0, f['done'] * 8 - f['total'] * 7), f['steps']
+        return max(0, f['done'] * 14 - f['total'] * 8) // 6, f['steps']
 
     def extracted(self):
         """Members the running import extracted so far (job.status steps)."""

@@ -92,6 +92,7 @@ struct PackImportJob {
     // may be on disk past the progress record; the blob phase checks members until the first one not linked yet)
     bool pause, resumed;
     U32 batch_from, batch_bytes, seq; // the progress record: the members since the last one, its next number
+    U32 unpacked = 0, whole = 0; // a sound pack's work (extract_share): its files' unpacked so far, all of it
     int fd;
     char staging[file_engine::max_path], target[file_engine::max_path], records[file_engine::max_path];
     char progress[2][file_engine::max_path];
@@ -103,6 +104,10 @@ struct PackImportJob {
           cancelled(false), created(false), recorded(false), peek(false), installed(false), pause(false),
           resumed(false), batch_from(0), batch_bytes(0), seq(0), fd(-1) {}
 };
+// What a file adds to the progress bar, by the time it takes on the OP-XY (2026-12-31; a unit is about 0.7 ms):
+// unpacking it 6 ms and 0.7 ms a KiB, making it a stored file 3 to 9 ms, whatever its size.
+inline U32 extract_share(const zip::Entry& file) { return 8u + (file.size >> 10); }
+const U32 store_share = 6;
 constexpr U32 pack_import_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static inline PackImportJob& import_job() { return *XYF_PTR(PackImportJob*, pack_import_work); }
 constexpr U32 firmware_buffer_at = (pack_import_work + sizeof(PackImportJob) + 63u) & ~63u;
