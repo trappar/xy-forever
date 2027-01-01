@@ -94,7 +94,8 @@ class StartWithoutRestart(unittest.TestCase):
         self.assertIn('menu: line: XY Forever installed.', log)
         self.assertEqual(self.sim.status()['partition'], 0)
         ahead = int(re.search(r"B resets (-?\d+) ms after A's last reset", log).group(1))
-        self.assertTrue(90 <= ahead <= 150, ahead)  # as every restart that worked on the OP-XY
+        # B's 100 ms after A's answer, less what A takes to send it (boot.hpp answer_out_ms, answer_quiet_ms)
+        self.assertTrue(45 <= ahead <= 150, ahead)
 
     @pytest.mark.sim
     def test_updates(self):
