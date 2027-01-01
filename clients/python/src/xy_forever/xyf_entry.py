@@ -278,12 +278,22 @@ class ListError(ValueError):
         self.status, self.line = status, line
 
 
-def _list_path_ok(path):
-    if not 0 < len(path) <= LIST_LIMITS['path']:
-        return False
-    if any(not 0x20 <= c <= 0x7E or c in b'\\:' for c in path):
-        return False
-    return all(part and part[-1:] not in (b'.', b' ') for part in path.split(b'/'))
+_BAD_PATH_BYTE = re.compile(rb'[^\x20-\x7e]|[\\:]')
+
+
+def _list_path_problem(rel):
+    """Why a file-list path is malformed, before checking for refused names."""
+    if not 0 < len(rel) <= LIST_LIMITS['path']:
+        return 'longer than %d bytes' % LIST_LIMITS['path'] if rel else 'empty path'
+    if _BAD_PATH_BYTE.search(rel):
+        return 'a byte outside printable ASCII, or \\ or :'
+    if any(not part or part.endswith((b'.', b' ')) for part in rel.split(b'/')):
+        return 'an empty, "." or ".." name, or a name ending in "." or space'
+    return None
+
+
+def _refused_path(rel):
+    return rel == b'files.sha256' or b'bootloader' in rel.lower()
 
 
 def read_files_sha256(data):
@@ -298,9 +308,9 @@ def read_files_sha256(data):
         if len(line) < 66 or line[64:65] != b' ' or line[65:66] not in (b' ', b'*'):
             raise ListError('syntax', number)
         path = line[66:]
-        if not _list_path_ok(path):
+        if _list_path_problem(path):
             raise ListError('bad_path', number)
-        if path == b'files.sha256' or b'bootloader' in path.lower():
+        if _refused_path(path):
             raise ListError('refused_path', number)
         if previous is not None and path <= previous:
             raise ListError('duplicate' if path == previous else 'order', number)
