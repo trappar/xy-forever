@@ -354,7 +354,8 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
     // the key found nothing pending, then home_pump took a change over USB before the
     // action runs here, or the active workspace, firmware.version or the mods are not the default's: converge first
     if (action == uint32_t(Action::continue_boot) &&
-        (xy_forever::mods_io::unsaved() || xy_forever::usb_menu::content_reading() || // (saved pack changes not known)
+        (app.pending || // (the library read again since: another default)
+         xy_forever::mods_io::unsaved() || xy_forever::usb_menu::content_reading() || // (saved pack changes not known)
          mods_unknown() || // (nor the mods')
          xy_forever::mods_io::workspace_mismatch() || xy_forever::mods_io::version_mismatch() ||
          xy_forever::usb_menu::test_mods_in()))
@@ -586,8 +587,17 @@ void refresh_catalog() {
     xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // the data, never the page shown
     // home's values (the startup firmware, pending, the marks) back at once: a key later in this pass (the host's,
     // after a write's window close) reads them, and knob 2 stepped from no firmware to the top row
-    xy_forever::mods_io::menu_state(app);
-    app_action = 0;
+    const bool same_changes = xy_forever::mods_io::library_read(app);
+    // An action asked for just before, which the loop has not run yet, stays only while it is for what the owner saw: a
+    // delete mark for that firmware, an undo for those changes. The others check it when they run: a start, the startup
+    // firmware at its m4 (action_step) or its own by name (converge_once); the uninstall, its page's check.
+    using xyf::menu::Action;
+    const Action asked = Action(app_action);
+    if (asked == Action::mark_base ? !xyf::menu::still_marks(app) :
+                                     !same_changes && (asked == Action::undo_change || asked == Action::undo_all)) {
+        XYF_SIM_LOG("menu: action %u dropped: the library changed", app_action);
+        app_action = 0;
+    }
     dirty = 1;
 }
 void host_view() {

@@ -256,11 +256,12 @@ bool menu_state(xyf::menu::State& a) {
         if (review) a.entry = xch::where(changes_list, asked); // (gone: nothing to undo)
     }
     const xch::List& l = changes_list;
-    const uint32_t sum = xch::sum(l);
+    const char* const last = last_startup();
+    const uint32_t sum =
+        xch::sum(l) ^ (last ? xyf::state_write::id_hash(last) : 0u); // (what a firmware row's undo picks)
     const bool rows_moved = a.changes != &l || sum != changes_sum;
     changes_sum = sum;
     a.changes = &l;
-    const char* const last = last_startup();
     a.change_was = last ? &c->items[index_of(last)] : 0;
     if (a.changes_selected >= l.count) a.changes_selected = l.count ? l.count - 1 : 0;
     a.pending = waiting || ops || io.config_error || xch::total(l); // a pack change too, a mod's
@@ -315,6 +316,13 @@ bool menu_state(xyf::menu::State& a) {
         a.home_marks = marks;
     }
     return !same_text || rows_moved || home_moved;
+}
+
+bool library_read(xyf::menu::State& a) {
+    const uint32_t was = changes_sum;
+    ch_due = 1; // its rows name firmwares by their place in the library
+    menu_state(a);
+    return changes_sum == was;
 }
 
 void converge_begin(uint32_t why, uint32_t doubt) {

@@ -57,6 +57,15 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     hold_base(s);
 }
 
+bool still_marks(State& s) {
+    for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i)
+        if (same_text(s.catalog->items[i].id, s.mark_id)) {
+            s.entry = i;
+            return base_marked(s, i) == s.mark_was;
+        }
+    return false;
+}
+
 const char* boot_label(const State& s) {
     // while storage starts or is unavailable the row says so (product), never a fallback name.
     if (s.storage == storage_waiting) return "";
@@ -253,6 +262,8 @@ Action firmware_key(State& s, uint32_t k) {
     const uint32_t entry = rows[s.base_selected];
     if (k == m2 && !s.shift_held) {
         s.entry = entry;
+        for (uint32_t i = 0; i != sizeof(s.mark_id); ++i) s.mark_id[i] = s.catalog->items[entry].id[i];
+        s.mark_was = base_marked(s, entry);
         return Action::mark_base;
     }
     if (((k != m3 || s.shift_held) && k != key_knob1) || !startable(s, entry)) return Action::none;
