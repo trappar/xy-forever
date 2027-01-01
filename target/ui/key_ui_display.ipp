@@ -50,6 +50,7 @@ xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
 xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Drawn& d) {
     using namespace xyf::ui;
     namespace xs = xyf::screen;
+    home_kept = 0;
     xyf::menu::hold_time(app, ms_since(result.start_cycles));
     if (kind == xs::saver) return xyf::saver::draw(fb, saver, d.saver); // (the menu's state stays under it)
     if (moving && d.page == page_now) return draw_moving(fb, kind, d);

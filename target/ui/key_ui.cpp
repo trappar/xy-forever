@@ -237,7 +237,7 @@ extern "C" void xy_forever_key_ui() {
     r.display_entry = byte(smc_dma_active) | uint32_t(byte(frame_pending)) << 8;
     first_picture();
     r.stages |= stage_display;
-    if (r.presents && dma_idle(200)) r.stages |= stage_displayed; // first frame finished
+    if ((r.presents || home_kept) && dma_idle(200)) r.stages |= stage_displayed; // first frame finished
     if (r.stages & stage_displayed) crash_on(); // from here a fault shows the crash screen
     r.display_ms = ms_since(r.start_cycles);
 

@@ -240,6 +240,7 @@ void present(Picture picture) {
     if (picture == changed && !asks && !change_due()) // (as key_ui's)
         return owe_picture();
     presenting = 1;
+    home_kept = 0;
     if (kind != drawn) xyf_sim::log("frame: %s at %u ms", xyf::screen::names[kind], device_ms());
     drawn = kind;
     if (kind == xyf::screen::saver) ++saver_frames;

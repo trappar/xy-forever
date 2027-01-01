@@ -3,8 +3,8 @@
 Part of [boot architecture](../boot.md). Code: `target/boot/hand_over.{hpp,cpp}`, `hand_over_stub.s`, `file_boot_hand_over.ipp`.
 
 After an install of XY Forever (`boot.install`, answered ok), the host's `device.reboot` to the menu starts the new
-version on both processors without a restart: the picture stays until the new version draws its own, and USB is away
-for about a second. Nothing else starts this way: uninstall, an OS start, a crash, a refused install and any other
+version on both processors without a restart: the picture stays until the new version knows the firmware, the sound packs
+and the mods (1.5 s at most; a key ends it), and USB is away for about a second. Nothing else starts this way: uninstall, an OS start, a crash, a refused install and any other
 `device.reboot` restart as ever. It writes no storage, no SPI flash and no OTP.
 
 ## Sequence
