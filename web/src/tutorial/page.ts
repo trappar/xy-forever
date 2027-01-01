@@ -100,6 +100,9 @@ export function watchTutorial(): () => void {
 export function runLesson(): () => void {
   let live = true;
   const unwatch = watchPorts(pace.wake);
+  const unfollow = useConnection.subscribe(({ client }, before) => {
+    if (client && client !== before.client) pace.wake(); // Find my OP-XY
+  });
   const turn = async (): Promise<number | null> => {
     const { client } = useConnection.getState();
     if (client?.connected) {
@@ -129,7 +132,8 @@ export function runLesson(): () => void {
   return () => {
     live = false;
     unwatch();
+    unfollow();
     pace.wake();
-    if (lessonView.getState().step === OVER) flow.reset(); // the next visit starts at the introduction
+    flow.leave(useConnection.getState().client); // over: the next visit starts at the introduction
   };
 }

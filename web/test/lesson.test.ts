@@ -98,6 +98,30 @@ it('names a control the step has no use for, until the next one; not what was us
   expect([v().step, v().wrong]).toEqual([3, null]);
 });
 
+it('left right after Skip: the OP-XY is told still; the next visit is as on a page just loaded', async () => {
+  const { opXy, flow, ask, v } = await at(5);
+  const fresh = lessonFlow({ kept: null, reopens: true }).view.getState();
+  const asking = ask(); // its answer comes after the page went
+  flow.skip();
+  flow.leave(opXy as unknown as Client);
+  await asking;
+  await vi.advanceTimersByTimeAsync(0);
+  expect([opXy.told, v()]).toEqual([['end'], fresh]);
+  opXy.reply = { ...opXy.reply, state: OPEN };
+  opXy.use(KNOB_2, {}, 0); // before this visit
+  await ask();
+  expect(v()).toMatchObject({ step: 0, linked: true, wrong: null });
+});
+
+it('left in the middle of a step: it stays there and here, and what was pressed meanwhile is no news', async () => {
+  const { opXy, flow, ask, v } = await at(3);
+  flow.leave(opXy as unknown as Client);
+  expect(v()).toMatchObject({ step: 3, linked: null });
+  opXy.use(KNOB_2, {}, 0);
+  await ask();
+  expect([opXy.told, v().step, v().wrong]).toEqual([[], 3, null]);
+});
+
 it('ended with STOP on the OP-XY: over, though not complete; Start again begins anew', async () => {
   const { opXy, flow, ask, v } = await at(4);
   opXy.reply = { ...opXy.reply, state: STOPPED, step: 0 };
@@ -170,7 +194,7 @@ describe('step 8', () => {
     expect(v().late).toBe(true);
     Object.assign(opXy, { connected: true, reply: { ...opXy.reply, state: NONE, step: 0 } });
     await ask();
-    expect(v()).toMatchObject({ step: OVER, skipped: false, late: false });
+    expect(v()).toMatchObject({ step: OVER, skipped: false, reopened: true, late: false });
   });
 
   it('a page reloaded meanwhile remembers it', async () => {
@@ -182,6 +206,6 @@ describe('step 8', () => {
     const { opXy, flow, ask, v } = await at(8);
     flow.later();
     await ask();
-    expect([v().skipped, opXy.told, flow.done()]).toEqual([false, ['end'], true]);
+    expect([v().skipped, v().reopened, opXy.told, flow.done()]).toEqual([false, false, ['end'], true]);
   });
 });

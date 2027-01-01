@@ -70,7 +70,11 @@ export interface InstallDeps {
   readonly connect: () => Promise<Lease>;
   /** XY Forever is installed: the app takes the connection (kept open; null: the OP-XY is gone) and switches to Manage.
    * installed: the owner was installing (false: XY Forever was already there); practiced: and did the tutorial. */
-  readonly handoff: (lease: Lease | null, installed: boolean, practiced?: boolean) => void;
+  readonly handoff: (
+    lease: Lease | null,
+    installed: boolean,
+    tutorial?: Pick<LessonView, 'skipped' | 'reopened'>,
+  ) => void;
   /** XY Forever on a port already granted (never the chooser), or null when none answers. */
   readonly find?: () => Promise<Lease | null>;
   /** Whether this computer has a serial grant for the OP-XY (the simulator: always). */
@@ -363,7 +367,7 @@ export function installFlow(deps: InstallDeps) {
     handed = true;
     save();
     render();
-    deps.handoff(lease, true, !course.view.getState().skipped);
+    deps.handoff(lease, true, course.view.getState());
   }
   /** No OP-XY after the setup (after a reload at step 6, too): the tutorial waits for it, in its step, unless the owner
    * skips it. After GONE_MS OP-XY 1.2.6 is asked for, or can't be added. */
@@ -371,7 +375,7 @@ export function installFlow(deps: InstallDeps) {
     if (!shown || handed) return;
     silentSince ??= Date.now();
     course.lost();
-    if (!lesson && !teaches(release)) course.reset(true);
+    if (!lesson && !teaches(release)) course.none();
     if (!courseOver() && Date.now() - silentSince < GONE_MS) return;
     newer.gone();
     if (courseOver() && !newer.open()) return done(null);
@@ -409,7 +413,7 @@ export function installFlow(deps: InstallDeps) {
             adding = null;
             pace.wake();
           });
-        if (!tutorialSupported(client)) course.reset(true);
+        if (!tutorialSupported(client)) course.none();
         else if (!course.told()) await course.ask(client);
         if (!client.connected) return course.lost();
         if (!courseOver() && checked && !newer.is('ask')) learn();

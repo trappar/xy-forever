@@ -12,6 +12,8 @@ interface Connection {
   installed: boolean;
   /** That install's tutorial was done, not skipped: the dialog says so. */
   practiced: boolean;
+  /** Its last step too: XY Forever was opened with PLAY, so the dialog does not say how. */
+  reopened: boolean;
   /** A visitor another site sent here (app/from.ts) can go back: XY Forever was there already, or is updated. */
   ready: 'found' | 'updated' | null;
   /** An uninstall runs: the app stays on the Device page. */
@@ -40,6 +42,7 @@ const store = () =>
     outdated: false,
     installed: false,
     practiced: false,
+    reopened: false,
     ready: null,
     uninstalling: false,
     restoredOs: null,

@@ -241,6 +241,7 @@ function DisconnectButton() {
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
   const practiced = useConnection((s) => s.practiced);
+  const reopened = useConnection((s) => s.reopened);
   const connected = useConnection((s) => s.client !== null);
   const from = useFrom();
   const shut = () => useConnection.setState({ installed: false });
@@ -254,9 +255,11 @@ function InstalledDialog() {
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <div className="flex flex-col gap-3">
           {from ? <NextSite name={from.name} /> : <AddYourOwn practiced={practiced} onLeave={shut} />}
-          <p className="m-0 text-muted-foreground">
-            To open XY Forever later, hold <DeviceButton name="play" named /> while you switch your <OpXy /> on.
-          </p>
+          {!reopened && (
+            <p className="m-0 text-muted-foreground">
+              To open XY Forever later, hold <DeviceButton name="play" named /> while you switch your <OpXy /> on.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col">
           {from ? (

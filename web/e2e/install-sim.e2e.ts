@@ -225,15 +225,16 @@ const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
 const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads);
 
 /** The page handed the owner to the app: every step done and the installed notice over Install, whose Manage device leads
- * to Manage's Device page, connected. */
-async function handedOff(page: Page): Promise<void> {
+ * to Manage's Device page, connected. reopened: the tutorial's last step was done, which shows how to open XY Forever. */
+async function handedOff(page: Page, reopened = false): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
   expect(new URL(page.url()).pathname).toBe('/install/');
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '7');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
-  expect(await page.getByTestId('installed').textContent()).toMatch(
-    /To open XY Forever later, hold .* while you switch your OP-XY on/,
-  );
+  const how = page
+    .getByTestId('installed')
+    .getByText(/To open XY Forever later, hold .* while you switch your OP-XY on/);
+  await expect(how).toHaveCount(reopened ? 0 : 1);
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
   await expect(page.getByTestId('installed').getByRole('button', { name: /^(?!Close)/ })).toHaveCount(1);
   await press(page, 'Manage device');
@@ -333,6 +334,8 @@ test('a verified 1.2.1 OS and complete factory set need no additional file', asy
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await stockWithCatalog();
   await setupDone(sim);
+  await key(sim, M4); // skip connecting
+  await key(sim, STOP); // the tutorial: open, it would bring its page
   const requests: number[] = [];
   running!.relay.tap = () => {
     const parser = new wire.FrameParser();
@@ -906,7 +909,7 @@ test('Windows: copied by hand; with a grant from before, the page finds XY Forev
   await page.close();
 });
 
-test('XY Forever found mid-setup on load (a grant from before): the page goes to its setup; unplugged in the tutorial, it waits, and goes on there', async () => {
+test('XY Forever found mid-setup on load (a grant from before): the page goes to its setup; unplugged in the tutorial, it waits, and goes on there to its end', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch
@@ -932,8 +935,23 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   await expect(page.getByTestId('trouble')).toHaveCount(0);
   await key(sim, KNOB_1); // on settings still
   await expect(page.getByTestId('trouble')).toContainText('Move to firmware first.');
-  await press(page, 'Skip the tutorial');
-  await handedOff(page);
+  await turn(sim, 1, -2);
+  await key(sim, KNOB_1);
+  await turn(sim, 1);
+  await key(sim, KNOB_1);
+  await key(sim, M1);
+  await turn(sim, 1, 2);
+  await key(sim, KNOB_1);
+  await turn(sim, 2);
+  await key(sim, KNOB_2);
+  await key(sim, M1);
+  await key(sim, M1);
+  await key(sim, M4);
+  await lessonIs(page, 8);
+  await control(sim.control, 'power play');
+  await until('the menu', () => listening(sim));
+  await page.clock.runFor(LOOK_MS);
+  await handedOff(page, true);
   adopted(sim);
   await page.close();
 });
@@ -946,6 +964,9 @@ test('the tutorial: a wrong control named, all eight steps, the last over a rest
   const errors: string[] = [];
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   const trouble = page.getByTestId('trouble');
+  await turn(sim, 2);
+  await answered(page);
+  await expect(trouble).toHaveCount(0); // nothing to do there yet
   await press(page, 'Start');
   await lessonIs(page, 1);
   await turn(sim, 2);
@@ -1223,7 +1244,7 @@ test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial; the bar 
   await page.clock.runFor(POLL_MS);
   await stepIs(page, 6, 'now');
   await newerIs(page, 'adding');
-  await expect(page.getByTestId('newer')).toContainText('Adding OP-XY 1.2.6 meanwhile');
+  await expect(page.getByTestId('newer')).toContainText('Adding OP-XY 1.2.6');
   await untilPage(page, 'the import', () => unpacks(page));
   await press(page, 'Skip the tutorial');
   await expect(page.getByRole('button', { name: 'Skip the tutorial' })).toHaveCount(0);

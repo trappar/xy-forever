@@ -80,7 +80,7 @@ function appDeps(): InstallDeps {
         return RELEASE_FILTERS.some((f) => f.usbVendorId === info.usbVendorId && f.usbProductId === info.usbProductId);
       });
     },
-    handoff: (found, installed, practiced) => toManage(found?.client ?? null, installed, practiced),
+    handoff: (found, installed, tutorial) => toManage(found?.client ?? null, installed, tutorial),
     inUse: () => useConnection.getState().inUse,
     sender: () => uploadSender(),
     onPort: (listener) => nav.serial?.addEventListener?.('connect', listener),
@@ -644,10 +644,7 @@ function Newer({
   if (newer && (newer.state === 'adding' || (newer.state === 'ready' && v.setUp)))
     return (
       <div data-testid="newer" data-state="adding">
-        <Bar
-          label={`Adding OP-XY 1.2.6${v.current === 6 && v.tutorial.step !== OVER ? ' meanwhile' : ''}`}
-          fraction={newer.fraction}
-        />
+        <Bar label="Adding OP-XY 1.2.6" fraction={newer.fraction} />
       </div>
     );
   const heading = (words: ReactNode) => (

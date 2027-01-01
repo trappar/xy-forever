@@ -40,6 +40,8 @@ export interface LessonView {
   readonly late: boolean;
   /** Ended before its last step. */
   readonly skipped: boolean;
+  /** Step 8 was done: XY Forever was opened with PLAY. */
+  readonly reopened: boolean;
 }
 const FRESH: LessonView = {
   step: INTRO,
@@ -50,6 +52,7 @@ const FRESH: LessonView = {
   wrong: null,
   late: false,
   skipped: false,
+  reopened: false,
 };
 
 /** What was undone between two answers in step 7. Without Open-XY the mod is no change, but stays on. */
@@ -83,8 +86,22 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
   let uses: number | null = null;
   let heardAt = 0;
   let silentSince: number | null = null;
+  /** Requests of before are no news: the page was left, or starts anew. */
+  let visit = 0;
   let lateTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const forget = (): void => {
+    ++visit;
+    uses = silentSince = null;
+    heardAt = 0;
+  };
+  /** As a page that was just loaded. */
+  const fresh = (): void => {
+    forget();
+    arriving = true;
+    end(true, false);
+    set(FRESH);
+  };
   const answers = (): void => {
     clearTimeout(lateTimer);
     lateTimer = undefined;
@@ -92,11 +109,11 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
     set({ linked: true, met: true, late: false });
   };
   /** tell: it may be open on the OP-XY still. */
-  const end = (skipped: boolean, tell: boolean): void => {
+  const end = (skipped: boolean, tell: boolean, reopened = false): void => {
     want = tell ? 'end' : null;
     clearTimeout(lateTimer);
     lateTimer = undefined;
-    set({ step: OVER, skipped, now: null, did: null, wrong: null, late: false });
+    set({ step: OVER, skipped, reopened, now: null, did: null, wrong: null, late: false });
   };
 
   function heard(reply: Tutorial): void {
@@ -107,7 +124,7 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
     arriving = false;
     if (!open) {
       if (reply.state !== 'none' && !(came && reopens && step === INTRO)) return end(true, false);
-      if (step === power) return end(false, false); // off and on: XY Forever is open again
+      if (step === power) return end(false, false, true); // off and on: XY Forever is open again
       want ??= step;
       return;
     }
@@ -115,7 +132,7 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
       // opened anew on the OP-XY, which was off
       if (step !== power) want ??= step;
       else if (came) set({ step: INTRO, now: reply });
-      else end(false, true);
+      else end(false, true, true);
       return;
     }
     const at = Date.now();
@@ -146,6 +163,7 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
     /** One request: what the person chose here, else how far the OP-XY is. Its answer, if it gave one. */
     async ask(client: Client): Promise<Tutorial | null> {
       const wanted = want,
+        asked = visit,
         ends = get().step === power,
         options = { timeoutMs: ends ? ANSWER_MS : 1000 };
       try {
@@ -154,11 +172,13 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
           wanted === 'end'
             ? null
             : await (wanted === null ? followTutorial(client, options) : beginTutorial(client, wanted, options));
+        if (asked !== visit) return null;
         if (want === wanted) want = null;
         answers();
         if (reply) heard(reply);
         return reply;
       } catch {
+        if (asked !== visit) return null;
         silentSince ??= Date.now();
         if (!client.connected || Date.now() - silentSince >= (ends ? OFF_MS : GONE_MS)) lost();
         return null;
@@ -171,15 +191,21 @@ export function lessonFlow({ kept, reopens }: { kept: unknown; reopens: boolean 
     later: (): void => end(false, true),
     /** From the introduction, whatever the OP-XY shows. */
     again(): void {
+      forget();
       arriving = false;
       want = INTRO;
       set({ ...FRESH, linked: get().linked, met: get().met });
     },
-    /** As a page that was just loaded; over: an XY Forever without the tutorial. */
-    reset(over = false): void {
-      arriving = true;
-      end(true, false);
-      if (!over) set({ ...FRESH, linked: get().linked, met: get().met });
+    reset: fresh,
+    /** An XY Forever without the tutorial. */
+    none: (): void => end(true, false),
+    /** The page goes. What ended here and the OP-XY was not told yet, it is told now; a step under way stays, here and on
+     * the OP-XY, for when the page comes back. */
+    leave(client: Client | null): void {
+      if (want === 'end' && client?.connected) void endTutorial(client, { timeoutMs: 1000 }).catch(() => {});
+      if (get().step === OVER || get().step === INTRO) return fresh();
+      forget();
+      set({ linked: null, wrong: null });
     },
     /** Over, and the OP-XY knows, or can't be told. */
     done: (): boolean => get().step === OVER && (want === null || !get().linked),

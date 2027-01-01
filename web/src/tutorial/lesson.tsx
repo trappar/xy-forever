@@ -380,6 +380,7 @@ function trouble(v: LessonView, step: TutorialStep): ReactNode {
         on. Then the tutorial continues here.
       </>
     );
+  if (step === S.start) return null; // nothing to do there but start, here
   return v.wrong && wrongText(step, v.wrong, shownIn(v, step));
 }
 
@@ -429,7 +430,7 @@ export function Lesson({
           XY Forever keeps more than one firmware on your <OpXy />. You choose which one starts.
         </Soft>
         <Soft>
-          You add firmware, sound packs and mods on this website. On your <OpXy />, you choose what to use.
+          You add firmware, sound packs and mods on your computer. On your <OpXy />, you choose what to use.
         </Soft>
         <Soft>
           Now you will practice. The instructions are on this page. Your <OpXy /> shows example firmware, sound packs
