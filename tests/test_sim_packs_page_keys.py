@@ -85,7 +85,7 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
         """260 packs: 256 listed. A host's lists longer than one request turn one off, m2 marks one for deletion, and the
         next start does both; the packs not listed stay."""
         names = ['%03d-pack' % i for i in range(260)]
-        self.start(names)
+        self.start(names, bare=True)
         self.known('256 on')
         self.dev = self.connect(startup_ready=True)
         self.press(*row(1))

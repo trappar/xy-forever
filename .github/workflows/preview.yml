@@ -1,0 +1,106 @@
+# Only main's code runs here. Even a successful fork build supplies untrusted files.
+name: Deploy the preview
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  preview:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: preview-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }} # workflow_run: the default branch, never the pull request
+          persist-credentials: false
+      - uses: ./.github/actions/mise
+      - name: Find the open pull request and unpack only static files from this CI run
+        id: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-project scripts/web/pages_preview.py
+      - name: Install the publisher from main's lockfile
+        if: steps.site.outputs.pr != ''
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Deploy the preview to Cloudflare Pages
+        id: preview
+        if: steps.site.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ steps.site.outputs.pr }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Preview skipped: Cloudflare Pages credentials are not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # The head may have moved during dependency installation.
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          if ! jq -e --arg sha "$COMMIT_SHA" \
+            '.state == "open" and .base.ref == "main" and .head.sha == $sha' <<< "$pr" >/dev/null; then
+            echo "Pull request no longer current."
+            exit 0
+          fi
+          unset GH_TOKEN
+          deploy_log="$RUNNER_TEMP/pages-deploy.log"
+          pnpm --filter xy-forever-web exec wrangler pages deploy "$RUNNER_TEMP/site" \
+            --project-name=xy-forever \
+            --branch="pr-$PR_NUMBER" \
+            --commit-hash="$COMMIT_SHA" \
+            --commit-message="PR #$PR_NUMBER" 2>&1 | tee "$deploy_log"
+          alias_url="https://pr-${PR_NUMBER}.xy-forever.pages.dev"
+          deploy_url=$(grep -oE 'https://[a-z0-9-]+\.xy-forever\.pages\.dev' "$deploy_log" | grep -Fvx "$alias_url" | head -n 1 || true)
+          if [ -z "$deploy_url" ]; then
+            deploy_url="$alias_url"
+          fi
+          {
+            echo "url=$deploy_url"
+            echo "alias=$alias_url"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Preview deployment"
+            echo "- Branch preview: $alias_url"
+            echo "- Commit deployment: $deploy_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment the preview's address on the pull request
+        if: steps.preview.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.site.outputs.pr }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          ALIAS_URL: ${{ steps.preview.outputs.alias }}
+        run: |
+          set -euo pipefail
+          marker="<!-- xy-forever-pages-preview -->"
+          short_sha="${COMMIT_SHA:0:7}"
+          body=$(printf '%s\n**Preview deployment ready** (`%s`)\n\n- Branch preview: %s\n- Commit deployment: %s\n' \
+            "$marker" "$short_sha" "$ALIAS_URL" "$PREVIEW_URL")
+          if [ "${{ github.event.workflow_run.head_repository.id != github.event.repository.id }}" = true ]; then
+            body+=$'\n\nThis site and its firmware come from a fork. Review the changes before connecting a device.'
+          fi
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"${marker}\")) | .id" | sed -n '1p')
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -f body="$body" >/dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
+          fi

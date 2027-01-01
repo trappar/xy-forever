@@ -154,13 +154,23 @@ class Driver:
     """What the simulator tests share, over self.sim, self.dev and self.connect() (a new connection, returned)."""
 
     def log(self):
-        return self.sim.log.read_text(errors='replace').splitlines()
+        """The simulator's log so far, in lines: only what came since the last call is read."""
+        machine, read, lines = getattr(self, '_log', (None, 0, []))
+        if machine is not self.sim:
+            read, lines = 0, []
+        with open(self.sim.log, 'rb') as file:
+            file.seek(read)
+            new = file.read()
+        whole = new[: new.rfind(b'\n') + 1]
+        lines += whole.decode(errors='replace').splitlines()
+        self._log = self.sim, read + len(whole), lines
+        return lines + new[len(whole) :].decode(errors='replace').splitlines()
 
     def lines(self, marker):
         """What follows marker in each line of the simulator's log that has it."""
         return [line.split(marker, 1)[1] for line in self.log() if marker in line]
 
-    def until(self, cond, what, most=20):
+    def until(self, cond, what, most=50):
         """cond()'s value once true, looked at every `most` ms of device time."""
         return self.sim.until(cond, what, most=most)
 

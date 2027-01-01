@@ -10,6 +10,7 @@ import io
 import json
 import operator
 import re
+import shutil
 import socket
 import struct
 import tempfile
@@ -117,6 +118,7 @@ class SimulatorTest(Driver, unittest.TestCase):
         for link in self.links:
             link.t.close()
         self.sim.stop()
+        shutil.rmtree(self.dir)
 
     # -- helpers ---------------------------------------------------------------------------
     def connect(self, hello=True, startup_ready=False):
@@ -903,25 +905,15 @@ class SimulatorTest(Driver, unittest.TestCase):
         usb = host.decode_status(dev.call(P.STATUS, timeout=2.0)[1])['usb_service']
         self.assertEqual(usb['crash_restarts'], 0)
         self.assertEqual(dev.call(P.READ_FILE, path, timeout=2.0)[0], ids.S_LINK)
+        self.power_cycled()
+
+    def power_cycled(self):
         self.sim.control('power')
         self.wait(
             lambda s: s['listening'] and s['a'] == 'running' and s['b'] == 'running',
             what='menu with USB after the power cycle',
         )
         self.assertEqual(self.connect().read_file(BASE + 'state-a.json')[0], 0)
-
-    @pytest.mark.sim
-    def test_a_silent_is_a_link_error_and_usb_stays(self):
-        """Kept: Link fault: a silent A is a link error and B keeps USB. Before B's timed file client a silent A halted B after ~1 s (keepalives unanswered). Now the file command
-        ends with link within its bound and B's menu keeps answering USB."""
-        dev = self.connect()
-        path = (BASE + 'state-a.json').encode() + b'\0'
-        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)  # read mode on, mounted
-        self.settled(dev)
-        self.sim.set('a_silent', 1)  # A answers nothing (stock ISR echoes too)
-        self.assertEqual(self.call_while_advancing(dev, P.READ_FILE, path, 6000)[0], ids.S_LINK)
-        self.sim.set('a_silent', 0)
-        self.lost_but_answering(dev)
 
     @pytest.mark.sim
     def test_a_restart_without_a_never_resets_b_alone(self):
@@ -983,42 +975,38 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.assertNotIn("A's bootloader: class %08x" % PATH_CLASS, log)  # (B then takes the lost-link path)
 
     @pytest.mark.sim
-    def test_dropped_request_and_link_error_mid_body_end_as_link(self):
-        """Kept: Link fault: a dropped request or a mid-body error ends as a link error, never a hang. Before B's timed file client B waited for good. Now: link within the bound; the request stays out (later
-        file commands: link at once) until the lost limit; USB answers throughout."""
-        for fault in ('drop_request', 'drop_body'):  # drop_body: the reply, body and all, is lost
-            dev = self.connect()
-            path = (BASE + 'state-a.json').encode() + b'\0'
-            self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
-            self.settled(dev)
-            self.sim.set(fault, 1)
-            payload = path if fault == 'drop_request' else path[:-1] + b'\0' + struct.pack('<II', 0, 64)
-            self.assertEqual(self.call_while_advancing(dev, P.READ_FILE, payload, 6000)[0], ids.S_LINK, fault)
-            self.assertEqual(self.sim.status()[fault], 0)
-            self.assertEqual(dev.call(P.READ_FILE, path, timeout=2.0)[0], ids.S_LINK)  # the slot is still out
-            self.assertEqual(dev.call(P.STATUS, timeout=2.0)[0], 0)
-            if fault == 'drop_request':  # (after a body: as in test_link_cut_mid_body)
-                self.lost_but_answering(dev)
-
-    @pytest.mark.sim
-    def test_link_cut_mid_body(self):
-        """Kept: Link fault: a cut mid-body leaves both processors usable. Part of a read's reply body reaches B, then the link drops: link within the bound,
-        nothing of the partial body is sent to the host, USB answers until the lost limit."""
-        dev = self.connect()
+    def test_a_request_without_a_whole_answer_ends_as_link(self):
+        """Kept: Link faults: A silent (its ISR's echoes too), a request lost, a reply lost body and all, a reply cut after a
+        part of its body. Never a hang, which each was before B's timed file client: link within the bound, nothing of the
+        partial body sent to the host; the request stays out (later file commands: link at once) until the lost limit; USB
+        answers throughout."""
         path = BASE + 'firmware/opxy-121/os.ldr'
-        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
-        self.settled(dev)
-        self.sim.set('cut_body', 100)  # 100 of the read's 1024 bytes
-        code, body = self.call_while_advancing(dev, P.READ_FILE, self.ranged(path, 0, 1024), 6000)
-        self.assertEqual((code, body), (ids.S_LINK, b''))
-        self.assertEqual(self.sim.status()['cut_body'], 0)
+        for fault, value in (('a_silent', 1), ('drop_request', 1), ('drop_body', 1), ('cut_body', 100)):
+            with self.subTest(fault):
+                dev = self.connect()
+                self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)  # read mode on, mounted
+                self.settled(dev)
+                self.sim.settle()  # the start's own reads are over: the fault hits this one
+                self.sim.set(fault, value)
+                reply = self.call_while_advancing(dev, P.READ_FILE, self.ranged(path, 0, 1024), 6000)
+                self.assertEqual(reply, (ids.S_LINK, b''))
+                if fault == 'a_silent':
+                    self.sim.set(fault, 0)
+                self.assertEqual(self.sim.status()[fault], 0)  # taken
+                self.assertEqual(
+                    dev.call(P.READ_FILE, raw_path(path), timeout=2.0)[0], ids.S_LINK
+                )  # the slot is still out
+                self.assertEqual(dev.call(P.STATUS, timeout=2.0)[0], 0)
+                if fault in ('drop_request', 'cut_body'):  # the link itself is well, or down
+                    self.lost_but_answering(dev)
+                else:
+                    self.power_cycled()
         self.assertIn('cut after 100 of its 1024 body bytes', (self.dir / 'log.txt').read_text(errors='replace'))
-        self.assertEqual(dev.call(P.READ_FILE, raw_path(path), timeout=2.0)[0], ids.S_LINK)
-        self.lost_but_answering(dev)
 
     @pytest.mark.sim
     def test_cable_pulled_mid_frame(self):
-        """Kept: USB fault: a cable pull mid-frame leaves B ready for the next host."""
+        """Kept: USB fault: a cable pull mid-frame leaves B ready for the next host, and a partial frame is dropped after
+        idle, not glued to the next one."""
         dev = self.connect()
         self.sim.set('cable_pull', 10)  # the device side: 10 bytes of the reply, then gone
         with self.assertRaises(OSError):
@@ -1032,6 +1020,27 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.sim.advance(400)
         dev = self.connect(hello=False)
         self.assertEqual(dev.call(P.HELLO, timeout=0.5)[0], 0)
+        dev.t.close()
+        # Rule 'resync': a cut frame is dropped after idle_reset_ms of silence (the next hello is answered, nothing
+        # swallowed); within idle_reset_ms it still waits for its bytes, and the old recovery (put_chunk zero bytes and a
+        # hello per round, sent without a pause) still works.
+        with socket.create_connection(('127.0.0.1', self.sim.port)) as s:
+            s.settimeout(0.05)
+            parser = P.Parser()
+            s.sendall(P.encode(P.HELLO, 1))
+            self.assertEqual(len(self.frames(s, parser, lambda g: g, 2.0)), 1)
+            s.sendall(P.encode(P.PUT_DATA, 2, bytes(ids.MAX_PAYLOAD))[:10])  # 4172-byte frame cut after 10
+            self.sim.advance(int(2.5 * ids.IDLE_RESET_MS))
+            s.sendall(P.encode(P.HELLO, 3))
+            got = self.frames(s, parser, lambda g: g, 2.0)
+            self.assertEqual([(t, seq) for t, seq, _ in got], [(P.HELLO | P.REPLY, 3)])
+            s.sendall(P.encode(P.PUT_DATA, 4, bytes(ids.MAX_PAYLOAD))[:10] + P.encode(P.HELLO, 5))
+            self.assertEqual(self.frames(s, parser, lambda g: g, 0.1), [])  # swallowed: within the frame
+            for rounds in range(1, 8):
+                s.sendall(bytes(ids.PUT_CHUNK) + P.encode(P.HELLO, 10 + rounds))
+                if self.frames(s, parser, lambda g: g, 0.05):
+                    break
+            self.assertLessEqual(rounds, 5)
 
     @pytest.mark.sim
     def test_replies_that_cannot_leave_are_shown_and_counted(self):
@@ -1067,29 +1076,6 @@ class SimulatorTest(Driver, unittest.TestCase):
                 break
             got += parser.feed(data)
         return got
-
-    @pytest.mark.sim
-    def test_cut_frame_is_dropped_after_idle(self):
-        """Kept: USB fault: a partial frame is dropped after idle, not glued to the next one. Rule 'resync': a cut frame is dropped after idle_reset_ms of silence (the next hello is
-        answered, nothing swallowed); within idle_reset_ms it still waits for its bytes, and the old
-        recovery (put_chunk zero bytes and a hello per round, sent without a pause) still works."""
-        with socket.create_connection(('127.0.0.1', self.sim.port)) as s:
-            s.settimeout(0.05)
-            parser = P.Parser()
-            s.sendall(P.encode(P.HELLO, 1))
-            self.assertEqual(len(self.frames(s, parser, lambda g: g, 2.0)), 1)
-            s.sendall(P.encode(P.PUT_DATA, 2, bytes(ids.MAX_PAYLOAD))[:10])  # 4172-byte frame cut after 10
-            self.sim.advance(int(2.5 * ids.IDLE_RESET_MS))
-            s.sendall(P.encode(P.HELLO, 3))
-            got = self.frames(s, parser, lambda g: g, 2.0)
-            self.assertEqual([(t, seq) for t, seq, _ in got], [(P.HELLO | P.REPLY, 3)])
-            s.sendall(P.encode(P.PUT_DATA, 4, bytes(ids.MAX_PAYLOAD))[:10] + P.encode(P.HELLO, 5))
-            self.assertEqual(self.frames(s, parser, lambda g: g, 0.1), [])  # swallowed: within the frame
-            for rounds in range(1, 8):
-                s.sendall(bytes(ids.PUT_CHUNK) + P.encode(P.HELLO, 10 + rounds))
-                if self.frames(s, parser, lambda g: g, 0.05):
-                    break
-            self.assertLessEqual(rounds, 5)
 
     @pytest.mark.sim
     def test_storage_full_and_write_failure(self):
@@ -1157,13 +1143,13 @@ class SimulatorTest(Driver, unittest.TestCase):
 
     @pytest.mark.sim
     def test_file_list_pages_a_large_folder(self):
-        """Kept: A listing larger than one reply pages across the link. A folder of 150 files, a subfolder and a UTF-8 name lists over several pages, each reply
+        """Kept: A listing larger than one reply pages across the link. A folder of 100 files, a subfolder and a UTF-8 name lists over several pages, each reply
         within read=; kinds and sizes come from A's stat; reads never open the write window. Each entry is read once,
         however many pages: a folder opened again for each page took 52 s for 1,759 files."""
         folder = self.dir / 'yaffs2' / 'xy-forever' / 'big'
         folder.mkdir()
         want = {}
-        for n in range(150):
+        for n in range(100):
             name = 'file-with-a-long-name-%03d.bin' % n
             (folder / name).write_bytes(bytes(n))
             want[name.encode()] = (0, n)

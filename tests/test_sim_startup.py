@@ -84,7 +84,8 @@ class Startup(I.PackSetup):
         def stepped(port, timeout):  # as self.held, for the tool's own connection
             data = read(port, 0)
             if not data:
-                self.sim.advance(1)
+                self.sim.advance_to_reply(100, port.received)
+                data = read(port, 0)
             return data
 
         with mock.patch.object(transport.TcpPort, 'read', stepped), contextlib.redirect_stdout(io.StringIO()):

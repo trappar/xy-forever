@@ -26,7 +26,7 @@ STOPPED = 'Stopped: the next start goes on from here.'
 MEMBERS = 300  # past one progress record (usb_menu_pack_import.cpp progress_members: every 256 members)
 RECORDED = 256
 ENTRIES = MEMBERS + 2  # the archive's members: the samples, the manifest and the marker (partial_upgrade)
-SMALL = 20  # a pack for the phases after the extraction (no progress record needed)
+SMALL = 9  # a pack for the phases after the extraction (no progress record needed)
 LINKS = SMALL + 1  # its blob phase: one link a member, its file's second name
 
 PLAN_RENAMES = 1  # before a plan's first step: its record

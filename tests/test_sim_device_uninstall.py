@@ -564,7 +564,8 @@ class PreviousUninstall(UninstallBase):
 
     def cut(self, at):
         self.fault(at, kind=2)
-        self.wait(lambda: self.sim.status()['cuts'] == 1, 'the power cut')
+        # Observe the files before the power-on after the cut has time to put them back.
+        self.wait(lambda: self.sim.status()['cuts'] == 1, 'the power cut', most=1)
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)

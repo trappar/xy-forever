@@ -31,9 +31,11 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args);
 const char* ble_blocked();
 const char* ble_repair(); // the owner's yes, where the blocked line offers a repair: its result's line
 void* host_mapped(uint32_t address);          // emulated memory (or a fake address); aborts if unmapped
-extern uintptr_t sdram_base;                  // the address window once mapped (0 before): SDRAM without a call
+extern uintptr_t memory_base;                 // the address window, once mapped
+extern uint8_t window_has[4096];              // by MiB: emulated memory there (0 before the window is mapped)
 inline void* host(uint32_t address) {
-    if (sdram_base && address - 0x80000000u < 0x10000000u) return reinterpret_cast<void*>(sdram_base + address);
+    if (window_has[address >> 20])
+        return reinterpret_cast<void*>(memory_base + address); // most of them, without a call
     return host_mapped(address);
 }
 uint32_t device(uintptr_t pointer);           // inverse of host()

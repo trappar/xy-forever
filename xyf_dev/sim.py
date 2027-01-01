@@ -258,6 +258,7 @@ def otp_fields(keys=None, public_key_file=None):
     return bytes(out)
 
 
+OK = b'{"ok": true}'  # most answers of the control port
 DEADLINE_EXIT = 124  # xyf_sim's exit status at its deadline (host/sim/runtime.cpp exit_deadline)
 
 
@@ -395,7 +396,7 @@ class Simulator:
                     raise ConnectionResetError('control connection closed')
                 self._control_in += chunk
             reply, self._control_in = self._control_in.split(b'\n', 1)
-            return json.loads(reply.decode())
+            return {'ok': True} if reply == OK else json.loads(reply.decode())
         except BaseException as e:
             self._close_control()
             if (

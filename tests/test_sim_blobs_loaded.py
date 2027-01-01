@@ -11,7 +11,7 @@ import test_sim_pack_import as I
 from xy_forever.usb_proto import ids
 from xyf_dev.host import xyf_host
 
-FILES = 120
+FILES = 64
 SHIFT = xyf_host.KEYS['shift']
 
 

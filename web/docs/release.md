@@ -21,7 +21,7 @@ Every Cloudflare Pages deployment bakes the commit's own verified product `os.ld
 - **Canary (live site, `.github/workflows/pages.yml`)**: opt-in and experimental, built from the pushed `main` commit
   and staged under `web/public/canary/{os.ldr,release.json}` with `channel: "canary"`. When the built image matches the
   pinned stable image, `web/public/canary/` is left empty and the site offers Stable only.
-- **Preview (PR previews, `.github/workflows/ci.yml`)**: built from the pull request's head commit and always
+- **Preview (PR previews, `.github/workflows/ci.yml`)**: built from the pull request merged with its base, labeled with the head commit and always
   staged under `web/public/canary/{os.ldr,release.json}` with `channel: "preview"` (even when its bytes match Stable).
   Preview deployments select the preview build by default on both Install and Device, while still letting the user switch
   to Stable.
@@ -85,8 +85,13 @@ The site follows `main`. **Deploy the site** (`.github/workflows/pages.yml`) run
   files, lockfiles, `scripts/web/`, the workflow or `.github/actions/`);
 - someone chooses **Run workflow** on `main`.
 
-Pull requests never deploy production; same-repo pull requests touching those paths deploy a preview branch
-(`pr-<number>`) in CI's **Firmware and site** job (`.github/workflows/ci.yml`). A newer run cancels one in progress.
+For pull requests that build the site, **Firmware and site** saves the smoke-tested files. After CI passes,
+**Deploy the preview** (`.github/workflows/preview.yml`) publishes those files to the `pr-<number>` branch and
+posts the preview links. This includes forks once their workflows are approved. Only the publisher on `main`
+uses the Cloudflare token for previews. Treat the preview site and its firmware as pull request code.
+
+To retry a failed upload while the artifact is available (three days), rerun **Deploy the preview**. For
+an expired artifact, rerun all CI jobs on the pull request. A closed pull request or an older head is skipped.
 
 ## Deploy an approved release
 

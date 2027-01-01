@@ -1,5 +1,5 @@
 # Every pull request: lint and the suites, and by what changed (.github/filters.yml) the browser tests, the firmware
-# and site build with its preview deploy, and the Python package on Linux and Windows. A push to main runs the
+# and site build with its preview artifact, and the Python package on Linux and Windows. A push to main runs the
 # Python suite. "CI passed" is the check a merge needs: it fails when any job failed or was cancelled.
 # What runs when, and why: docs/operating/ci.md.
 name: CI
@@ -161,9 +161,6 @@ jobs:
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: read
-      pull-requests: write # the preview comment
     env:
       UV_NO_SYNC: '1'
       WRANGLER_SEND_METRICS: 'false'
@@ -181,61 +178,15 @@ jobs:
           artifact: ${{ steps.firmware.outputs.artifact }}
           channel: preview
           commit: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Deploy the preview to Cloudflare Pages
-        id: preview
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "Preview skipped: Cloudflare Pages credentials are not configured." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          deploy_log="$RUNNER_TEMP/pages-deploy.log"
-          pnpm --filter xy-forever-web exec wrangler pages deploy dist \
-            --project-name=xy-forever \
-            --branch="pr-$PR_NUMBER" \
-            --commit-hash="$COMMIT_SHA" \
-            --commit-message="PR #$PR_NUMBER" 2>&1 | tee "$deploy_log"
-          alias_url="https://pr-${PR_NUMBER}.xy-forever.pages.dev"
-          deploy_url=$(grep -oE 'https://[a-z0-9-]+\.xy-forever\.pages\.dev' "$deploy_log" | tail -n 1 || true)
-          if [ -z "$deploy_url" ]; then
-            deploy_url="$alias_url"
-          fi
-          {
-            echo "url=$deploy_url"
-            echo "alias=$alias_url"
-          } >> "$GITHUB_OUTPUT"
-          {
-            echo "### Preview deployment"
-            echo "- Branch preview: $alias_url"
-            echo "- Commit deployment: $deploy_url"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Comment the preview's address on the pull request
-        if: steps.preview.outputs.url != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          PREVIEW_URL: ${{ steps.preview.outputs.url }}
-          ALIAS_URL: ${{ steps.preview.outputs.alias }}
-        run: |
-          set -euo pipefail
-          marker="<!-- xy-forever-pages-preview -->"
-          short_sha="${COMMIT_SHA:0:7}"
-          body=$(printf '%s\n**Preview deployment ready** (`%s`)\n\n- Branch preview: %s\n- Commit deployment: %s\n' \
-            "$marker" "$short_sha" "$ALIAS_URL" "$PREVIEW_URL")
-          existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
-            --jq ".[] | select(.body | contains(\"${marker}\")) | .id" | head -n 1 || true)
-          if [ -n "$existing" ]; then
-            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -f body="$body" >/dev/null
-          else
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
-          fi
+      - name: Save the smoke-tested site for preview.yml
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages-preview
+          path: web/dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
 
   pypi:
     name: Python package

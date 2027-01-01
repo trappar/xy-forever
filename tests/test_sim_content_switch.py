@@ -366,7 +366,8 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.press(M1)
         self.firmware_row(a)
         self.press(M4)
-        self.until(lambda: ' plan_now=' in ''.join(self.log()[-40:]) or self.status()['phase'] < 8, 'the plan runs', 1)
+        # Its first change begun: STOP any earlier leaves the content as it was.
+        self.until(lambda: self.lines(' plan_now=1 '), 'the first change', 1)
         self.press(M1)
         self.until(lambda: self.lines('menu: plan ended, the menu stays') or self.lines('menu: save failed'), 'the end')
         self.sim.settle()

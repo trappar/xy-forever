@@ -22,17 +22,23 @@ except docs-only pushes. A newer push cancels a pull request's run in progress.
     product `os.ldr` in that container while the host installs the site dependencies. The bytes match any
     contributor's build of the same tree.
   - It builds the site with that image staged as the preview and smoke-tests it with `wrangler pages dev`.
-  - For a pull request from this repository, it deploys a Cloudflare Pages preview and comments its address.
+  - For pull requests, including forks, it saves the checked site as the `pages-preview` artifact for three days.
 - **Python package** builds `xyf` and checks it on Linux and Windows when `pypi` changed ([pypi.md](pypi.md)).
 - **CI passed** waits for all of them. It fails when any job failed or was cancelled; a skipped job was not
   needed. It is the one check a merge requires, so a merge never waits on a path list.
 
 Other workflows:
 
+- `preview.yml` runs after successful pull request CI. GitHub asks a maintainer to approve outside contributors'
+  workflows before CI runs. Review the changes, including workflow files, before approval. No second approval is
+  needed for a preview. The publisher uses only code and tools from `main`. It matches the run's repository,
+  branch and commit to an open pull request into `main`, checks the static files and preview pin, deploys to
+  `pr-<number>` on Cloudflare Pages and updates a single comment. No site artifact means no deployment.
+  Check **Deploy the preview** separately from **CI passed** if the link is missing.
 - `pages.yml` deploys the site from `main` ([web/docs/release.md](../../web/docs/release.md)).
 - `pypi.yml` publishes `xyf`.
 - `npm.yml` publishes the TypeScript client.
 - `toolchain-image.yml` builds the build image ([dev tools](dev-tools.md#docker)).
 
-The publish and deploy jobs run in the `pypi`, `npm` and `production` environments, which limit the refs they run
+The package and production jobs run in the `pypi`, `npm` and `production` environments, which limit the refs they run
 for. Every action is pinned to a full commit SHA, and Dependabot proposes updates weekly.

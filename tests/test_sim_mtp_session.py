@@ -250,9 +250,10 @@ class MtpSessionTests(Driver, unittest.TestCase):
         responder stages at once, goes out in parts. Deleted, the folder takes them all."""
         many = self.root / 'user/many'
         many.mkdir()
-        names = {'%04d' % i + 'x' * 60 for i in range(1100)}
-        for name in names:
-            (many / name).write_bytes(b'abc')
+        sizes = {'%04d' % i + 'x' * 60: 0 if i % 4 else 3 for i in range(1100)}
+        for name, size in sizes.items():
+            with open(many / name, 'wb') as file:
+                file.write(bytes(size))
         self.enter()
         self.opened()
         folder = self.c.named(self.folder('user'))['many']
@@ -263,8 +264,7 @@ class MtpSessionTests(Driver, unittest.TestCase):
         before = self.c.state()['requests']
         for handle in handles[::99]:
             info = self.c.info(handle)
-            self.assertIn(info['name'], names)
-            self.assertEqual(info['size'], 3)
+            self.assertEqual(info['size'], sizes[info['name']])
         self.assertEqual(self.c.state()['requests'], before)  # all known from the listing
         self.assertEqual(self.c.transaction(0x100B, folder)[0], R.OK)
         self.assertFalse(many.exists())

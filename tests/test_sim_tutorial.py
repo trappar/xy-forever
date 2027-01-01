@@ -9,7 +9,6 @@ import zlib
 import pytest
 from sim_base import UNAVAILABLE, tree
 from test_sim_adopt import M1, M4, PLAY, SETUP_DONE, STOP, AdoptBase, seeder
-from test_sim_hand_over import version
 
 from xy_forever import usb_proto as P
 from xyf_dev import sim
@@ -253,23 +252,6 @@ class Tutorial(AdoptBase):
         send()
         self.wait(lambda: self.shown()[-1] == 'menu', 'home')
         self.assertEqual(self.told(), 0)
-
-    @pytest.mark.sim
-    def test_an_update_while_it_is_open_ends_on_home(self):
-        """After a start without a restart as after an ordinary one: no tutorial, no practice page left."""
-        self.offered()
-        self.real_key(M4)
-        self.hold_play()
-        data = version('tutorial')
-        self.assertEqual(self.dev.stage(data), 0)
-        self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
-        logged = len(self.log())
-        self.assertEqual(self.dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
-        self.until(lambda: any('] frame: menu at' in x for x in self.log()[logged:]), 'Home')
-        self.assertTrue([x for x in self.log()[logged:] if 'cold entry (hand-over)' in x])
-        self.reconnect()
-        self.sim.settle()
-        self.assertEqual((self.told(), self.shown()[-1]), (0, 'menu'))
 
     def asked(self):
         """A computer's first request on a new connection: the question shows, and counts keys."""

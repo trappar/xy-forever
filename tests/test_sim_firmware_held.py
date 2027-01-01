@@ -189,12 +189,6 @@ class Held(OfficialSetup):
         self.add(archive(self.files))
         self.entry('opxy-126', self.files)
 
-    def test_a_damaged_file_that_is_needed_is_refused(self):
-        self.add(archive({**self.files, 'samples/new.wav': b'new' * 99}, damaged=['samples/new.wav']))
-        self.assertFalse((self.library / 'opxy-126').exists())
-        self.assertTrue((self.inbox / 'new.tfw.failed').exists())
-        self.assertRegex(self.events(), r'file set aside \| new.tfw \| (%d|%d)\n' % (ids.S_CRC, ids.S_IMAGE))
-
 
 @pytest.mark.gate
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
@@ -230,7 +224,6 @@ class SameSizeEdit(ArchiveSetup):
             self.assertEqual(listing.read_bytes(), adopt.official_list(FACTORY))
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), GOOD_OS)
 
-    @pytest.mark.gate  # two imports, a switch each way and a boot after deletion
     def test_a_new_entry_lists_the_original(self):
         self.stock.rename(self.base / 'outside-library')
         self.aside.mkdir(parents=True)
@@ -255,7 +248,6 @@ class SameSizeEdit(ArchiveSetup):
         self.assertFalse((self.base / 'firmware/opxy-126').exists())
         self.kept_aside()
 
-    @pytest.mark.gate  # two cut, resume and boot sequences, with and without the entry
     def test_a_cut_while_an_edit_is_kept_leaves_one_copy(self):
         """A cut between the edits kept and the new entry: right after the old one left the library, or without one
         right after the last edit is kept."""

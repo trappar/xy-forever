@@ -9,8 +9,9 @@ every other test is `fast`. `mise run test` runs the fast tier (named tests: any
 Budgets: one test's, and the sum of a tier's tests'. On macOS they are on instructions retired (INSTRUCTIONS), by this
 process, the commands a test ran and the simulators it stopped: a busy Mac stretches the CPU time of the same work by
 half and more (slower cores, contended caches: the sim tier's 15.5 s read 18-22 s, past what the probe below allows
-for), its instructions by up to 3% (several checks at once). What those commands started themselves (a compiler's own steps, a nested run's commands)
-counts by its CPU time, scaled as below, at INSTRUCTIONS_PER_S: the kernel keeps no count of it.
+for). Its instructions grow with how much runs at once: the kernel's work to switch between a simulator's processes.
+The sim tier's total is about 5% higher with six workers than with one. What those commands started themselves (a
+compiler's own steps, a nested run's commands) counts by its CPU time, scaled as below, at INSTRUCTIONS_PER_S: the kernel keeps no count of it.
 Elsewhere (CI's Linux) they are on CPU time (BUDGETS). A test's CPU time sums its setup,
 call and teardown: this process (every thread) and the child processes it waited for (a simulator it stopped,
 a binary it ran); the host C++ is built before the run (`uv sync`), never in a test. A busy machine stretches wall
@@ -64,8 +65,8 @@ BUDGETS = {
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
 # macOS: tier: (the instructions of all its tests, one test's). Leave about a quarter of each tier free for
-# additions. Allow for a fresh worktree searching shared builds and for the simulator tests that repeat class
-# setup in several workers. A single simulator test can reach 2.4 G depending on which worker takes it.
+# additions, measured with six workers: one worker reads about 5% less. Allow for a fresh worktree searching
+# shared builds. The sim tier reads about 105 G, its costliest test 2.1 G.
 INSTRUCTIONS = {
     'fast': (65e9, 2e9),
     'gate': (800e9, 38e9),
@@ -153,8 +154,9 @@ def tier_of(item):
 
 def own_temp_folder(config):
     """Every temporary file of a run in one folder of its own, gone at its end: a stopped test's too. A run that was
-    killed leaves its folder; the next one deletes it."""
-    parent = Path(tempfile.gettempdir())
+    killed leaves its folder; the next one deletes it. On a Mac in /private/tmp, not in the user's own temporary folder
+    (/var/folders/...): what a file costs there to make, rename or delete grows with the depth of its path, by a fifth."""
+    parent = Path('/private/tmp' if sys.platform == 'darwin' else tempfile.gettempdir())
     for left in parent.glob('xyf-run-*-*'):
         try:
             os.kill(int(left.name.split('-')[2]), 0)
@@ -162,7 +164,7 @@ def own_temp_folder(config):
             shutil.rmtree(left, ignore_errors=True)
         except PermissionError, ValueError:
             pass
-    folder = tempfile.mkdtemp(prefix='xyf-run-%d-' % os.getpid())
+    folder = tempfile.mkdtemp(prefix='xyf-run-%d-' % os.getpid(), dir=parent)
     before = os.environ.get('TMPDIR')
 
     def end():
