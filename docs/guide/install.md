@@ -35,8 +35,9 @@ ticks each step as it sees it happen:
 5. **XY Forever sets itself up.** The page shows how far it is. While you wait, you can add OP-XY 1.2.6, teenage
    engineering's newest OS: download it with the page's link, then drop the file on the page or choose it. XY Forever
    adds it to your library beside 1.2.1, and your startup firmware stays the same. **Skip 1.2.6** goes on without it.
-6. **Learn XY Forever.** The [tutorial](menu.md#the-tutorial) shows you around. OP-XY 1.2.6 is added meanwhile.
-   **Skip the tutorial** on the page ends the tutorial too.
+6. **Learn XY Forever.** The [tutorial](menu.md#the-tutorial): the page says what to do, you do it on your OP-XY. In its
+   last step you open XY Forever again with ▶ (PLAY). OP-XY 1.2.6 is added meanwhile. If the OP-XY stops answering, the
+   page waits and goes on at the same step. **Skip the tutorial** ends it on the OP-XY too.
 
 Each step has a **Need help?** for when something doesn't look right.
 
@@ -52,7 +53,7 @@ The first start opens the XY Forever menu and sets itself up there, asking nothi
 If the OP-XY says "almost there", it is setting itself up while it waits for the page: choose **Connect** there. Without a
 computer, press m4 (**skip connecting**).
 
-When the tutorial ends, the menu stays open and the website shows “XY Forever is installed”. If Open-XY’s site sent you here,
+When the tutorial ends, the website shows “XY Forever is installed”, with where to add firmware, sound packs and mods. If Open-XY’s site sent you here,
 **Configure and install Open-XY** takes you back to it. If you have no firmware yet, use [Firmware](website.md#firmware) to add one and choose it for
 startup.
 

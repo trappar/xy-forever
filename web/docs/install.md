@@ -41,9 +41,9 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    Forever that never starts the setup is named. Meanwhile a card asks for OP-XY 1.2.6 (below); a setup that ends first
    waits here for the file or for **Skip 1.2.6**.
 6. **Learn XY Forever.** The OP-XY offers its [tutorial](../../docs/storage/onboarding.md) as the setup ends. The page
-   asks how far it is once a second (`menu.tutorial`) and waits, however long, until it ended
-   on the OP-XY. **Skip the tutorial** ends it there too. An OP-XY that is unplugged, or gives no answer for 5 s,
-   ends the step as well. Only right after an install by this page: an XY Forever found there already goes on at
+   teaches it here, with [the tutorial page](site.md#the-tutorial)'s lesson, and asks for it during the setup already, so
+   that the OP-XY never shows the address of that page in between. **Skip the tutorial** ends it there too. An OP-XY that
+   is unplugged, or gives no answer for 5 s, is waited for: the same step goes on once it is back. Only right after an install by this page: an XY Forever found there already goes on at
    once, also while somebody runs the tutorial from Settings. OP-XY 1.2.6 is added meanwhile, and the step lasts until both are over.
 
 **OP-XY 1.2.6** (`src/install/newer-os.ts`): the owner downloads the `.tfw` from teenage engineering (a direct link: their
@@ -54,8 +54,8 @@ startup firmware stays. A failure shows its reason, **Try again** and **Skip 1.2
 already, or an XY Forever before protocol 1.54. Without step 6 it is added at the end of step 5. The page alone keeps the
 file: a reload asks for it again, unless it is in the inbox.
 
-Then the page hands the connection to the app: every step done and an "XY Forever is installed" notice (how to open the
-menu, and that it is connected now), whose one button, **Manage device**, leads to Manage's **Device** page, while the OP-XY stays in
+Then the page hands the connection to the app: every step done and an "XY Forever is installed" notice (where to add
+firmware, sound packs and mods, and how to open XY Forever later), whose one button, **Manage device**, leads to Manage's **Device** page, while the OP-XY stays in
 its menu (no second power cycle). With the OP-XY gone the notice only has **Close**, or the way back to the site that
 sent the visitor.
 

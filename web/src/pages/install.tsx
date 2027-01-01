@@ -10,9 +10,9 @@ import { RELEASE_FILTERS } from 'xy-forever/app';
 import type { Client } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
-import { IN_USE, NoBreak, OpXy, kept } from '@/components/op-xy.tsx';
+import { InUse, NoBreak, OpXy, kept } from '@/components/op-xy.tsx';
 import { channelOf } from '@/install/release.ts';
-import { Bar, Do, Dos, Help, Next, Step, Steps } from '@/components/checklist.tsx';
+import { Bar, Do, Dos, Help, Next, Skip, Step, Steps, Task, Tasks } from '@/components/checklist.tsx';
 import { Cable, Check, Download, Power } from '@/components/icons.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
@@ -28,6 +28,8 @@ import { uploadSender } from '@/link/fast-upload.ts';
 import { ChooseFile, useFileDrop } from '@/components/kit.tsx';
 import { useFrom } from '@/app/back.tsx';
 import { simPort } from '@/app/routing.ts';
+import { Lesson } from '@/tutorial/lesson.tsx';
+import { OVER } from '@/tutorial/lesson.ts';
 
 /** This app's connection, lent (close keeps it): while it holds the port, the Install page uses it and never opens a
  * second link (two readers on one OP-XY split its replies). */
@@ -78,7 +80,7 @@ function appDeps(): InstallDeps {
         return RELEASE_FILTERS.some((f) => f.usbVendorId === info.usbVendorId && f.usbProductId === info.usbProductId);
       });
     },
-    handoff: (found, installed) => toManage(found?.client ?? null, installed),
+    handoff: (found, installed, practiced) => toManage(found?.client ?? null, installed, practiced),
     inUse: () => useConnection.getState().inUse,
     sender: () => uploadSender(),
     onPort: (listener) => nav.serial?.addEventListener?.('connect', listener),
@@ -123,17 +125,6 @@ const TextButton = ({
     {children}
   </button>
 );
-/** A step's way past something, below it. */
-const Skip = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
-  <button
-    type="button"
-    className="min-h-11 w-fit cursor-pointer border-0 bg-transparent p-0 text-sm text-muted-foreground underline"
-    onClick={onClick}
-  >
-    {children}
-  </button>
-);
-
 const P = ({ children }: { children: ReactNode }) => <p className="m-0">{children}</p>;
 
 /** Back to TE Boot's list, for an OP-XY that left it. */
@@ -192,13 +183,6 @@ function stateOf(v: View, step: StepNumber): StepState {
   if (v.current < step) return 'todo';
   return v.work || v.setup ? 'work' : 'now';
 }
-
-/** Another tab or app has the OP-XY: in place of how to connect it. */
-const InUse = () => (
-  <p role="status" data-testid="in-use" className="m-0 border-l-2 border-primary pl-4 text-soft">
-    {IN_USE}. Close it there: this page then goes on by itself.
-  </p>
-);
 
 /** The release this page installs, and the way to the other build when the site offers a canary or preview one. */
 function Build({ v, f }: { v: View; f: InstallFlow }) {
@@ -352,24 +336,17 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               'Learn XY Forever',
               () => (
                 <>
-                  {v.tutorial !== 'over' && (
-                    <p role="status" className="m-0">
-                      {v.tutorial === 'running' ? (
-                        <>
-                          The tutorial is running on your <OpXy />. This page goes on when it ends.
-                        </>
-                      ) : (
-                        <>
-                          Your <OpXy /> is asking if you want to learn the controls. It takes about a minute.
-                        </>
-                      )}
-                    </p>
-                  )}
+                  <Lesson
+                    v={v.tutorial}
+                    lesson={f.lesson}
+                    install
+                    waits={v.newer?.state === 'adding' || v.newer?.state === 'ready'}
+                    inUse={inUse}
+                  />
                   {newer}
-                  {v.tutorial !== 'over' && <Skip onClick={f.skipTutorial}>Skip the tutorial</Skip>}
                 </>
               ),
-              v.tutorial === 'over' && v.newer?.state !== 'adding' ? undefined : ON_IT,
+              v.tutorial.step === OVER && v.newer?.state !== 'adding' ? undefined : ON_IT,
             )}
         </Steps>
         <Build v={v} f={f} />
@@ -622,17 +599,6 @@ function Restart({ v, f, inUse, now }: { v: View; f: InstallFlow; inUse: boolean
 /** What the owner did in the 1.2.6 box: file: went to download it; skipped: goes on without it. */
 type Giving = 'no' | 'file' | 'skipped';
 
-/** A line to do in the 1.2.6 box, with an empty circle: the page can't see it done. */
-const Open = ({ next = false, children }: { next?: boolean; children: ReactNode }) => (
-  <li className={cn('grid grid-cols-[18px_minmax(0,1fr)] gap-3', !next && 'text-soft')}>
-    <span
-      aria-hidden
-      className={cn('mt-[3px] size-[18px] rounded-full border-2', next ? 'border-primary' : 'border-input')}
-    />
-    <span>{children}</span>
-  </li>
-);
-
 /** OP-XY 1.2.6 beside the setup (step 5) or the tutorial (step 6): offered, its file asked for, ready, added, or what
  * stopped it. over: a file is dragged over the page. */
 function Newer({
@@ -679,7 +645,7 @@ function Newer({
     return (
       <div data-testid="newer" data-state="adding">
         <Bar
-          label={`Adding OP-XY 1.2.6${v.current === 6 && v.tutorial !== 'over' ? ' meanwhile' : ''}`}
+          label={`Adding OP-XY 1.2.6${v.current === 6 && v.tutorial.step !== OVER ? ' meanwhile' : ''}`}
           fraction={newer.fraction}
         />
       </div>
@@ -762,10 +728,10 @@ function Newer({
       {shown === 'file' && (
         <>
           {heading('Give the file to this page')}
-          <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
-            <Open next>Wait until the download is complete. The file is 98 MB.</Open>
-            <Open>Drop it here, or choose it.</Open>
-          </ol>
+          <Tasks>
+            <Task state="next">Wait until the download is complete. The file is 98 MB.</Task>
+            <Task state="later">Drop it here, or choose it.</Task>
+          </Tasks>
           <div
             data-testid="newer-drop"
             data-over={over || undefined}
