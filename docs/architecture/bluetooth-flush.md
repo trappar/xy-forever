@@ -1,7 +1,8 @@
 # eMMC cache flush for the simulated Bluetooth journal
 
 Part of [Bluetooth update recovery](bluetooth-update.md). The model in `target/link/ble_flush.hpp`
-runs offline. A Blackfin build rejects this header. There is no new card command on the OP-XY.
+runs offline. A Blackfin build rejects this header. The separate [status diagnostic](../hardware/emmc-status.md)
+can issue one CMD13 only.
 
 ## Why the stock path is insufficient
 
@@ -77,14 +78,18 @@ The mock temporarily masks controller interrupts, reads the mask back, and check
 events and the IRQ error latch throughout. Failure after taking control is terminal.
 Only success allows it to restore the original mask and check ownership again.
 
-The adapter requires an idle command register and no stale completion before submission.
-It must observe START set with the exact command, then START clear with a new CMDDONE.
-A controller can accept a command too quickly for software to see START. This model
-deliberately refuses that case. An earlier event, command mismatch, error or missing
-acknowledgement fails the attempt. Only the checked transition produces a local receipt.
-The fake supplies no echoed tag. A stale ready value with raw status `0x104` (timeout
-and done) fails, as does done alone with the timeout latched. A first ready R1 of
-`0x80900` stops the sequence even if the next CMD13 would say `0x900`.
+From CMD12 or CMD17, raw 0 or 1 must stay as found except for CMDDONE. Require
+the new command accepted with DONE still clear, then DONE. A changed command word
+can show immediate acceptance. Repeated CMD13 has the same word, so the model must
+also see START asserted. If that transition was too fast to see, the result is
+ambiguous and cannot pass. No echoed tag is assumed. A stale ready value with raw
+`0x104` (timeout and done) fails, as does done alone with the timeout latched.
+A first ready R1 of `0x80900` stops the sequence even if the next would say `0x900`.
+
+Acknowledge only DONE. Check for a stable clear state across two clock ticks after
+each acknowledgement and mask change. A late event, even after the first clean
+read, makes the controller unusable. These intervals test ordering under exclusive
+access. They cannot distinguish a fabricated clean completion from a real one.
 
 The 1.2.1 primitives under `88a07734` suggest where a driver could impose its own deadlines.
 Their normal paths have no mandatory polling loop. Direct calls are unqualified.
@@ -102,8 +107,6 @@ Their normal paths have no mandatory polling loop. Direct calls are unqualified.
   checks for leftover events. The MSI field names follow the ADSP-BF70x hardware reference,
   chapter 33, tables 33-26 and 33-38.
 
-The next audit needs evidence of exclusive access, IRQ ordering, the actual response checks
-and a quiescent transfer engine on A. Compare event traces against the script, including
-lost and late interrupts. Verify every allowed call and its stock spans, and the system
-MMR read workaround in `target/platform/smmr.hpp`. Until that evidence exists, a scripted
-success cannot justify issuing a physical card command.
+Still needed for a physical flush are independent evidence of command argument
+delivery, IRQ exclusion and restoration, and a quiescent transfer engine on A.
+Success in this model cannot qualify a physical flush.

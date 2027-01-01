@@ -95,3 +95,68 @@ TEST_CASE("MSI flush: stale 0x900 with timeout and transient first-ready ERROR b
         if (fault == consumed_timeout) CHECK(b.raw == 4);
     }
 }
+
+TEST_CASE("MSI flush: preserve CMD12's sticky card event and grant a second clean handoff") {
+    Session session = {};
+    for (unsigned pass = 1; pass <= 2; ++pass) {
+        Bus bus; // a subsequent caller has completed its own read and close
+        bus.cmd = 0x2000204c;
+        bus.raw = 1;
+        bus.immediate = 0x0e; // immediate acceptance on three distinct transitions
+        REQUIRE(msi::flush(bus, session));
+        CHECK(bus.ack == 5);
+        CHECK(bus.raw == 1);
+        CHECK(bus.switches == 1);
+        CHECK(bus.mask_bits == 0xffc2);
+        CHECK_FALSE(bus.invalid);
+        CHECK(session.serial == pass * 5);
+    }
+}
+
+TEST_CASE("MSI flush: a repeated CMD13 without a distinct start is ambiguous even beside a ready R1") {
+    for (unsigned i : {4u, 5u}) {
+        Bus bus;
+        bus.cmd = 0x2000204c;
+        bus.raw = 1;
+        bus.immediate = 1u << i;
+        Session session = {};
+        CHECK_FALSE(msi::flush(bus, session));
+        CHECK(session.uncertain);
+        CHECK(bus.requests == i);
+        CHECK(bus.ack == i - 1);
+        CHECK(bus.reads == i - 1);
+        CHECK(bus.masks == 1);
+    }
+}
+
+TEST_CASE("MSI flush: late event after a clean read-back stops the next command and latches uncertainty") {
+    for (auto fault : {lost_detect, late_done, after_clear, after_restore, changed_command}) {
+        Bus bus;
+        bus.cmd = 0x2000204c;
+        bus.raw = 1;
+        bus.fault = fault;
+        Session session = {};
+        CHECK_FALSE(msi::flush(bus, session));
+        CHECK(session.uncertain);
+        CHECK(bus.requests == (fault == after_restore ? 5u : 1u));
+        CHECK(bus.ack == (fault == lost_detect ? 0u : bus.requests));
+        Bus next;
+        CHECK_FALSE(msi::flush(next, session));
+        CHECK(next.mmrs == 0);
+        CHECK(next.requests == 0);
+    }
+}
+
+TEST_CASE("MSI flush: refuse a previous active command before masking, even on a later clean bus") {
+    for (auto command : {0xa000214du, 0x2000214du, 0x20002146u}) {
+        Bus slot;
+        Session session = {};
+        slot.cmd = command;
+        CHECK_FALSE(msi::flush(slot, session));
+        CHECK(slot.masks == 0);
+        CHECK(slot.requests == 0);
+        Bus clean;
+        CHECK_FALSE(msi::flush(clean, session));
+        CHECK(clean.mmrs == 0);
+    }
+}
