@@ -13,8 +13,9 @@ To have the menu at every power-on, set **Settings → menu at power-on** to **a
 
 ## The tutorial
 
-The tutorial teaches XY Forever on your computer, step by step, while you use the knobs and buttons of your OP-XY. It opens
-after the first setup, or from **Settings → tutorial**: connect the USB cable and open `xy-forever.trappar.com/tutorial`.
+The tutorial teaches XY Forever on your computer, in eight steps, while you use the knobs and buttons of your OP-XY. It
+opens after the first setup. Later, start it on the website ([Settings](website.md#settings)), or on the OP-XY with
+**Settings → tutorial**: connect the USB cable and open `xy-forever.trappar.com/tutorial` in Chrome or Edge.
 
 You practice on examples, so your own setup stays as it is, and nothing boots. To end it, press **STOP** twice.
 

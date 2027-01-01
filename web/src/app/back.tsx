@@ -6,6 +6,7 @@ import { useSearch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
+import { OpXy } from '@/components/op-xy.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
 import { siteOf } from '@/app/from.ts';
 import { forgetInstall, useConnection } from '@/link/connection.ts';
@@ -83,6 +84,22 @@ export function LeaveButton({ back = false }: { back?: boolean }) {
     <Button variant={back ? 'outline' : 'default'} disabled={waits} onClick={leave}>
       {back ? 'Back to' : 'Configure and install'} {site.name}
     </Button>
+  );
+}
+
+/** What a visitor from another site does next, there. */
+export function NextSite({ name }: { name: string }) {
+  const connected = useConnection((s) => s.client !== null);
+  return (
+    <p className="m-0">
+      Next, install {name}.
+      {connected && (
+        <>
+          {' '}
+          Leave your <OpXy /> on and connected.
+        </>
+      )}
+    </p>
   );
 }
 

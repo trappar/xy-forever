@@ -144,6 +144,7 @@ pick applies at once and the OP-XY saves it by itself, as its knob does; a chang
   you pick **MTP + serial** (or serial) on the OP-XY itself.
 - With **serial**, files still upload, over the slower serial way.
 
+**Start the tutorial** teaches XY Forever again: [the tutorial](menu.md#the-tutorial).
 
 ## Files
 

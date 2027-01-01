@@ -7,8 +7,10 @@ import type { ReactNode } from 'react';
 import { SETTINGS } from 'xy-forever';
 import type { SettingName } from 'xy-forever';
 import { PageTitle, Reading } from '@/components/kit.tsx';
+import { Button } from '@/components/ui/button.tsx';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group.tsx';
 import { pickSetting, useSettings } from '@/manage/settings.ts';
+import { startTutorial } from '@/tutorial/page.ts';
 
 const cap = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 /** The sections in the OP-XY's order, each with its settings. */
@@ -51,6 +53,14 @@ export default function SettingsPage() {
           ))}
         </Section>
       ))}
+      <Section name="help">
+        <div className="grid items-center gap-x-10 gap-y-3 border-t border-line py-5 md:grid-cols-[minmax(0,260px)_1fr]">
+          <h3 className="m-0 text-xl font-normal text-soft">Tutorial</h3>
+          <div>
+            <Button onClick={startTutorial}>Start the tutorial</Button>
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }
