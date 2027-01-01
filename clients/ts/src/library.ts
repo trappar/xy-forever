@@ -285,7 +285,8 @@ export async function pendingFirmware(client: Client, options: CallOptions): Pro
   if (!firmwareInboxSupported(client)) return [];
   const pending = new Map<string, BaseEntry>();
   for (const file of (await inboxFiles(client, options)).filter(inboxFirmwareFile)) {
-    const preview = firmwarePreview(await inboxHead(client, file, options));
+    const head = await inboxHead(client, file, options);
+    const preview = head && firmwarePreview(head);
     if (preview)
       pending.set(preview.id, { ...preview, kind: 'official', source: file.name, pending: true, contentList: false });
   }

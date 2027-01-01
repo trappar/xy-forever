@@ -43,8 +43,10 @@ export async function inboxFiles(client: Client, options: CallOptions) {
   return orMissing(client.listDir(INBOX, options), []);
 }
 
-export async function inboxHead(client: Client, file: DirEntry, options: CallOptions) {
-  return file.size
-    ? client.readRange(`${INBOX}/${file.name}`, 0, Math.min(TFW_HEAD, file.size), options)
-    : new Uint8Array();
+/** The first bytes of a listed inbox file; null when it is gone since the listing (the menu removes a copy of a pack
+ * the OP-XY has on its own, at any time). */
+export async function inboxHead(client: Client, file: DirEntry, options: CallOptions): Promise<Uint8Array | null> {
+  if (!file.size) return new Uint8Array();
+  const path = `${INBOX}/${file.name}`;
+  return orMissing(client.readRange(path, 0, Math.min(TFW_HEAD, file.size), options), null);
 }

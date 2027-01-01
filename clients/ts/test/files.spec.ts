@@ -805,6 +805,57 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('an inbox file the menu removes between the listing and its read is left out, any other error thrown', async () => {
+    const inbox = '/yaffs2/xy-forever/inbox';
+    const copy = `${inbox}/snaps.tfw`;
+    const tfw = (kind: number) => {
+      const data = new Uint8Array(512);
+      data.set([0xba, 0xbe, 0xca, 0xfe, 0, 0, 0, 0, 1, 0, 2, 0, 5]);
+      data.set([0xbe, 0xef, 0xca, 0xfe, kind], 64);
+      return data;
+    };
+    const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'snaps.tfw', runs_on: 'official', bytes: 5 };
+    seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
+    seed('/yaffs2/xy-forever/pack-records/snaps/xyf-pack.json', JSON.stringify(record));
+    const snaps = { id: 'snaps', name: 'Snaps', where: 'enabled', source: 'snaps.tfw', bytes: 5 };
+    const field = { id: 'field.tfw', name: 'field', where: 'inbox', source: 'field.tfw', bytes: 512 };
+    const read = client.readRange.bind(client);
+    const range = vi.spyOn(client, 'readRange');
+    /** list with a new copy of a pack the OP-XY has in the inbox, which the menu removes just before list reads it. */
+    const removedDuring = async <T>(list: () => Promise<T>): Promise<T> => {
+      range.mockImplementation(read);
+      await sendPack(client, tfw(6), 'snaps.tfw', [], { untilWritten: false }); // (packs not given: not refused)
+      let removed = false;
+      range.mockImplementation(async (path, ...rest) => {
+        if (path === copy) {
+          expect(existsSync(host(copy))).toBe(true); // listed
+          await until(sim!.control, 'the copy removed by the menu', () => !existsSync(host(copy)));
+          removed = true;
+        }
+        return read(path, ...rest);
+      });
+      const listed = await list();
+      expect(removed).toBe(true);
+      return listed;
+    };
+    try {
+      seed(`${inbox}/field.tfw`, tfw(6));
+      seed(`${inbox}/os.tfw`, tfw(1));
+      expect(await removedDuring(() => readPacks(client))).toEqual({ packs: [snaps, field], held: 2 });
+      const bases = await removedDuring(() => libraryBases(client));
+      expect(bases.filter((e) => e.pending).map((e) => e.id)).toEqual(['opxy-125']);
+      await removedDuring(() => sendPack(client, tfw(6), 'next.tfw', [])); // it counts the packs in the inbox
+      expect(existsSync(host(`${inbox}/next.tfw`))).toBe(true);
+      range.mockRejectedValue(new XyfError('storage', 'the read failed'));
+      for (const list of [() => readPacks(client), () => libraryBases(client)])
+        await expect(list()).rejects.toMatchObject({ code: 'storage' });
+    } finally {
+      range.mockRestore();
+      for (const path of ['content/dlc', 'xy-forever/pack-records', 'xy-forever/inbox'])
+        rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
+    }
+  });
+
   test('multiple pending firmware packages, counted separately and never selected by upload', async () => {
     const data = new Uint8Array(512);
     data.set([0xba, 0xbe, 0xca, 0xfe]);
