@@ -14,7 +14,9 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
+import test_simulator as S
 from sim_base import relabel_firmware
+from test_sim_hand_over import version
 from ui_preview import MODS, mod_package, mod_settings, mod_status
 
 from xy_forever import device_jobs as jobs
@@ -964,6 +966,39 @@ class ModsPage(I.PackSetup):
         self.mods_saved([*STARTED, 'glass', 'bus'])
         self.waits()
         self.assertEqual({p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}, files)
+
+    restarted = S.SimulatorTest.restarted
+
+    def restart_at_once(self, action, name):
+        """A pack change, then device.reboot to the menu before its quiet moment; a new connection."""
+        self.assertEqual(self.change(action, name), ids.S_OK)
+        boots = self.sim.status()['b_boots']
+        self.assertEqual(self.dev.call(ids.CONFIG_GET, struct.pack('<I', 2))[1][16], 1)  # saving: not written yet
+        self.assertEqual(self.dev.call(ids.REBOOT, struct.pack('<I', 2))[0], ids.S_OK)
+        self.restarted(boots)
+        self.sim.set('space', -1)
+        self.dev = self.connect(startup_ready=True)
+
+    def test_changes_survive_a_restart_asked_for_at_once(self):
+        """A mod's switch and the startup firmware by keys, a pack by a computer: in config.json before device.reboot
+        restarts, or starts the version just installed without one. A write that fails doesn't stop the restart."""
+        config = self.root / 'xy-forever/config.json'
+        desired = lambda: json.loads(config.read_bytes())['desired']
+        self.open_mods()
+        self.press(FLIP, M1, *[KEYS['knob1-']] * 5, NEXT)
+        self.restart_at_once('enable', 'test.tfw')
+        self.waits('+glass')
+        self.assertEqual((desired()['base'], desired()['packs']), ('opxy-121-stock', ['test.tfw']))
+        data = version('next')
+        self.assertEqual(self.taken(lambda: self.dev.stage(data)), ids.S_OK)
+        self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[0], ids.S_OK)
+        self.restart_at_once('disable', 'test.tfw')
+        self.assertEqual(desired()['packs'], [])
+        self.assertEqual(len(self.lines('cold entry (hand-over)')), 2)
+        kept = config.read_bytes()
+        self.sim.set('space', 0)
+        self.restart_at_once('enable', 'test.tfw')
+        self.assertEqual(config.read_bytes(), kept)
 
     def test_many_mods(self):
         """121 files: read in the background, no pass long; every row reached."""

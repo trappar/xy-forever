@@ -375,11 +375,20 @@ uint32_t settings_saving() {
 }
 bool settings_waiting() { return settings_due == 1 && !settings_job && settings_marks(); }
 void settings_now() { settings_left = 1; }
+// settings_flush: how long a write may take to begin. One under way ends by itself (file_client.hpp's bounds).
+static const U32 flush_ms = 3000;
 void settings_flush() {
     upload_drop(); // one cut short would hold the write back
     const U32 t = now();
     while (settings_saving() == 1 && (settings_job || now() - t < xs::quiet_ms)) { // (a write under way always ends)
         settings_step(true);
+        job_pump();
+        settle_turn();
+    }
+    // Then config.json. A is asked first as home_reboot asks it: one that is gone is known after 15 s, after a file request
+    // only after 60. Over a lost link nothing is written and nothing restarts: the menu keeps the change.
+    if (mods_io::unsaved()) menu_link::usb_command(storage_server::command_item);
+    while (menu_link::usb_link_up() && mods_io::save_now() && (job_running() || now() - t < flush_ms)) {
         job_pump();
         settle_turn();
     }

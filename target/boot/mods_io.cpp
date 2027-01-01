@@ -125,6 +125,7 @@ bool mod_switches_save(const char* text) {
     else ch_due = 1; // the running plan's record has it
     return true;
 }
+bool save_now() { return sv.stage == sv_idle && packs_pick(true) == 1; }
 bool unsaved() { return ppick.written != ppick.flips || ppick.stage == 1; }
 bool start_looked() {
     return sv.looked || (rec.state != xg::unread && rec.state != xg::none && rec.state != xg::present);
