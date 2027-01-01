@@ -98,6 +98,7 @@ class KeyInRefresh(I.PackSetup):
         gone = lambda name: lambda: shutil.rmtree(self.firmware / name)
         self.select('mine-b')
         self.pressed_in_it(*m2, library=gone('mine-a'))
+        self.sim.settle()
         self.assertEqual(self.lines(MARKED), ['mine-b: note='])
         self.pressed_in_it(*m2, action='disable', library=gone('mine-b'))
         self.sim.settle()
@@ -139,6 +140,7 @@ class KeyInRefresh(I.PackSetup):
         self.assertEqual(self.lines('menu: undo all: '), [])
         self.assertEqual(self.saved()[1], 'mine-a,mine-b,mine-c')
         self.pressed_in_it(*m3, action='disable')
+        self.sim.settle()
         self.assertEqual(len(self.lines('menu: undo all: ')), 1)
         self.until(lambda: self.saved()[1] == 'mine-a', 'mine-b and mine-c kept', 100)
 
