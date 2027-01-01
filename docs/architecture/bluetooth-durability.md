@@ -45,8 +45,13 @@ access to the board directory. Neither the checkpoint nor the grant belongs on t
 ## Interrupted publication
 
 On a power cycle or a new process, before either processor starts, the board resolves an active
-checkpoint once. An unflushed rename can disappear. A flushed orphan temporary is discarded
-only when the captured contents identify it. A mixed file, a changed name, or a missing or
+checkpoint once. An unflushed rename can disappear. Before the first barrier, removing an
+orphan requires the complete intended record and an exact prefix match for all surviving bytes.
+After that barrier it requires the entire file. Once the rename is committed, any temporary
+is a different file. An unknown temporary blocks further storage work, including the usual
+startup sweep. Inspect and resolve it offline before starting the simulator again. The model
+records uncertainty before injecting damage, so another restart cannot tear the same file twice.
+A mixed file, a changed name, or a missing or
 unmatched grant cannot authorize a write. An initial publication without its grant needs a new
 owner decision. When a retry or receipt was interrupted before its new grant, a matching,
 previously authorized pair can be restored. No new erase could have started under that grant.

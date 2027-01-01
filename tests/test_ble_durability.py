@@ -1,5 +1,6 @@
 """Card loss and protected authorization at exact boundaries on both simulated processors."""
 
+import hashlib
 import os
 import struct
 import unittest
@@ -194,3 +195,65 @@ class Card(ble.Board, unittest.TestCase):
                     self.assertTrue(name.exists())
                     name.unlink()
         self.assertFalse(self.journal.exists())
+
+    def test_committed_grant_survives_an_unrelated_temporary_after_rename(self):
+        self.sim.set('ble_store_hold', 108)
+        self.assertEqual(self.command('ble adapter')['held'], -108)
+        self.sim.stop()
+        ticket = self.journal.read_bytes()
+        self.scratch.write_bytes(b'')
+        self.idle(self.restart())
+        self.assertEqual(self.scratch.read_bytes(), b'')
+        self.assertEqual(self.card.read_bytes()[16:48], hashlib.sha256(ticket).digest())
+        self.assertEqual(self.journal.read_bytes(), ticket)
+        self.assertTrue(self.sim.control('ble status')['uncertain'])
+
+    def test_short_prefix_does_not_prove_scratch_ownership(self):
+        self.sim.set('ble_store_hold', 103)
+        self.assertEqual(self.command('ble adapter')['held'], -103)
+        self.sim.stop()
+        short = self.scratch.read_bytes()[:16]
+        self.scratch.write_bytes(short)
+        self.idle(self.restart())
+        self.assertEqual(self.scratch.read_bytes(), short)
+
+    def test_a_shortened_flushed_temporary_is_not_ours_to_delete(self):
+        self.sim.set('ble_store_hold', 104)
+        self.assertEqual(self.command('ble adapter')['held'], -104)
+        self.sim.stop()
+        short = self.scratch.read_bytes()[:64]
+        self.scratch.write_bytes(short)
+        self.idle(self.restart())
+        self.assertEqual(self.scratch.read_bytes(), short)
+
+    def test_malformed_intent_never_directs_a_rollback_even_with_a_matching_checksum(self):
+        self.sim.set('ble_store_hold', 105)
+        self.assertEqual(self.command('ble adapter')['held'], -105)
+        self.sim.stop()
+        visible = self.job.read_bytes()
+        raw = bytearray(self.card.read_bytes()[:-32])
+        raw[80] ^= 1  # first intended record, no prior job
+        self.card.write_bytes(raw + hashlib.sha256(raw).digest())
+        self.idle(self.restart())
+        self.assertEqual(self.job.read_bytes(), visible)
+
+    def test_torn_temporary_is_not_torn_again_during_recovery(self):
+        self.sim.set('ble_loss', 2)
+        self.sim.set('ble_store_hold', 103)
+        self.assertEqual(self.command('ble adapter')['held'], -103)
+        original = self.scratch.read_bytes()
+        self.idle(self.restart())
+        damaged = self.scratch.read_bytes()
+        self.assertEqual(damaged, original[: len(original) // 2])
+        self.idle(self.restart())
+        self.assertEqual(self.scratch.read_bytes(), damaged)
+
+    def test_empty_owner_job_and_absent_previous_job_are_distinct(self):
+        self.sim.set('ble_store_hold', 104)
+        self.assertEqual(self.command('ble adapter')['held'], -104)
+        self.sim.stop()
+        scratch = self.scratch.read_bytes()
+        self.job.write_bytes(b'')
+        self.idle(self.restart())
+        self.assertEqual(self.job.read_bytes(), b'')
+        self.assertEqual(self.scratch.read_bytes(), scratch)

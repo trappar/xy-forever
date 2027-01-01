@@ -336,7 +336,7 @@ void ble_power() {
     if (load == Load::missing) return;
     shared->ble_adapter = 1;
     shared->ble_owner = load == Load::failed || checkpoint.h.owner;
-    if (load == Load::failed || !checkpoint.recover(checkpoint.h.loss)) shared->ble_uncertain = 1;
+    if (load == Load::failed || !checkpoint.recover(checkpoint.h.loss) || checkpoint.stray()) shared->ble_uncertain = 1;
 }
 bool ble_storage_step(int stage) {
     if (shared->ble_store_hold == stage) {

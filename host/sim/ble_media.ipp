@@ -38,14 +38,35 @@ struct Checkpoint {
     Header h;
     Bytes before, next;
     std::string ticket() const { return partition + (h.owner ? ".ble-owner" : ".ble-job"); }
-    std::string temp() const {
-        return base + "/tmp/put-" + (h.new_size == max_job ? "0003bc90" : "00000040") + "-454c4258";
+    std::string scratch(U32 size) const {
+        return base + "/tmp/put-" + (size == max_job ? "0003bc90" : "00000040") + "-454c4258";
+    }
+    std::string temp() const { return scratch(h.new_size); }
+    bool stray() const {
+        // Keep the ordinary startup sweep away from an unidentified upload after recovery.
+        return !regular(scratch(max_job), true) || !regular(scratch(sizeof(Record)), true);
     }
     bool safe() const {
         return directory(shared->root) && directory(base) && directory(base + "/tmp", true) && regular(job) &&
                regular(ticket()) && regular(path) && regular(temp());
     }
     bool active() const { return h.stage == cached || h.stage == data || h.stage == renamed; }
+    bool valid_intent() const {
+        // This checkpoint is private, but a malformed intent must never direct recovery writes.
+        // The native reader checks the complete canonical record with the original identity.
+        if (h.loss > 3 || (h.prior & ~(empty_before | uncertain_before)) || (h.old_size && (h.prior & empty_before)))
+            return false;
+        if (!active()) return true;
+        const Byte* p = next.data();
+        const bool writing = p[5] == 1, checking = p[5] == 4, failed = p[5] == 2;
+        const bool with_image = writing || (failed && !h.owner);
+        if (std::memcmp(p, "XBLE", 4) || (h.owner ? (p[4] != 2 && p[4] != 3) : p[4] != 1) || !p[5] || p[5] > 4 ||
+            !p[6] || p[6] > attempts || p[7] != 0xb0 || p[24] > 1 || (h.owner && !p[24]) || (checking && !h.owner) ||
+            p[25] > attempts || bool(p[25]) != (h.owner && (checking || failed)) ||
+            with_image != (next.size() == max_job))
+            return false;
+        return !with_image || approved(p + sizeof(Record), p[24] ? official_102 : fixture);
+    }
     Load load() {
         Bytes raw;
         const Load state = read_file(path, raw, sizeof(h) + 2 * max_job + 32);
@@ -62,7 +83,7 @@ struct Checkpoint {
             return Load::failed;
         before.assign(raw.begin() + sizeof(h), raw.begin() + sizeof(h) + h.old_size);
         next.assign(raw.begin() + sizeof(h) + h.old_size, raw.end());
-        return Load::present;
+        return valid_intent() ? Load::present : Load::failed;
     }
     bool store() const {
         Bytes bytes(sizeof(h));
@@ -76,6 +97,7 @@ struct Checkpoint {
     bool settle(bool ok, bool granted = false) {
         if (granted) h.head = h.proposed;
         h.proposed = {};
+        h.loss = h.prior = 0;
         h.stage = ok ? stable : uncertain;
         h.old_size = h.new_size = 0;
         before.clear();
@@ -101,7 +123,7 @@ struct Checkpoint {
         h.prior =
             (h.stage == uncertain ? uncertain_before : 0) | (was == Load::present && before.empty() ? empty_before : 0);
         h.stage = cached;
-        return store();
+        return valid_intent() && store();
     }
     // Called by A after closing YAFFS, for this specific transaction and no other operation.
     bool flush() {
@@ -144,32 +166,37 @@ struct Checkpoint {
         const bool issued =
             h.stage == renamed && ticket_state == Load::present && hash::equal(digest(grant), h.proposed);
         log("Bluetooth: interrupted storage phase %u, cache loss mode %d, new authority %u", h.stage, loss, issued);
+        const bool prior_visible =
+            visible == before && (current == Load::present) == (!before.empty() || bool(h.prior & empty_before));
         if (current == Load::failed || scratch == Load::failed || ticket_state == Load::failed ||
-            (visible != before && visible != next))
+            (!prior_visible && (h.stage == cached || visible != next)))
             return settle(false, issued);
         if (scratch == Load::present) {
-            // The only orphan we can identify is our own write prefix. Preserve any external change.
-            if (visible != before || tmp.size() > next.size() || !std::equal(tmp.begin(), tmp.end(), next.begin()))
-                return settle(false);
-            if (h.stage == cached && loss == 2 && tmp.size() > 1) {
+            // Never claim a stray temporary after a committed rename. A flushed temporary must
+            // be complete. Before the flush require our entire record and exact remaining prefix.
+            if (h.stage == renamed || !prior_visible || tmp.size() < sizeof(Record) ||
+                (h.stage == data && tmp != next) || tmp.size() > next.size() ||
+                !std::equal(tmp.begin(), tmp.end(), next.begin()))
+                return settle(false, issued);
+            if (h.stage == cached && loss == 2) {
+                const auto name = temp();
                 tmp.resize(tmp.size() / 2);
-                if (!publish(temp(), tmp)) return false;
-                return settle(false);
+                // Commit uncertainty before injecting damage. A second cut cannot tear it twice.
+                return settle(false) && publish(name, tmp);
             }
-            // Only our stale, never published upload. A successful first barrier committed the
-            // temporary, not the public name. Discard the orphan before a retry can reuse its name.
+            // Drop just this transaction's orphan before reusing its name.
             if (unlink(temp().c_str()) || !sync_path(base + "/tmp", true)) return false;
         }
-        if (h.stage == data && visible == next && loss == 2) {
+        if (h.stage == data && visible == next && !prior_visible && loss == 2) {
             // Out-of-order persistence: the new name with mixed sectors. Do not infer a grant.
             Bytes mixed = next;
             for (size_t i = 0; i < mixed.size() / 2; ++i) mixed[i] = i < before.size() ? before[i] : 0xff;
             if (mixed == next || mixed == before) mixed.back() ^= 1;
-            return publish(job, mixed) && settle(false);
+            return settle(false) && publish(job, mixed);
         }
         if (issued) {
             // A later public rollback cannot restore the old authority or refund a spent try.
-            if (loss == 3 && visible == next) return restore() && settle(false, true);
+            if (loss == 3 && visible == next && !prior_visible) return restore() && settle(false, true);
             return settle(visible == next, true);
         }
         // A cached rename can disappear. If it persisted before the ticket, a matching older
