@@ -28,30 +28,28 @@ In `ble adapter` and `ble staged`, B waits for A's first catalog and uses the fi
 `/yaffs2/xy-forever/bluetooth.job`. UART waits poll the existing link and send keepalives even
 while the chip is silent. The adapter tests delay frames past A's idle limit.
 
-The file is writable over MTP. It can never authorize a write on its own. The simulator keeps a
-[separate record of the authorized job and the state of the card](bluetooth-durability.md).
-Real storage and a protected authorization store still need independent qualification.
+The public file is writable over MTP. The [simulated card](bluetooth-durability.md) tracks
+interrupted publications separately.
 
 ## Owner recovery through About
 
-Only an authorized phase 1 job can resume an erase automatically. Before starting 1.0.2, the updater
-saves phase 4 (checking) with byte 25 counting starts reserved, including this one. This record and
-the new owner phase 2 record need no image. An interrupted launch spends one start. At three, the
-menu waits for the owner. No further erase is automatic, even if stock restores another version.
+Each erase attempt needs a fresh physical hold. Startup only asks what is running. No file
+can repeat a decision. The simulator keeps an independent backup of the original reply.
+The public job binds a digest of the suffix after the version, including the unescaped name.
 
-- A matching identity permits the phase 3 receipt. A mismatch or missing identity reply leaves phase
-  4 in place. A repair on 1.0.2 checks again without erasing.
-- If the application fails to greet or confirm its version, phase 2 requires an explicit repair
-  before another write. That also applies to earlier owner phase 2 records with an image.
-- A torn public file with an intact private grant requires an explicit repair. On 1.0.2 this checks
-  the application against the grant. Without the grant a chip reporting 1.0.2 stays blocked for
-  review. If the loader reports no application, the owner can still request a
-  [repair without identity](bluetooth-rehearsal.md#what-the-simulator-does-after-the-hold).
+- On 1.0.1, capture and check the backup before returning to the loader. A loader with no
+  application requires an existing backup. Unknown versions stop for review.
+- Phase 1 records one attempt. After interruption, request another hold before preparing
+  again. A loader reporting 1.0.2 is never erased, even if phase 2 says its launch failed.
+- A first launch can rewrite the identity page. After interruption a separate hold authorizes
+  only a check of 1.0.2. Phase 4 records each start in byte 25. Phase 3 requires matching
+  identity and independent confirmation. A missing job or replayed receipt cannot clear a
+  mismatch. Old repairs without an identity stay blocked.
 
 ## What each start does
 
-In the protocol harness the chip's answer decides. Every start asks for the version first. A running
-application is sent back to its loader when there is work, because only the loader knows what the flash holds.
+The remaining table and automatic retries apply only to the separate protocol harness.
+The harness returns a running application to its loader before deciding what the flash holds.
 
 Only the start of an answer counts: mode, product, version, and the loader's own version, in the order every official
 application and loader writes them. An answer that starts otherwise is refused. The application's serial and the owner's

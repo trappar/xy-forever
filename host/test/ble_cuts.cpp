@@ -1,6 +1,7 @@
 // A cut discards the whole Session, all RAM flags and the chip's volatile state. Fork from
 // each persistent snapshot of one uninterrupted run instead of replaying a quadratic prefix.
 #include "ble_model.hpp"
+#include "ble_owner.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +13,7 @@ using namespace xyf_sim::bluetooth;
 
 namespace {
 struct Rig : Model {
+    bool protocol_harness() override { return true; }
     const Bytes& image;
     const hash::Digest& pin;
     // waited: how long the chip has been on when XY Forever first reads the port.
@@ -22,7 +24,7 @@ struct Rig : Model {
     bool whole(const Byte* application) const override { return !std::memcmp(application, image.data(), image_bytes); }
     Result boot(Task task = Task::startup) {
         Bytes scratch(image_bytes, 0);
-        if (task == Task::update) scratch = image;
+        if (task == Task::update || task == Task::verify) scratch = image;
         Result result = run(*this, task, scratch.data(), U32(scratch.size()), pin, 0);
         assert(!unsafe);
         assert(result != Result::verified || (updated() && whole(media.flash.data() + 16)));
@@ -552,19 +554,81 @@ void wrong_slot(const Bytes& image, const hash::Digest& pin) {
 // Independent identity and a public file. Failed loads can leave only a trusted private copy.
 struct Owner : Rig {
     Original& original;
+    bool deny_backup = false, deny_match = false;
+    bool checked = false;
+    bool corroborates_receipt() override { return checked; }
+    bool protocol_harness() override { return false; }
+    bool backup_original(const Byte* line, U32 size) override {
+        Original value = {};
+        return !deny_backup && !prepares && identity_digest(line, size, true, value) &&
+               (!original.size || !std::memcmp(value.bytes, original.bytes, value.size));
+    }
+    bool matches_original(const Byte* line, U32 size) override {
+        Original value = {};
+        return !deny_match && identity_digest(line, size, false, value) && original.size == value.size &&
+               !std::memcmp(value.bytes, original.bytes, value.size);
+    }
     bool lose_check_reply = false;
-    const Record* grant = nullptr;
     bool missing = false;
     Owner(Media& media, const Bytes& image, const hash::Digest& pin, Original& saved)
         : Rig(media, image, pin), original(saved) {}
     Original* original_identity() override { return &original; }
-    const Record* trusted_record() override { return grant; }
     Load load(Record& r, Byte* bytes, U32& n) override {
-        if ((!writes && (missing || grant)) || (writes && lose_check_reply)) return Load::failed;
+        if ((!writes && missing) || (writes && lose_check_reply)) return Load::failed;
         return Model::load(r, bytes, n);
     }
 };
 void owner_recovery(const Bytes& image, const hash::Digest& pin) {
+    for (const char* raw :
+         {"mode:normal;product:OP-XY;sw_version:1.0.1+0;x",
+          "mode:normal;product:OP-XY;sw_version:1.0.1+0;mac:AA_BB_CC_DD_EE_FF;serial:;name:x;sku:TE033AS001",
+          "mode:normal;product:OP-XY;sw_version:1.0.1+0;mac:AA_BB_CC_DD_EE_FF;serial:AB;name:x"}) {
+        Original invalid = {};
+        assert(!identity_digest(reinterpret_cast<const Byte*>(raw), U32(std::strlen(raw)), true, invalid));
+    }
+    // No evidence or saved decision, not even a replayed complete journal plus the
+    // exact pinned image, can request a second erase on behalf of the owner.
+    {
+        Media fresh;
+        Original sealed = {};
+        Owner denied(fresh, image, pin, sealed);
+        denied.deny_backup = true;
+        assert(denied.boot(Task::update) == Result::identity && !denied.prepares && !denied.writes && !sealed.size);
+        Owner interrupted(fresh, image, pin, sealed);
+        interrupted.fault = Fault::lost_chunk;
+        assert(interrupted.boot(Task::update) == Result::transfer && interrupted.prepares == 1 && sealed.size == 32);
+        const Media replay = fresh;
+        for (U32 n = 0; n != 5; ++n) Owner(fresh, image, pin, sealed).blocked(Result::confirmation);
+        Owner asked(fresh, image, pin, sealed);
+        asked.fault = Fault::lost_prepare;
+        assert(asked.boot(Task::update) == Result::transfer && asked.prepares == 1 && fresh.journal[6] == 1);
+        Owner(fresh, image, pin, sealed).blocked(Result::confirmation);
+        fresh.journal = replay.journal;
+        Owner(fresh, image, pin, sealed).blocked(Result::confirmation);
+        fresh.flash = Media().flash;
+        Owner(fresh, image, pin, sealed).blocked(Result::confirmation);
+        Owner changed(fresh, image, pin, sealed);
+        changed.serial = "different";
+        assert(changed.boot(Task::update) == Result::identity && !changed.prepares && !changed.writes);
+        version(fresh, 7);
+        Owner(fresh, image, pin, sealed).blocked(Result::conflict);
+        Owner unknown(fresh, image, pin, sealed);
+        assert(unknown.boot(Task::update) == Result::conflict && !unknown.changes && !unknown.writes);
+        fresh = replay;
+        fresh.journal.back() ^= 1;
+        Owner(fresh, image, pin, sealed).blocked(Result::corrupt);
+        fresh = replay;
+        Owner stock(fresh, image, pin, sealed);
+        stock.mixed_runs = 2;
+        stock.leave();
+        assert(stock.boot() == Result::launch_confirmation && !stock.changes && !stock.writes);
+        Owner gone(fresh, image, pin, sealed);
+        assert(gone.boot(Task::verify) == Result::conflict && !gone.changes && !gone.writes);
+        Original lost = {};
+        fresh.journal.clear();
+        Owner rescue(fresh, image, pin, lost);
+        assert(rescue.boot(Task::update) == Result::identity && !rescue.changes && !rescue.writes);
+    }
     // A lost finish reply leaves the whole target. Losing the check publication reply next
     // must not permit an exit, and the next start needs no more prepares.
     Media held;
@@ -572,12 +636,32 @@ void owner_recovery(const Bytes& image, const hash::Digest& pin) {
     Owner interrupted(held, image, pin, identity);
     interrupted.fault = Fault::lost_finish;
     assert(interrupted.boot(Task::update) == Result::transfer && interrupted.exits == 1); // original only
+    Owner(held, image, pin, identity).blocked(Result::launch_confirmation);
+    Media damaged = held;
+    damaged.journal.resize(sizeof(Record));
+    Owner(damaged, image, pin, identity).blocked(Result::corrupt);
+    damaged = held;
+    Owner missing_backup(damaged, image, pin, identity);
+    missing_backup.deny_match = true;
+    assert(missing_backup.boot(Task::verify) == Result::identity && !missing_backup.prepares &&
+           damaged.journal[5] == 4);
     Owner waiting(held, image, pin, identity);
     waiting.lose_check_reply = true;
-    assert(waiting.boot() == Result::media && !waiting.exits && !waiting.prepares);
+    assert(waiting.boot(Task::verify) == Result::media && !waiting.exits && !waiting.prepares);
     assert(held.journal[5] == 4 && held.journal[25] == 1);
     Owner back(held, image, pin, identity);
-    assert(back.boot() == Result::verified && back.exits == 1 && !back.prepares);
+    assert(back.boot(Task::verify) == Result::verified && back.exits == 1 && !back.prepares);
+    Owner(held, image, pin, identity).blocked(Result::launch_confirmation); // public receipt alone
+    Owner corroborated(held, image, pin, identity);
+    corroborated.checked = true;
+    corroborated.blocked(Result::idle);
+    Media factory = held;
+    factory.journal.clear();
+    Original no_history = {};
+    Owner(factory, image, pin, no_history).blocked(Result::idle);
+    Owner(factory, image, pin, identity).blocked(Result::launch_confirmation);
+    Owner no_evidence(factory, image, pin, no_history);
+    assert(no_evidence.boot(Task::verify) == Result::identity && !no_evidence.changes && !no_evidence.writes);
 
     Media media;
     Original saved = {};
@@ -586,52 +670,57 @@ void owner_recovery(const Bytes& image, const hash::Digest& pin) {
     assert(first.boot(Task::update) == Result::identity && first.prepares == 1 && saved.size);
     assert(media.journal.size() == sizeof(Record) && media.journal[5] == 4 && media.journal[25] == 1);
     const Media mismatch = media;
+    Owner(media, image, pin, saved).blocked(Result::launch_confirmation);
+    media.journal = held.journal; // replay a genuine public receipt over an identity failure
+    Owner(media, image, pin, saved).blocked(Result::launch_confirmation);
+    media.journal.clear();
+    Owner(media, image, pin, saved).blocked(Result::launch_confirmation);
+    media = mismatch;
     // A missed application reply on a subsequent boot must never turn a mismatch into an automatic erase.
     Owner missed(media, image, pin, saved);
     missed.fault = Fault::no_runtime;
-    assert(missed.boot() == Result::exhausted && !missed.prepares && media.journal[5] == unstarted);
-    for (U32 i = 0; i < 4; ++i) Owner(media, image, pin, saved).blocked(Result::exhausted);
+    assert(missed.boot(Task::verify) == Result::launch_confirmation && !missed.prepares &&
+           media.journal[5] == unstarted);
+    for (U32 i = 0; i < 4; ++i) Owner(media, image, pin, saved).blocked(Result::launch_confirmation);
     Owner repair(media, image, pin, saved);
-    assert(repair.boot(Task::update) == Result::verified && repair.prepares == 1);
+    assert(repair.boot(Task::update) == Result::launch_confirmation && !repair.prepares && !repair.exits);
+    Owner check(media, image, pin, saved);
+    assert(check.boot(Task::verify) == Result::verified && !check.prepares && check.exits == 1);
 
     media = mismatch;
     for (U32 n = 2; n <= attempts; ++n) {
         Owner retry(media, image, pin, saved);
         retry.fault = Fault::changed_identity;
-        assert(retry.boot() == Result::identity && !retry.prepares && retry.exits == 1 && media.journal[25] == n);
+        assert(retry.boot(Task::verify) == Result::identity && !retry.prepares && retry.exits == 1 &&
+               media.journal[25] == n);
     }
-    Owner(media, image, pin, saved).blocked(Result::exhausted);
+    Owner(media, image, pin, saved).blocked(Result::launch_confirmation);
     Owner confirmed(media, image, pin, saved);
-    assert(confirmed.boot(Task::update) == Result::verified && !confirmed.prepares && confirmed.exits == 1);
+    assert(confirmed.boot(Task::verify) == Result::verified && !confirmed.prepares && confirmed.exits == 1);
 
     media = mismatch;
     media.flash = Media().flash; // stock put the original back
-    Owner(media, image, pin, saved).blocked(Result::exhausted);
+    Owner(media, image, pin, saved).blocked(Result::confirmation);
     version(media, 7);
     Owner(media, image, pin, saved).blocked(Result::conflict);
 
     // Lost publication after a launch. A private record alone can only be used on explicit repair.
     media = mismatch;
-    Record grant;
-    std::memcpy(grant.bytes, media.journal.data(), sizeof(grant));
     media.journal.resize(3);
     Owner torn(media, image, pin, saved);
-    torn.grant = &grant;
-    torn.blocked(Result::media);
+    torn.blocked(Result::launch_confirmation);
     Original lost = {};
     Owner unbound(media, image, pin, lost);
     unbound.missing = true;
     assert(unbound.boot(Task::update) == Result::identity && !unbound.writes && !unbound.changes);
     Original other = saved;
-    other.bytes[other.size - 1] ^= 1;
+    other.size = 0xff; // the backup failed its independent check
     Owner stale(media, image, pin, other);
-    stale.grant = &grant;
     assert(stale.boot(Task::update) == Result::identity && !stale.changes && !stale.writes);
     Owner restore(media, image, pin, saved);
-    restore.grant = &grant;
-    assert(restore.boot(Task::update) == Result::verified && !restore.prepares && restore.exits == 1);
+    assert(restore.boot(Task::verify) == Result::verified && !restore.prepares && restore.exits == 1);
 
-    // The store remembers the missing grant even if both copies disappeared and stock started mixed pages.
+    // The store remembers the missing backup even if both copies disappeared and stock started mixed pages.
     media.journal.clear();
     media.flash[16] ^= 1;
     erase_record(media);

@@ -5,12 +5,13 @@
 // OP-XY Bluetooth application only. The Blackfin diagnostic links framing and the mode check alone.
 namespace xyf_core { namespace ble {
 constexpr U32 image_bytes = 244816, chunk_bytes = 248;
-constexpr U32 attempts = 3; // writes without being asked; each time the owner asks gives as many again
+constexpr U32 attempts = 3; // owner's target launch checks, or writes in the isolated protocol harness
 constexpr U32 pending = 0xab0d;
 // startup: finish an unfinished update, else only ask the chip. update: the owner asked for an update or a repair.
 // inventory is read-only. install is the normal, owner-confirmed 1.0.1 -> 1.0.2 transition.
-// update is the separate repair path and the protocol fault harness.
-enum class Task { startup, probe, update, inventory, install };
+// update is the separate repair path and the protocol fault harness. verify is a
+// distinct physical hold to check a target. It can never request a transfer.
+enum class Task { startup, probe, update, inventory, install, verify };
 enum class Result {
     idle,
     probed,
@@ -27,7 +28,10 @@ enum class Result {
     broken, // no unfinished update, and the loader says that it holds no application
     original,
     current,
-    identity
+    identity,
+    confirmation, // a new physical hold is required before another erase attempt
+    degraded, // an earlier repair lacked an independent identity, never verified
+    launch_confirmation // a first application launch can migrate identity data
 };
 const char* message(Result r);
 // The owner's yes (Task::update) is what goes on from here.
@@ -54,16 +58,19 @@ extern const hash::Digest official_102;
 extern const char candidate[]; // untrusted until checked against official_102 on every use
 
 // One exclusive transport per boot. No independent greeting handler.
-// The owner's original application reply, kept outside the file tree. Never log this or parse
-// delimiters in the owner-supplied name. A real storage provider for it is still required.
+// Only the digest of the original application's identity suffix belongs in recovery evidence.
+// The complete answer stays in a separate private backup. Neither is permission to erase.
 struct Original {
     Byte size, bytes[249];
 };
 struct Platform {
     virtual Original* original_identity() { return nullptr; }
-    // When the public file and the independent record disagree, only a fresh owner request
-    // may use the latter to recover the original identity. Never an automatic write grant.
-    virtual const Record* trusted_record() { return nullptr; }
+    virtual bool backup_original(const Byte*, U32) { return false; }
+    virtual bool matches_original(const Byte*, U32) { return false; }
+    // A public completion record alone cannot clear a previously detected mismatch.
+    virtual bool corroborates_receipt() { return false; }
+    // Explicit test-only opt-in. A missing owner provider must never select automatic writes.
+    virtual bool protocol_harness() { return false; }
     // size: what follows the record in the file, whatever its length. It goes to image only when image isn't null and
     // it is exactly image_bytes. Only genuine absence is missing; a file shorter than a record is failed.
     virtual Load load(Record& record, Byte* image, U32& size) = 0;
