@@ -60,5 +60,5 @@ and switch the OP-XY on**.
 ## Next
 
 - [The menu](menu.md): picking firmware, sound packs, settings.
-- [The website](website.md): managing firmware and content from your browser.
+- [The website](website.md): managing firmware and sound packs from your browser.
 - [Open-XY](open-xy.md): installing newer Open-XY builds once XY Forever is in place.
