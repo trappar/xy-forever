@@ -380,6 +380,21 @@ class UiScreensTest(unittest.TestCase):
                 self.assertAlmostEqual(sum((x + 0.5) * v for (x, _), v in at.items()) / light, a / 16, delta=0.05)
                 self.assertAlmostEqual(sum((y + 0.5) * v for (_, y), v in at.items()) / light, 100 + 3 / 16, delta=0.05)
 
+    def test_circles_clip_at_the_four_corners(self):
+        # Move the same subpixel centre to each corner. Only the visible part should remain.
+        self.fb[:] = self.black
+        self.lib.ui_circle(self.fb, 16 * 10 + 3, 16 * 10 + 5, 117, 0xFFFF)
+        reference = [(x - 10, y - 10, self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]) for x, y in self.visible()[0]]
+        for cx in (0, P.WIDTH - 1):
+            for cy in (0, P.HEIGHT - 1):
+                expected = self.black[:]
+                for dx, dy, colour in reference:
+                    if 0 <= cx + dx < P.WIDTH and 0 <= cy + dy < P.HEIGHT:
+                        expected[(P.WIDTH - 1 - cx - dx) * P.STRIDE + cy + dy] = colour
+                self.fb[:] = self.black
+                self.lib.ui_circle(self.fb, 16 * cx + 3, 16 * cy + 5, 117, 0xFFFF)
+                self.assertEqual(self.fb, expected)
+
     def test_the_hold_bar_fills_with_the_time(self):
         """The bar over what the buffer held of it is the bar on a black page, and only the columns it names changed; it
         fills by parts of a pixel, never less than before, and is full at the end."""
