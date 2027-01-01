@@ -433,6 +433,7 @@ class PreviousUninstall(UninstallBase):
         """A plain power-on: whatever was cut is put back, then the previous OS starts with its own files."""
         self.dev.t.close()
         self.dev = None
+        self.sim.set('a_silent', 0)  # as cut() leaves it
         self.sim.control('power plain')
         self.wait(self.in_os, 'the previous OS')
         self.assertEqual((self.state()['state'], self.state().get('entry')), ('installed', 'previous'))
@@ -546,12 +547,13 @@ class PreviousUninstall(UninstallBase):
 
     @pytest.mark.sweep
     def test_a_cut_anywhere_in_the_restore_goes_back_to_the_previous_os(self):
-        for at in (4, 5, 7, 10):
+        for at, left in ((4, ('installed', 0)), (5, ('switching', 0)), (7, ('switching', 0)), (10, ('official', 0))):
             with self.subTest(cut=at):
                 if at > 4:
                     self.tearDown()
                     self.setUp()
                 self.cut(at)
+                self.assertEqual((self.state()['state'], len(self.own())), left)
                 self.boots_previous()
 
     def fault(self, at, kind):
@@ -563,9 +565,11 @@ class PreviousUninstall(UninstallBase):
         self.start_job(token)
 
     def cut(self, at):
-        self.fault(at, kind=2)
-        # Observe the files before the power-on after the cut has time to put them back.
-        self.wait(lambda: self.sim.status()['cuts'] == 1, 'the power cut', most=1)
+        """The power cut after the restore's at-th rename. A does nothing from there, so the disk stands as the cut
+        leaves it until the test's own power-on: a cut of the simulator's powers on at once, and the menu puts the
+        files back before a slow host has looked."""
+        self.fault(at, kind=3)
+        self.wait(lambda: self.sim.status()['a_silent'], 'the power cut')
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)

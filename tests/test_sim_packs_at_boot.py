@@ -330,7 +330,9 @@ class PacksAtBoot(I.PackSetup):
         self.assertIn('] menu: undo change 0: Fixture Pack stays off.', '\n'.join(log()))
         # B7: too little disk to unpack it: m4 says why, nothing starts
         self.sim.set('statfs_free_blocks', 1)
-        press(M1, *self.home_row('sound packs'), M3)  # home, Content (read again), on again
+        press(M1, *self.home_row('sound packs'))  # home, the page again: no key counts before its rows are read
+        page(['pack row: Fixture Pack | 0 | %u KiB | selected' % kib(unpacked), 'pack page: 1 rows, %s free' % size(2)])
+        press(M3)  # on again
         saved(('test.tfw', None))
         changes('Changes: 1: Fixture Pack=on')
         started = count('] progress: ')

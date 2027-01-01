@@ -66,7 +66,7 @@ BUDGETS = {
 }
 # macOS: tier: (the instructions of all its tests, one test's). Leave about a quarter of each tier free for
 # additions, measured with six workers: one worker reads about 5% less. Allow for a fresh worktree searching
-# shared builds. The sim tier reads about 105 G, its costliest test 2.1 G.
+# shared builds. The sim tier reads about 84 G, its costliest test 2.1 G.
 INSTRUCTIONS = {
     'fast': (65e9, 2e9),
     'gate': (800e9, 38e9),
@@ -149,7 +149,11 @@ def blackfin(test, commands, work):
 
 
 def tier_of(item):
-    return next((m.name for m in item.iter_markers() if m.name in TIERS), 'fast')
+    """The tier of the closest marker: the test's own, its class's, the base classes' in their order, then the module's.
+    (item.iter_markers() has a base class's before the class's own.)"""
+    classes = item.cls.__mro__ if getattr(item, 'cls', None) else ()
+    marks = [*item.own_markers, *(m for c in classes for m in vars(c).get('pytestmark', ())), *item.iter_markers()]
+    return next((m.name for m in marks if m.name in TIERS), 'fast')
 
 
 def own_temp_folder(config):
