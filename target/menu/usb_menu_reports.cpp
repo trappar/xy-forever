@@ -340,20 +340,21 @@ void battery_get(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; i != sizeof(words) / sizeof(words[0]); ++i) P::put32(p + 4 * i, known || i < 3 ? words[i] : 0u);
     send(P::t_battery_get, seq, p, sizeof(words));
 }
-// The tutorial (ui/tutorial.hpp): its end (action 1), one of its steps begun (2), and how far it is.
+// The tutorial (ui/tutorial.hpp): its end (action 1), one of its steps begun (2), a look (3), and how far it is.
 void menu_tutorial(uint8_t seq, const uint8_t* payload, U32 length) {
     static const U32 version = 2;
     const bool whole = length == 12;
     const U32 action = whole ? P::get32(payload + 4) : 0, step = whole ? P::get32(payload + 8) : 0;
     const U32 code = length < 4 || (!whole && P::get32(payload) == version) ? P::s_bad_request :
                      P::get32(payload) != version                           ? P::s_unsupported :
-                     action > 2 || step >= xyf::tutorial::steps             ? P::s_bad_request :
+                     action > 3 || step >= xyf::tutorial::steps             ? P::s_bad_request :
                                                                               P::s_ok;
     result.last_status = code;
     if (code != P::s_ok) return (void)status_only(P::t_menu_tutorial, seq, code);
     xyf::tutorial::Report r;
     key_ui::tutorial_asked(action, step, r);
-    const U32 words[] = {code, version, r.stage, r.step, r.page, r.line, r.chosen, r.seen, r.control, r.worked, r.uses};
+    const U32 words[] = {code,     version, r.stage,   r.step,   r.page, r.line,
+                         r.chosen, r.seen,  r.control, r.worked, r.uses, r.opened};
     uint8_t p[sizeof(words)];
     for (U32 i = 0; i != sizeof(words) / sizeof(words[0]); ++i) P::put32(p + 4 * i, words[i]);
     send(P::t_menu_tutorial, seq, p, sizeof(p));

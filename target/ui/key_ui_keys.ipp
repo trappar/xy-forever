@@ -80,9 +80,10 @@ void lesson_start(bool offered) {
     if (lesson_shown()) return; // (the website was first)
     lesson.practice = XYF_PTR(xyf::tutorial::Practice*, XYF_TUTORIAL_BEGIN);
     xyf::tutorial::open(lesson, offered);
-    // The install page that followed the setup asks in a moment: it needs no address until then.
-    if (offered && !lesson.linked && xy_forever::usb_menu::host_greeted())
-        xyf::tutorial::follow(lesson, ms_since(result.start_cycles) - xyf::tutorial::follow_ms + 3000);
+    // The install page that followed the setup asks in a moment, and so does a page that looked: no address until then.
+    const uint32_t now = ms_since(result.start_cycles);
+    if (!lesson.linked && ((offered && xy_forever::usb_menu::host_greeted()) || xyf::tutorial::page_comes(lesson, now)))
+        xyf::tutorial::follow(lesson, now - xyf::tutorial::follow_ms + 3000);
     app.screen = xyf::menu::Screen::main; // what shows once it is over
     firmware_drawn = 0; // m4 starts nothing until Home shows a firmware again
     lesson_changed();

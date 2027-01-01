@@ -9,15 +9,17 @@ Follow the tutorial on the OP-XY: what is done on its practice pages, begin a st
 ends with a control ends on the OP-XY at once; the page begins step 1, step 2 after it, and any step again after the OP-XY was switched off. Action 2 opens the
 tutorial if it is not open. It puts the practice pages as that step begins, but leaves them as they are for the step that runs already, and from step 1 to 2.
 Requests say that a page is there: 10 s without one (actions 0 and 2), and the OP-XY shows the page's address until the next. Ask about ten times a second while
-a step runs. It is no activity, as `battery.get`, and may be sent between the pieces of a streamed read or write. The practice pages change nothing.
+a step runs. Any other page asks with action 3, about twice a second, and goes to the page that explains the tutorial when `opened` changed and it is open; the
+OP-XY then shows no address for the first 3 s. It is no activity, as `battery.get`, and may be sent between the pieces of a streamed read or write. The practice
+pages change nothing.
 
 | Request field (12 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | API version: 2; any other is unsupported |
-| `action` | u32 | 0 = only ask; 1 = end the tutorial; 2 = begin `step`. What to do |
+| `action` | u32 | 0 = only ask; 1 = end the tutorial; 2 = begin `step`; 3 = look: as 0, but no page is there that explains it. What to do |
 | `step` | u32 | for action 2, as in the reply; else not read (0..8) |
 
-| Reply field, after the status (40 bytes) | Type | Meaning |
+| Reply field, after the status (44 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | reply format: 2 |
 | `state` | u32 | 0 = none since XY Forever opened, or ended by action 1; 1 = open; 2 = open, and STOP was pressed: STOP again ends it, any other control goes on; 3 = ended on the OP-XY; 4 = ended by XY Forever, which had something to say. The tutorial after the action |
@@ -29,5 +31,6 @@ a step runs. It is no activity, as `battery.get`, and may be sent between the pi
 | `control` | u32 | the last control used: 1 to 4 a knob turned, 5 to 8 a knob pushed, 9 to 12 a button under the screen, each from the left; 13 PLAY, 14 STOP; 0 none yet (0..14) |
 | `worked` | u32 | 1: the step has a use for that control there; 0: nothing happened (0..1) |
 | `uses` | u32 | how many controls were used in the tutorial since XY Forever opened (each step of a turn counts): another value than in the last reply is news |
+| `opened` | u32 | how many times the tutorial was opened since XY Forever opened: on the OP-XY, after the first setup, or by action 2 |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`. Tool timeout: 5 s. Answered while busy (rule `busy`). Since 1.62.

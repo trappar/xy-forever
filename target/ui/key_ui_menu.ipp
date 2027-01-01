@@ -599,11 +599,13 @@ void inject_key(uint32_t key, uint32_t pressed) {
 void take_clicks() { take_picks(); }
 void tutorial_asked(uint32_t action, uint32_t step, xyf::tutorial::Report& report) {
     namespace T = xyf::tutorial;
-    if (action == 1) {
+    const uint32_t now = ms_since(result.start_cycles);
+    if (action == 3) T::look(lesson, now);
+    else if (action == 1) {
         const bool was = lesson_shown();
         T::leave(lesson, T::none);
         if (was) lesson_changed();
-    } else if (T::follow(lesson, ms_since(result.start_cycles))) lesson_changed();
+    } else if (T::follow(lesson, now)) lesson_changed();
     if (action == 2) {
         lesson_start(false);
         T::begin(lesson, step);

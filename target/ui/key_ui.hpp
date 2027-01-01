@@ -176,7 +176,7 @@ bool fault_screen(const char* line);
 void inject_key(uint32_t key, uint32_t pressed);
 // The loop's own code only, never inside a wait: the clicks shown and not in effect yet (take_picks) take effect.
 void take_clicks();
-// menu.tutorial, from the website: action 1 ends the tutorial, 2 begins step; how far it is then (tutorial.hpp).
+// menu.tutorial, from the website: action 1 ends the tutorial, 2 begins step, 3 only looks; how far it is then (tutorial.hpp).
 void tutorial_asked(uint32_t action, uint32_t step, xyf::tutorial::Report& report);
 void refresh_catalog(); // the library was read again: the new catalog, the page shown kept (menu rescan)
 // A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when

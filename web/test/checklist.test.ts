@@ -82,7 +82,7 @@ class Device {
       if (request!.action === 2) [this.tutorial, this.step] = [OPEN, request!.step];
       if (request!.action) this.told.push(request!.action === 1 ? 'end' : `begin ${request!.step}`);
       const open = this.tutorial === OPEN;
-      const shown = { page: 0, line: 0, chosen: 0, seen: 0, control: 0, worked: 0, uses: 0 };
+      const shown = { page: 0, line: 0, chosen: 0, seen: 0, control: 0, worked: 0, uses: 0, opened: 1 };
       return { version: 2, state: this.tutorial, step: open ? this.step : 0, ...shown };
     }
     if (name === 'file.read') throw new XyfError('not_found', 'no such file', { command: name, status: 3 });
@@ -481,7 +481,19 @@ function firstStart(): Transport {
         return protocol.encodeHelloReply(ok({ info: hello }));
       case protocol.TYPE['menu.tutorial']:
         return protocol.encodeMenuTutorialReply(
-          ok({ version: 2, state: 1, step: 0, page: 0, line: 0, chosen: 0, seen: 0, control: 0, worked: 0, uses: 0 }),
+          ok({
+            version: 2,
+            state: 1,
+            step: 0,
+            page: 0,
+            line: 0,
+            chosen: 0,
+            seen: 0,
+            control: 0,
+            worked: 0,
+            uses: 0,
+            opened: 1,
+          }),
         );
       case protocol.TYPE['job.status']:
         return protocol.encodeJobStatusReply(

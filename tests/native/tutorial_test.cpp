@@ -165,6 +165,20 @@ TEST_CASE("tutorial: STOP asks, STOP again ends it, and anything else goes on wi
     }
 }
 
+TEST_CASE("tutorial: a page that only looks does not follow it, and hears of each time it was opened") {
+    lesson = State{};
+    CHECK_FALSE(page_comes(lesson, 100));
+    look(lesson, 5000);
+    CHECK((page_comes(lesson, 5000 + look_ms - 1) && !page_comes(lesson, 5000 + look_ms)));
+    CHECK((!lesson.linked && told().opened == 0));
+    for (uint32_t n = 1; n <= 2; ++n) {
+        tutorial::open(lesson, false);
+        tutorial::open(lesson, false); // one that is open stays
+        CHECK(told().opened == n);
+        leave(lesson, none);
+    }
+}
+
 TEST_CASE("tutorial: without a page the waiting page has the screen, and a page that comes back goes on") {
     at(turn_mod);
     press({down2, menu::key_stop});

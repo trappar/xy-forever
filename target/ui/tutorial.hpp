@@ -35,6 +35,7 @@ enum Control : uint32_t { no_control = 0, turn_1 = 1, push_1 = 5, button_1 = 9, 
 enum Chosen : uint32_t { chose_open_xy = 1, chose_mod = 2 };
 static const uint32_t packs = 3, mods = 3;
 static const uint32_t follow_ms = 10000; // without a request for this long, no page is there
+static const uint32_t look_ms = 2500; // a page that looked within this opens the tutorial's page by itself
 // The practice pages' tables: too large for the module (key_ui: XYF_TUTORIAL_BEGIN). begin() fills them.
 struct Practice {
     menu::State menu;
@@ -55,10 +56,13 @@ struct State {
     uint32_t seen;   // look_around: a bit for each row of Home (menu.hpp MainItem) that was selected
     uint32_t control, uses; // the last control used in it, and how many were so far
     bool worked;     // that one did something in its step
+    uint32_t opened; // how often it was opened
+    bool looks;      // another page of the website looked whether it is open
+    uint32_t looked; // when it last did
 };
 // What the page is told.
 struct Report {
-    uint32_t stage, step, page, line, chosen, seen, control, worked, uses;
+    uint32_t stage, step, page, line, chosen, seen, control, worked, uses, opened;
 };
 static inline bool shown(const State& t) { return t.stage == runs || t.stage == asks; }
 // The waiting page is there, whose picture moves.
@@ -71,6 +75,9 @@ void leave(State& t, uint32_t stage);
 void begin(State& t, uint32_t step);
 // A page asked, at now (ms), also while it is not open. Whether to draw again.
 bool follow(State& t, uint32_t now);
+// A page that does not follow it looked, at now: it opens the tutorial's page once this is opened (opened counts that).
+void look(State& t, uint32_t now);
+bool page_comes(const State& t, uint32_t now);
 void report(const State& t, Report& r);
 // A key while it is open: whether to draw again.
 bool key(State& t, uint32_t key, bool pressed);

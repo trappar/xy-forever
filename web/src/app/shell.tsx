@@ -5,6 +5,7 @@
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the
 // connect dialog, the dialog after an install, the notices and questions.
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { DeviceButton } from '@/components/device-button.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
@@ -28,6 +29,7 @@ import { ConnectDialog } from '@/components/connect-dialog.tsx';
 import { SiteFooter } from '@/components/site-footer.tsx';
 import { Dot, SiteHeader } from '@/components/site-header.tsx';
 import { AddYourOwn } from '@/tutorial/lesson.tsx';
+import { watchTutorial } from '@/tutorial/page.ts';
 
 const PAGES = [
   ['/manage/', 'Device', 'manage/device'],
@@ -47,6 +49,7 @@ export function AppShell() {
   const home = useMatch({ from: '/', shouldThrow: false });
   const manage = useMatch({ from: '/manage', shouldThrow: false });
   useDeviceCheck(connected && !outdated);
+  useEffect(() => (connected ? watchTutorial() : undefined), [connected]);
   const page = home ? (
     <Outlet />
   ) : manage ? (

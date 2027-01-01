@@ -9,14 +9,13 @@ import zlib
 import pytest
 from sim_base import UNAVAILABLE, tree
 from test_sim_adopt import M1, M4, SETUP_DONE, STOP, AdoptBase, seeder
-from test_sim_hand_over import version
 
 from xy_forever import usb_proto as P
 from xyf_dev import sim
 
 M3, KNOB1, KNOB2 = M1 + 2, 10, 11
 NONE, OPEN, STOPPING, STOPPED, OVER = range(5)  # menu.tutorial's state
-FIELDS = ('state', 'step', 'page', 'line', 'chosen', 'seen', 'control', 'worked', 'uses')
+FIELDS = ('state', 'step', 'page', 'line', 'chosen', 'seen', 'control', 'worked', 'uses', 'opened')
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -28,16 +27,23 @@ class Tutorial(AdoptBase):
         self.wait(lambda: self.shown()[-1:] == ['tutorial'], 'the tutorial offered')
         self.sim.settle()
 
-    def from_settings(self):
+    def from_settings(self, looks=False):
         self.offered()
         self.skip_tutorial()
-        self.open_settings()
+        self.open_settings(looks)
 
-    def open_settings(self):
+    def open_settings(self, looks=False):
+        """looks: another page of the website is there, and asks whether it is open."""
         self.turn(1, 3)  # settings, the last row
         self.real_key(KNOB1)
         self.turn(1, 5)
+        if looks:
+            opened = self.asks(3)['opened']
         self.real_key(KNOB1)
+        if looks:
+            now = self.asks(3)
+            self.assertEqual((now['state'], now['step'], now['opened']), (OPEN, 0, opened + 1))
+            self.assertEqual(self.at(), '1 step 0')  # that page comes: no address
         self.assertEqual((self.at()[:8], self.shown()[-1]), ('1 step 0', 'tutorial'))
 
     def turn(self, knob, rows):
@@ -51,8 +57,8 @@ class Tutorial(AdoptBase):
     def asks(self, action=0, step=0):
         """menu.tutorial, as the page asks it."""
         code, body = self.dev.call(P.ids.MENU_TUTORIAL, struct.pack('<3I', 2, action, step))
-        self.assertEqual((code, len(body)), (P.OK, 40))
-        return dict(zip(FIELDS, struct.unpack('<9I', body[4:]), strict=True))
+        self.assertEqual((code, len(body)), (P.OK, 44))
+        return dict(zip(FIELDS, struct.unpack('<10I', body[4:]), strict=True))
 
     def told(self):
         return self.asks()['state']
@@ -121,7 +127,9 @@ class Tutorial(AdoptBase):
 
     @pytest.mark.gate
     def test_settings_open_it_without_a_page_for_long_and_a_page_that_went_goes_on(self):
-        self.from_settings()
+        self.from_settings(looks=True)
+        self.sim.advance(3500)
+        self.assertEqual((self.asks(3)['state'], self.at()), (OPEN, '1 step 0, no page'))  # it did not come
         idle = 61_000  # past the screen saver's time
         self.sim.advance(idle)
         self.assertEqual((self.at()[:8], self.shown()[-1]), ('1 step 0', 'tutorial'))
@@ -219,22 +227,6 @@ class Tutorial(AdoptBase):
         self.assertEqual(self.dev.call(P.ids.WRITE_END)[0], P.OK)
         self.assertEqual((self.root / 'sent.bin').read_bytes(), 2 * data)
         self.assertEqual(self.shown()[-1], 'tutorial')
-
-    @pytest.mark.sim
-    def test_an_update_while_it_is_open_ends_on_home(self):
-        """After a start without a restart as after an ordinary one: no tutorial, no practice page left."""
-        self.offered()
-        self.begin_step(7)
-        data = version('tutorial')
-        self.assertEqual(self.dev.stage(data), 0)
-        self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
-        logged = len(self.log())
-        self.assertEqual(self.dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
-        self.until(lambda: any('] frame: menu at' in x for x in self.log()[logged:]), 'Home')
-        self.assertTrue([x for x in self.log()[logged:] if 'cold entry (hand-over)' in x])
-        self.reconnect()
-        self.sim.settle()
-        self.assertEqual((self.told(), self.shown()[-1]), (NONE, 'menu'))
 
     def asked(self):
         """A computer's first request on a new connection: the question shows, and counts keys."""

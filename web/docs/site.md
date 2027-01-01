@@ -45,10 +45,16 @@ changed between two answers.
 
 - **An OP-XY that went away** is looked for every second. It answers with the step it is at; one that was switched off has
   no tutorial open, and the page begins the same step again.
-- **Step 8** switches the OP-XY off on purpose: no tutorial open is how the page knows that XY Forever started again. After
-  20 s without it, the page says how. The step is kept in `sessionStorage`, for a reload meanwhile.
+- **Step 8** switches the OP-XY off on purpose: two requests without an answer in 250 ms say that it is off, also while its
+  USB connection is still up (the other steps wait 5 s before they say so). No tutorial open is how the page knows that
+  XY Forever started again; after 20 s without it, the page says so. The step is kept in `sessionStorage`, for a reload meanwhile.
 - **A hidden tab**: browsers slow its timers to once a second, or once a minute. After 10 s without a request the OP-XY
   shows the page's address; the page asks at once when it is shown again, and goes on.
+- **Opened on the OP-XY** while the app is connected on another page: that page goes here (`watchTutorial` in
+  `src/tutorial/page.ts`). It looks twice a second with action 3, which does not count as a page that follows, and goes
+  when the OP-XY's count of openings changed, or when the tutorial is open there as it connects: once, so Back stays
+  back. It waits while the app works with the OP-XY, a dialog is open, a name is being typed or a chosen firmware
+  is not added yet (`data-unsaved`). The Install page does not look: the tutorial is its last step.
 - **The page** connects by itself in a browser that was given the OP-XY before, else with **Find my OP-XY**. An XY Forever
   before protocol 1.62 has to be updated first. Settings' **Start the tutorial** leads here; it shows only for
   an XY Forever with the tutorial.

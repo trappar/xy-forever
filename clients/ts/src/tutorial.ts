@@ -59,6 +59,8 @@ export interface Tutorial {
   /** The last control used (null: none yet), and how many were: another number than in the last answer is news. */
   readonly control: TutorialControl | null;
   readonly uses: number;
+  /** How often the tutorial was opened since XY Forever opened. */
+  readonly opened: number;
 }
 
 /** The protocol with this tutorial: an older XY Forever has none, or one that a page can't follow. */
@@ -90,12 +92,16 @@ async function ask(client: Client, action: number, step: number, options?: CallO
     seen: HOME.filter((_, i) => r.seen & (1 << i)),
     control: control(r.control, r.worked === 1),
     uses: r.uses,
+    opened: r.opened,
   };
 }
 
 /** How far it is. It tells the OP-XY that a page is there: 10 s without it, and the OP-XY shows the page's address. Also
  * during an upload, which it doesn't hold up. */
 export const followTutorial = (client: Client, options?: CallOptions): Promise<Tutorial> => ask(client, 0, 0, options);
+
+/** As followTutorial, for a page that does not explain the tutorial: the OP-XY does not take it for one that does. */
+export const lookTutorial = (client: Client, options?: CallOptions): Promise<Tutorial> => ask(client, 3, 0, options);
 
 /** Begins step, opening the tutorial if it is not open; the step that runs already stays as it is. */
 export const beginTutorial = (client: Client, step: TutorialStep, options?: CallOptions): Promise<Tutorial> =>

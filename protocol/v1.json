@@ -1111,10 +1111,10 @@
       "timeout_ms": 5000, "destructive": false, "while_busy": "answers",
       "request": {"size": [12, 12], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 2; any other is unsupported"},
-        {"name": "action", "type": "u32", "range": [0, 2], "values": {"0": "only ask", "1": "end the tutorial", "2": "begin `step`"}, "doc": "what to do"},
+        {"name": "action", "type": "u32", "range": [0, 3], "values": {"0": "only ask", "1": "end the tutorial", "2": "begin `step`", "3": "look: as 0, but no page is there that explains it"}, "doc": "what to do"},
         {"name": "step", "type": "u32", "range": [0, 8], "doc": "for action 2, as in the reply; else not read"}
       ]},
-      "reply": {"size": [40, 40], "on_error": "status", "extensible": true, "fields": [
+      "reply": {"size": [44, 44], "on_error": "status", "extensible": true, "fields": [
         {"name": "version", "type": "u32", "doc": "reply format: 2"},
         {"name": "state", "type": "u32", "range": [0, 4], "values": {"0": "none since XY Forever opened, or ended by action 1", "1": "open", "2": "open, and STOP was pressed: STOP again ends it, any other control goes on", "3": "ended on the OP-XY", "4": "ended by XY Forever, which had something to say"}, "doc": "the tutorial after the action"},
         {"name": "step", "type": "u32", "range": [0, 8], "values": {"0": "it waits for a page to begin step 1", "1": "look around on Home", "2": "open firmware", "3": "choose Open-XY", "4": "open mods", "5": "turn on Tape Loop", "6": "open review", "7": "boot", "8": "switch the OP-XY off, and on with PLAY held"}, "doc": "the step it is at; 0 when it is not open"},
@@ -1124,10 +1124,11 @@
         {"name": "seen", "type": "u32", "doc": "step 1: a bit for each line of Home (as in `line`) that was selected since the first turn of the knob; 0 before it and in the other steps"},
         {"name": "control", "type": "u32", "range": [0, 14], "doc": "the last control used: 1 to 4 a knob turned, 5 to 8 a knob pushed, 9 to 12 a button under the screen, each from the left; 13 PLAY, 14 STOP; 0 none yet"},
         {"name": "worked", "type": "u32", "range": [0, 1], "doc": "1: the step has a use for that control there; 0: nothing happened"},
-        {"name": "uses", "type": "u32", "doc": "how many controls were used in the tutorial since XY Forever opened (each step of a turn counts): another value than in the last reply is news"}
+        {"name": "uses", "type": "u32", "doc": "how many controls were used in the tutorial since XY Forever opened (each step of a turn counts): another value than in the last reply is news"},
+        {"name": "opened", "type": "u32", "doc": "how many times the tutorial was opened since XY Forever opened: on the OP-XY, after the first setup, or by action 2"}
       ]},
       "errors": ["bad_request", "unsupported"],
-      "doc": "For the website's page that explains the tutorial. A step that ends with a control ends on the OP-XY at once; the page begins step 1, step 2 after it, and any step again after the OP-XY was switched off. Action 2 opens the tutorial if it is not open. It puts the practice pages as that step begins, but leaves them as they are for the step that runs already, and from step 1 to 2. Requests say that a page is there: 10 s without one (actions 0 and 2), and the OP-XY shows the page's address until the next. Ask about ten times a second while a step runs. It is no activity, as `battery.get`, and may be sent between the pieces of a streamed read or write. The practice pages change nothing."
+      "doc": "For the website's page that explains the tutorial. A step that ends with a control ends on the OP-XY at once; the page begins step 1, step 2 after it, and any step again after the OP-XY was switched off. Action 2 opens the tutorial if it is not open. It puts the practice pages as that step begins, but leaves them as they are for the step that runs already, and from step 1 to 2. Requests say that a page is there: 10 s without one (actions 0 and 2), and the OP-XY shows the page's address until the next. Ask about ten times a second while a step runs. Any other page asks with action 3, about twice a second, and goes to the page that explains the tutorial when `opened` changed and it is open; the OP-XY then shows no address for the first 3 s. It is no activity, as `battery.get`, and may be sent between the pieces of a streamed read or write. The practice pages change nothing."
     },
     {
       "type": "0x38", "name": "config.startup", "symbol": "startup", "class": "product",

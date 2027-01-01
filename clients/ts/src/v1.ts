@@ -161,7 +161,7 @@ export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> 
   "storage.space.request.storage": { 0: "system storage (/yaffs2)", 1: "user storage (/fat32)" },
   "config.get.reply.saving": { 0: "saved: the fields are what the next start uses", 1: "a change waits for its quiet moment or is being written (a failed write is tried again: three writes in all)", 2: "its writes failed: the next change writes it again" },
   "battery.get.reply.direction": { 0: "the OP-XY takes power over USB-C, or has no cable", 1: "the OP-XY powers the computer and empties its battery" },
-  "menu.tutorial.request.action": { 0: "only ask", 1: "end the tutorial", 2: "begin `step`" },
+  "menu.tutorial.request.action": { 0: "only ask", 1: "end the tutorial", 2: "begin `step`", 3: "look: as 0, but no page is there that explains it" },
   "menu.tutorial.reply.state": { 0: "none since XY Forever opened, or ended by action 1", 1: "open", 2: "open, and STOP was pressed: STOP again ends it, any other control goes on", 3: "ended on the OP-XY", 4: "ended by XY Forever, which had something to say" },
   "menu.tutorial.reply.step": { 0: "it waits for a page to begin step 1", 1: "look around on Home", 2: "open firmware", 3: "choose Open-XY", 4: "open mods", 5: "turn on Tape Loop", 6: "open review", 7: "boot", 8: "switch the OP-XY off, and on with PLAY held" },
   "menu.tutorial.reply.page": { 0: "the waiting page", 1: "Home", 2: "firmware", 3: "mods", 4: "review" },
@@ -1309,10 +1309,10 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     errors: ["bad_request", "unsupported"],
     request: { size: [12, 12], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "action", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 2] },
+      { name: "action", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 3] },
       { name: "step", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 8] },
     ] },
-    reply: { size: [40, 40], onError: "status", extensible: true, fields: [
+    reply: { size: [44, 44], onError: "status", extensible: true, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
       { name: "state", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 4] },
       { name: "step", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 8] },
@@ -1323,6 +1323,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
       { name: "control", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 14] },
       { name: "worked", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
       { name: "uses", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
+      { name: "opened", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
     ] },
   },
   "diag.menu_log": {
@@ -2160,7 +2161,7 @@ export function decodeBatteryGetReply(payload: Uint8Array): BatteryGetReply {
 
 // ---- 0x53 menu.tutorial: follow the tutorial on the OP-XY: what is done on its practice pages, begin a step, or end it ----
 export type MenuTutorialRequest = { version: number; action: number; step: number };
-export type MenuTutorialReplyFields = { version: number; state: number; step: number; page: number; line: number; chosen: number; seen: number; control: number; worked: number; uses: number };
+export type MenuTutorialReplyFields = { version: number; state: number; step: number; page: number; line: number; chosen: number; seen: number; control: number; worked: number; uses: number; opened: number };
 export type MenuTutorialReply = Reply<MenuTutorialReplyFields, never>;
 export function encodeMenuTutorialRequest(request: MenuTutorialRequest): Uint8Array {
   return pack(COMMANDS["menu.tutorial"].request, request);

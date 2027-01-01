@@ -1,8 +1,10 @@
 """A firmware upload unpacked right after it, at the menu (menu.converge mode 4): it stays in the menu, and whatever
 stops it leaves the upload for the next start."""
 
+import hashlib
 import json
 import shutil
+import struct
 import unittest
 from unittest import mock
 
@@ -13,6 +15,7 @@ import test_sim_mtp_session as mtp
 import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
 import test_sim_tutorial as tutorial
+from test_sim_hand_over import version
 
 from xy_forever import device_jobs, firmware_tfw, host_write, transport
 from xy_forever.common import Refused
@@ -345,7 +348,8 @@ class ImportNow(held.Held):
         self.assertEqual(self.dev.read_all('/yaffs2/xy-forever/firmware/opxy-126/content.sha256')[0], ids.S_STORAGE)
 
     def test_the_tutorial_stays_in_front_of_it(self):
-        """Drawn, with the keys, the knobs and the page that follows it; once it is over, the import's progress shows."""
+        """Drawn, with the keys, the knobs and the page that follows it; once it is over, the import's progress shows. Then
+        a version installed while it is open starts, without a restart, on Home: no tutorial, no practice page left."""
         self.queued.write_bytes(held.archive(self.wanted))
         self.menu_again(startup_ready=True)
         self.open_settings()
@@ -367,6 +371,17 @@ class ImportNow(held.Held):
         self.sim.settle()
         self.imported()
         self.assertEqual(self.shown()[-1], 'menu')
+        self.begin_step(7)
+        data = version('tutorial')
+        self.assertEqual(self.dev.stage(data), 0)
+        self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
+        logged = len(self.log())
+        self.assertEqual(self.dev.call(ids.REBOOT, struct.pack('<I', 2))[0], 0)
+        self.until(lambda: any('] frame: menu at' in x for x in self.log()[logged:]), 'Home')
+        self.assertTrue([x for x in self.log()[logged:] if 'cold entry (hand-over)' in x])
+        self.reconnect()
+        self.sim.settle()
+        self.assertEqual((self.asks()['state'], self.shown()[-1]), (0, 'menu'))
 
     def test_stop_leaves_it_for_the_next_start(self):
         self.begin()

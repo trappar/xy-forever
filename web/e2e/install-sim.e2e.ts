@@ -272,10 +272,12 @@ async function key(sim: SimInfo, code: number): Promise<void> {
   await control(sim.control, `realkey ${code} 0`);
   await control(sim.control, 'advance 100');
 }
-/** One line down. */
-async function turn(sim: SimInfo, knob: number): Promise<void> {
-  await control(sim.control, `knob ${knob} 2`);
-  await control(sim.control, 'advance 300');
+/** That many lines down (up: below 0), one at a time. */
+async function turn(sim: SimInfo, knob: number, lines = 1): Promise<void> {
+  for (let n = 0; n !== Math.abs(lines); ++n) {
+    await control(sim.control, `knob ${knob} ${lines > 0 ? 2 : -2}`);
+    await control(sim.control, 'advance 300');
+  }
 }
 const lessonIs = (page: Page, n: number): Promise<void> =>
   expect(page.getByTestId('lesson')).toHaveAttribute('data-lesson', String(n));
@@ -993,6 +995,89 @@ test('the tutorial: a wrong control named, all eight steps, the last over a rest
   await press(page, 'Start the tutorial'); // Settings' button: from the start
   await lessonIs(page, 0);
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+  await page.close();
+});
+
+test('opened on the OP-XY, the tutorial opens in the page too, from anywhere; once, and never in the middle of work', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const sim = await powerOn('stock');
+  await setupDone(sim); // the OP-XY shows the tutorial's address
+  let sent = false,
+    finish = (): void => {};
+  const held = new Promise<void>((resolve) => (finish = resolve)); // the upload's end, kept from the OP-XY
+  running!.relay.tap = () => {
+    const requests = new wire.FrameParser();
+    return {
+      up: async (data) => {
+        if (!requests.feed(data).some((frame) => frame.type === wire.TYPE['file.write_end'])) return;
+        sent = true;
+        await held;
+      },
+    };
+  };
+  const shows = (): string | undefined =>
+    [...readFileSync(join(sim.root, '../sim.log'), 'utf8').matchAll(/tutorial: stage (.*)/g)].at(-1)?.[1];
+  const page = await open(running!.relay.url, true, { arrive: '/manage/' });
+  const isAt = (path: string) => expect.poll(() => new URL(page.url()).pathname).toBe(path);
+  const stays = async (path: string): Promise<void> => {
+    await page.clock.runFor(3000);
+    await answered(page);
+    await isAt(path);
+  };
+  /** Settings -> tutorial on the OP-XY. */
+  const opens = async (): Promise<void> => {
+    await turn(sim, 1, 3);
+    await key(sim, KNOB_1);
+    await turn(sim, 1, -8);
+    await turn(sim, 1, 5);
+    await key(sim, KNOB_1);
+    expect(shows()).toMatch(/^1 step 0/);
+  };
+  await isAt('/tutorial/'); // it connected while that was there
+  await lessonIs(page, 0);
+  await page.goBack();
+  await isAt('/manage/');
+  await stays('/manage/');
+  await key(sim, STOP);
+
+  await nav(page, 'Settings').click();
+  await expect(page.getByTestId('settings')).toBeVisible();
+  await stays('/manage/settings/');
+  await opens();
+  expect(shows()).toBe('1 step 0'); // the page comes: the OP-XY shows no address
+  await isAt('/tutorial/');
+  await press(page, 'Start');
+  await lessonIs(page, 1);
+  await key(sim, STOP);
+  await key(sim, STOP);
+  await expect(page.locator('#page-tutorial')).toContainText('The tutorial is over.');
+  await opens();
+  await lessonIs(page, 0); // from the start
+  await page.goBack();
+  await isAt('/manage/settings/');
+  await key(sim, STOP);
+
+  await nav(page, 'Files').click();
+  await page.getByRole('button', { name: 'user/' }).click();
+  await page
+    .locator('main input[type=file]')
+    .first()
+    .setInputFiles({ name: 'sent.bin', mimeType: '', buffer: Buffer.alloc(3000, 7) });
+  await expect.poll(() => sent).toBe(true);
+  await opens();
+  await isAt('/manage/files/');
+  await page.clock.runFor(1500);
+  await isAt('/manage/files/');
+  finish();
+  await isAt('/tutorial/'); // that done, the tutorial still open there
+  await page.goBack();
+  await key(sim, STOP);
+
+  await page.getByRole('link', { name: 'XY Forever' }).first().click();
+  await isAt('/');
+  await stays('/');
+  await opens();
+  await isAt('/tutorial/');
   await page.close();
 });
 

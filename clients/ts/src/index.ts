@@ -111,7 +111,14 @@ export type { InputsRequest, SavedInputs } from './config.ts';
 export { SERIAL_OFF_VALUE, SETTINGS, settingsGet, settingsSet } from './settings.ts';
 export { batterySupported, readBattery } from './battery.ts';
 export type { Battery } from './battery.ts';
-export { TUTORIAL_STEP, beginTutorial, endTutorial, followTutorial, tutorialSupported } from './tutorial.ts';
+export {
+  TUTORIAL_STEP,
+  beginTutorial,
+  endTutorial,
+  followTutorial,
+  lookTutorial,
+  tutorialSupported,
+} from './tutorial.ts';
 export type { Tutorial, TutorialChange, TutorialControl, TutorialLine, TutorialStep } from './tutorial.ts';
 export { freeSpace } from './space.ts';
 export type { StorageName } from './space.ts';

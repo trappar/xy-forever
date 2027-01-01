@@ -178,6 +178,7 @@ void open(State& t, bool first) {
     t.step = start;
     t.first = first;
     t.seen = 0;
+    ++t.opened;
 }
 void leave(State& t, uint32_t stage) {
     if (shown(t)) t.stage = stage;
@@ -202,6 +203,12 @@ bool follow(State& t, uint32_t now) {
     return draws;
 }
 
+void look(State& t, uint32_t now) {
+    t.looks = true;
+    t.looked = now;
+}
+bool page_comes(const State& t, uint32_t now) { return t.looks && now - t.looked < look_ms; }
+
 void report(const State& t, Report& r) {
     const Practice* const p = t.practice;
     const bool began = shown(t) && t.step != start;
@@ -222,6 +229,7 @@ void report(const State& t, Report& r) {
     r.control = t.control;
     r.worked = t.worked;
     r.uses = t.uses;
+    r.opened = t.opened;
 }
 
 bool key(State& t, uint32_t k, bool pressed) {
