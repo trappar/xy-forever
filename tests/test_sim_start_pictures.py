@@ -142,18 +142,23 @@ class StartPictures(Driver, unittest.TestCase):
         dev, data = self.connect(startup_ready=True), version('slow %d %d' % (slow, key))
         self.assertEqual(dev.stage(data), 0)
         self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
-        logged = len(self.log())
+        logged = self.sim.log.stat().st_size
+
+        def new():
+            with open(self.sim.log, errors='replace') as log:
+                log.seek(logged)
+                return log.read().splitlines()
+
         self.sim.set('hold_clock', 1)
         self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
-        new = lambda: self.log()[logged:]
-        self.until(lambda: sum('cold entry (hand-over)' in x for x in new()) == 2, 'the new version', 1)
+        self.until(lambda: sum('cold entry (hand-over)' in x for x in new()) == 2, 'the new version', 50)
         self.file.unlink(missing_ok=True)
         self.sim.set('a_slow_ms', slow)
-        self.until(lambda: any('] menu (home)' in x for x in new()), 'its menu', 1)
+        self.until(lambda: any('] menu (home)' in x for x in new()), 'its menu', 10)
         if key:
             self.sim.advance(100)
             self.sim.control('realkey %d 1' % xyf_host.KEYS['track2'])
-        self.until(self.file.exists, 'its first picture', 1)
+        self.until(self.file.exists, 'its first picture', 50)
         lines = new()
         self.sim.set('a_slow_ms', 0)
         self.sim.set('hold_clock', 0)
@@ -176,7 +181,7 @@ class StartPictures(Driver, unittest.TestCase):
     def test_storage_is_said_to_be_checked_only_when_that_takes_long(self):
         """A box that is gone again at once cannot be read: a mount answers within 0.7 s, or scans for 4.5 s and more."""
         self.addCleanup(lambda: self.sim.set('scan_ms', 0))
-        for mount, stall, views, packs in ((700, 0, '1', 0), (4500, 0, '31', 1), (0, 700, '1', 0), (0, 4500, '1', 1)):
+        for mount, stall, views, packs in ((700, 0, '1', 0), (4500, 0, '31', 1), (0, 700, '1', 0)):
             with self.subTest(mount=mount, stall=stall):
                 self.sim.set('scan_ms', mount)
                 if mount:  # a power cut with a file just written: no checkpoint

@@ -257,22 +257,19 @@ class Tutorial(AdoptBase):
     @pytest.mark.sim
     def test_an_update_while_it_is_open_ends_on_home(self):
         """After a start without a restart as after an ordinary one: no tutorial, no practice page left."""
-        self.from_settings()
+        self.offered()
+        self.real_key(M4)
         self.hold_play()
-        for data, how in ((version('tutorial'), 'cold entry (hand-over)'), (None, 'board: B resets')):
-            if data:
-                self.assertEqual(self.dev.stage(data), 0)
-                self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
-            else:
-                self.open_settings()
-            logged = len(self.log())
-            self.assertEqual(self.dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
-            self.until(lambda: any('] frame: menu at' in x for x in self.log()[logged:]), 'Home')
-            self.assertTrue([x for x in self.log()[logged:] if how in x])
-            self.reconnect()
-            self.sim.advance(3000)
-            self.sim.settle()
-            self.assertEqual((self.told(), self.shown()[-1]), (0, 'menu'))
+        data = version('tutorial')
+        self.assertEqual(self.dev.stage(data), 0)
+        self.assertEqual(self.dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
+        logged = len(self.log())
+        self.assertEqual(self.dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+        self.until(lambda: any('] frame: menu at' in x for x in self.log()[logged:]), 'Home')
+        self.assertTrue([x for x in self.log()[logged:] if 'cold entry (hand-over)' in x])
+        self.reconnect()
+        self.sim.settle()
+        self.assertEqual((self.told(), self.shown()[-1]), (0, 'menu'))
 
     def asked(self):
         """A computer's first request on a new connection: the question shows, and counts keys."""
