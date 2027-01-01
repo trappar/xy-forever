@@ -24,8 +24,9 @@ int width(const char* s, Face face);
 static const uint32_t text_bytes = 96;
 const char* fit(char* out, const char* s, Face face, int max);
 // s with its baseline at y from x, in fg over bg (the pixels under the text must be bg: the edges blend into it).
-// max > 0: fit to max px. Returns the end x.
-int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black, int max = 0);
+// Returns the end x. Only the overload with a width limit needs room to fit the text (max > 0).
+int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black);
+int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg, int max);
 // The same with its right end at x (returns its left end), or its middle.
 int right(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black, int max = 0);
 void middle(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg = gfx::black,
