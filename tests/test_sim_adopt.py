@@ -153,12 +153,13 @@ class AdoptBase(Driver, unittest.TestCase):
         if play:
             self.connect()
 
-    def connect(self):
+    def connect(self, held=False):
+        """held: with the clock held (hold_clock)."""
         if self.dev:
             self.dev.t.close()
         self.sim.wait_listening(bounds.WAIT_S)
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
-        self.assertEqual(self.dev.hello()[0], 0)
+        self.assertEqual((self.held(self.dev.hello) if held else self.dev.hello())[0], 0)
         return self.dev
 
     wait = Driver.until
@@ -356,12 +357,14 @@ class Onboarding(AdoptBase):
         self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_WAITING, ['']))
 
     def copying(self):
-        """A first start until it writes the recovery copy of a file read in three parts; whether it still does."""
+        """A first start until A has made the recovery copy of a file read in three parts and B's request for the first
+        part is on its way to A; whether it still writes that copy. Only the test moves the clock up to there
+        (hold_clock), so which request comes next never depends on how fast the test looks."""
         long = bytes(range(256)) * 320
         self.enterContext(patch.dict(OFFICIAL, {'samples/long.wav': long}))
         self.enterContext(patch.dict(os.environ, {ENV: official_env(OFFICIAL)}))
-        self.start(play=False, slow_ms=2, seed=seeder({}))
-        self.connect()
+        self.start(play=False, slow_ms=2, seed=seeder({}), faults={'hold_clock': 1})
+        self.connect(held=True)
         there = lambda: list((self.root / 'xy-forever/tmp').glob('put-%08x-*' % len(long)))
         self.sim.until(there, 'the copy', most=1)
         return there
@@ -372,6 +375,7 @@ class Onboarding(AdoptBase):
         when the part before it is to be written. The menu log's write waits until no copy is open."""
         copying = self.copying()
         self.sim.set('a_slow_ms', 700)
+        self.sim.set('hold_clock', 0)
         self.sim.until(lambda: not copying(), 'the copy done')
         self.sim.set('a_slow_ms', 0)
         self.set_up()
@@ -384,6 +388,7 @@ class Onboarding(AdoptBase):
         self.copying()
         self.sim.set('a_stall_now', 5200)
         self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
         self.finished()
         self.assertEqual([line for line in self.menu_log() if 'setup: step' in line], STEPS)
         self.wait(lambda: self.lines('menu: line: ')[-1:] == UNSAVED[:1], 'the line, last')
@@ -398,6 +403,7 @@ class Onboarding(AdoptBase):
         self.copying()
         self.sim.set('a_stall_now', 7000)
         self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
         self.wait(lambda: self.lines('menu: save failed: '), 'the setup stopped')
         self.sim.advance(5000)
         said = [line for line in self.lines('menu: line: ') if line.strip()]
