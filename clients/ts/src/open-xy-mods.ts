@@ -492,15 +492,16 @@ export async function planMods(
     const entry = Object.hasOwn(modules, id) ? modules[id] : null;
     return !(deleting.get(id) ?? waiting.get(id) ?? !(isObject(entry) && entry['enabled'] === false));
   };
-  const off = new Set([...mods.keys()].filter(isOff));
-  const there = (id: string): boolean => files.has(`${id}.xymod`) && !deleting.has(id);
-  const pick = (test: (id: string) => boolean) => new Map([...mods].filter(([id]) => test(id)));
-  const late = (id: string): boolean => off.has(id) && !there(id);
-  return {
-    on: new Set([...mods.keys()].filter((id) => chosen.has(id) || !off.has(id) || !there(id))),
-    first: pick((id) => !late(id)),
-    last: pick(late),
-  };
+  const on = new Set<string>(),
+    first = new Map<string, Uint8Array>(),
+    last = new Map<string, Uint8Array>();
+  for (const [id, data] of mods) {
+    const off = isOff(id);
+    const late = off && (deleting.has(id) || !files.has(`${id}.xymod`));
+    if (chosen.has(id) || !off || late) on.add(id);
+    (late ? last : first).set(id, data);
+  }
+  return { on, first, last };
 }
 
 /** Before enableMods, for a build that was just put in place: settings.json from a newer Open-XY, from which this one would

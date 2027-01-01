@@ -95,6 +95,14 @@ class UiScreensTest(unittest.TestCase):
         self.assertEqual(forever[3], 45)  # the same baseline
         self.assertEqual((xy[0] - ring[1] - 1, forever[0] - xy[1] - 1), (10, 10))
 
+        # The compact words in the firmware must draw the same letters as the full preview font.
+        expected = P.framebuffer(self.lib)
+        for word, scale, box, color in ((b'XY', 5, xy, WHITE), (b'FOREVER', 2, forever, ACCENT)):
+            self.lib.ui_render_text(expected, box[0], box[2], word, scale)
+            start = (P.WIDTH - 1 - box[1]) * P.STRIDE
+            end = (P.WIDTH - box[0]) * P.STRIDE
+            self.assertEqual(self.fb[start:end].tolist(), [color if p else 0 for p in expected[start:end]], word)
+
     def test_screen_saver_lights_only_its_moving_mark(self):
         """The saver's frame is black but the infinity mark, inside its box, in shades of one colour; frames
         later the mark is elsewhere, still whole on screen, nothing in the hidden rows."""
@@ -243,6 +251,22 @@ class UiScreensTest(unittest.TestCase):
     def renders(self, picture):
         return lambda fb, ms: self.lib.ui_render_empty(fb, picture, False, ms)
 
+    def test_long_uptimes_show_the_same_frame_and_update_the_same_columns(self):
+        for render, period in (
+            (self.renders(1), 3200),
+            (self.renders(2), 3600),
+            (self.lib.ui_render_waiting, 4200),
+            (self.lib.ui_render_ask, 3000),
+            (self.lib.ui_render_checking, 1900),
+        ):
+            for ms in (period * 16 - 1, period * 4096, period * 65536 + 123, 0xFFFFFFFF):
+                render(self.fb, 0)
+                columns = self.lib.ui_light(self.fb, ms)
+                frame = bytes(self.fb)
+                render(self.fb, 0)
+                self.assertEqual(self.lib.ui_light(self.fb, ms % period), columns)
+                self.assertEqual(bytes(self.fb), frame)
+
     def test_the_heartbeat_is_the_design(self):
         """ "checking storage": a pen draws two beats of 29 columns from left to right in 1.9 s. A dot fades in over the
         column before the pen reaches it, then out over 46 columns with the square of what is left."""
@@ -371,6 +395,21 @@ class UiScreensTest(unittest.TestCase):
                 self.assertAlmostEqual(light / (math.pi * (r / 16) ** 2), 1, delta=0.05)
                 self.assertAlmostEqual(sum((x + 0.5) * v for (x, _), v in at.items()) / light, a / 16, delta=0.05)
                 self.assertAlmostEqual(sum((y + 0.5) * v for (_, y), v in at.items()) / light, 100 + 3 / 16, delta=0.05)
+
+    def test_circles_clip_at_the_four_corners(self):
+        # Move the same subpixel centre to each corner. Only the visible part should remain.
+        self.fb[:] = self.black
+        self.lib.ui_circle(self.fb, 16 * 10 + 3, 16 * 10 + 5, 117, 0xFFFF)
+        reference = [(x - 10, y - 10, self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]) for x, y in self.visible()[0]]
+        for cx in (0, P.WIDTH - 1):
+            for cy in (0, P.HEIGHT - 1):
+                expected = self.black[:]
+                for dx, dy, colour in reference:
+                    if 0 <= cx + dx < P.WIDTH and 0 <= cy + dy < P.HEIGHT:
+                        expected[(P.WIDTH - 1 - cx - dx) * P.STRIDE + cy + dy] = colour
+                self.fb[:] = self.black
+                self.lib.ui_circle(self.fb, 16 * cx + 3, 16 * cy + 5, 117, 0xFFFF)
+                self.assertEqual(self.fb, expected)
 
     def test_the_hold_bar_fills_with_the_time(self):
         """The bar over what the buffer held of it is the bar on a black page, and only the columns it names changed; it

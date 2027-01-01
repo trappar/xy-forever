@@ -23,6 +23,17 @@ TEST_CASE("only the final X of a run of noise can begin the next frame") {
     CHECK(p.bad_crc == 0);
 }
 
+TEST_CASE("a text field ends at the first NUL within the payload") {
+    const uint8_t bytes[] = {'a', 'b', 0, 0, 'c', 0, 'd'};
+    CHECK(usbp::field_end(bytes, 0) == 0);
+    CHECK(usbp::field_end(bytes, 1) == 1);
+    CHECK(usbp::field_end(bytes, sizeof(bytes)) == 2);
+    CHECK(usbp::field_end(bytes, sizeof(bytes), 3) == 3);
+    CHECK(usbp::field_end(bytes, sizeof(bytes), 4) == 5);
+    CHECK(usbp::field_end(bytes, sizeof(bytes), 6) == sizeof(bytes));
+    CHECK(usbp::field_end(bytes, sizeof(bytes), 8) == 8);
+}
+
 TEST_CASE("a header with a length above the largest payload never asks for bytes past the frame buffer") {
     // The bad header first in the buffer: received there, or left there by next(), which does not look at what is
     // behind the frame it removes (a damaged frame's bytes are already in the buffer: here a valid frame, then the

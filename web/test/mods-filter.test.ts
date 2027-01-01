@@ -34,11 +34,14 @@ it('sorted by name whatever the kind, of one name by ID; a file not read last', 
     ['synth', 'e', 'echo'],
     ['extension', 'd', 'Delta'],
     ['newer', 'c', 'charlie'],
+    ['synth', 'b3', 'Bravó'],
     ['synth', 'b2', 'BRAVO'],
     ['player', 'b1', 'bravo'],
     ['drum', 'a', 'Alpha'],
   ].map(([kind, id, name]) => ({ id, kind, name }) as Mod);
-  expect(modsInOrder(files).map(({ id }) => id)).toEqual(['a', 'b1', 'b2', 'c', 'd', 'e', 'aaa']);
+  const before = [...files];
+  expect(modsInOrder(files).map(({ id }) => id)).toEqual(['a', 'b1', 'b2', 'b3', 'c', 'd', 'e', 'aaa']);
+  expect(files).toEqual(before);
 });
 
 it("the sidebar's count: the files whose switch is on, of all of them", () => {

@@ -48,6 +48,12 @@ uint8_t frame_type(const Parser& parser);
 uint8_t frame_seq(const Parser& parser);
 uint32_t frame_length(const Parser& parser);
 const uint8_t* frame_payload(const Parser& parser);
+// Offset of the next NUL in a text field. At or past length means no terminator.
+// The caller checks what must follow the field before using it as a string.
+__attribute__((always_inline)) inline uint32_t field_end(const uint8_t* payload, uint32_t length, uint32_t at = 0) {
+    while (at < length && payload[at]) ++at;
+    return at;
+}
 // Always inlined: an out-of-line copy gets its address hoisted into a P
 // register, which the builder's straight-line call audit cannot resolve.
 __attribute__((always_inline)) inline uint32_t get32(const uint8_t* p) {

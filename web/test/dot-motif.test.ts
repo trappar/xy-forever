@@ -1,6 +1,24 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Motif, motifs, stillAt, type MotifName } from '@/lib/dot-motif.ts';
 import { dotCanvas } from './dot-canvas.ts';
+
+it('leaves a hidden canvas alone and redraws the same grid at a new density', () => {
+  const { canvas, ctx, dots } = dotCanvas({ clientWidth: 0, clientHeight: 143 });
+  const transform = vi.spyOn(ctx, 'setTransform');
+  const picture = new Motif(ctx, motifs.workspace);
+  expect(picture.resize(1.25)).toBe(false);
+  expect(transform).not.toHaveBeenCalled();
+  canvas.clientWidth = 203;
+  expect(picture.resize(1.25)).toBe(true);
+  expect([canvas.width, canvas.height]).toEqual([254, 179]);
+  expect(transform).toHaveBeenLastCalledWith(1.25, 0, 0, 1.25, 0, 0);
+  picture.draw(420, true);
+  const first = dots();
+  expect(picture.resize(2)).toBe(true);
+  expect(dots()).toEqual([]);
+  picture.draw(420, true);
+  expect(dots()).toEqual(first);
+});
 
 it('lights part of each picture orange and draws every dot in a real colour', () => {
   for (const name of Object.keys(motifs) as MotifName[]) {
@@ -52,6 +70,20 @@ it('brings the first work in progress back exactly as it was left, then adds to 
     expect(orange(4000), `${cols}x${rows}`).not.toEqual(orange(2400));
     expect(orange(7600), `${cols}x${rows}`).toEqual(orange(2400));
     expect(lit(8000)).toBeGreaterThan(lit(7600));
+  }
+});
+
+it('lights both cable ends just above the storage boxes, then the boxes', () => {
+  const draw = frame('storages', 30, 23);
+  const start = draw(0),
+    arrived = draw(810),
+    fading = draw(1170);
+  for (const col of [8, 22]) {
+    expect(start[9]![col]).toEqual([0, 0.3]);
+    expect(arrived[9]![col]).toEqual([1, 0.3]);
+    expect(arrived[10]![col]).toEqual([0.5, 0]);
+    expect(fading[9]![col]).toEqual([0, 0.3]);
+    expect(fading[10]![col]![0]).toBeGreaterThan(0.5);
   }
 });
 

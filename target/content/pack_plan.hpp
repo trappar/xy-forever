@@ -1,7 +1,6 @@
 #ifndef XYF_PACK_PLAN_HPP
 #define XYF_PACK_PLAN_HPP
 #include <stdint.h>
-#include "platform/decimal.hpp"
 #include "../../native/pack_names.hpp"
 #include "../../native/text.hpp"
 // Content packs at boot. Turning a pack on or off, or deleting it, only saves an input (config.json, desired
@@ -32,14 +31,15 @@
 // unavailable: such a pack is never linked. runs() is the one rule (the Sound packs page and the plan).
 // A firmware in the library marked for deletion (the Firmware page's m4: its id among the delete marks) is k_library:
 // the boot plan adds it (never the scan), and plan() only deletes it, then frees space, as a pack.
-// Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
+// The plan is pure. Header functions are static (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
 // a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
 // steps name a row as pack = max_packs + row (is_firmware).
 // max_packs: what the tables hold (menu/usb_menu_pack_list.hpp, boot/mods_io.hpp). Packs past it are not listed and stay
 // as they are (Actual::overflow): everything works on with those listed, which are the installed ones first.
-static const uint32_t max_packs = 256, max_firmware = 16, name_bytes = 64,
-                      max_steps = 2 * max_packs + 4 + 2 * max_firmware, label_bytes = 32,
+using xyf_core::names::name_bytes;
+static const uint32_t max_packs = 256, max_firmware = 16, max_steps = 2 * max_packs + 4 + 2 * max_firmware,
+                      label_bytes = 32,
                       heading_chars = 26; // about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
@@ -286,15 +286,7 @@ static inline void label(const Step& s, const Actual& a, char* out, const char* 
     while (*name && n + 1 < label_bytes) out[n++] = *name++;
     out[n] = 0;
 }
-// A pack name as a save takes it (its folder, or its .tfw in the inbox): 1..63 printable ASCII bytes, none of / \ : , "
-// and not ending in '.' or ' ' (as usb_menu's pack names, mods_io pack_save).
-static inline bool name_ok(const char* s, uint32_t n) {
-    if (!n || n >= name_bytes || s[n - 1] == '.' || s[n - 1] == ' ') return false;
-    for (uint32_t i = 0; i != n; ++i)
-        if (s[i] < 0x20 || s[i] > 0x7e || s[i] == '/' || s[i] == '\\' || s[i] == ':' || s[i] == ',' || s[i] == '"')
-            return false;
-    return true;
-}
+using xyf_core::names::name_ok;
 // The pack lists as text, config.get's and config.set's: a `packs=` line (the packs turned on, the same for every base;
 // none: no choice saved), then `deleted=` and `off=`, in either order, each at most once. A line lists names (name_ok),
 // comma-separated, and ends in LF; a list may be empty. signs (config.set version 3): each name has + (put in the list)
@@ -470,36 +462,6 @@ static inline uint32_t disk_short(uint32_t free_kib, const Cost* costs, uint32_t
         else if (c.kind == k_archive && c.on && c.bytes) add(need, kib(c.bytes));
     }
     return need > have ? need - have : 0u;
-}
-// A size as the menu shows it: "1,856 MiB", under 100 MiB with one decimal ("34.2 MiB"), under 1 MiB "812 KiB" (kib:
-// KiB; rounded down). out: 16 bytes. No division (Blackfin).
-static inline void size_text(char* out, uint32_t kib_value) {
-    uint32_t whole = kib_value >> 10, tenth = ((kib_value & 1023u) * 10u) >> 10, n = 0;
-    const bool mib = whole != 0, gib = whole >= 1024;
-    if (gib) {
-        tenth = ((whole & 1023u) * 10u) >> 10;
-        whole >>= 10;
-    } else if (!mib) whole = kib_value;
-    char digits[10];
-    const uint32_t d = decimal_digits(digits, whole);
-    for (uint32_t i = 0; i != d; ++i) {
-        if (i && (d - i == 3 || d - i == 6)) out[n++] = ',';
-        out[n++] = digits[i];
-    }
-    if (mib && d < 3) {
-        out[n++] = '.';
-        out[n++] = char('0' + tenth);
-    }
-    const char* unit = gib ? " GiB" : mib ? " MiB" : " KiB";
-    while (*unit) out[n++] = *unit++;
-    out[n] = 0;
-}
-// The same, never less than it is: what is missing, or to be freed.
-static inline void size_text_up(char* out, uint32_t kib_value) {
-    size_text(out, kib_value + (kib_value < 1024u               ? 0u :
-                                kib_value < (100u << 10) - 102u ? 102u :
-                                kib_value < (1023u << 10)       ? 1023u :
-                                                                  104857u));
 }
 }}
 #endif

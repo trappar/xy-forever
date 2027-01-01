@@ -14,6 +14,7 @@
 #include "ui/frame.hpp"    // the redesigned frame (the starting, question, message screens)
 #include "ui/display_sync.hpp" // sending in step with the display
 #if defined(XYF_SIGNAL_PROBE)
+#include "platform/decimal.hpp"
 #include "ui/signal_probe.hpp"
 #endif
 #include "boot/mods_io.hpp"     // the saved inputs and the boot plan

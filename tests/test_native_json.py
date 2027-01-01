@@ -82,6 +82,25 @@ class NativeJson(unittest.TestCase):
                 if case.get('canonical'):
                     self.assertEqual(J.config_document(lines), source + b'\n')
 
+    def test_python_record_bytes_and_printable_ascii(self):
+        def read(value):
+            data = bytearray(b'{"schema":"xy-forever.package","schema_version":1,"type":"' + value + b'"}')
+            before = bytes(data)
+            try:
+                return J.package_fields(data)['type']
+            finally:
+                self.assertEqual(data, before)
+
+        for value in (b'', b' ~', rb'\\u0041'):
+            self.assertEqual(read(value), json.loads(b'"' + value + b'"'))
+        for value in (rb'\t', b'\x7f', 'é'.encode()):
+            with self.assertRaisesRegex(J.RecordError, 'JSON field text'):
+                read(value)
+        with self.assertRaisesRegex(J.RecordError, 'Unicode escapes unsupported'):
+            read(rb'\\\u0041' + b'\0')
+        with self.assertRaisesRegex(J.RecordError, 'JSON syntax'):
+            read(b'\0' + rb'\u0041')
+
     def test_document_writers_use_native_types_and_round_trip(self):
         package = J.package_document(
             dict(

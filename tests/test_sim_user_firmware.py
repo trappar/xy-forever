@@ -11,12 +11,11 @@ import unittest
 import pytest
 import test_mtp_responder as R
 import test_sim_pack_import as I
+from sim_base import add_firmware
 from test_sim_mtp_session import TunnelClient
 
 from xy_forever import device_jobs, native_json
 from xy_forever.usb_proto import ids
-from xy_forever.xyf_entry import firmware_document
-from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
 KNOB1_BACK = xyf_host.KEYS['knob1-']
@@ -30,15 +29,9 @@ PLAN_ONCE = native_json.record(native_json.CONVERGED_SCHEMA, {'plan': 'once'}).d
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class UserFirmware(I.PackSetup):
     def seeded(self):
-        entry = self.root / 'xy-forever/firmware' / MINE
-        entry.mkdir(parents=True)
-        image = sim.STOCK_OS.read_bytes()  # a stand-in: any image the simulator boots
-        (entry / 'os.ldr').write_bytes(image)
-        (entry / 'manifest.json').write_bytes(firmware_document('Mine', HASH, 'custom', image))
-        old = self.root / 'xy-forever/firmware' / OLD  # one to delete
-        old.mkdir()
-        (old / 'os.ldr').write_bytes(image)
-        (old / 'manifest.json').write_bytes(firmware_document('Old', HASH, 'custom', image))
+        library = self.root / 'xy-forever/firmware'
+        add_firmware(library / MINE, 'Mine', HASH, 'custom')
+        add_firmware(library / OLD, 'Old', HASH, 'custom')  # one to delete
         self.extra = self.root / 'content/mine.txt'  # a file content/ holds that no list names
         self.extra.write_bytes(ONLY_MINE)
 

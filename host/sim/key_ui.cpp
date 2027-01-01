@@ -9,6 +9,7 @@
 //  - the PSoC's side of the battery (control "battery"): its answers into the stock receive queue, the side LED's colour;
 //  - no stock identity check, crash vector, stack paint or key link teardown.
 #include "runtime.hpp"
+#include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -305,7 +306,24 @@ void show(uint32_t screen, const char* status) {
 
 // ---- the end of a pass: the menu's state, logged as it changes; the pause ---------------------------------------------
 
-Shown home_row, changes, rows, home_content, settings_record, knob_stats, pack_page, mods_page, mods_about;
+// Most passes have the same rows and counters. Compare them before formatting the lines.
+template<class T, size_t N> struct LastValues {
+    std::array<T, N> last{};
+    bool seen = false;
+    bool changed(const std::array<T, N>& values) {
+        if (seen && last == values) return false;
+        last = values;
+        seen = true;
+        return true;
+    }
+    template<class... Args> void log(const char* format, Args... args) {
+        if (changed({args...})) xyf_sim::log(format, args...);
+    }
+};
+LastValues<const char*, xyf::menu::main_items> rows;
+LastValues<uint32_t, 5> settings_record;
+LastValues<uint32_t, 9> knob_stats;
+Shown home_row, changes, home_content, pack_page, mods_page, mods_about;
 void log_menu() {
     using xyf::menu::Screen;
     char now[512];
@@ -323,13 +341,17 @@ void log_menu() {
     { // home's rows and Settings' ("menu: rows firmware content settings | ...")
         uint32_t shown[xyf::menu::main_items];
         const uint32_t n = xyf::menu::home_rows(app, shown);
-        at = snprintf(now, sizeof(now), "menu: rows");
-        for (uint32_t i = 0; i != n && at > 0 && at < int(sizeof(now)); ++i)
-            at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s", i ? "," : "",
-                           xyf::menu::main_label(app, shown[i]));
-        for (uint32_t i = 0; i != xyf::settings::page_rows && at > 0 && at < int(sizeof(now)); ++i)
-            at += snprintf(now + at, sizeof(now) - size_t(at), "%s%s", i ? ", " : " | ", xyf::settings::row_names[i]);
-        rows.log(now);
+        std::array<const char*, xyf::menu::main_items> labels{};
+        for (uint32_t i = 0; i != n; ++i) labels[i] = xyf::menu::main_label(app, shown[i]);
+        if (rows.changed(labels)) { // main_label and the settings row names are static strings
+            at = snprintf(now, sizeof(now), "menu: rows");
+            for (uint32_t i = 0; i != n && at > 0 && at < int(sizeof(now)); ++i)
+                at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s", i ? "," : "", labels[i]);
+            for (uint32_t i = 0; i != xyf::settings::page_rows && at > 0 && at < int(sizeof(now)); ++i)
+                at +=
+                    snprintf(now + at, sizeof(now) - size_t(at), "%s%s", i ? ", " : " | ", xyf::settings::row_names[i]);
+            xyf_sim::log("%s", now);
+        }
     }
     if (app.screen == Screen::main) { // home's content value ("-": the packs not read)
         uint32_t on = 0;
@@ -342,17 +364,15 @@ void log_menu() {
     }
     { // the settings as the menu holds them (defaults until the record is read)
         const xyf::settings::Record& s = xy_forever::usb_menu::settings();
-        snprintf(now, sizeof(now), "settings: confirm=%u power_on=%u usb=%u saver=%u newer=%u", s.confirm, s.power_on,
-                 s.usb, s.saver, s.newer);
-        settings_record.log(now);
+        settings_record.log("settings: confirm=%u power_on=%u usb=%u saver=%u newer=%u", s.confirm, s.power_on, s.usb,
+                            s.saver, s.newer);
     }
     { // knob_input's counts
         const xy_forever::knob_input::Result& k = xy_forever::knob_input::result;
-        snprintf(now, sizeof(now),
-                 "knob: read=%u frames=%u dropped=%u resyncs=%u skipped=%u idle=%u moves=%u max_read=%u "
-                 "max_moves=%u",
-                 k.pass_read, k.frames, k.dropped, k.resyncs, k.skipped, k.idle, k.moves, k.max_read, k.max_moves);
-        knob_stats.log(now);
+        knob_stats.log("knob: read=%u frames=%u dropped=%u resyncs=%u skipped=%u idle=%u moves=%u max_read=%u "
+                       "max_moves=%u",
+                       k.pass_read, k.frames, k.dropped, k.resyncs, k.skipped, k.idle, k.moves, k.max_read,
+                       k.max_moves);
     }
     if (xyf::menu::on_mods(app.screen)) { // the selected mod as its page says it
         namespace ox = xyf::open_xy;

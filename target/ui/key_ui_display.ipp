@@ -75,7 +75,7 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
         const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0, false, false};
         const char* const next = U::power_cycle_text();
         if (kind == xs::crash) xyf::crash::draw(fb, crash_text, next, &still); // key_ui_crash.ipp
-        else draw_message(fb, "XY Forever", picture_wrong, fault_title, fault_line, next, &still, 0);
+        else draw_message(fb, product_name, picture_wrong, fault_title, fault_line, next, &still, 0);
         return xyf::gfx::whole;
     }
     if (kind == xs::starting) {

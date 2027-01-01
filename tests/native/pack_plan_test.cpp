@@ -1,6 +1,7 @@
 // target/content/pack_plan.hpp: the pack steps a boot plans, then every input over a small device run through a
 // model of the steps and planned again (nothing left).
 #include "doctest.h"
+#include "platform/decimal.hpp"
 #include "content/pack_plan.hpp"
 #include <stdio.h>
 #include <string.h>
@@ -66,6 +67,19 @@ void run(const xp::Plan& p, xp::Actual& a) {
     a = next;
 }
 } // namespace
+
+TEST_CASE("a saved pack name fits a row and keeps spaces and dots only before its end") {
+    const std::string longest(64, 'x');
+    CHECK(xp::name_ok(longest.data(), 63));
+    CHECK_FALSE(xp::name_ok(longest.c_str(), 64));
+    CHECK_FALSE(xp::name_ok("", 0));
+    CHECK(xp::name_ok("a b.tfw", 7));
+    for (char c : {' ', '.', '/', '\\', ':', ',', '"', char(0x7f), char(0x80)}) {
+        const char name[] = {'a', c, 'b'};
+        CHECK_FALSE(xp::name_ok(name, 2));
+        CHECK(xp::name_ok(name, 3) == (c == ' ' || c == '.'));
+    }
+}
 
 TEST_CASE("pack plan: each input's steps, in order") {
     xp::Actual a = {};
@@ -277,25 +291,31 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     CHECK(xp::disk_short(0, costs + 1, 3) == 0); // nothing to unpack (off, not read yet, imported)
 
     char text[16];
-    xp::size_text(text, 812);
+    xyf::size_text(text, 812);
     CHECK(std::string(text) == "812 KiB");
-    xp::size_text(text, 0);
+    xyf::size_text(text, 0);
     CHECK(std::string(text) == "0 KiB");
-    xp::size_text(text, xp::kib(35814138));
+    xyf::size_text(text, xp::kib(35814138));
     CHECK(std::string(text) == "34.1 MiB");
-    xp::size_text(text, 2194921);
+    xyf::size_text(text, 1024);
+    CHECK(std::string(text) == "1.0 MiB");
+    xyf::size_text(text, (1u << 20) - 1);
+    CHECK(std::string(text) == "1,023 MiB");
+    xyf::size_text(text, 1u << 20);
+    CHECK(std::string(text) == "1.0 GiB");
+    xyf::size_text(text, 2194921);
     CHECK(std::string(text) == "2.0 GiB");
-    xp::size_text(text, (100u << 10) - 1);
+    xyf::size_text(text, (100u << 10) - 1);
     CHECK(std::string(text) == "99.9 MiB");
-    xp::size_text(text, 0xffffffffu);
+    xyf::size_text(text, 0xffffffffu);
     CHECK(std::string(text) == "4,095 GiB");
-    xp::size_text_up(text, 1023); // what is missing: never less than it is
+    xyf::size_text_up(text, 1023); // what is missing: never less than it is
     CHECK(std::string(text) == "1,023 KiB");
-    xp::size_text_up(text, xp::kib(35814138));
+    xyf::size_text_up(text, xp::kib(35814138));
     CHECK(std::string(text) == "34.2 MiB");
-    xp::size_text_up(text, (100u << 10) - 1);
+    xyf::size_text_up(text, (100u << 10) - 1);
     CHECK(std::string(text) == "100 MiB");
-    xp::size_text_up(text, (100u << 10) + 1);
+    xyf::size_text_up(text, (100u << 10) + 1);
     CHECK(std::string(text) == "101 MiB");
 }
 

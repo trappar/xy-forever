@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from xy_forever.common import sha256_hex
-from xy_forever.xyf_entry import LIST_LIMITS, ListError, _list_path_ok, read_files_sha256
+from xy_forever.xyf_entry import LIST_LIMITS, ListError, _list_path_problem, _refused_path, read_files_sha256
 
 LIST = 'content.sha256'
 SIZES = 'content.sizes'
@@ -28,13 +28,9 @@ class ContentError(ValueError):
 
 def path_problem(rel):
     """Why the device list reader refuses this relative path (bytes), or None."""
-    if not 0 < len(rel) <= LIST_LIMITS['path']:
-        return 'longer than %d bytes' % LIST_LIMITS['path'] if rel else 'empty path'
-    if any(not 0x20 <= c <= 0x7E or c in b'\\:' for c in rel):
-        return 'a byte outside printable ASCII, or \\ or :'
-    if not _list_path_ok(rel):
-        return 'an empty, "." or ".." name, or a name ending in "." or space'
-    if rel == b'files.sha256' or b'bootloader' in rel.lower():
+    if problem := _list_path_problem(rel):
+        return problem
+    if _refused_path(rel):
         return 'a refused name (files.sha256 at the top, or containing "bootloader")'
     return None
 
@@ -43,21 +39,21 @@ def check_paths(paths):
     """Relative paths (bytes) -> sorted list; ContentError for any rule the device list enforces,
     for two paths equal after normalisation (ASCII case folded: one file on a case-insensitive
     disk, such as the Mac's), and for an empty set."""
-    bad = [(p, path_problem(p)) for p in paths]
-    bad = [(p, why) for p, why in bad if why]
+    bad = [(p, why) for p in paths if (why := path_problem(p))]
     if bad:
         raise ContentError('%d path(s) the device list refuses; first: %r (%s)' % (len(bad), bad[0][0], bad[0][1]))
     if not paths:
         raise ContentError('empty content set: no files')
+    ordered = sorted(paths)
     seen = {}
-    for p in sorted(paths):
+    for p in ordered:
         key = p.lower()
         if key in seen:
             raise ContentError('duplicate paths after normalisation (case folded): %r and %r' % (seen[key], p))
         seen[key] = p
     if len(paths) > LIST_LIMITS['files']:
         raise ContentError('%d files: the device list holds at most %d' % (len(paths), LIST_LIMITS['files']))
-    return sorted(paths)
+    return ordered
 
 
 def scan(folder):

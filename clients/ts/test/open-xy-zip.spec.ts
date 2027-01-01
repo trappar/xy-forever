@@ -1,6 +1,5 @@
 // Open-XY builder ZIP parsing (src/open-xy-zip.ts) and library entry generation (src/firmware.ts openXyFirmwareFiles),
 // plus byte-for-byte parity with Python (clients/python/src/xy_forever/open_xy_zip.py).
-import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import {
   defaultOpenXyName,
@@ -12,18 +11,9 @@ import {
 } from '../src/node.ts';
 import { userId } from '../src/package-store.ts';
 import { ldrImage, makeZip, modSettings, openXyZip, utf8, xymod } from './open-xy-build.ts';
-import { PYTHON, REPO } from './simulators.ts';
+import { pythonParity } from './python-parity.ts';
 
-function python<T>(code: string, input: unknown): T {
-  const run = spawnSync(PYTHON, ['-c', 'import json,sys\nfrom xy_forever import dev_entry, open_xy_zip\n' + code], {
-    cwd: REPO,
-    input: JSON.stringify(input),
-    encoding: 'utf8',
-    maxBuffer: 1 << 26,
-  });
-  expect(run.status, run.stderr).toBe(0);
-  return JSON.parse(run.stdout) as T;
-}
+const python = pythonParity('dev_entry, open_xy_zip');
 
 test('parses STORED and DEFLATE Open-XY ZIPs and extracts metadata, image and sorted content', async () => {
   for (const deflate of [false, true]) {
@@ -135,7 +125,7 @@ test('refuses invalid Open-XY ZIPs with clear reasons, matching Python open_xy_z
     'def ok(b):\n' +
       ' try: open_xy_zip.parse_zip_bytes(b); return True\n' +
       ' except dev_entry.Refused: return False\n' +
-      'print(json.dumps([ok(bytes.fromhex(h)) for h in json.load(sys.stdin)]))',
+      'print(json.dumps([ok(bytes.fromhex(h)) for h in given]))',
     [
       openXyZip(),
       openXyZip({ deflate: true }),
@@ -151,7 +141,7 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
   const bundle = await parseOpenXyZip(zip);
   const tsFiles = await openXyFirmwareFiles(bundle, 'Open-XY 0.0.8', 'xyf-persist');
   const pyFiles = python<Record<string, string>>(
-    'b = open_xy_zip.parse_zip_bytes(bytes.fromhex(json.load(sys.stdin)))\n' +
+    'b = open_xy_zip.parse_zip_bytes(bytes.fromhex(given))\n' +
       'f = open_xy_zip.entry_files(b, "Open-XY 0.0.8", "xyf-persist")\n' +
       'print(json.dumps({k: v.hex() for k, v in f.items()}))',
     Buffer.from(zip).toString('hex'),
@@ -206,7 +196,7 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
       ' b = open_xy_zip.parse_zip_bytes(bytes.fromhex(z))\n' +
       ' record = open_xy_zip.entry_files(b, "A")["manifest.json"].decode()\n' +
       ' return [b.version, b.interface, record]\n' +
-      'print(json.dumps([row(z) for z in json.load(sys.stdin)]))',
+      'print(json.dumps([row(z) for z in given]))',
     zips.map((data) => Buffer.from(data).toString('hex')),
   );
   expect(theirs).toEqual(mine);
@@ -230,7 +220,7 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
   expect(given.map(([, updated]) => updated)).toEqual(table.map(([, , want]) => want));
   expect(given.slice(0, 3).map(([added]) => added)).toEqual(['Open-XY', 'Open-XY 2', 'Open-XY 3']);
   const pyNames = python(
-    'names = [[open_xy_zip.default_name(t), open_xy_zip.updated_name(n, t)] for n, t, _ in json.load(sys.stdin)]\n' +
+    'names = [[open_xy_zip.default_name(t), open_xy_zip.updated_name(n, t)] for n, t, _ in given]\n' +
       'print(json.dumps(names))',
     table,
   );
@@ -238,7 +228,7 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
 
   const names = ['Open-XY 0.0.8', '  ', 'a=b', 'Development A', 'x'.repeat(48), 'My Build'];
   const pyHelpers = python<{ refusals: (string | null)[]; ids: string[] }>(
-    'names = json.load(sys.stdin)\n' +
+    'names = given\n' +
       'print(json.dumps(dict(\n' +
       '  refusals=[open_xy_zip.name_refusal(n) for n in names],\n' +
       '  ids=[open_xy_zip.package_store.user_id(n, ["user-open-xy-0-0-8"]) for n in names],\n' +

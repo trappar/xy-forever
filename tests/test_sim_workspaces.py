@@ -15,11 +15,10 @@ import pytest
 import test_sim_device_uninstall as U
 import test_sim_pack_import as I
 import test_simulator as S
-from sim_base import Driver
+from sim_base import Driver, add_firmware
 
 from xy_forever import device_jobs, host_write, native_json
 from xy_forever.usb_proto import ids
-from xy_forever.xyf_entry import firmware_document
 from xyf_dev import sim
 from xyf_dev.host import library_add, xyf_host
 
@@ -88,12 +87,8 @@ class WorkspacesSim(FatHelpers, Driver, unittest.TestCase):
         self.root = sim.seed(path / 'yaffs2')
         self.bootpart = path / 'bootpart.bin'
         self.fat_image = Path(str(self.bootpart) + '.fat32')
-        image = sim.STOCK_OS.read_bytes()
         for entry_id, name in ((MINE, 'Mine'), (OLD, 'Old')):
-            entry = self.root / 'xy-forever/firmware' / entry_id
-            entry.mkdir(parents=True)
-            (entry / 'os.ldr').write_bytes(image)
-            (entry / 'manifest.json').write_bytes(firmware_document(name, '', 'custom', image))
+            add_firmware(self.root / 'xy-forever/firmware' / entry_id, name, '', 'custom')
         self.sim = sim.Simulator(self.root, self.bootpart, otp=I.OTP, log=path / 'sim.log').start()
         self.addCleanup(self.sim.stop)
         self.links = []

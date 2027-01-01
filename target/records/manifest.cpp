@@ -11,14 +11,12 @@ const char* const key_names[key_count] = {"type",   "name",    "version",  "kind
 const char* const machine_names[] = {"synth", "drum", "sample", "effect", "player", "extension"};
 const uint32_t bit_type = 1u << key_type;
 // Keys each type takes and needs (010: the firmware and mod examples, the base line).
-const uint32_t firmware_keys = 1u << key_name | 1u << key_version | 1u << key_kind | 1u << key_bytes | 1u << key_crc32 |
-                               1u << key_sha256 | 1u << key_content | 1u << key_needs_os | 1u << key_generation |
-                               1u << key_profile | 1u << key_source | 1u << key_licence | 1u << key_machines |
-                               1u << key_loader;
-const uint32_t base_keys = 1u << key_name | 1u << key_version | 1u << key_profile | 1u << key_generation |
-                           1u << key_needs_os | 1u << key_source | 1u << key_licence | 1u << key_machines;
-const uint32_t mod_keys = 1u << key_name | 1u << key_version | 1u << key_machine | 1u << key_generation |
-                          1u << key_profile | 1u << key_source | 1u << key_licence;
+const uint32_t common_keys = 1u << key_name | 1u << key_version | 1u << key_generation | 1u << key_profile |
+                             1u << key_source | 1u << key_licence;
+const uint32_t mod_keys = common_keys | 1u << key_machine;
+const uint32_t base_keys = common_keys | 1u << key_needs_os | 1u << key_machines;
+const uint32_t firmware_keys = base_keys | 1u << key_kind | 1u << key_bytes | 1u << key_crc32 | 1u << key_sha256 |
+                               1u << key_content | 1u << key_loader;
 const uint32_t firmware_needs = 1u << key_name | 1u << key_bytes | 1u << key_crc32 | 1u << key_sha256;
 const uint32_t base_needs = 1u << key_profile | 1u << key_generation | 1u << key_needs_os;
 const uint32_t mod_needs = 1u << key_name | 1u << key_machine | 1u << key_generation;

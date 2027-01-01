@@ -5,6 +5,7 @@ Frame (little endian): b'XF' | type u8 | seq u8 | length u32 | payload | crc32 u
 u32 status.
 """
 
+import functools
 import struct
 import zlib
 
@@ -138,17 +139,25 @@ def encode(kind, seq, payload=b''):
 MASK_BLOCK = 252
 
 
+# At most one full reply's worth of distinct masks.
+@functools.lru_cache(maxsize=(MAX_DATA + MASK_BLOCK - 1) // MASK_BLOCK)
+def _mask_table(mask):
+    # Repeated masks use the same translation. Only the mask byte and its table are cached.
+    return bytes(b ^ mask for b in range(256))
+
+
 def unmask(data):
     """The file bytes of a masked file.read_stream reply (1.53): one mask for each MASK_BLOCK of them, padded to a
     multiple of 4, then the bytes, each XOR its block's mask."""
     masks = (len(data) + 4 * MASK_BLOCK + 3) // (4 * MASK_BLOCK + 4) * 4
-    body = data[masks:]
-    if masks and len(body) <= (masks - 4) * MASK_BLOCK:
+    if masks and len(data) - masks <= (masks - 4) * MASK_BLOCK:
         raise ValueError('a masked reply of %d bytes' % len(data))
+    if not any(data[:masks]):
+        return bytes(data[masks:])
     out = bytearray()
-    for i, at in enumerate(range(0, len(body), MASK_BLOCK)):
-        block, mask = body[at : at + MASK_BLOCK], data[i]
-        out += block.translate(bytes(b ^ mask for b in range(256))) if mask else block
+    for i, at in enumerate(range(masks, len(data), MASK_BLOCK)):
+        block, mask = data[at : at + MASK_BLOCK], data[i]
+        out += block.translate(_mask_table(mask)) if mask else block
     return bytes(out)
 
 

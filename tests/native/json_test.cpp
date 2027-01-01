@@ -81,6 +81,25 @@ TEST_CASE("json: truncated and mutated fixtures stay in bounds and leave the sou
     }
 }
 
+TEST_CASE("json: the writer keeps the exact prefix when the output is short") {
+    const std::string expected =
+        R"({"schema":"test","schema_version":1,"label":"a\"b\\c","empty":"","n":4294967295,"zero":0,"on":true})"
+        "\n";
+    for (uint32_t room = 0; room <= expected.size(); ++room) {
+        std::vector<char> buffer(room + 1, '#');
+        j::Writer w;
+        w.begin(buffer.data(), room, "test");
+        w.text("label", "a\"b\\c");
+        w.text("empty", "");
+        w.number("n", UINT32_MAX);
+        w.number("zero", 0);
+        w.boolean("on", true);
+        CHECK(w.end() == (room == expected.size() ? room : 0));
+        CHECK(std::string(buffer.data(), room) == expected.substr(0, room));
+        CHECK(buffer[room] == '#');
+    }
+}
+
 TEST_CASE("json: config_document writes the packs and the delete marks; config_read reads them back") {
     static char out[1024];
     static j::Workspace workspace;

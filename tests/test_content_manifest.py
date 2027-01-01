@@ -111,6 +111,9 @@ class ContentManifestTest(unittest.TestCase):
             CM.scan(self.tmp / 'e/firmware/blackfin/content')
         with self.assertRaisesRegex(CM.ContentError, 'printable'):
             CM.check_paths([b'ok', 'café'.encode()])
+        # Report the first invalid input before sorting, even when a name breaks more than one rule.
+        with self.assertRaisesRegex(CM.ContentError, r"2 path\(s\).*first: b'z:bootloader' .*printable ASCII"):
+            CM.check_paths([b'ok', b'z:bootloader', b'a/b.'])
         # Two paths one file apart on a case-insensitive disk (made here as a list: this Mac's disk
         # may not hold both).
         with self.assertRaisesRegex(CM.ContentError, 'duplicate paths after normalisation'):

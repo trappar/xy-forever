@@ -5,6 +5,8 @@ import re
 import unittest
 from pathlib import Path
 
+from scripts.gen.font_tables import pixel_pool
+
 ROOT = Path(__file__).resolve().parents[1]
 FACES = ('body', 'small', 'tiny')
 
@@ -20,6 +22,11 @@ def arrays():
 
 
 class FontTablesTest(unittest.TestCase):
+    def test_shared_pixels(self):
+        # A contained glyph, a duplicate and two overlapping joins, in a different order from the final pixels.
+        bitmaps = [b'CDEF', b'ABC', b'BCDE', b'DE', b'ABC', b'']
+        self.assertEqual(pixel_pool(bitmaps), b'ABCDEF')
+
     def test_bytes_and_glyphs(self):
         tables = arrays()
         self.assertEqual(set(tables), {'font_pixels'} | {'font_%s_glyphs' % face for face in FACES})

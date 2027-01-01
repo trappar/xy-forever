@@ -10,11 +10,10 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
+from sim_base import add_firmware
 
 from xy_forever import native_json
 from xy_forever.usb_proto import ids
-from xy_forever.xyf_entry import firmware_document
-from xyf_dev import sim
 
 M1, M4, KNOB1 = 6, 9, 10  # back, boot, knob 1's push
 MINE = 'mine'  # sorted before opxy-121: knob 2 back picks it
@@ -40,10 +39,7 @@ class BootScreens(I.PackSetup):
 
     def seeded(self):
         entry = self.root / 'xy-forever/firmware' / MINE  # a firmware the user added: no content to install
-        entry.mkdir(parents=True)
-        image = sim.STOCK_OS.read_bytes()
-        (entry / 'os.ldr').write_bytes(image)
-        (entry / 'manifest.json').write_bytes(firmware_document('Mine', '', 'custom', image))
+        add_firmware(entry, 'Mine', '', 'custom')
 
     def saver(self):
         """Settings (home's last row), the screen saver turned once, then back home: settings.json

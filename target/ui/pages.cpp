@@ -13,17 +13,19 @@ uint32_t scale(uint32_t a, uint32_t b, uint32_t c) {
     lo += mid << 16;
     if (lo < (mid << 16)) ++carry;
     hi += (mid >> 16) + carry;
-    uint32_t q = 0, r = 0;
-    for (int bit = 63; bit >= 0; --bit) {
-        const uint32_t top = r >> 31;
-        r = (r << 1) | ((bit >= 32 ? hi >> (bit - 32) : lo >> bit) & 1u);
-        if (top || r >= c) {
-            r -= c;
-            if (bit >= 32) return 0xffffffffu;           // quotient exceeds 32 bits
-            q |= 1u << bit;
+    // A quotient of at least 2^32 overflows. Otherwise hi is already the remainder
+    // after the first 32 bits. Each step replaces one bit of lo with a quotient bit.
+    if (hi >= c) return 0xffffffffu;
+    for (uint32_t i = 0; i != 32; ++i) {
+        const uint32_t top = hi >> 31;
+        hi = (hi << 1) | (lo >> 31);
+        lo <<= 1;
+        if (top || hi >= c) {
+            hi -= c;
+            lo |= 1u;
         }
     }
-    return q;
+    return lo;
 }
 
 }}

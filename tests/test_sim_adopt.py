@@ -443,8 +443,11 @@ class Onboarding(AdoptBase):
         self.wait((self.root / ENTRY / 'files.sha256').exists, 'the setup works meanwhile', most=5)
         self.assertEqual(self.shown()[-1], 'waiting')
         self.connect()
-        self.wait(lambda: self.shown()[-1] == 'progress', 'the progress', most=5)
-        self.assertGreaterEqual(next(self.bar_frames())[0], 2)  # wherever it has got to
+        # The simulator logs the screen change just before its first bar.
+        first = self.wait(
+            lambda: self.shown()[-1] == 'progress' and next(self.bar_frames(), None), 'the progress bar', most=5
+        )
+        self.assertGreaterEqual(first[0], 2)  # wherever it has got to
         self.sim.set('a_slow_ms', 0)
         self.set_up()
         self.assertEqual(self.shown().count('waiting'), 1)

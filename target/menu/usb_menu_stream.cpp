@@ -101,8 +101,7 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
     stream_abandon();
     stream_done = 0;
     stream_failed = 0;
-    U32 n = 0;
-    while (n < length && payload[n]) ++n;
+    const U32 n = P::field_end(payload, length);
     const char* path = reinterpret_cast<const char*>(payload);
     U32 code = P::s_ok;
     if (n + 1 + 40 != length || n + 1 > storage_server::max_path) code = P::s_bad_request;
@@ -340,8 +339,7 @@ void hash_turn() {
 
 void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
     namespace fc = file_client;
-    U32 n = 0;
-    while (n < length && payload[n]) ++n;
+    const U32 n = P::field_end(payload, length);
     const char* path = reinterpret_cast<const char*>(payload);
     U32 code = P::s_ok;
     if (n + 1 != length || !storage_server::valid_path(path)) code = P::s_bad_request;

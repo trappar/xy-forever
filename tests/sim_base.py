@@ -14,7 +14,7 @@ from test_tfw import KEY
 from test_tfw_os import PUBLIC_KEY
 
 from xy_forever import device_jobs as jobs
-from xy_forever import native_json
+from xy_forever import native_json, package_records
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
@@ -134,6 +134,20 @@ def mark_text(root, default, os_version='1.2.1+0'):
     record = next((p.read_bytes() for p in paths if p.exists()), b'')
     fields = {'inputs': hashlib.sha256(record).hexdigest(), 'default': default, 'os_version': os_version}
     return native_json.record(native_json.CONVERGED_SCHEMA, fields).decode()
+
+
+def relabel_firmware(entry, name, version, kind, *, loader=None):
+    """Change only the seed entry's identity. Its unchanged os.ldr already has size and digests in the record."""
+    manifest = entry / 'manifest.json'
+    fields = package_records.values(manifest.read_bytes())
+    fields.update(name=name, version=version or None, kind=kind, loader=loader)
+    manifest.write_bytes(package_records.document(fields))
+
+
+def add_firmware(entry, name, version, kind):
+    """An independent stand-in with just os.ldr and manifest.json, without the default entry's content list."""
+    sim.copy_seed(entry.parent / 'opxy-121-stock', entry)
+    relabel_firmware(entry, name, version, kind)
 
 
 class Driver:

@@ -27,6 +27,10 @@ class UiPagesTest(unittest.TestCase):
             (0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF),
             (0xFFFFFFFF, 0xFFFFFFFF, 1),
             (0x10000, 0x10000, 1),
+            # High word 0x80000000: at the overflow boundary, then with a carry on the first shift.
+            (0x80000001, 0xFFFFFFFF, 0x80000000),
+            (0x80000001, 0xFFFFFFFF, 0x80000001),
+            (0x80000001, 0xFFFFFFFF, 0x80000002),
             (0x8000FFFF, 0xFFFF8000, 0x7FFFFFFF),
         ]
         cases += [(rng.getrandbits(32), rng.getrandbits(32), rng.getrandbits(32) | 1) for _ in range(2000)]

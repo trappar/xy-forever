@@ -71,19 +71,11 @@ void content_text(ContentSlot& c, const char* a, const char* b, const char* d) {
     c.line[n] = 0;
     ++c.line_seq;
 }
-// Library entry id as the menu names a firmware (menu firmware_name: its name, then its version; one added
-// from a host by its name alone), never by its id; fallback when the library does not list it.
+// Use the menu's firmware label, or the fallback for an absent or unnamed entry.
 const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback) {
     const xyf::catalog::Item* item = catalog_item(id);
     if (!item || !item->name[0]) return fallback;
-    U32 at = 0;
-    for (U32 i = 0; i != sizeof(item->name) && item->name[i] && at + 1 < bytes; ++i) out[at++] = item->name[i];
-    if (item->kind != xyf::store::kind_custom && item->version[0] && at + 1 < bytes) out[at++] = ' ';
-    for (U32 i = 0;
-         item->kind != xyf::store::kind_custom && i != sizeof(item->version) && item->version[i] && at + 1 < bytes; ++i)
-        out[at++] = item->version[i];
-    out[at] = 0;
-    return out;
+    return xyf::menu::firmware_name(out, bytes, *item);
 }
 static void content_say(ContentSlot& c, bool force) {
     const U32 t = now(), ph = content_phase(c);
