@@ -43,18 +43,21 @@ bool same(const Byte* a, const Byte* b, U32 n) {
     return true;
 }
 
-// What was being done. failed: the loader held the whole application, and it did not start.
-enum Phase : Byte { writing = 1, failed = 2, complete = 3 };
+// Once the owner's loader reports the target, reserve each application start independently.
+// Neither checking nor failed grants any more automatic erases, even if stock changes the version.
+enum Phase : Byte { writing = 1, failed = 2, complete = 3, checking = 4 };
 struct Job {
     Phase phase;
-    U32 spent, product;
+    U32 spent, product, starts;
     bool has_image;
     Original* original;
 };
 // Bytes 0..31 are canonical. Bind the checksum to the externally pinned SHA-256 too.
 // Reconstructing the record excludes other versions, future fields and inconsistent flags.
 bool record(const Job& job, const hash::Digest& pin, Record& r) {
-    if (job.spent < 1 || job.spent > attempts || (job.phase != writing && job.phase != failed && job.phase != complete))
+    if (job.spent < 1 || job.spent > attempts || job.phase < writing || job.phase > checking) return false;
+    if (job.starts > attempts || (job.starts && (!job.original || (job.phase != checking && job.phase != failed))) ||
+        (!job.starts && job.phase == checking))
         return false;
     Byte* p = r.bytes;
     p[0] = 'X';
@@ -71,7 +74,8 @@ bool record(const Job& job, const hash::Digest& pin, Record& r) {
     be32(p + 12, image_bytes);
     target_version(p + 16);
     p[24] = hash::equal(pin, official_102) ? 1 : 0;
-    for (U32 i = 25; i < 32; ++i) p[i] = 0;
+    p[25] = Byte(job.starts);
+    for (U32 i = 26; i < 32; ++i) p[i] = 0;
     hash::Sha256 sha;
     hash::Digest digest;
     if (!sha.update(p, 32) || !sha.update(pin.bytes, 32)) return false;
@@ -85,25 +89,31 @@ bool record(const Job& job, const hash::Digest& pin, Record& r) {
 bool save(Platform& io, const Job& job, const hash::Digest& pin, Byte* image) {
     Record r, check, expected;
     U32 got = 0;
-    const U32 size = job.phase == complete ? 0 : image_bytes;
+    const U32 size = job.phase == complete || job.starts ? 0 : image_bytes;
     return record(job, pin, r) && io.replace(r, image, size) && io.load(check, image, got) == Load::present &&
            got == size && same(r.bytes, check.bytes, sizeof(r.bytes)) && record(job, pin, expected) &&
            same(expected.bytes, check.bytes, sizeof(r.bytes)) && (!size || approved(image, pin));
 }
 
-// The job as it is stored. Its record alone makes it unfinished: what follows may be damaged. damaged: the record is,
-// and something follows it. A receipt never has anything after it, so that was an unfinished update. alone: a damaged
-// record with nothing after it, which could have been either.
-enum class Stored { none, unreadable, alone, damaged, unfinished, done };
+// Only the legacy protocol harness infers an interrupted write from a damaged record with a tail.
+// The owner path needs a canonical private record even to re-use the original identity.
+enum class Stored { none, unreadable, private_only, alone, damaged, unfinished, done };
 Stored recall(Platform& io, const hash::Digest& pin, Byte* image, Job& job) {
     Record r, canonical;
     U32 size = 0;
     const Load load = io.load(r, image, size);
-    if (load != Load::present) return load == Load::missing ? Stored::none : Stored::unreadable;
+    if (load != Load::present) {
+        const Record* grant = job.original ? io.trusted_record() : nullptr;
+        if (!grant) return load == Load::missing ? Stored::none : Stored::unreadable;
+        r = *grant;
+    }
     job.phase = Phase(r.bytes[5]);
     job.spent = r.bytes[6];
+    job.starts = r.bytes[25];
     if (!record(job, pin, canonical) || !same(canonical.bytes, r.bytes, sizeof(r.bytes)))
         return size ? Stored::damaged : Stored::alone;
+    if (load != Load::present) return Stored::private_only;
+    if (job.starts && size) return Stored::damaged;
     job.has_image = size == image_bytes;
     if (job.phase != complete) return Stored::unfinished;
     return size ? Stored::damaged : Stored::done;
@@ -197,13 +207,20 @@ struct Session : Serial<Platform> {
 };
 // Every completion, and every start of the new application, goes through here.
 Result finish(Platform& io, Session& link, Job& job, const hash::Digest& pin, Byte* image, bool in_session) {
+    if (job.original) {
+        if (job.starts >= attempts) return Result::exhausted;
+        ++job.starts;
+        job.phase = checking;
+        if (!save(io, job, pin, image)) return Result::media;
+    }
     const Start start = link.launch(Version::target, in_session);
     if (start == Start::waiting) return Result::unconfirmed;
     if (start == Start::running && job.original && job.original->size && !link.identity(*job.original, false))
         return Result::identity;
-    job.phase = start == Start::running ? complete : failed; // failed: the next start writes again
+    job.phase = start == Start::running ? complete : failed;
+    if (job.phase == complete) job.starts = 0;
     if (!save(io, job, pin, image)) return Result::media;
-    if (start == Start::failed) return Result::unconfirmed;
+    if (start == Start::failed) return job.original ? Result::exhausted : Result::unconfirmed;
     io.mark(0);
     return io.marker() == 0 ? Result::verified : Result::conflict;
 }
@@ -223,7 +240,7 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
     if (installing && (!io.original_identity() || !hash::equal(pin, official_102))) return Result::conflict;
     if ((task == Task::update || installing) && (size != image_bytes || !approved(image, pin))) return Result::corrupt;
     const U32 product = 0x84000u | revision;
-    Job job = {writing, 0, product, false, io.original_identity()};
+    Job job = {writing, 0, product, 0, false, io.original_identity()};
     const Stored stored = recall(io, pin, task == Task::startup ? image : nullptr, job);
     const bool unfinished = stored == Stored::unfinished;
     if ((task == Task::probe || installing) && stored != Stored::none && stored != Stored::done)
@@ -240,10 +257,15 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
     const bool known = link.info(peer);
     if (asks) {
         if (known && peer.loader && absent(peer.version)) return Result::broken;
-        if (stored == Stored::unreadable) return Result::media;
+        if (stored == Stored::unreadable || stored == Stored::private_only) return Result::media;
         return stored == Stored::damaged || stored == Stored::alone ? Result::corrupt : Result::idle;
     }
     if (!known) return link.heard ? Result::peer : Result::power_cycle;
+    const bool bound = unfinished || stored == Stored::done || stored == Stored::private_only;
+    if (job.original && !bound && job.original->size) return Result::identity;
+    if (job.original && task == Task::startup &&
+        (job.phase == failed || (job.phase == checking && job.starts >= attempts)))
+        return Result::exhausted;
     // A cut between the first rename and its authorization can leave an intact original but
     // no identity. Capture it on the next explicit request as for a fresh install.
     const bool capture = installing || (task == Task::update && job.original && !job.original->size &&
@@ -259,17 +281,28 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
         peer.loader = false;
     }
     // Only an unfinished update explains a version nobody knows. Without one it may be a newer application.
-    const bool explained = unfinished || stored == Stored::damaged;
+    const bool explained = job.original ? unfinished && job.phase == writing : unfinished || stored == Stored::damaged;
     if (!explained && peer.version == Version::unknown) return Result::conflict;
     if (!link.loader(peer)) return Result::power_cycle;
     if (!explained && peer.version == Version::unknown) return Result::conflict;
     if (capture && peer.version != Version::original) return Result::conflict;
-    if (task == Task::update && job.original && !job.original->size && !absent(peer.version)) return Result::identity;
-    if (task == Task::update || installing) job.spent = 0;
+    if (task == Task::update && job.original && peer.version == Version::target) {
+        // A torn publication can leave the private identity intact. Verify the running application
+        // against it before considering any erase. A missing authority cannot attest a target.
+        if (!bound) return Result::identity;
+        if (!unfinished || job.phase != failed) {
+            job.starts = 0;
+            return finish(io, link, job, pin, image, false);
+        }
+    }
+    if (task == Task::update && job.original && !job.original->size && !absent(peer.version) && !bound)
+        return Result::identity;
+    if (task == Task::update || installing) job.spent = job.starts = 0;
     else {
         // Prepare erases the version record before any page and only finish writes it: a loader that answers 1.0.2 holds
-        // the whole application, and only its start is left. Once that has failed, it is written again.
+        // the whole transfer, and only its start is left. Only the protocol harness automatically retries failed.
         if (peer.version == Version::target && job.phase != failed) return finish(io, link, job, pin, image, false);
+        if (job.phase == checking) return Result::exhausted;
         if (job.spent == attempts) return Result::exhausted;
         if (!job.has_image || !approved(image, pin)) return Result::corrupt;
     }

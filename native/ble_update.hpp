@@ -33,7 +33,7 @@ const char* message(Result r);
 // The owner's yes (Task::update) is what goes on from here.
 bool repairable(Result r);
 
-// One atomic file. An unfinished record is followed by exactly image_bytes, a completed receipt has no tail.
+// One atomic file. A write reservation includes image_bytes. Owner start checks and receipts have no tail.
 // It says what was being done, never what the chip holds.
 struct Record {
     Byte bytes[64];
@@ -61,6 +61,9 @@ struct Original {
 };
 struct Platform {
     virtual Original* original_identity() { return nullptr; }
+    // When the public file and the independent record disagree, only a fresh owner request
+    // may use the latter to recover the original identity. Never an automatic write grant.
+    virtual const Record* trusted_record() { return nullptr; }
     // size: what follows the record in the file, whatever its length. It goes to image only when image isn't null and
     // it is exactly image_bytes. Only genuine absence is missing; a file shorter than a record is failed.
     virtual Load load(Record& record, Byte* image, U32& size) = 0;

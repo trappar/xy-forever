@@ -549,6 +549,98 @@ void wrong_slot(const Bytes& image, const hash::Digest& pin) {
     next.confirmed();
 }
 
+// Independent identity and a public file. Failed loads can leave only a trusted private copy.
+struct Owner : Rig {
+    Original& original;
+    bool lose_check_reply = false;
+    const Record* grant = nullptr;
+    bool missing = false;
+    Owner(Media& media, const Bytes& image, const hash::Digest& pin, Original& saved)
+        : Rig(media, image, pin), original(saved) {}
+    Original* original_identity() override { return &original; }
+    const Record* trusted_record() override { return grant; }
+    Load load(Record& r, Byte* bytes, U32& n) override {
+        if ((!writes && (missing || grant)) || (writes && lose_check_reply)) return Load::failed;
+        return Model::load(r, bytes, n);
+    }
+};
+void owner_recovery(const Bytes& image, const hash::Digest& pin) {
+    // A lost finish reply leaves the whole target. Losing the check publication reply next
+    // must not permit an exit, and the next start needs no more prepares.
+    Media held;
+    Original identity = {};
+    Owner interrupted(held, image, pin, identity);
+    interrupted.fault = Fault::lost_finish;
+    assert(interrupted.boot(Task::update) == Result::transfer && interrupted.exits == 1); // original only
+    Owner waiting(held, image, pin, identity);
+    waiting.lose_check_reply = true;
+    assert(waiting.boot() == Result::media && !waiting.exits && !waiting.prepares);
+    assert(held.journal[5] == 4 && held.journal[25] == 1);
+    Owner back(held, image, pin, identity);
+    assert(back.boot() == Result::verified && back.exits == 1 && !back.prepares);
+
+    Media media;
+    Original saved = {};
+    Owner first(media, image, pin, saved);
+    first.fault = Fault::changed_identity;
+    assert(first.boot(Task::update) == Result::identity && first.prepares == 1 && saved.size);
+    assert(media.journal.size() == sizeof(Record) && media.journal[5] == 4 && media.journal[25] == 1);
+    const Media mismatch = media;
+    // A missed application reply on a subsequent boot must never turn a mismatch into an automatic erase.
+    Owner missed(media, image, pin, saved);
+    missed.fault = Fault::no_runtime;
+    assert(missed.boot() == Result::exhausted && !missed.prepares && media.journal[5] == unstarted);
+    for (U32 i = 0; i < 4; ++i) Owner(media, image, pin, saved).blocked(Result::exhausted);
+    Owner repair(media, image, pin, saved);
+    assert(repair.boot(Task::update) == Result::verified && repair.prepares == 1);
+
+    media = mismatch;
+    for (U32 n = 2; n <= attempts; ++n) {
+        Owner retry(media, image, pin, saved);
+        retry.fault = Fault::changed_identity;
+        assert(retry.boot() == Result::identity && !retry.prepares && retry.exits == 1 && media.journal[25] == n);
+    }
+    Owner(media, image, pin, saved).blocked(Result::exhausted);
+    Owner confirmed(media, image, pin, saved);
+    assert(confirmed.boot(Task::update) == Result::verified && !confirmed.prepares && confirmed.exits == 1);
+
+    media = mismatch;
+    media.flash = Media().flash; // stock put the original back
+    Owner(media, image, pin, saved).blocked(Result::exhausted);
+    version(media, 7);
+    Owner(media, image, pin, saved).blocked(Result::conflict);
+
+    // Lost publication after a launch. A private record alone can only be used on explicit repair.
+    media = mismatch;
+    Record grant;
+    std::memcpy(grant.bytes, media.journal.data(), sizeof(grant));
+    media.journal.resize(3);
+    Owner torn(media, image, pin, saved);
+    torn.grant = &grant;
+    torn.blocked(Result::media);
+    Original lost = {};
+    Owner unbound(media, image, pin, lost);
+    unbound.missing = true;
+    assert(unbound.boot(Task::update) == Result::identity && !unbound.writes && !unbound.changes);
+    Original other = saved;
+    other.bytes[other.size - 1] ^= 1;
+    Owner stale(media, image, pin, other);
+    stale.grant = &grant;
+    assert(stale.boot(Task::update) == Result::identity && !stale.changes && !stale.writes);
+    Owner restore(media, image, pin, saved);
+    restore.grant = &grant;
+    assert(restore.boot(Task::update) == Result::verified && !restore.prepares && restore.exits == 1);
+
+    // The store remembers the missing grant even if both copies disappeared and stock started mixed pages.
+    media.journal.clear();
+    media.flash[16] ^= 1;
+    erase_record(media);
+    Owner mixed(media, image, pin, lost);
+    mixed.missing = true;
+    mixed.mixed_runs = 2;
+    mixed.leave();
+    mixed.blocked(Result::media);
+}
 void wire() {
     const Byte greeting[] = {2, 49, 5, 5, 1, 187, 103, 0}; // independent frame vector
     Wire w;
@@ -597,6 +689,7 @@ int main(int argc, char** argv) {
     if (!number) {
         wire();
         faults(image, pin);
+        owner_recovery(image, pin);
     }
     sweep(image, pin, number, mode == "--all" ? U32(std::atoi(argv[3])) : 0);
     std::puts("Bluetooth model passed");
