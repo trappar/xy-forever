@@ -145,7 +145,13 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 export async function sha256(data: Uint8Array): Promise<Uint8Array> {
-  return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', data.slice()));
+  // Web Crypto snapshots the view on entry. Keep the copy for shared or resizable storage.
+  const buffer = data.buffer;
+  const input =
+    buffer instanceof ArrayBuffer && !('resizable' in buffer && buffer.resizable)
+      ? new Uint8Array(buffer, data.byteOffset, data.byteLength)
+      : data.slice();
+  return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', input));
 }
 
 /** Lowercase hex of bytes. */
