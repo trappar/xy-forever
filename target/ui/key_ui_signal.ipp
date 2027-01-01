@@ -18,17 +18,10 @@ struct SignalLine { // a line of numbers for the menu's log
         text[n] = 0;
     }
     void us(uint32_t units) { // 2.56 us each
-        uint32_t v = units * 41u >> 4;
-        char digits[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-        uint32_t i = 6;
-        do { // (no division: B links no libgcc)
-            uint32_t tens = 0;
-            while ((tens + 1) * 10000u <= v) tens += 1000u;
-            while ((tens + 1) * 10u <= v) ++tens;
-            digits[--i] = char('0' + (v - tens * 10u));
-            v = tens;
-        } while (v && i);
-        add(digits + i);
+        char digits[11];
+        const uint32_t count = xyf::decimal_digits(digits, units * 41u >> 4);
+        digits[count] = 0;
+        add(digits + (count > 6 ? count - 6 : 0)); // keep the last six digits
     }
 };
 void signal_say(const SignalLine& line) { xy_forever::usb_menu::menu_log_event("signal:", line.text); }
