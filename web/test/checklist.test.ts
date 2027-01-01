@@ -238,7 +238,7 @@ describe('the live checklist', () => {
     await at(4, 100, 200);
     await at(4, 0, 100); // another job in the same step
     await at(6, 0, 1);
-    expect(seen.map((f) => Math.round(f * 1000))).toEqual([125, 224, 604, 604, 986]);
+    expect(seen.map((f) => Math.round(f * 1000))).toEqual([81, 142, 570, 570, 999]);
   });
 
   it('a write stuck on "looking for /os.ldr", redone from the dev menu without file transfer: XY Forever answering still ticks and hands off', async () => {

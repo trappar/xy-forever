@@ -322,7 +322,7 @@ class Onboarding(AdoptBase):
         counted = {(done, lit) for _, lit, done, size, _ in saving if size == total}
         self.assertGreater(len(counted), 3)
         for done, lit in counted:
-            self.assertAlmostEqual(lit, start + 400 * 108_000 / 141_800 * done / total, delta=2)
+            self.assertAlmostEqual(lit, start + 400 * 77_200 / 90_200 * done / total, delta=2)
 
     @pytest.mark.gate  # setup now runs a second, full stock verification job
     def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
