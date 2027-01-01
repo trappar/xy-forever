@@ -10,6 +10,7 @@ import pytest
 import test_sim_pack_import as I
 
 from xy_forever.usb_proto import ids
+from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
 READ = 'menu: the library read again'
@@ -41,8 +42,8 @@ class KeyInRefresh(I.PackSetup):
     def pressed_in_it(self, *keys, action='enable', library=lambda: None):
         """A pack change saved, library() done to the disk meanwhile, and the owner's keys pressed while the menu waits
         for the library's list after it."""
-        self.assertEqual(self.change(action, 'test.tfw'), ids.S_OK)
-        self.sim.set('hold_clock', 1)  # only advance moves the clock: the wait lasts as long as the test needs
+        self.sim.set('hold_clock', 1)  # only advance moves the clock: the save and the wait come when the test looks
+        self.assertEqual(self.held(lambda: self.change(action, 'test.tfw')), ids.S_OK)
         self.sim.set('a_slow_ms', 400)
         self.sim.until(lambda: self.sim.status()['rw_open'], 'the save', most=20)
         library()
@@ -100,6 +101,24 @@ class KeyInRefresh(I.PackSetup):
         self.assertEqual(len(self.lines(MARKED)), 1)
 
     @pytest.mark.gate
+    def test_undo_undoes_only_the_change_it_was_pressed_on(self):
+        """Review's m2, once another change listed is gone: nothing. With the same ones listed after it: that one alone."""
+        m2 = (M2, 1), (M2, 0)
+        for name in 'mine-a', 'mine-b':
+            self.select(name)
+            self.press(M2, M1)  # marked for deletion
+        self.press(M1, I.KNOB1_ON)  # Review, mine-b's row
+        self.sim.settle()
+        self.pressed_in_it(*m2, library=lambda: shutil.rmtree(self.firmware / 'mine-a'))
+        self.sim.settle()
+        self.assertEqual(self.lines('menu: undo change '), [])
+        self.assertEqual(self.saved()[1], 'mine-a,mine-b')
+        self.pressed_in_it(*m2, action='disable')
+        self.sim.settle()
+        self.assertEqual(len(self.lines('menu: undo change ')), 1)
+        self.until(lambda: self.saved()[1] == 'mine-a', 'mine-b kept', 100)
+
+    @pytest.mark.gate
     def test_undo_all_undoes_only_what_was_listed(self):
         """Review's m3, once one of the changes listed is gone: nothing. With the same ones listed after it: all undone."""
         m3 = (M3, 1), (M3, 0)
@@ -113,11 +132,11 @@ class KeyInRefresh(I.PackSetup):
         self.assertEqual(len(self.lines('menu: undo all: ')), 1)
         self.until(lambda: self.saved()[0] is None or not self.saved()[0], 'the pack off', 100)
 
-    def m4_while_deleted(self, name):
-        """m4 while a computer deletes firmware name; no other change waits."""
+    def m4_while(self, library):
+        """m4 in the wait, library() done meanwhile; no other change waits."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.sim.settle()
-        self.pressed_in_it((M4, 1), (M4, 0), action='disable', library=lambda: shutil.rmtree(self.firmware / name))
+        self.pressed_in_it((M4, 1), (M4, 0), action='disable', library=library)
 
     def nothing_boots(self, refused):
         self.until(lambda: self.lines(refused), 'the refusal')
@@ -126,13 +145,20 @@ class KeyInRefresh(I.PackSetup):
 
     @pytest.mark.gate
     def test_m4_on_a_startup_firmware_gone_starts_no_other(self):
-        self.m4_while_deleted('opxy-121')
+        self.m4_while(lambda: shutil.rmtree(self.firmware / 'opxy-121'))
+        self.nothing_boots('menu: no boot: not the firmware m4 was pressed on')
+
+    @pytest.mark.gate
+    def test_m4_while_the_default_changes_starts_no_other(self):
+        """A computer made another firmware the library's default meanwhile."""
+        default = self.root / 'xy-forever/state-a.json'
+        self.m4_while(lambda: default.write_bytes(sim.slot_text('mine-b', 9)))
         self.nothing_boots('menu: no boot: not the firmware m4 was pressed on')
 
     @pytest.mark.gate
     def test_m4_on_a_selected_firmware_gone_starts_no_other(self):
         self.select('mine-b')
-        self.m4_while_deleted('mine-b')
+        self.m4_while(lambda: shutil.rmtree(self.firmware / 'mine-b'))
         self.nothing_boots('menu: boot once: mine-b: ')
 
 
