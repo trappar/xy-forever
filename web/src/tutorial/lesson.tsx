@@ -512,7 +512,7 @@ export function AddYourOwn({ practiced, onLeave }: { practiced: boolean; onLeave
       <p className="m-0">
         {practiced ? 'You practiced with examples. To add the real ones:' : kept('To add more to your OP-XY:')}
       </p>
-      <ul data-testid="add-your-own" className="m-0 w-full max-w-[520px] list-none border-b p-0">
+      <ul data-testid="add-your-own" className="m-0 w-full list-none border-b p-0">
         <li className={row}>
           <Link to="/manage/firmware/" onClick={onLeave} className={link}>
             Firmware

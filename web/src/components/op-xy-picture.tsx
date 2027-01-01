@@ -188,7 +188,7 @@ export function OpXyPicture({ what, n = 1 }: { what: PictureMark; n?: number }) 
       role="img"
       aria-label="OP-XY"
       data-picture={`${what} ${n}`}
-      className="block w-full max-w-[620px]"
+      className="block w-full"
     >
       <rect width={WIDTH} height={HEIGHT} rx={8} fill="#141414" stroke="#5a5a5a" strokeWidth={1.5} />
       <rect x={WIDTH} y={EDGE + 4.9 * TILE} width={4} height={20} fill="#5a5a5a" />
