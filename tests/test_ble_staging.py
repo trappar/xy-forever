@@ -6,7 +6,7 @@ import pytest
 import test_sim_firmware_import as imports
 import test_sim_pack_import as packs
 
-from xyf_dev import paths
+from xyf_dev import paths, sim
 
 MEMBER = 'firmware/ble/bin/ble.bin'
 IMAGE = paths.DECRYPTED / 'opxy_firmware_1_2_5/firmware/ble/bin/ble.bin'
@@ -120,3 +120,71 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual((status['result'], status['prepares'], status['chunks'], status['marker']), (2, 1, 988, 0))
         self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[5], 3)
         self.assertEqual(self.sim.status()['boot_writes'], 0)
+
+    def install_from_menu(self, fault=0, cut=0):
+        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        self.page()
+        self.assertIn('File verified', self.checked())
+        self.sim.set('ble_fault', fault)
+        if cut:
+            self.sim.set('ble_cut', cut)
+        self.hardware_key(7, 1800)
+        if cut:
+            self.sim.until(lambda: self.sim.status()['cuts'] == 1 and self.sim.status()['listening'], 'recovered menu')
+        else:
+            self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) == 2, 'update result', most=50)
+        return self.sim.control('ble status')
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    def test_owner_cut_recovers_identity_and_does_not_offer_another_write(self):
+        status = self.install_from_menu(cut=494)
+        self.assertEqual((status['result'], status['prepares'], status['marker']), (2, 1, 0))
+        ticket = (self.root.parent / 'bootpart.bin.ble-owner').read_bytes()
+        job = (self.root / 'xy-forever/bluetooth.job').read_bytes()
+        self.assertEqual((ticket[:64], job[4:7]), (job, bytes([2, 3, 2])))
+        self.assertIn(b'sw_version:1.0.1+0;', ticket[64:])
+        self.assertNotIn(b'serial:', job)
+        self.assertFalse(any('serial:XXXXXXXX' in line for line in self.log()))
+        self.page()
+        self.assertIn('already installed', self.checked())
+        self.hardware_key(7, 1600)
+        self.assertEqual((self.root.parent / 'bootpart.bin.ble-owner').read_bytes(), ticket)
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    def test_changed_identity_blocks_completion_without_another_erase(self):
+        status = self.install_from_menu(fault=24)
+        self.assertIn('identity needs review', self.checked())
+        self.assertEqual(status['prepares'], 1)
+        self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[5:7], bytes((1, 1)))
+        self.assertTrue(self.sim.control('power plain')['ok'])
+        self.sim.advance(12000)
+        status = self.sim.control('ble status')
+        self.assertEqual((status['result'], status['prepares']), (15, 0))
+        self.assertTrue(self.sim.status()['listening'])
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    def test_owner_identity_binding_survives_process_restart(self):
+        self.assertEqual(self.install_from_menu(fault=8)['result'], 8)
+        self.sim.stop()
+        ticket = self.root.parent / 'bootpart.bin.ble-owner'
+        original = ticket.read_bytes()
+        ticket.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+        with sim.Simulator(
+            self.root, self.root.parent / 'bootpart.bin', log=self.root.parent / 'second.log', play=False
+        ) as board:
+            board.advance(12000)
+            status = board.control('ble status')
+            self.assertEqual((status['result'], status['prepares']), (12, 0))
+            self.assertTrue(board.status()['listening'])
+        ticket.write_bytes(original)
+        board = sim.Simulator(
+            self.root, self.root.parent / 'bootpart.bin', log=self.root.parent / 'third.log', play=True
+        )
+        self.addCleanup(board.stop)
+        board.start()
+        board.advance(12000)
+        status = board.control('ble status')
+        self.assertEqual((status['result'], status['prepares']), (2, 1))
+        self.assertTrue(board.control('power plain')['ok'])
+        board.advance(6000)
+        self.assertEqual(board.status()['b'], 'os')

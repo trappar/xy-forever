@@ -18,7 +18,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                    !strcmp(name, "adapter")  ? 6 :
                    !strcmp(name, "staged")   ? 7 :
                                                0;
-        if (!task || !shared->b_listening || shared->rw_open || shared->partition) return R"({"ok":false})";
+        if (!task || shared->ble_owner || !shared->b_listening || shared->rw_open || shared->partition)
+            return R"({"ok":false})";
         shared->ble_result = -1;
         shared->ble_observe = task == 5;
         shared->ble_adapter = task >= 6;

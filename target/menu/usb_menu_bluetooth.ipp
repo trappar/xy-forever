@@ -10,6 +10,7 @@ bool absent(const char* path) {
     return !r.outcome && r.value < 0 && r.error == fc::enoent;
 }
 bool close_window(bool wrote) {
+    if (mounted == fc::mounted_stale && !a_serving()) return false;
     const auto r = fc::unmount();
     mounted = r.outcome ? fc::mounted_stale : 0;
     return !r.outcome && r.value == (wrote ? 3 : 1);
@@ -57,6 +58,9 @@ const char* bluetooth_check(bool confirm) {
                                                "Bluetooth image did not check" :
                                                nullptr;
     if (mounted && !close_window(false)) return "Storage did not close";
+#if defined(XYF_SIM)
+    if (!why && !confirm && !xyf_sim::ble_rehearsal()) return xyf_sim::ble_inventory();
+#endif
     if (why || !confirm) return why;
     if (!xyf::battery::update_power(xyf::battery::state, xyf::clock::ms(), usb_resets()))
         return "Check USB power and charge to 30%";

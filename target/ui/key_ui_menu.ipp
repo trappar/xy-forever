@@ -378,6 +378,11 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         const char* line = xy_forever::usb_menu::bluetooth_check(confirm);
         app.bluetooth_ready = !confirm && !line;
         app.bluetooth_line = line ? line : "File verified, hold m2 to continue";
+#if defined(XYF_SIM)
+        if (app.bluetooth_ready && app.bluetooth_simulated)
+            app.bluetooth_line =
+                xyf_sim::ble_blocked() ? "File verified, hold m2 to repair" : "File verified, 1.0.1 installed";
+#endif
         XYF_SIM_LOG("menu: Bluetooth: %s", app.bluetooth_line);
         dirty = 1;
         return pass_next;

@@ -1,5 +1,5 @@
 #include "ble_session.hpp"
-#if defined(__bfin__) || defined(__ADSPBLACKFIN__) || defined(XYF_BLE_PROBE)
+#if defined(__bfin__) || defined(__ADSPBLACKFIN__) || defined(XYF_BLE_PROBE) || defined(XYF_BLE_REHEARSAL)
 #error No device build may link the Bluetooth writer.
 #endif
 
@@ -18,6 +18,9 @@ const char* message(Result r) {
     case Result::unconfirmed: return "Bluetooth application not confirmed";
     case Result::conflict: return "Bluetooth update not possible";
     case Result::power_cycle: return "Bluetooth: turn the OP-XY off and on";
+    case Result::original: return "Bluetooth 1.0.1 installed";
+    case Result::current: return "Bluetooth 1.0.2 already installed";
+    case Result::identity: return "Bluetooth identity needs review";
     case Result::broken: return "Bluetooth doesn't work. Press button 4 to repair.";
     }
     return "Bluetooth error";
@@ -46,6 +49,7 @@ struct Job {
     Phase phase;
     U32 spent, product;
     bool has_image;
+    Original* original;
 };
 // Bytes 0..31 are canonical. Bind the checksum to the externally pinned SHA-256 too.
 // Reconstructing the record excludes other versions, future fields and inconsistent flags.
@@ -57,7 +61,7 @@ bool record(const Job& job, const hash::Digest& pin, Record& r) {
     p[1] = 'B';
     p[2] = 'L';
     p[3] = 'E';
-    p[4] = 1;
+    p[4] = job.original ? 2 : 1;
     p[5] = job.phase;
     p[6] = Byte(job.spent);
     p[7] = 0xb0;
@@ -68,16 +72,21 @@ bool record(const Job& job, const hash::Digest& pin, Record& r) {
     for (U32 i = 25; i < 32; ++i) p[i] = 0;
     hash::Sha256 sha;
     hash::Digest digest;
-    if (!sha.update(p, 32) || !sha.update(pin.bytes, 32) || !sha.finish(digest)) return false;
+    if (!sha.update(p, 32) || !sha.update(pin.bytes, 32)) return false;
+    if (job.original && (!job.original->size || job.original->size > sizeof(job.original->bytes) ||
+                         !sha.update(job.original->bytes, job.original->size)))
+        return false;
+    if (!sha.finish(digest)) return false;
     for (U32 i = 0; i < 32; ++i) p[32 + i] = digest.bytes[i];
     return true;
 }
 bool save(Platform& io, const Job& job, const hash::Digest& pin, Byte* image) {
-    Record r, check;
+    Record r, check, expected;
     U32 got = 0;
     const U32 size = job.phase == complete ? 0 : image_bytes;
     return record(job, pin, r) && io.replace(r, image, size) && io.load(check, image, got) == Load::present &&
-           got == size && same(r.bytes, check.bytes, sizeof(r.bytes)) && (!size || approved(image, pin));
+           got == size && same(r.bytes, check.bytes, sizeof(r.bytes)) && record(job, pin, expected) &&
+           same(expected.bytes, check.bytes, sizeof(r.bytes)) && (!size || approved(image, pin));
 }
 
 // The job as it is stored. Its record alone makes it unfinished: what follows may be damaged. damaged: the record is,
@@ -154,6 +163,24 @@ struct Session : Serial<Platform> {
         f.data[0] = 5;
         return io.marker() == pending && ack(f, 5000, true);
     }
+    // Only the application knows its identity. Preserve the complete answer, including arbitrary
+    // bytes in the name. These two releases have equal-length version strings and identical field
+    // order. A different suffix after first start requires review, never a speculative rewrite.
+    bool identity(Original& saved, bool capture) {
+        Frame f = {}, r;
+        f.type = 9;
+        Identity peer = {};
+        constexpr U32 prefix = sizeof("mode:normal;product:OP-XY;sw_version:1.0.1+0;") - 1;
+        if (!exchange(f, r, answer_ms) || !metadata(r, peer) || peer.loader ||
+            peer.version != (capture ? Version::original : Version::target) || r.size <= prefix)
+            return false;
+        if (capture) {
+            saved.size = r.size;
+            for (U32 i = 0; i < r.size; ++i) saved.bytes[i] = r.data[i];
+            return true;
+        }
+        return r.size == saved.size && same(saved.bytes + prefix, r.data + prefix, r.size - prefix);
+    }
     // Within a session exit resets to the loader. Outside it, exit jumps into the app
     // unconditionally. Each follows the loader's own answer that it holds that version.
     Start launch(Version expected, bool in_session) {
@@ -170,6 +197,7 @@ struct Session : Serial<Platform> {
 Result finish(Platform& io, Session& link, Job& job, const hash::Digest& pin, Byte* image, bool in_session) {
     const Start start = link.launch(Version::target, in_session);
     if (start == Start::waiting) return Result::unconfirmed;
+    if (start == Start::running && job.original && !link.identity(*job.original, false)) return Result::identity;
     job.phase = start == Start::running ? complete : failed; // failed: the next start writes again
     if (!save(io, job, pin, image)) return Result::media;
     if (start == Start::failed) return Result::unconfirmed;
@@ -180,12 +208,23 @@ Result finish(Platform& io, Session& link, Job& job, const hash::Digest& pin, By
 
 Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& pin, U32 revision) {
     if (!image || revision > 999 || io.marker() != 0) return Result::conflict;
-    if (task == Task::update && (size != image_bytes || !approved(image, pin))) return Result::corrupt;
+    Session link(io);
+    Identity peer = {};
+    if (task == Task::inventory) {
+        if (!link.info(peer)) return Result::peer;
+        return peer.version == Version::original ? Result::original :
+               peer.version == Version::target   ? Result::current :
+                                                   Result::conflict;
+    }
+    const bool installing = task == Task::install;
+    if (installing && (!io.original_identity() || !hash::equal(pin, official_102))) return Result::conflict;
+    if ((task == Task::update || installing) && (size != image_bytes || !approved(image, pin))) return Result::corrupt;
     const U32 product = 0x84000u | revision;
-    Job job = {writing, 0, product, false};
+    Job job = {writing, 0, product, false, io.original_identity()};
     const Stored stored = recall(io, pin, task == Task::startup ? image : nullptr, job);
     const bool unfinished = stored == Stored::unfinished;
-    if (task == Task::probe && stored != Stored::none && stored != Stored::done) return Result::conflict;
+    if ((task == Task::probe || installing) && stored != Stored::none && stored != Stored::done)
+        return Result::conflict;
     if (unfinished) {
         io.mark(pending);
         if (io.marker() != pending) return Result::conflict;
@@ -194,9 +233,7 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
     const bool asks = task == Task::startup && !unfinished; // a query changes nothing and needs no power
     if (!asks && !io.powered()) return Result::battery;
 
-    Session link(io);
     if (task == Task::probe) return link.probe();
-    Identity peer = {};
     const bool known = link.info(peer);
     if (asks) {
         if (known && peer.loader && absent(peer.version)) return Result::broken;
@@ -204,12 +241,23 @@ Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& p
         return stored == Stored::damaged || stored == Stored::alone ? Result::corrupt : Result::idle;
     }
     if (!known) return link.heard ? Result::peer : Result::power_cycle;
+    if (installing) {
+        if (peer.version == Version::target) return Result::current;
+        if (peer.version != Version::original) return Result::conflict;
+        // Start only a known, intact version after the loader's own fresh reply. Never launch an
+        // original just to recover a partial write. Recovery uses the saved answer instead.
+        if (peer.loader && (!link.greet(0xbb) || link.launch(Version::original, false) != Start::running))
+            return Result::unconfirmed;
+        if (!link.identity(*job.original, true)) return Result::identity;
+        peer.loader = false;
+    }
     // Only an unfinished update explains a version nobody knows. Without one it may be a newer application.
     const bool explained = unfinished || stored == Stored::damaged;
     if (!explained && peer.version == Version::unknown) return Result::conflict;
     if (!link.loader(peer)) return Result::power_cycle;
     if (!explained && peer.version == Version::unknown) return Result::conflict;
-    if (task == Task::update) job.spent = 0;
+    if (installing && peer.version != Version::original) return Result::conflict;
+    if (task == Task::update || installing) job.spent = 0;
     else {
         // Prepare erases the version record before any page and only finish writes it: a loader that answers 1.0.2 holds
         // the whole application, and only its start is left. Once that has failed, it is written again.

@@ -58,7 +58,8 @@ enum class Fault {
     weak_bit, // one flash bit never programs, and the finish doesn't notice
     lost_session, // the session command never arrives
     double_session, // or arrives twice
-    wrong_target // prepare arrives with type 0xb1, and a checksum that fits
+    wrong_target, // prepare arrives with type 0xb1, and a checksum that fits
+    changed_identity // the application after the update reports different identity bytes
 };
 
 class Model : public Platform {

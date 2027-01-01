@@ -514,8 +514,9 @@ void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::head(fb, "bluetooth", 0, false, chrome, s.shift_held);
     font::draw(fb, 12, 53, s.bluetooth_simulated ? "simulated update" : "storage test", small, tone::grey);
     font::draw(fb, 12, 82, "Bluetooth 1.0.2", body, tone::fg);
-    font::draw(fb, 12, 109, s.bluetooth_simulated ? "Only the simulated chip changes." : "The chip stays unchanged.",
-               body, tone::grey);
+    font::draw(fb, 12, 109,
+               s.bluetooth_simulated ? "Hold m2 to update the simulated chip." : "The chip stays unchanged.", body,
+               tone::grey);
     if (s.bluetooth_line) font::draw(fb, 12, 146, s.bluetooth_line, body, tone::fg, gfx::black, 455);
     if (s.hold) {
         ui::Hold h = {};

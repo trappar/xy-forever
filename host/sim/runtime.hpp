@@ -236,7 +236,7 @@ struct Shared {
     char swap_path[240];
     uint32_t capacity; // boot partition bytes (each of the two)
     int port; // the USB CDC endpoint's TCP port (127.0.0.1)
-    std::atomic<int32_t> ble_adapter, ble_trial, ble_observe, ble_flush_fail, ble_delay_ms;
+    std::atomic<int32_t> ble_adapter, ble_owner, ble_trial, ble_observe, ble_flush_fail, ble_delay_ms;
     std::atomic<int32_t> ble_task, ble_fault, ble_cut, ble_result, ble_prepares, ble_chunks, ble_exits, ble_marker;
     alignas(8)
         uint8_t ble_chip[5632]; // the Nordic's RAM (ble_model.hpp Chip): zero at power-on, kept by every other restart

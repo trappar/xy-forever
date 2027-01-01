@@ -670,6 +670,10 @@ int main(int argc, char** argv) {
         ++i;
     }
     if (!shared->root[0] || !shared->bootpart[0] || !stock_path) return usage();
+    // The owner flow has a dedicated trusted record outside the simulated MTP volume.
+    // A new simulator process must not mistake it for the protocol harness's sidecar.
+    if (access((std::string(shared->bootpart) + ".ble-owner").c_str(), F_OK) == 0)
+        shared->ble_owner = shared->ble_adapter = 1;
     if (otp && !load_otp()) {
         wipe_otp();
         fprintf(stderr, "xyf_sim: bad OTP records on stdin\n");

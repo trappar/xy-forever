@@ -69,10 +69,13 @@ struct Board : Model {
     bool receive(Wire& wire, U32 timeout) override {
         return port.writing ? port.receive(wire, timeout) : Model::receive(wire, timeout);
     }
+    Original saved = {};
+    Original* original_identity() override { return shared->ble_owner ? &saved : nullptr; }
     std::string job, chip;
     const hash::Digest* pin = &fixture;
     explicit Board(Media& storage, const std::string& path)
-        : Model(storage, reinterpret_cast<Chip*>(shared->ble_chip)), job(path + ".ble-job"), chip(path + ".ble-chip") {}
+        : Model(storage, reinterpret_cast<Chip*>(shared->ble_chip)),
+          job(path + (shared->ble_owner ? ".ble-owner" : ".ble-job")), chip(path + ".ble-chip") {}
     bool whole(const Byte* application) const override { return approved(application, *pin); }
     bool powered() override {
         return Model::powered() && !shared->battery_silent && !shared->battery_supplies &&
@@ -104,13 +107,16 @@ struct Board : Model {
         if (port.writing) {
             // The file is owner-writable. Only the simulator has a separate, trusted copy of the current record.
             Bytes ticket;
-            const Load auth = read_file(job, ticket, sizeof(r));
+            const Load auth = read_file(job, ticket, sizeof(r) + sizeof(saved.bytes));
             const Load got = xy_forever::ble_journal::load(r, image, size);
             if (got == Load::missing && auth == Load::missing) return Load::missing;
-            if (got != Load::present || auth != Load::present || ticket.size() != sizeof(r) ||
-                std::memcmp(ticket.data(), r.bytes, sizeof(r)))
-                return Load::failed;
-            return got;
+            if (auth != Load::present || ticket.size() < sizeof(r)) return Load::failed;
+            if (original_identity()) {
+                if (ticket.size() == sizeof(r)) return Load::failed;
+                saved.size = Byte(ticket.size() - sizeof(r));
+                std::memcpy(saved.bytes, ticket.data() + sizeof(r), saved.size);
+            } else if (ticket.size() != sizeof(r)) return Load::failed;
+            return got == Load::present && !std::memcmp(ticket.data(), r.bytes, sizeof(r)) ? got : Load::failed;
         }
         media.journal.clear();
         auto got = read_file(job, media.journal, sizeof(Record) + image_bytes);
@@ -122,9 +128,10 @@ struct Board : Model {
         if (!xy_forever::ble_journal::replace(r, image, size)) return false;
         point("renamed", writes);
         // This is a model of independent authorization, never something a file upload can provide.
-        const Bytes ticket(r.bytes, r.bytes + sizeof(r));
-        if (!publish(job, ticket)) return false;
+        Bytes ticket(r.bytes, r.bytes + sizeof(r));
         media.journal = ticket;
+        if (original_identity()) ticket.insert(ticket.end(), saved.bytes, saved.bytes + saved.size);
+        if (!publish(job, ticket)) return false;
         media.journal.insert(media.journal.end(), image, image + size);
         return true;
     }
@@ -158,7 +165,7 @@ struct Board : Model {
     }
 };
 
-enum Action { resume = 0, probe = 1, update = 2, official = 3, repair = 4 };
+enum Action { inventory = -1, resume = 0, probe = 1, update = 2, official = 3, repair = 4 };
 Result start(Board& board, int action, const Byte* candidate) {
     Media& media = board.media;
     const std::string input = std::string(shared->bootpart) + ".ble-input";
@@ -167,12 +174,13 @@ Result start(Board& board, int action, const Byte* candidate) {
     if (chip == Load::failed || media.flash.size() != Media().flash.size()) return Result::media;
     bool real = journal == Load::present && media.journal.size() > 24 && media.journal[24] == 1;
     if (action >= update) real = action == official || (action == repair && access(input.c_str(), F_OK) == 0);
-    if (real) board.pin = &official_102;
+    if (real || shared->ble_owner) board.pin = &official_102;
     Bytes scratch(image_bytes);
     Task task = Task::startup;
+    if (action == inventory) task = Task::inventory;
     if (action == probe) task = Task::probe;
     if (action >= update) {
-        task = Task::update;
+        task = candidate && !offered ? Task::install : Task::update;
         if (candidate) std::memcpy(scratch.data(), candidate, image_bytes);
         else if (!real) scratch = sample();
         else if (read_file(input, scratch, image_bytes) != Load::present || scratch.size() != image_bytes)
@@ -214,8 +222,13 @@ void work(int action, const Byte* candidate = nullptr) {
     shared->ble_result = int(result);
     log("Bluetooth: %s, %u prepares, %u chunks, %u exits", message(result), board.prepares, board.chunks, board.exits);
     offered = repairable(result);
+    if (result == Result::current) {
+        blocked = nullptr;
+        return;
+    }
     blocked =
         result == Result::idle || result == Result::probed || result == Result::verified ? nullptr : message(result);
+    if (shared->ble_owner && offered) blocked = "Bluetooth repair: open About";
     if (blocked) board.show(blocked);
 }
 }
@@ -228,15 +241,26 @@ Wire incoming;
 U32 offset = 0;
 }
 bool ble_rehearsal() { return shared->ble_trial != 0; }
+const char* ble_inventory() {
+    if (blocked) return offered ? nullptr : blocked;
+    const int adapter = shared->ble_adapter;
+    shared->ble_adapter = 1;
+    Media media;
+    Board board(media, shared->bootpart);
+    const Result r = start(board, inventory, nullptr);
+    shared->ble_adapter = adapter;
+    if (board.unsafe || board.changes) crash("Bluetooth inventory changed the chip");
+    return r == Result::original ? nullptr : message(r);
+}
 const char* ble_install(const uint8_t* data) {
     if (ble_rehearsal() || shared->rw_open || shared->partition || !approved(data, official_102))
         return "Bluetooth update refused";
     if (blocked && !offered) return blocked;
-    shared->ble_adapter = 1;
+    shared->ble_owner = shared->ble_adapter = 1;
     if (offered) w32(address, 0);
     blocked = nullptr;
     work(official, data);
-    return blocked ? blocked : message(Result::verified);
+    return blocked ? blocked : message(Result(shared->ble_result.load()));
 }
 bool ble_observe() { return shared->ble_observe != 0; }
 bool ble_adapter() { return shared->ble_adapter != 0; }
@@ -252,6 +276,7 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     if (role != 1 || args[0] != u) crash("wrong Bluetooth port");
     if (address == 0x11a049aau) {
         if (r8(u + 12) || args[1] != 1 || args[2] != 1000000 || args[3] != 1) crash("bad Bluetooth open");
+        incoming.size = offset = 0;
         w8(u + 12, 1);
         peer->fault = Fault(shared->ble_fault.load());
         peer->pass(5100);
@@ -304,7 +329,7 @@ void ble_diagnostic(int result, uint32_t sent) {
 const char* ble_blocked() { return blocked; }
 const char* ble_repair() {
     if (!offered) return blocked;
-    if (ble_adapter() && shared->ble_trial) return blocked;
+    if (shared->ble_owner || (ble_adapter() && shared->ble_trial)) return blocked;
     blocked = nullptr;
     w32(address, 0); // set by this boot's own try
     work(repair);

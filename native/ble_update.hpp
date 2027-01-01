@@ -8,7 +8,9 @@ constexpr U32 image_bytes = 244816, chunk_bytes = 248;
 constexpr U32 attempts = 3; // writes without being asked; each time the owner asks gives as many again
 constexpr U32 pending = 0xab0d;
 // startup: finish an unfinished update, else only ask the chip. update: the owner asked for an update or a repair.
-enum class Task { startup, probe, update };
+// inventory is read-only. install is the normal, owner-confirmed 1.0.1 -> 1.0.2 transition.
+// update is the separate repair path and the protocol fault harness.
+enum class Task { startup, probe, update, inventory, install };
 enum class Result {
     idle,
     probed,
@@ -22,7 +24,10 @@ enum class Result {
     unconfirmed,
     conflict,
     power_cycle,
-    broken // no unfinished update, and the loader says that it holds no application
+    broken, // no unfinished update, and the loader says that it holds no application
+    original,
+    current,
+    identity
 };
 const char* message(Result r);
 // The owner's yes (Task::update) is what goes on from here.
@@ -49,7 +54,13 @@ extern const hash::Digest official_102;
 extern const char candidate[]; // untrusted until checked against official_102 on every use
 
 // One exclusive transport per boot. No independent greeting handler.
+// The owner's original application reply, kept outside the file tree. Never log this or parse
+// delimiters in the owner-supplied name. A real storage provider for it is still required.
+struct Original {
+    Byte size, bytes[249];
+};
 struct Platform {
+    virtual Original* original_identity() { return nullptr; }
     // size: what follows the record in the file, whatever its length. It goes to image only when image isn't null and
     // it is exactly image_bytes. Only genuine absence is missing; a file shorter than a record is failed.
     virtual Load load(Record& record, Byte* image, U32& size) = 0;
@@ -73,7 +84,8 @@ struct Platform {
 // The trusted caller selects the pin and board revision, never the input file or journal.
 // scratch holds image_bytes for the whole call. update requires the exact candidate there.
 // Invoke at cold entry, before any boot choice, and again when the owner asks: the caller clears the marker first, which
-// this boot's own run may have left. Any result but idle, probed and verified keeps the menu open.
+// this boot's own run may have left. Inventory does not grant permission. Only idle, probed, current
+// and verified leave boot unblocked.
 Result run(Platform& io, Task task, Byte* scratch, U32 candidate_size, const hash::Digest& pin, U32 revision);
 }}
 #endif

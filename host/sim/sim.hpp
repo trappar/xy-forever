@@ -11,6 +11,7 @@ namespace xyf_sim {
 void ble_startup();
 bool ble_adapter();
 bool ble_rehearsal();
+const char* ble_inventory();
 const char* ble_install(const uint8_t* data);
 bool ble_observe();
 bool ble_flush();
