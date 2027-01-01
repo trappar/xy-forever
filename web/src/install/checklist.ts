@@ -404,7 +404,11 @@ export function installFlow(deps: InstallDeps) {
     let adding: Promise<void> | null = null;
     try {
       while (shown) {
-        if (!checked) checked = await newer.check(client, false);
+        if (!checked)
+          checked = await newer.check(client, false).catch((e: unknown) => {
+            if (client.connected) throw e;
+            return false;
+          });
         if (checked && newer.is('ready') && !adding)
           adding = newer.add(client, left.signal).finally(() => {
             adding = null;
@@ -503,8 +507,11 @@ export function installFlow(deps: InstallDeps) {
         if (!shown) return;
         if (state.kind === 'installed') {
           const here = copied || found || setup !== null || lesson === 'now';
-          if (here && lesson !== 'over') await finish(lease.client);
-          if (!shown || newer.open()) return; // (gone before OP-XY 1.2.6 was added: the looks go on)
+          if (here && lesson !== 'over') {
+            await finish(lease.client);
+            if (newer.open()) return; // gone before OP-XY 1.2.6 was known or added: the looks go on
+          }
+          if (!shown) return;
           kept = lease.client.connected;
           if (here) return done(kept ? lease : null);
           handed = true;

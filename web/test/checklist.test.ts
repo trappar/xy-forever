@@ -20,12 +20,16 @@ import { FakeMidi, FakeUsb } from './fake-devices.ts';
 /** What the client's own code (clients/ts, tested there) finds and does for OP-XY 1.2.6. */
 const os = vi.hoisted(() => ({
   bases: [] as { id: string; pending?: boolean }[],
+  fails: null as Error | null, // what reading the library throws instead
   add: vi.fn<typeof addFirmwareTfw>(),
   unpack: vi.fn<typeof importQueuedFirmware>(),
 }));
 vi.mock('xy-forever', async (original) => ({
   ...(await original<object>()),
-  libraryBases: async () => os.bases,
+  libraryBases: async () => {
+    if (os.fails) throw os.fails;
+    return os.bases;
+  },
   addFirmwareTfw: os.add,
   importQueuedFirmware: os.unpack,
 }));
@@ -142,6 +146,7 @@ function setup(more: Partial<InstallDeps> = {}) {
 beforeEach(() => {
   kept.clear();
   os.bases = [];
+  os.fails = null;
   os.add.mockReset();
   os.unpack.mockReset();
   vi.useFakeTimers();
@@ -849,6 +854,32 @@ describe('OP-XY 1.2.6 beside the install', () => {
     answer();
     flow.retryNewer();
     await vi.waitFor(() => expect(handed).toEqual([true]));
+  });
+
+  it('the link lost before the page knows whether it is there: asked for, and looked for once the OP-XY is back', async () => {
+    for (const there of [false, true]) {
+      os.fails = new XyfError('disconnected', 'gone');
+      const page = await settingUp({}, (device) => {
+        device.plan = null; // over when the page finds it
+        device.entry = true;
+        device.tutorial = 1;
+      });
+      page.device.connected = false;
+      page.answer(false);
+      await vi.advanceTimersByTimeAsync(GONE_MS + 6000);
+      expect(page.handed).toEqual([]);
+      expect(page.v()).toMatchObject({ current: 5, setUp: true, newer: { state: 'ask' } });
+      os.fails = null;
+      os.bases = there ? [{ id: 'opxy-126' }] : [];
+      page.device.connected = true;
+      page.answer();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(page.handed).toEqual([]);
+      if (there) expect(page.v()).toMatchObject({ current: 6, tutorial: 'offered', newer: null });
+      else expect(page.v()).toMatchObject({ current: 5, newer: { state: 'ask' } });
+      page.flow.setShown(false);
+      await second();
+    }
   });
 
   it('a reload during the import: the OP-XY has the file, so it is not asked for', async () => {

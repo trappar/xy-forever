@@ -28,7 +28,8 @@ export interface NewerOs {
 
 /** changed: after every change. over: it was before a reload. */
 export function newerOs(changed: () => void, sender: () => Promise<FileSender | undefined>, over: boolean) {
-  // unknown: no OP-XY asked yet; over: added, there already, skipped, or an XY Forever that can't import it
+  // unknown: no OP-XY asked yet (never taken for over); over: added, there already, skipped, or an XY Forever that
+  // can't import it
   let state: NewerOs['state'] | 'unknown' | 'over' = over ? 'over' : 'unknown';
   let file: File | null = null;
   /** Its .tfw is in the OP-XY's inbox: only the import is left. */
@@ -89,8 +90,8 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
 
   return {
     view: (): NewerOs | null => (state === 'unknown' || state === 'over' ? null : { state, fraction, reason }),
-    /** Asked for and neither added nor skipped. */
-    open: (): boolean => state !== 'unknown' && state !== 'over',
+    /** Neither added, there already nor skipped, as far as known. */
+    open: (): boolean => state !== 'over',
     is: (which: NewerOs['state'] | 'over'): boolean => state === which,
     /** Whether the OP-XY takes it, and has it already. setsUp: its setup runs, so one look that waits for nothing. True
      * once that is certain: false during the setup, and while a job keeps the library from being read (ask again). */
@@ -137,8 +138,11 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
       }
     },
     retry: (): void => void (state === 'failed' && waits()),
-    /** The OP-XY gives no answer. */
-    gone: (): void => void (state === 'ready' && to('failed', NO_ANSWER)),
+    /** The OP-XY gives no answer: its file is asked for, or not added. check corrects that once it is back. */
+    gone: (): void => {
+      if (state === 'unknown') to('ask');
+      else if (state === 'ready') to('failed', NO_ANSWER);
+    },
     skip: (): void => {
       file = null;
       to('over');
