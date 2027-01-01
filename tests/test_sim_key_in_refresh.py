@@ -62,6 +62,32 @@ class KeyInRefresh(I.PackSetup):
         self.pressed_in_it((SHIFT, 1), (M4, 1), (M4, 0), (SHIFT, 0))
         self.sim.until(self.live.exists, 'the import', most=100)
 
+    def owner(self, *controls):
+        for control in controls:
+            self.assertTrue(self.sim.control(control).get('ok'), control)
+
+    def test_shift_m4_right_after_a_change(self):
+        """Pressed before the menu's next look at what waits, it did nothing: after knob 2 on Home's firmware row, and
+        after a sound pack's m3."""
+        self.press(*self.home_row('firmware')[:-1])
+        self.sim.settle()
+        self.sim.set('hold_clock', 1)
+        self.owner('knob 2 2')
+        self.sim.until(lambda: self.lines('menu: base picked: '), 'the pick', most=1)
+        self.owner(*('realkey %d %d' % key for key in ((SHIFT, 1), (M4, 1), (M4, 0), (SHIFT, 0))))
+        self.sim.set('hold_clock', 0)
+        self.until(lambda: self.lines('menu: plan ended, the menu stays'), 'the plan')
+        self.sim.settle()
+        self.press(*self.home_row('sound packs'))
+        self.until(lambda: self.lines('] pack page: ')[-1:] and '1 rows' in self.lines('] pack page: ')[-1], 'the pack')
+        self.sim.settle()
+        self.sim.set('hold_clock', 1)
+        self.owner(*('realkey %d %d' % key for key in ((M3, 1), (M3, 0), (M1, 1), (M1, 0), (SHIFT, 1))))
+        self.sim.set('hold_clock', 0)
+        self.press(M4)  # a computer's: found after the menu took the change, in the same look
+        self.key(SHIFT, 0)
+        self.sim.until(self.live.exists, 'the import', most=100)
+
     def test_m2_marks_the_firmware_it_was_pressed_on(self):
         """Its row moved: a computer deleted the firmware above it. Then that firmware itself is gone: none is marked."""
         m2 = (M2, 1), (M2, 0)
@@ -73,6 +99,7 @@ class KeyInRefresh(I.PackSetup):
         self.sim.settle()
         self.assertEqual(len(self.lines(MARKED)), 1)
 
+    @pytest.mark.gate
     def test_undo_all_undoes_only_what_was_listed(self):
         """Review's m3, once one of the changes listed is gone: nothing. With the same ones listed after it: all undone."""
         m3 = (M3, 1), (M3, 0)
@@ -97,10 +124,12 @@ class KeyInRefresh(I.PackSetup):
         self.sim.settle()
         self.assertEqual(self.lines('menu: boots '), [])
 
+    @pytest.mark.gate
     def test_m4_on_a_startup_firmware_gone_starts_no_other(self):
         self.m4_while_deleted('opxy-121')
         self.nothing_boots('menu: no boot: not the firmware m4 was pressed on')
 
+    @pytest.mark.gate
     def test_m4_on_a_selected_firmware_gone_starts_no_other(self):
         self.select('mine-b')
         self.m4_while_deleted('mine-b')
