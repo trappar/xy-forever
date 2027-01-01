@@ -579,7 +579,8 @@ export function installFlow(deps: InstallDeps) {
             ? {
                 group: 2,
                 title: 'No OP-XY in file transfer yet',
-                detail: 'Press 3, then 2, until your OP-XY shows "mtp mode active". Then try again.',
+                detail:
+                  'Press track button 3, then track button 2, until your OP-XY shows "mtp mode active". Then try again.',
               }
             : message === BUSY
               ? { group: 2, title: 'Another app is using your OP-XY', detail: `${message} Nothing was copied.` }

@@ -1,7 +1,7 @@
 // The Install page: the live checklist (install/checklist.ts) in one instance kept for the document, and
 // the app's side of it: the connection it may lend, find or open, and the switch to Manage (link/detect.ts).
 import { useEffect, useRef, useState } from 'react';
-import { PlayKey } from '@/components/play-key.tsx';
+import { DeviceButton } from '@/components/device-button.tsx';
 import { COLUMN_TITLE } from '@/components/site-header.tsx';
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
@@ -16,6 +16,7 @@ import { Bar, Do, Dos, Help, Next, Step, Steps } from '@/components/checklist.ts
 import { Cable, Check, Download, Power } from '@/components/icons.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
+import { cn } from '@/lib/utils.ts';
 import { remembered, useConnection } from '@/link/connection.ts';
 import { findDevice, toManage } from '@/link/detect.ts';
 import { askNotice, canConnect, openDevice } from '@/link/device.ts';
@@ -24,7 +25,7 @@ import { installFlow } from '@/install/checklist.ts';
 import type { InstallDeps, InstallFlow, Lease, StepNumber, View } from '@/install/checklist.ts';
 import { NEWER_TFW } from '@/install/newer-os.ts';
 import { uploadSender } from '@/link/fast-upload.ts';
-import { ChooseFile } from '@/components/kit.tsx';
+import { ChooseFile, useFileDrop } from '@/components/kit.tsx';
 import { useFrom } from '@/app/back.tsx';
 import { simPort } from '@/app/routing.ts';
 
@@ -141,10 +142,15 @@ const BackToTeBoot = ({ done = false }: { done?: boolean }) => (
     <Do icon={Power} done={done}>
       Switch your <OpXy /> off.
     </Do>
-    <Do k="COM" done={done}>
-      Hold it and switch your <OpXy /> on.
+    <Do button="com" done={done}>
+      Hold COM and switch your <OpXy /> on.
     </Do>
   </>
+);
+
+/** The OP-XY has a 2 and a 3 in three places. */
+const TeBootNumbers = () => (
+  <p className="m-0 text-sm text-muted-foreground">In TE Boot, the numbers are the track buttons, below the knobs.</p>
 );
 
 /** teenage engineering's own OS 1.2.1, named exactly. */
@@ -248,6 +254,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
       {v.current === n ? body() : <ProblemBox v={v} step={n} f={f} />}
     </Step>
   );
+  const [giving, setGiving] = useState<Giving>('no');
+  // on the whole page: a file dropped beside the box would open in the browser, in this page's place
+  const drop = useFileDrop(f.chooseNewer, v.newer?.state === 'ask' && giving === 'file');
+  const newer = <Newer v={v} f={f} giving={giving} setGiving={setGiving} over={drop.over} />;
   const now = (n: StepNumber) => (
     <>
       {v.work && <Bar label={v.work.label} fraction={v.work.fraction} />}
@@ -255,7 +265,13 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
     </>
   );
   return (
-    <section id="page-install" data-current={v.current} aria-busy={v.busy} className="flex flex-col gap-8">
+    <section
+      id="page-install"
+      data-current={v.current}
+      aria-busy={v.busy}
+      className="flex flex-col gap-8"
+      {...drop.handlers}
+    >
       <header className="flex flex-col gap-4">
         <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
         <p className="m-0 text-lg text-pretty text-soft">
@@ -317,7 +333,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                   </Dos>
                 )}
                 {now(5)}
-                <Newer v={v} f={f} />
+                {newer}
                 {v.setup && (
                   <Help>
                     <P>
@@ -349,7 +365,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                       )}
                     </p>
                   )}
-                  <Newer v={v} f={f} />
+                  {newer}
                   {v.tutorial !== 'over' && <Skip onClick={f.skipTutorial}>Skip the tutorial</Skip>}
                 </>
               ),
@@ -374,8 +390,8 @@ function DevMenu({ v, f, now }: { v: View; f: InstallFlow; now: ReactNode }) {
         <Do icon={Cable} done={enabled}>
           Connect your <OpXy /> to this computer by USB.
         </Do>
-        <Do k="COM" done={enabled}>
-          Hold it and switch your <OpXy /> on. TE Boot appears.
+        <Do button="com" done={enabled}>
+          Hold COM and switch your <OpXy /> on. TE Boot appears.
         </Do>
         {enabled && <Do done>The dev menu is on.</Do>}
         {!f.switchDevMenuOn && (
@@ -386,11 +402,12 @@ function DevMenu({ v, f, now }: { v: View; f: InstallFlow; now: ReactNode }) {
         <Next testid="dev-menu">
           <P>Now refresh TE Boot:</P>
           <Dos>
-            <Do k="8">Open the system menu.</Do>
-            <Do k="8">Go back. “3. dev menu” is there now.</Do>
+            <Do button="t8">Press track button 8 two times. The system menu opens, then closes.</Do>
           </Dos>
+          <P>“3. dev menu” is in the list now.</P>
         </Next>
       )}
+      {enabled && <TeBootNumbers />}
       {now}
       {v.release && !refused && (
         <div className="flex flex-wrap items-center gap-3">
@@ -417,8 +434,8 @@ function DevMenu({ v, f, now }: { v: View; f: InstallFlow; now: ReactNode }) {
       {!enabled && (
         <Help>
           <P>
-            No TE Boot? Switch your <OpXy /> off, then hold COM and switch it on. Keep holding until it shows. Use a
-            data cable, not a charge-only one.
+            No TE Boot? Switch your <OpXy /> off, then hold <DeviceButton name="com" named /> and switch it on. Keep
+            holding until it shows. Use a data cable, not a charge-only one.
           </P>
         </Help>
       )}
@@ -433,11 +450,11 @@ function Copy({ v, f, now }: { v: View; f: InstallFlow; now: ReactNode }) {
     <>
       <Dos>
         {v.leftList && <BackToTeBoot />}
-        <Do k="3">Open the dev menu.</Do>
+        <Do button="t3">Open the dev menu.</Do>
         {mac ? (
-          <Do k="2">Open file transfer (Mac). “mtp mode active” appears.</Do>
+          <Do button="t2">Open file transfer (Mac). “mtp mode active” appears.</Do>
         ) : (
-          <Do k="3">
+          <Do button="t3">
             Open file transfer (Windows). Your <OpXy /> appears in File Explorer.
           </Do>
         )}
@@ -448,6 +465,7 @@ function Copy({ v, f, now }: { v: View; f: InstallFlow; now: ReactNode }) {
           </Do>
         )}
       </Dos>
+      <TeBootNumbers />
       {!v.sendsDirectly && (
         <p className="m-0 text-sm text-muted-foreground">
           An os.ldr is there already? Rename it to previous-os.ldr first, and XY Forever keeps it.
@@ -488,11 +506,14 @@ function Copy({ v, f, now }: { v: View; f: InstallFlow; now: ReactNode }) {
             'No “mtp mode active”? Use a data cable. Quit Field Kit, OpenMTP and Android File Transfer.'
           ) : (
             <>
-              No <OpXy /> in File Explorer? Use a data cable, and press 3 in the dev menu, not 2.
+              No <OpXy /> in File Explorer? Use a data cable, and press <DeviceButton name="t3" /> in the dev menu, not{' '}
+              <DeviceButton name="t2" />.
             </>
           )}
         </P>
-        <P>Switched off? Hold COM and switch it on to get back to TE Boot.</P>
+        <P>
+          Switched off? Hold <DeviceButton name="com" named /> and switch it on to get back to TE Boot.
+        </P>
         <P>
           No “3. dev menu”?{' '}
           <TextButton disabled={v.busy} onClick={() => f.devMenuSeen(false)}>
@@ -513,16 +534,16 @@ function Write({ v, f, inUse, now }: { v: View; f: InstallFlow; inUse: boolean; 
         {v.rewrite ? (
           <>
             <BackToTeBoot done={v.stuck} />
-            <Do k="3" done={v.stuck}>
+            <Do button="t3" done={v.stuck}>
               Open the dev menu.
             </Do>
           </>
         ) : (
-          <Do k="2" done={v.stuck || (v.sendsDirectly && v.leftTransfer)}>
+          <Do button="t2" done={v.stuck || (v.sendsDirectly && v.leftTransfer)}>
             Leave file transfer.
           </Do>
         )}
-        <Do k="5" done={v.stuck}>
+        <Do button="t5" done={v.stuck}>
           Write, and wait for “firmware written ok!”.
         </Do>
       </Dos>
@@ -530,8 +551,8 @@ function Write({ v, f, inUse, now }: { v: View; f: InstallFlow; inUse: boolean; 
         <Next testid="stuck">
           <Dos>
             <BackToTeBoot />
-            <Do k="3">Open the dev menu.</Do>
-            <Do k="5">Write again. Don’t open file transfer this time.</Do>
+            <Do button="t3">Open the dev menu.</Do>
+            <Do button="t5">Write again. Don’t open file transfer this time.</Do>
           </Dos>
         </Next>
       )}
@@ -584,8 +605,8 @@ function Restart({ v, f, inUse, now }: { v: View; f: InstallFlow; inUse: boolean
       {now}
       <Help>
         <P>
-          Your usual OS started instead? Hold <PlayKey /> and switch your <OpXy /> on. No XY Forever menu? Then it
-          wasn’t written: <TextButton onClick={f.writeAgain}>go back to step 3</TextButton>.
+          Your usual OS started instead? Hold <DeviceButton name="play" named /> and switch your <OpXy /> on. No XY
+          Forever menu? Then it wasn’t written: <TextButton onClick={f.writeAgain}>go back to step 3</TextButton>.
         </P>
         {f.deps.serial && v.granted && !inUse && (
           <>
@@ -598,13 +619,60 @@ function Restart({ v, f, inUse, now }: { v: View; f: InstallFlow; inUse: boolean
   );
 }
 
-/** OP-XY 1.2.6 beside the setup (step 5) or the tutorial (step 6): its file asked for, ready, added, or what stopped it. */
-function Newer({ v, f }: { v: View; f: InstallFlow }) {
+/** What the owner did in the 1.2.6 box: file: has the file, or went to download it; skipped: goes on without it. */
+type Giving = 'no' | 'file' | 'skipped';
+
+/** A line to do in the 1.2.6 box, with an empty circle: the page can't see it done. */
+const Open = ({ next = false, children }: { next?: boolean; children: ReactNode }) => (
+  <li className={cn('grid grid-cols-[18px_minmax(0,1fr)] gap-3', !next && 'text-soft')}>
+    <span
+      aria-hidden
+      className={cn('mt-[3px] size-[18px] rounded-full border-2', next ? 'border-primary' : 'border-input')}
+    />
+    <span>{children}</span>
+  </li>
+);
+
+/** OP-XY 1.2.6 beside the setup (step 5) or the tutorial (step 6): offered, its file asked for, ready, added, or what
+ * stopped it. over: a file is dragged over the page. */
+function Newer({
+  v,
+  f,
+  giving,
+  setGiving,
+  over,
+}: {
+  v: View;
+  f: InstallFlow;
+  giving: Giving;
+  setGiving: (now: Giving) => void;
+  over: boolean;
+}) {
   const { newer } = v;
-  const [downloaded, setDownloaded] = useState(false);
-  if (!newer) return null;
-  const skip = <Skip onClick={f.skipNewer}>Skip 1.2.6</Skip>;
-  if (newer.state === 'adding' || (newer.state === 'ready' && v.setUp))
+  const shown = newer ? (newer.state === 'ask' && giving === 'file' ? 'file' : newer.state) : giving;
+  const title = useRef<HTMLHeadingElement>(null);
+  /** The owner's own click changes the box: its title takes the focus, as the button they used goes. */
+  const clicked = useRef(false);
+  useEffect(() => {
+    if (clicked.current) title.current?.focus({ preventScroll: true });
+    clicked.current = false;
+  }, [shown]);
+  const on = (action: () => void) => () => {
+    clicked.current = true;
+    action();
+  };
+  const choose = (file: File): void => on(() => f.chooseNewer(file))();
+  const give = on(() => setGiving('file'));
+  const skip = on(() => {
+    setGiving('skipped');
+    f.skipNewer();
+  });
+  const retry = on(() => {
+    setGiving('no'); // without a file (it can't be unpacked), the download is offered again
+    f.retryNewer();
+  });
+  if (!newer && (shown !== 'skipped' || v.current !== 5)) return null;
+  if (newer && (newer.state === 'adding' || (newer.state === 'ready' && v.setUp)))
     return (
       <div data-testid="newer" data-state="adding">
         <Bar
@@ -613,63 +681,95 @@ function Newer({ v, f }: { v: View; f: InstallFlow }) {
         />
       </div>
     );
+  const heading = (words: ReactNode) => (
+    <h3 ref={title} tabIndex={-1} className="m-0 text-lg font-normal">
+      {words}
+    </h3>
+  );
+  const small = (words: ReactNode) => <p className="m-0 pb-2 text-sm text-muted-foreground">{words}</p>;
+  const reason = newer?.reason && (
+    <p role="alert" className="m-0 wrap-anywhere text-destructive">
+      {kept(newer.reason)}
+    </p>
+  );
+  const notWithTeBoot = (
+    <p className="m-0 text-sm text-primary">
+      Don’t install it with TE Boot. That can’t be undone, and XY Forever can’t run after it.
+    </p>
+  );
   return (
-    <section
-      data-testid="newer"
-      data-state={newer.state}
-      className="flex flex-col gap-3 border border-line px-6 pt-5 pb-3"
-    >
-      {newer.state === 'ready' && (
+    <section data-testid="newer" data-state={shown} className="flex flex-col gap-3 border border-line px-6 pt-5 pb-3">
+      {shown === 'ready' && (
         <>
-          <h3 className="m-0 text-lg font-normal">
-            <Check role="img" aria-label="check mark" size={18} className="inline align-[-3px]" />{' '}
-            <NoBreak>OP-XY 1.2.6</NoBreak> is ready to add
-          </h3>
-          <p className="m-0 pb-2 text-sm text-muted-foreground">
-            Leave this page open. It’s added {v.teaches ? 'during the tutorial' : 'after the setup'}.
-          </p>
-        </>
-      )}
-      {newer.state === 'failed' && (
-        <>
-          <h3 className="m-0 text-lg font-normal">
-            <NoBreak>OP-XY 1.2.6</NoBreak> was not added
-          </h3>
-          <p role="alert" className="m-0 text-destructive">
-            {kept(newer.reason)}
-          </p>
-          <div>
-            <Button onClick={f.retryNewer}>Try again</Button>
-          </div>
-          {skip}
-        </>
-      )}
-      {newer.state === 'ask' && (
-        <>
-          <h3 className="m-0 text-lg font-normal">
-            {kept(v.setUp ? 'Get OP-XY 1.2.6' : 'While you wait: get OP-XY 1.2.6')}
-          </h3>
-          <P>
-            It’s teenage engineering’s newest OS, beside your 1.2.1. Newer Open-XY versions will need it. It takes 2.4
-            MB on your <OpXy />.
-          </P>
-          {newer.reason && (
-            <p role="alert" className="m-0 text-destructive">
-              {kept(newer.reason)}
-            </p>
+          {heading(
+            <>
+              <Check role="img" aria-label="check mark" size={18} className="inline align-[-3px]" />{' '}
+              <NoBreak>OP-XY 1.2.6</NoBreak> is ready to add
+            </>,
           )}
+          {small(`Leave this page open. It’s added ${v.teaches ? 'during the tutorial' : 'after the setup'}.`)}
+        </>
+      )}
+      {shown === 'skipped' && (
+        <>
+          {heading(kept('OP-XY 1.2.6 is skipped'))}
+          {small('You can add it later on the Firmware page.')}
+        </>
+      )}
+      {shown === 'failed' && (
+        <>
+          {heading(kept('OP-XY 1.2.6 was not added'))}
+          {reason}
+          <div className="flex flex-wrap items-center gap-3 pb-2">
+            <Button variant="default" onClick={retry}>
+              Try again
+            </Button>
+            <Button onClick={skip}>Skip 1.2.6</Button>
+          </div>
+        </>
+      )}
+      {shown === 'ask' && (
+        <>
+          {heading(kept('Optional: add OP-XY 1.2.6'))}
+          <P>
+            It is teenage engineering’s newest OS. Newer Open-XY versions will need it. It takes{' '}
+            <NoBreak>2.4 MB</NoBreak> on your <OpXy />. You can also add it later.
+          </P>
+          <P>Adding it with XY Forever is safe. You can still use custom firmware.</P>
+          {notWithTeBoot}
+          {reason}
           <div className="flex flex-wrap items-center gap-3">
-            <Button asChild variant={downloaded ? 'outline' : 'default'} className="max-w-full py-2 whitespace-normal">
-              <ExternalLink href={NEWER_TFW} newTab onClick={() => setDownloaded(true)}>
+            <Button asChild variant="default" className="max-w-full py-2 whitespace-normal">
+              <ExternalLink href={NEWER_TFW} newTab onClick={give}>
                 Download it from teenage engineering
               </ExternalLink>
             </Button>
-            <ChooseFile primary={downloaded} label="Choose the file" accept=".tfw" onFile={f.chooseNewer} />
+            <Button onClick={skip}>Skip 1.2.6</Button>
           </div>
-          <p className="m-0 text-sm text-primary">
-            Don’t install it with TE Boot. That can’t be undone, and XY Forever can’t run after it.
-          </p>
-          {skip}
+          <Skip onClick={give}>I have the file</Skip>
+        </>
+      )}
+      {shown === 'file' && (
+        <>
+          {heading('Give the file to this page')}
+          <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+            <Open next>Wait until the download is complete. The file is 98 MB.</Open>
+            <Open>Drop it here, or choose it.</Open>
+          </ol>
+          <div
+            data-testid="newer-drop"
+            data-over={over || undefined}
+            className={cn(
+              'flex flex-wrap items-center justify-between gap-3 border border-dashed p-5 text-[15px]',
+              over ? 'border-primary bg-[#1a1206] text-primary' : 'border-input text-soft',
+            )}
+          >
+            <span>{NEWER_TFW.split('/').at(-1)}</span>
+            <ChooseFile primary label="Choose the file" accept=".tfw" onFile={choose} />
+          </div>
+          {reason}
+          {notWithTeBoot}
+          <Skip onClick={skip}>Skip 1.2.6</Skip>
         </>
       )}
     </section>

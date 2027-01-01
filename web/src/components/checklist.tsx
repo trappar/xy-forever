@@ -1,6 +1,8 @@
-// The live checklist's pieces: a step with its state, its rows (a key cap, or the tick of one that is done), a progress
+// The live checklist's pieces: a step with its state, its rows (a button, or the tick of one that is done), a progress
 // bar, and the step's help behind one closed line. The Install page uses them.
 import type { ComponentType, ReactNode } from 'react';
+import { DeviceButton } from '@/components/device-button.tsx';
+import type { DeviceButtonName } from '@/components/device-button.tsx';
 import { Check, ChevronRight } from '@/components/icons.tsx';
 import { kept } from '@/components/op-xy.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
@@ -8,21 +10,15 @@ import { cn } from '@/lib/utils.ts';
 
 export type StepState = 'done' | 'now' | 'work' | 'bad' | 'todo';
 
-const Key = ({ children }: { children: ReactNode }) => (
-  <kbd className="mx-0.5 inline-grid h-6 min-w-[26px] place-items-center border border-b-[3px] border-input px-1.5 align-[1px] font-mono text-[13px] leading-none font-bold">
-    {children}
-  </kbd>
-);
-
-/** A row of a step: a key to press (or an icon, or none) and what it does; done: dimmed, with a tick in the icon's place.
- * The keys' column is there when a row of the list has one. */
+/** A row of a step: a button of the OP-XY (or an icon, or none) and what to do; done: dimmed, with a tick in the icon's
+ * place. The buttons' column is there when a row of the list has one. */
 export const Do = ({
-  k,
+  button,
   icon: Icon,
   done = false,
   children,
 }: {
-  k?: string;
+  button?: DeviceButtonName;
   icon?: ComponentType<{ size: number; className: string; 'aria-hidden': true }>;
   done?: boolean;
   children: ReactNode;
@@ -30,17 +26,20 @@ export const Do = ({
   <li
     data-done={done || undefined}
     className={cn(
-      'grid items-baseline gap-3 group-has-data-mark/dos:grid-cols-[56px_minmax(0,1fr)]',
+      'grid items-center gap-3 group-has-data-mark/dos:grid-cols-[56px_minmax(0,1fr)]',
       done && 'text-muted-foreground',
     )}
   >
-    <span data-mark={k || done || !!Icon || undefined} className="hidden group-has-data-mark/dos:block">
-      {k ? (
-        <Key>{k}</Key>
+    <span
+      data-mark={button || done || !!Icon || undefined}
+      className={cn('hidden group-has-data-mark/dos:block', button && done && 'opacity-55')}
+    >
+      {button ? (
+        <DeviceButton name={button} big />
       ) : done ? (
-        <Check role="img" aria-label="check mark" size={18} className="ml-1.5 inline align-[-3px]" />
+        <Check role="img" aria-label="check mark" size={18} className="ml-[15px] block" />
       ) : (
-        Icon && <Icon aria-hidden size={18} className="ml-1.5 inline align-[-3px]" />
+        Icon && <Icon aria-hidden size={18} className="ml-[15px] block" />
       )}
     </span>
     <span>{children}</span>
@@ -70,7 +69,6 @@ export function Step({
       <span
         aria-hidden
         className={cn(
-          // round, unlike the square key caps the steps show
           'grid size-7 place-items-center rounded-full border border-line text-sm text-[#6e6e6e]',
           state === 'done' && 'border-foreground bg-foreground text-background',
           current && 'border-primary text-primary',

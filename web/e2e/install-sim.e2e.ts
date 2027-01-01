@@ -1033,6 +1033,18 @@ sys.stdout.buffer.write(held.archive(files))`;
 }
 const chooseNewer = (page: Page, name: string, buffer: Buffer): Promise<void> =>
   page.getByTestId('newer').locator('input[type=file]').setInputFiles({ name, mimeType: '', buffer });
+/** The file dropped on the box, as the browser hands it to the page. */
+const dropNewer = async (page: Page, name: string, buffer: Buffer): Promise<void> => {
+  const dataTransfer = await page.evaluateHandle(
+    ([file, base64]) => {
+      const dropped = new DataTransfer();
+      dropped.items.add(new File([Uint8Array.from(atob(base64!), (c) => c.charCodeAt(0))], file!));
+      return dropped;
+    },
+    [name, buffer.toString('base64')],
+  );
+  await page.getByTestId('newer-drop').dispatchEvent('drop', { dataTransfer });
+};
 const newerIs = (page: Page, state: string): Promise<void> =>
   expect(page.getByTestId('newer')).toHaveAttribute('data-state', state);
 /** Sent (the bar's first tenth), and unpacked now. */
@@ -1051,11 +1063,13 @@ test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial, which go
     'href',
     'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_6.tfw',
   );
-  await chooseNewer(page, 'notes.txt', Buffer.from('not a firmware'));
+  await press(page, 'I have the file');
+  await newerIs(page, 'file');
+  await dropNewer(page, 'notes.txt', Buffer.from('not a firmware'));
   await expect(page.getByTestId('newer').getByRole('alert')).toHaveText(
     'notes.txt is no OP-XY firmware. Choose OP-XY 1.2.6.',
   );
-  await chooseNewer(page, 'opxy_firmware_1_2_6.tfw', tfw);
+  await dropNewer(page, 'opxy_firmware_1_2_6.tfw', tfw);
   await newerIs(page, 'ready');
   await control(sim.control, 'set a_slow_ms 0');
   await setupDone(sim);
@@ -1103,6 +1117,7 @@ test('a release without a tutorial: OP-XY 1.2.6 chosen after the setup, stopped 
   await newerIs(page, 'ask');
   await key(sim, STOP); // the tutorial this simulator's own build offers
   await control(sim.control, 'set a_slow_ms 200');
+  await press(page, 'I have the file');
   await chooseNewer(page, 'opxy_firmware_1_2_6.tfw', tfw);
   await stepIs(page, 5, 'now');
   await untilPage(page, 'the import', () => unpacks(page));

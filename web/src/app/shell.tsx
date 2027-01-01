@@ -6,7 +6,7 @@
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the
 // connect dialog, the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
-import { PlayKey } from '@/components/play-key.tsx';
+import { DeviceButton } from '@/components/device-button.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import type { Battery } from 'xy-forever';
@@ -255,7 +255,7 @@ function InstalledDialog() {
             )}
           </p>
           <p className="m-0 text-muted-foreground">
-            To open XY Forever later, hold <PlayKey /> while you switch your <OpXy /> on.
+            To open XY Forever later, hold <DeviceButton name="play" named /> while you switch your <OpXy /> on.
           </p>
         </div>
         <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col">

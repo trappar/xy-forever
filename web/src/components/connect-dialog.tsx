@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { isXyfError } from 'xy-forever';
 import { Link } from '@tanstack/react-router';
 import { FIND_MY_OP_XY, IN_USE, OpXy } from '@/components/op-xy.tsx';
-import { PlayKey } from '@/components/play-key.tsx';
+import { DeviceButton } from '@/components/device-button.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog.tsx';
 import { useConnection } from '@/link/connection.ts';
@@ -78,7 +78,8 @@ function Connect() {
           "Choose your OP-XY in the browser's list."
         ) : (
           <>
-            Hold <PlayKey /> and switch your <OpXy /> on. Connect it by USB, then select {FIND_MY_OP_XY}.
+            Hold <DeviceButton name="play" named /> and switch your <OpXy /> on. Connect it by USB, then select{' '}
+            {FIND_MY_OP_XY}.
           </>
         )}
       </DialogDescription>

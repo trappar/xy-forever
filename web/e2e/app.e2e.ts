@@ -123,8 +123,10 @@ test('Home says what it does and explains when to use Preview or Canary', async 
     'Change your mind',
     'Go back to stock',
   ]);
-  await expect(cards.first().getByRole('img', { name: 'PLAY' })).toBeVisible();
-  await expect(cards.nth(1)).toContainText('Drop a pack on this site and press m4');
+  await expect(cards.first()).toContainText('Hold PLAY');
+  await expect(cards.first().locator('[data-button=play]')).toBeVisible();
+  await expect(cards.nth(1)).toContainText('Drop a pack on this site and press the');
+  await expect(cards.nth(1).getByRole('img', { name: 'button 4' })).toBeVisible();
   await expect(cards.last()).toContainText(
     'keeps a checked copy of 1.2.1 and shows what comes back before you uninstall',
   );

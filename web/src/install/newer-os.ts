@@ -1,5 +1,5 @@
 // OP-XY 1.2.6 beside an install (../pages/install.tsx shows it): the owner downloads its .tfw from teenage engineering
-// and chooses it while XY Forever sets itself up. Once the setup is over the checklist has it sent and unpacked, with the
+// and gives it to the page while XY Forever sets itself up. Once the setup is over the checklist has it sent and unpacked, with the
 // Firmware page's code, at the menu (protocol 1.54). The startup firmware stays as it is. The file is kept in this page
 // only: after a reload it is asked for again, unless the OP-XY has it already.
 import { LIBRARY_ROOT, addFirmwareTfw, firmwareTfw, importQueuedFirmware, isXyfError, libraryBases } from 'xy-forever';
@@ -120,10 +120,16 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
     },
     async choose(chosen: File): Promise<void> {
       if (state !== 'ask') return;
-      const head = new Uint8Array(await chosen.slice(0, HEAD_BYTES).arrayBuffer());
-      const entry = firmwareTfw(head);
-      if (entry?.id !== ID)
-        return to('ask', `${chosen.name} is ${entry ? entry.name : 'no OP-XY firmware'}. Choose ${NAME}.`);
+      const refuse = (why: string): void => to('ask', `${why}. Choose ${NAME}.`);
+      const head = await chosen
+        .slice(0, HEAD_BYTES)
+        .arrayBuffer()
+        .catch(() => null); // a dropped folder
+      if (!head) return refuse(`Your browser can’t read ${chosen.name}`);
+      const entry = firmwareTfw(new Uint8Array(head));
+      if (entry?.id !== ID) return refuse(`${chosen.name} is ${entry ? entry.name : 'no OP-XY firmware'}`);
+      // a drop is not limited to .tfw files, as the file chooser is: a download under way (.crdownload) has the right head
+      if (!/\.tfw$/i.test(chosen.name)) return refuse(`${chosen.name} is no .tfw file`);
       file = chosen;
       to('ready');
     },
