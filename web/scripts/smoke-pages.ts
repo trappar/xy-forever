@@ -34,10 +34,10 @@ try {
   });
 
   // Every Manage route redirects to Home without a device. Visit each direct link, then
-  // reload the one URL Chrome landed on. Install gets its own visit and reload below.
+  // reload the one URL Chrome landed on. The tutorial stays; Install gets its own visit and reload below.
   const home = page.locator('main h1:visible');
   for (const path of ['', ...staticPaths()]) {
-    if (path === 'install') continue;
+    if (path === 'install' || path === 'tutorial') continue;
     assert((await page.goto(site + path))?.ok(), `Direct navigation must serve ${path || 'the home page'}`);
     await page.waitForURL(site);
     await home.waitFor();
@@ -45,6 +45,11 @@ try {
   assert((await page.reload())?.ok(), 'Reload must serve the home page');
   await page.waitForURL(site);
   await home.waitFor();
+
+  // The address on the OP-XY's screen, as it is typed there.
+  assert((await page.goto(site + 'tutorial'))?.ok(), 'Direct navigation must serve the tutorial');
+  await page.waitForURL(site + 'tutorial/');
+  await page.getByText('Use Chrome or Edge on a computer').waitFor(); // no Web Serial here
 
   for (const path of ['unknown-page/', 'release/missing.ldr']) {
     assert.equal((await page.request.get(site + path)).status(), 404, `Serve a real 404 for ${path}`);
