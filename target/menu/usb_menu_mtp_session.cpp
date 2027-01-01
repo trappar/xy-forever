@@ -165,7 +165,9 @@ void mtp_pump() {
     }
     const U32 start = now();
     if (m.stage == ms::st_running) {
-        if (job_running()) m.responder.invalidate(); // speed: the job changes files (cache)
+        // Speed (cache): the job changes files. Not the idle collection, which runs some 10 s after every start: it only
+        // removes blobs, which MTP never lists. Nothing is learnt while a job runs (mtp_prepare), so the first pass forgets.
+        if (job_running_not_gc()) m.responder.invalidate();
         const uint16_t off = xy_forever::usb_menu::mtp_off() ? mr::r_access_denied : 0; // USB mode Serial
         m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off); // a boot runs
         for (;;) { // one file request per step

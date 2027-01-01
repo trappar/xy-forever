@@ -258,10 +258,14 @@ class MtpSessionTests(Driver, unittest.TestCase):
         folder = self.c.named(self.folder('user'))['many']
         handles = self.c.handles(folder)
         self.assertEqual(len(set(handles)), 1100)
+        for _ in range(15):  # the idle menu's blob collection runs meanwhile: no file shown here changes
+            self.sim.advance(1000)
+        before = self.c.state()['requests']
         for handle in handles[::99]:
             info = self.c.info(handle)
             self.assertIn(info['name'], names)
             self.assertEqual(info['size'], 3)
+        self.assertEqual(self.c.state()['requests'], before)  # all known from the listing
         self.assertEqual(self.c.transaction(0x100B, folder)[0], R.OK)
         self.assertFalse(many.exists())
         self.leave()

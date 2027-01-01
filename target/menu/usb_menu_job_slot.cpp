@@ -635,10 +635,12 @@ void cleanup_later() {
     cleanup_due = cleanup_free = 1;
     cleanup_rest = cleanup_failed = 0;
 }
-// A key, a knob or a request a moment ago: they come first.
+static bool mtp_within(U32 ms) { return mtp_files_ms && now() - (mtp_files_ms & ~1u) < ms; }
+// A key, a knob, a request or an MTP operation a moment ago: they come first.
 static bool cleanup_held() {
     const U32 t = now();
-    return hash_active || !menu_link::usb_idle() || t - rx_quiet_from < 100u || (input_ms && t - input_ms < 500u);
+    return hash_active || !menu_link::usb_idle() || t - rx_quiet_from < 100u || (input_ms && t - input_ms < 500u) ||
+           mtp_within(500);
 }
 bool cleanup_works() { return cleanup_due && (blob_collecting || boot_sweep == 4) && !cleanup_held(); }
 // A computer stages something of its own (MTP's first change, a file.mkdir or file.copy in tmp/): a sweep not over
@@ -724,7 +726,7 @@ static __attribute__((noinline)) void folders_turn() {
     settle_begin();
 }
 static bool quiet_for(U32 ms) {
-    return menu_link::usb_idle() && now() - rx_quiet_from >= ms && now() - gc_defer_ms >= ms;
+    return menu_link::usb_idle() && now() - rx_quiet_from >= ms && now() - gc_defer_ms >= ms && !mtp_within(ms);
 }
 // The free space after a transfer: too little for the next upload, the cleanup is asked for now, on the screen.
 static __attribute__((noinline)) void cleanup_space() {
