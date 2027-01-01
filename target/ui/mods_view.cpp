@@ -81,18 +81,26 @@ void texts(const Progress& p, Texts& x) {
 }
 // The dots from..to of the grid (row by row, 40 across), round (6 x 6 px, their corners cut), with the position at place
 // (1/256 of a dot): the ones before it lit, the one at it in lamp, on its way to white as the next one lights up.
-void draw_dots(uint16_t* fb, uint32_t from, uint32_t to, uint32_t place, Color lamp) {
+Span draw_dots(uint16_t* fb, uint32_t from, uint32_t to, uint32_t place, Color lamp) {
     const uint32_t at = place >> 8, on = place & 255u;
-    uint32_t i = 0;
-    for (int y = dots_y; i != uint32_t(dots); y += dot_pitch)
-        for (int k = 0; k != dots_across; ++k, ++i) {
-            if (i < from || i > to) continue;
-            const Color c = i < at      ? ui::tone::fg :
-                            i == at     ? ui::mixed(lamp, ui::tone::fg, on) :
-                            i == at + 1 ? ui::mixed(ui::tone::unlit, lamp, on) :
-                                          ui::tone::unlit;
-            ui::dot(fb, dots_x + k * dot_pitch, y, c);
-        }
+    // Start in the first changed row. Keep its column bounds for the display update (no division on B).
+    int left = int(from), y = dots_y;
+    while (left >= dots_across) {
+        left -= dots_across;
+        y += dot_pitch;
+    }
+    int col = left;
+    for (uint32_t i = from; i <= to && i < uint32_t(dots); ++i) {
+        const Color c = i < at      ? ui::tone::fg :
+                        i == at     ? ui::mixed(lamp, ui::tone::fg, on) :
+                        i == at + 1 ? ui::mixed(ui::tone::unlit, lamp, on) :
+                                      ui::tone::unlit;
+        ui::dot(fb, dots_x + col * dot_pitch, y, c);
+        if (++col == dots_across) col = 0, y += dot_pitch;
+    }
+    int right = left + int(to - from);
+    if (right >= dots_across) left = 0, right = dots_across - 1; // more than one row
+    return Span{dots_x + left * dot_pitch, dots_x + right * dot_pitch + ui::dot_px - 1, {0, 0}};
 }
 }
 
@@ -131,19 +139,13 @@ gfx::Span draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrom
         f.job = p.job;
         f.title = head;
         f.step = ~detail;
-        span = whole;
     }
     if (all || f.place != place || f.lamp != lamp) { // only the dots from the old position to the new one, and the next
         const bool on = f.place < place;
         const uint32_t from = all ? 0u : (on ? f.place : place) >> 8,
                        to = all ? uint32_t(dots) : ((on ? place : f.place) >> 8) + 1;
-        draw_dots(fb, from, to, place, lamp);
-        if (!all) {
-            int left = int(from), right = int(to);
-            while (left >= dots_across) left -= dots_across, right -= dots_across; // (no division: B links no libgcc)
-            if (right >= dots_across) left = 0, right = dots_across - 1; // more than one row
-            span = Span{dots_x + left * dot_pitch, dots_x + right * dot_pitch + ui::dot_px - 1, {0, 0}};
-        }
+        span = draw_dots(fb, from, to, place, lamp);
+        if (all) span = whole;
         f.place = place;
         f.lamp = lamp;
     }
