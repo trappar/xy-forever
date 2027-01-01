@@ -27,6 +27,7 @@ export class Field {
   private cx = 0;
   private cy = 0;
   private dots: Dot[] = [];
+  private wave = new Float64Array();
   private readonly paint: DotPaint;
 
   constructor(
@@ -122,6 +123,7 @@ export class Field {
         });
       }
     }
+    this.wave = new Float64Array(Math.ceil((w - step / 2) / step));
     this.paint.layout(this.dots.length, step);
   }
 
@@ -150,11 +152,18 @@ export class Field {
       hd = this.curve(p),
       hs = this.a * 0.09,
       hs2 = 2 * hs * hs;
-    for (const [i, d] of this.dots.entries()) {
+    const wave = this.wave;
+    let row = 0;
+    for (let i = 0; i < this.dots.length; ++i) {
+      const d = this.dots[i]!;
       let g = 40 - 16 * d.quiet,
         spark = 0;
       if (moving) {
-        g += 10 * (1 - d.quiet) * Math.sin(d.x * 0.011 + T * 0.0005) * Math.sin(d.y * 0.014 - T * 0.00035);
+        // The first row sets the horizontal wave for every row of this frame.
+        const column = i % wave.length;
+        if (i < wave.length) wave[i] = Math.sin(d.x * 0.011 + T * 0.0005);
+        if (!column) row = Math.sin(d.y * 0.014 - T * 0.00035);
+        g += 10 * (1 - d.quiet) * wave[column]! * row;
         if (d.quiet < 0.3) {
           const sv = Math.sin(T * d.sp + d.ph);
           if (sv > 0.994) spark = (0.7 * (sv - 0.994)) / 0.006;
