@@ -3,6 +3,9 @@
 Part of [Bluetooth application updates in the simulator](bluetooth-simulator.md): what the updater stores, what it does
 at each start, and what this doesn't show about a real OP-XY.
 
+The [owner flow](bluetooth-rehearsal.md#what-the-simulator-does-after-the-hold) adds inventory, an
+identity-bound record, and confirmation via About. The tables below describe the recovery harness.
+
 ## What is stored
 
 `native/ble_update.cpp` implements the session, checks and recovery policy. `native/ble_wire.cpp`
@@ -36,7 +39,8 @@ store yet.
 
 The card flush is a simulator acknowledgement with a fault switch. Stock 1.2.1 requests a write cache
 at `88a3445e`. Its flush entry `88a08322` sends EXT_CSD 32 to `88a0826c`, which returns the command result
-and discards the subsequent status and EXT_CSD read results. No Blackfin build calls it for this job.
+and discards the subsequent status and EXT_CSD read results. The status loop at
+`88a08076..88a0809c` can wait indefinitely for the card's ready bit. No Blackfin build calls it for this job.
 The [passive observation](bluetooth-probe.md) helps establish what card is fitted. Completion through
 power loss still needs a qualified barrier and independent evidence.
 
@@ -77,7 +81,7 @@ another version can be a torn one. A damaged record alone could have been either
 
 ## While an update is unfinished
 
-Any result but idle, mode check passed and verified keeps the menu open. No key or USB request starts an OS, restarts
+A failed recovery keeps the menu open. No key or USB request starts an OS, restarts
 into it or uninstalls. The last gates are the boot loop (`file_boot_b_menu.ipp`) and the boot partition's only writer
 (`write_staged`). A replacement build could predate recovery. Install and hand-over are blocked too. Restarting into
 the same menu keeps the job and resumes it.

@@ -1,11 +1,13 @@
 """Offline Bluetooth recovery sweep. Uses only a disposable board, never a serial port.
 
 uv run python scripts/dev/ble_sweep.py [--official] [--adapter] [--owner]
+uv run python scripts/dev/ble_sweep.py --packages
 """
 
 import argparse
 import hashlib
 import os
+import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -42,6 +44,54 @@ def from_menu(board, cut):
     press(7, 1550)
 
 
+def packages():
+    """From an intact official .tfw, through normal startup, to both kinds of menu confirmation."""
+    fields = sim.otp_fields()
+    if not fields:
+        raise RuntimeError('private simulator fixtures unavailable')
+    for release in ('1_2_5', '1_2_6'):
+        source = paths.FIRMWARE / 'official' / f'opxy_firmware_{release}.tfw'
+        with TemporaryDirectory(prefix='xyf-ble-import-') as tmp:
+            folder = Path(tmp)
+            root = sim.seed(folder / 'yaffs2')
+            base = root / 'xy-forever'
+            inbox = base / 'inbox'
+            inbox.mkdir(exist_ok=True)
+            upload = inbox / 'official.tfw'
+            shutil.copyfile(source, upload)
+            log = folder / 'board.log'
+            chip = folder / 'bootpart.ble-chip'
+            job = base / 'bluetooth.job'
+            with sim.Simulator(root, folder / 'bootpart', otp=fields, log=log, deadline_s=600, play=False) as board:
+                board.until(lambda: board.status()['b'] == 'os', 'factory import and boot', 1200000, 3000)
+                image = (base / 'bluetooth-102.bin').read_bytes()
+                if upload.exists() or len(image) != 244816 or hashlib.sha256(image).hexdigest() != SHA256:
+                    raise RuntimeError('firmware import failed to stage the pinned application')
+                if chip.exists() or job.exists():
+                    raise RuntimeError('an import started an update')
+                board.set('ble_trial', 1)
+                from_menu(board, 0)
+                board.advance(12000)
+                if 'Storage checked, chip unchanged' not in log.read_text(errors='replace'):
+                    raise RuntimeError('storage rehearsal did not complete')
+                if chip.exists() or job.exists() or (base / 'bluetooth.trial').exists():
+                    raise RuntimeError('a storage test touched the chip or left a job')
+                board.set('ble_trial', 0)
+                from_menu(board, 0)
+                board.advance(12000)
+                result = board.control('ble status')
+                if (
+                    result['result'] != 2
+                    or result['chunks'] != 988
+                    or result['marker']
+                    or board.status()['boot_writes']
+                ):
+                    raise RuntimeError(f'owner update failed: {result}')
+                if chip.read_bytes()[16 : 16 + len(image)] != image or job.read_bytes()[4:6] != bytes((2, 3)):
+                    raise RuntimeError('wrong simulated application or missing receipt')
+            print(f'{source.name} passed import, storage rehearsal and simulated update', flush=True)
+
+
 def sweep(folder, official, cuts, adapter=False, owner=False):
     root = folder / 'yaffs2'
     partition = folder / 'bootpart'
@@ -63,7 +113,7 @@ def sweep(folder, official, cuts, adapter=False, owner=False):
     with sim.Simulator(root, partition, log=folder / 'board.log', deadline_s=600) as board:
         board.advance(3000)
         for idx, cut in enumerate(cuts, 1):
-            # The board is idle at the menu. Reset only the two simulated persistent objects
+            # The board is idle at the menu. Reset the simulated chip and job files
             # between independent cases, never between the fault and the recovery.
             job.unlink(missing_ok=True)
             if adapter:
@@ -106,7 +156,12 @@ def main():
     parser.add_argument('--official', action='store_true', help='use the private stock 1.2.5 application')
     parser.add_argument('--adapter', action='store_true', help='use both processors for journal and UART')
     parser.add_argument('--owner', action='store_true', help='confirm the pinned update in the simulated menu')
+    parser.add_argument(
+        '--packages', action='store_true', help='run both complete private firmware imports and menu flows'
+    )
     args = parser.parse_args()
+    if args.packages:
+        return packages()
     if args.owner:
         args.official = args.adapter = True
     tool = str(xyf_hosttest.program('ble_cuts'))

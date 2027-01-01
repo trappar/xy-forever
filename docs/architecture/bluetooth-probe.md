@@ -5,6 +5,9 @@ qualified this build.** This is a procedure for review with the maintainer prese
 approve the mode change at the time of the test. Programming needs a separate decision and a different
 build. The [safety rules](../SAFETY.md) always apply.
 
+The [storage rehearsal](bluetooth-rehearsal.md) is a separate, transmit-free test. Use it first
+to check the package and storage path without any mode change.
+
 ## What can run
 
 Only `--xyf-ble-probe` links the UART1 binding. The product has no Bluetooth update code.
