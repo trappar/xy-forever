@@ -353,6 +353,8 @@ class Progress(unittest.TestCase):
             (0, 2_700_000, b'0.0 of 2.6 MiB'),
             (1 << 20, 2_700_000, b'1.0 of 2.6 MiB'),
             (2_700_000, 2_700_000, b'2.5 of 2.6 MiB'),
+            ((10 << 20) - 1, (10 << 20) - 1, b'9.9 of 10.0 MiB'),
+            (10 << 20, 10 << 20, b'10 of 10 MiB'),
         ):
             lib.mods_count(done, total, 1, 1)
             self.assertEqual(lib.mods_count_text(), text)

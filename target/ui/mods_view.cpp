@@ -30,8 +30,8 @@ void put_grouped(char*& at, const char* end, uint32_t v) {
 void put_mib(char*& at, const char* end, uint32_t bytes, bool tenths, bool up) {
     const uint32_t mib = 1u << 20;
     if (!tenths) return put_grouped(at, end, (bytes >> 20) + (up && (bytes & (mib - 1u)) ? 1u : 0u));
-    uint32_t t = ui::scale(10, bytes, mib);
-    if (up && ui::scale(mib, t, 10) < bytes) ++t;
+    // Both counts are below 10 MiB here, so multiplying by ten and rounding up fit in 32 bits.
+    uint32_t t = (10u * bytes + (up ? mib - 1u : 0u)) >> 20;
     uint32_t whole = 0;
     while (t >= 10) t -= 10, ++whole;
     put_number(at, end, whole);
