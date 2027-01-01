@@ -114,9 +114,9 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
                 self.until(lambda name=name: (name, 1, True) in self.rows(), 'the selection', 100)
                 shutil.rmtree(self.root / 'content/dlc' / first[0])
                 self.sim.set('a_slow_ms', 15)
-                self.assertEqual(
-                    self.taken(lambda last=last: packs.edit(self.dev, 'disable', last[0], timeout=0)[0]), 0
-                )
+                self.sim.set('hold_clock', 1)  # m3 comes `at` ms after the change, however slow the host (at_once: off)
+                change = lambda last=last: packs.edit(self.dev, 'disable', last[0], timeout=0)[0]
+                self.assertEqual(self.taken(lambda change=change: self.held(change)), 0)
                 self.sim.advance(at)
                 self.at_once(M3)
                 self.sim.set('a_slow_ms', 0)
@@ -124,7 +124,7 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
                 self.until(lambda: len(self.rows()) == 2, 'read again', 100)
                 self.assertEqual([r[0] for r in self.rows() if r[2]], [name])
                 # the next: three packs again, nothing saved
-                self.sim.control('power off')
+                self.sim.settle()
                 (self.root / CONFIG).unlink()
                 folder = self.root / 'content/dlc' / first[0]
                 folder.mkdir()

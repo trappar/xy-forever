@@ -1,6 +1,7 @@
 // The call layer against a scripted device in memory: hello and the protocol check (outdated), the cmds
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, hex, sha256, SCREEN } from '../src/index.ts';
 import { checkWaitMs, parseSlot, sameBytes } from '../src/client.ts';
@@ -1036,6 +1037,24 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
 });
 
 describe('helpers', () => {
+  test('sha256 hashes the selected bytes as they were at the call', async () => {
+    for (const storage of [
+      new Uint8Array(8),
+      Buffer.alloc(8),
+      new Uint8Array(new SharedArrayBuffer(8)),
+      // The ES2022 declarations lack the second ArrayBuffer constructor argument.
+      new Uint8Array(Reflect.construct(ArrayBuffer, [8, { maxByteLength: 16 }])),
+    ]) {
+      storage.set([7, 0, 1, 255, 3, 4, 5, 6]);
+      const view = storage.subarray(1, 6);
+      const expected = createHash('sha256').update(view).digest('hex');
+      const pending = sha256(view);
+      storage.fill(0);
+      expect(hex(await pending)).toBe(expected);
+      expect(hex(await sha256(view.subarray(2, 2)))).toBe(createHash('sha256').digest('hex'));
+    }
+  });
+
   test('byte comparisons and lowercase hex use only the selected range', () => {
     const bytes = Uint8Array.of(1, 0, 10, 255, 2).subarray(1, 4);
     expect(hex(bytes)).toBe('000aff');

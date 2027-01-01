@@ -210,6 +210,20 @@ class Fetch(unittest.TestCase):
 
 
 class ReadOnly(unittest.TestCase):
+    def test_response_in_the_last_data_transfer(self):
+        response = container(3, M.OK, 1, struct.pack('<I', 42))
+        for payload in (b'', b'small', OS):
+            with self.subTest(size=len(payload)):
+                data = container(2, 0x1009, 1, payload)
+                transport = mock.Mock()
+                transfers = [data[i : i + M.CHUNK] for i in range(0, len(data), M.CHUNK)]
+                transfers[-1] += response
+                transport.read.side_effect = transfers
+                session = M.Session(transport)
+                self.assertEqual(session.transact(0x1009, 1), (M.OK, payload))
+                self.assertEqual(session.answer, (42,))
+                self.assertEqual(transport.read.call_count, len(transfers))
+
     def test_writes_and_unknown_operations_never_reach_the_transport(self):
         device = FakeOpXy(STOCK_TREE)
         session = M.Session(device)

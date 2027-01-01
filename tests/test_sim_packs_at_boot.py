@@ -225,9 +225,13 @@ class PacksAtBoot(I.PackSetup):
         page = lambda: [line for line in self.lines('] pack ') if line.startswith(('row:', 'page:'))]
 
         def apply():
+            ended = len(self.lines('menu: plan ended, the menu stays'))
             for name, pressed in ('shift', 1), ('m4', 1), ('m4', 0), ('shift', 0):
                 self.key(xyf_host.KEYS[name], pressed)
+            # not just "No changes:", which can come while the progress screen still takes the keys
+            self.until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'the plan')
             changes('No changes:')
+            self.sim.settle()
 
         self.save('enable', 'test.tfw', ('test.tfw', None))
         changes('Changes: 1: test.tfw=on')
