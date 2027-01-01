@@ -31,7 +31,18 @@ inline bool identity_digest(const Byte* line, U32 size, bool original, Original&
         if (line[at] <= 0x20 || line[at] >= 0x7f) return false;
         ++at;
     }
-    if (at == serial || !take(line, size, at, ";name:") || size - at < 15) return false;
+    if (at == serial) return false;
+    // Both application versions can include the eight-byte product serial before the name.
+    // It never substitutes for the module serial. Keep the whole field in the hashed suffix.
+    U32 value = at;
+    if (take(line, size, value, ";product_serial:")) {
+        at = value;
+        for (U32 i = 0; i != 8; ++i) {
+            if (at >= size || line[at] <= 0x20 || line[at] >= 0x7f || line[at] == ';') return false;
+            ++at;
+        }
+    }
+    if (!take(line, size, at, ";name:") || size - at <= 15) return false;
     // The name itself is unescaped. Check the fixed trailing field from the end.
     at = size - 15;
     if (!take(line, size, at, ";sku:")) return false;

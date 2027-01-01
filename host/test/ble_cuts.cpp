@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <map>
+#include <string>
 
 using namespace xyf_sim::bluetooth;
 
@@ -578,7 +580,46 @@ struct Owner : Rig {
         return Model::load(r, bytes, n);
     }
 };
+void product_serial(const Bytes& image, const hash::Digest& pin) {
+    const std::string mac = "mac:AA_BB_CC_DD_EE_FF;", serial = "serial:ABCDEFGH", field = ";product_serial:XYFAKE01";
+    const std::string tail = ";name:Zoë;Name;sku:TE033AS001";
+    auto digest = [](bool old, const std::string& suffix, Original& out) {
+        const std::string line =
+            (old ? "mode:normal;product:OP-XY;sw_version:1.0.1+0;" : "mode:normal;product:OP-XY;sw_version:1.0.2+0;") +
+            suffix;
+        return identity_digest(reinterpret_cast<const Byte*>(line.data()), U32(line.size()), old, out);
+    };
+    for (const auto& module : {serial, serial + "IJKLMNOPQR"}) {
+        Original old = {}, current = {}, plain = {};
+        const auto body = mac + module + field + tail;
+        assert(digest(true, body, old) && digest(false, body, current) && old.size == 32);
+        assert(!std::memcmp(old.bytes, current.bytes, 32));
+        assert(digest(false, mac + module + tail, plain) && std::memcmp(old.bytes, plain.bytes, 32));
+    }
+    for (bool old : {false, true}) {
+        Original rejected = {};
+        for (const char* bad : {"", "XYFAKE0", "XYFAKE012", "XY;AKE01", "XY FAKE1", "XYFAKE0\xff"})
+            assert(!digest(old, mac + serial + ";product_serial:" + bad + tail, rejected));
+        assert(!digest(old, mac + serial + field + field + tail, rejected));
+        assert(!digest(old, mac + field.substr(1) + tail, rejected));
+        assert(!digest(old, mac + serial + field + ";name:;sku:TE033AS001", rejected));
+    }
+    // Emit the optional field through the synthetic peer's unescaped serial text.
+    Media media;
+    Original saved = {};
+    Owner first(media, image, pin, saved);
+    first.serial = "ABCDEFGH" + field;
+    assert(first.boot(Task::update) == Result::verified);
+    // Even with a replayed complete receipt, changing only the product serial requires review.
+    Owner replay(media, image, pin, saved);
+    replay.checked = true;
+    replay.serial = "ABCDEFGH;product_serial:XYFAKE02";
+    replay.leave();
+    replay.blocked(Result::identity);
+}
+
 void owner_recovery(const Bytes& image, const hash::Digest& pin) {
+    product_serial(image, pin);
     for (const char* raw :
          {"mode:normal;product:OP-XY;sw_version:1.0.1+0;x",
           "mode:normal;product:OP-XY;sw_version:1.0.1+0;mac:AA_BB_CC_DD_EE_FF;serial:;name:x;sku:TE033AS001",

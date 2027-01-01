@@ -32,8 +32,10 @@ simulator and its private directory are trustworthy. A person with control of th
 alter or remove its files. File modes and checksums are not a hardware trust boundary.
 
 1. The application identifying itself as 1.0.1 supplies the original reply. Require its
-   expected product, version and identity field structure. Check the name as part of the
-   entire suffix, since it can contain delimiters. The simulator captures the raw reply
+   expected product, version, module serial and name. Both versions can include an
+   eight-byte `product_serial` between `serial` and `name`. It cannot replace the module
+   serial. Hash the entire suffix, including that optional field and the unescaped
+   name, so a missing or changed field fails comparison. The simulator captures the raw reply
    with its SHA-256 in `.ble-original`. It syncs a private read-only file, publishes it
    without overwriting an earlier capture, syncs the parent and reads back the result.
    A later capture must match. Malformed, writable or aliased backups stop the attempt.
