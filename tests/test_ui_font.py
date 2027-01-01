@@ -27,14 +27,19 @@ class FontTablesTest(unittest.TestCase):
             self.assertTrue(all(v & 0xC0 == 0x40 for v in values), name)
         for face in FACES:
             glyphs, pixels = tables['font_%s_glyphs' % face], tables['font_%s_pixels' % face]
-            self.assertEqual(len(glyphs), 97 * 8)
-            for c in range(97):
+            self.assertEqual(len(glyphs), 96 * 8)
+            for c in range(96):
                 g = [v & 63 for v in glyphs[8 * c : 8 * c + 8]]
                 w, h, at = g[0], g[1], g[5] | g[6] << 6 | g[7] << 12
                 self.assertLessEqual(at + (w * h + 1) // 2, len(pixels), (face, c))
                 self.assertGreater(g[4], 0, (face, chr(32 + c)))  # an advance
-                if chr(32 + c) not in ' ':
-                    self.assertTrue(w and h, (face, chr(32 + c)))
+                if c == 0:  # space
+                    self.assertEqual((w, h), (0, 0))
+                    continue
+                self.assertTrue(w and h, (face, chr(32 + c)))
+                coverage = [(pixels[at + k // 2] >> (0 if k % 2 else 3)) & 7 for k in range(w * h)]
+                for edge in (coverage[:w], coverage[-w:], coverage[::w], coverage[w - 1 :: w]):
+                    self.assertTrue(any(edge), (face, chr(32 + c)))
 
 
 if __name__ == '__main__':
