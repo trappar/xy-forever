@@ -9,7 +9,6 @@ import unittest
 import pytest
 import test_sim_job_recovery as recovery
 import test_sim_pack_import as packs
-import test_sim_startup as startup
 import test_sim_stop_resume as resume
 from test_sound_pack_archive import package
 from test_tfw import container
@@ -35,9 +34,6 @@ def firmware(version=(1, 2, 6, 0), image=GOOD_OS, extra=()):
 @pytest.mark.sim
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class FirmwareInbox(packs.PackSetup):
-    pick = startup.Startup.pick
-    written = startup.Startup.written
-
     def seeded(self):
         self.file = self.inbox / 'renamed.tfw'
         self.file.write_bytes(firmware())

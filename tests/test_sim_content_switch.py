@@ -701,7 +701,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             # The menu replays durable intent itself. Wait for its window close before inspecting files.
             self.replayed()
             self.assertEqual(MS.served(self.dev, out=lambda _: None), 0)
-        self.assertEqual(self.sim.status()['rw_open'], 0)
+        self.until(lambda: self.sim.status()['rw_open'] == 0, 'the window closed')  # (the menu's log opens it too)
         state = self.state()
         self.assertIn(state, (None, 'switching', 'installed'), self.record())
         if state == 'switching':  # nothing boots from a plain power-on

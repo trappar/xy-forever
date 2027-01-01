@@ -1,5 +1,5 @@
 // The Device page's canvas. Cache the figure-eight and the random sparkle of each dot until the canvas changes size.
-import { DotPaint } from '@/lib/dot-paint.ts';
+import { countDots, DotPaint } from '@/lib/dot-paint.ts';
 
 const LAP = 8000,
   TAU = Math.PI * 2;
@@ -7,8 +7,8 @@ const LAP = 8000,
 interface Dot {
   x: number;
   y: number;
-  /** Nearness to the curve's first and second half: [strength, where on the curve 0..1]. */
-  b: [number, number][];
+  /** [Strength, fraction of a lap] for each half of the curve that reaches this dot. */
+  trace: [number, number][];
   quiet: number;
   ph: number;
   sp: number;
@@ -27,6 +27,7 @@ export class Field {
   private cx = 0;
   private cy = 0;
   private dots: Dot[] = [];
+  private wave = new Float64Array();
   private readonly paint: DotPaint;
 
   constructor(
@@ -48,15 +49,9 @@ export class Field {
     traceHeight = this.ctx.canvas.clientHeight,
     traceMiddle = traceHeight / 2,
   ): boolean {
-    const el = this.ctx.canvas,
-      w = el.clientWidth,
-      h = el.clientHeight;
-    if (!w || !h) return false;
-    const width = Math.round(w * dpr),
-      height = Math.round(h * dpr);
-    if (el.width !== width) el.width = width;
-    if (el.height !== height) el.height = height;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const size = this.paint.resize(dpr);
+    if (!size) return false;
+    const [w, h] = size;
     // Only the CSS dimensions affect the curve. Text and pixel density can change independently.
     if (w !== this.w || h !== this.h || traceHeight !== this.traceHeight || traceMiddle !== this.traceMiddle)
       this.layout(w, h, traceHeight, traceMiddle);
@@ -86,36 +81,43 @@ export class Field {
       th = this.a * 0.075,
       lim = 9 * th * th;
     this.dots = [];
-    for (let y = step / 2; y < h; y += step)
+    for (let y = step / 2; y < h; y += step) {
+      // Vertical distance alone rules out most samples for the entire row.
+      const near: { x: number; dy2: number; at: number }[][] = [[], []];
+      for (let i = 0; i < N; i++) {
+        const [px, py] = pts[i]!;
+        const dy = y - py;
+        if (dy * dy < lim) near[i < N / 2 ? 0 : 1]!.push({ x: px, dy2: dy * dy, at: i / N });
+      }
       for (let x = step / 2; x < w; x += step) {
-        const best = [Infinity, Infinity],
-          bi = [0, 0];
-        for (let i = 0; i < N; i++) {
-          const dx = x - pts[i]![0],
-            dy = y - pts[i]![1],
-            q = dx * dx + dy * dy,
-            k = i < N / 2 ? 0 : 1;
-          if (q < best[k]!) {
-            best[k] = q;
-            bi[k] = i;
+        const trace: Dot['trace'] = [];
+        for (const half of near) {
+          let best = lim,
+            at = 0;
+          for (const sample of half) {
+            const dx = x - sample.x,
+              q = dx * dx + sample.dy2;
+            if (q < best) {
+              best = q;
+              at = sample.at;
+            }
+          }
+          if (best < lim) {
+            const strength = Math.exp(-best / (th * th));
+            if (strength > 0.03) trace.push([strength, at]);
           }
         }
-        const fs = best.map((q) => {
-          const f = q < lim ? Math.exp(-q / (th * th)) : 0;
-          return f > 0.03 ? f : 0;
-        });
         this.dots.push({
           x,
           y,
-          b: [
-            [fs[0]!, bi[0]! / N],
-            [fs[1]!, bi[1]! / N],
-          ],
+          trace,
           quiet: 0,
           ph: Math.random() * TAU,
           sp: 0.0004 + Math.random() * 0.0008,
         });
       }
+    }
+    this.wave = new Float64Array(countDots(w, step));
     this.paint.layout(this.dots.length, step);
   }
 
@@ -144,29 +146,37 @@ export class Field {
       hd = this.curve(p),
       hs = this.a * 0.09,
       hs2 = 2 * hs * hs;
-    for (const [i, d] of this.dots.entries()) {
+    const wave = this.wave;
+    let row = 0;
+    for (let i = 0; i < this.dots.length; ++i) {
+      const d = this.dots[i]!;
       let g = 40 - 16 * d.quiet,
         spark = 0;
       if (moving) {
-        g += 10 * (1 - d.quiet) * Math.sin(d.x * 0.011 + T * 0.0005) * Math.sin(d.y * 0.014 - T * 0.00035);
+        // The first row sets the horizontal wave for every row of this frame.
+        const column = i % wave.length;
+        if (i < wave.length) wave[i] = Math.sin(d.x * 0.011 + T * 0.0005);
+        if (!column) row = Math.sin(d.y * 0.014 - T * 0.00035);
+        g += 10 * (1 - d.quiet) * wave[column]! * row;
         if (d.quiet < 0.3) {
           const sv = Math.sin(T * d.sp + d.ph);
           if (sv > 0.994) spark = (0.7 * (sv - 0.994)) / 0.006;
         }
       }
-      const hx = d.x - hd[0],
-        hy = d.y - hd[1],
-        hb = Math.exp(-(hx * hx + hy * hy) / hs2);
       let o = 0,
         glow = 0;
-      for (const [f, at] of d.b) {
-        if (!f) continue;
-        const behind = (((p - at) % 1) + 1) % 1,
-          du = Math.min(behind, 1 - behind),
-          hk = f * hb * Math.exp(-(du * du) / 0.0009);
-        const tr = trail(behind);
-        o = Math.max(o, hk, f * Math.min(1, tr * 1.1));
-        glow = Math.max(glow, 2.8 * hk, f * 2.8 * tr);
+      if (d.trace.length) {
+        const hx = d.x - hd[0],
+          hy = d.y - hd[1],
+          hb = Math.exp(-(hx * hx + hy * hy) / hs2);
+        for (const [f, at] of d.trace) {
+          const behind = (((p - at) % 1) + 1) % 1,
+            du = Math.min(behind, 1 - behind),
+            hk = f * hb * Math.exp(-(du * du) / 0.0009);
+          const tr = trail(behind);
+          o = Math.max(o, hk, f * Math.min(1, tr * 1.1));
+          glow = Math.max(glow, 2.8 * hk, f * 2.8 * tr);
+        }
       }
       o *= 1 - 0.84 * d.quiet;
       glow *= 1 - 0.5 * d.quiet;

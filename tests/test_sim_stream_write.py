@@ -267,10 +267,9 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
 
     def raw_calls(self, dev, requests, timeout=bounds.WAIT_S):
-        """Sends every (kind, payload) at once, seq 1.., without waiting: {seq: (kind, status, body)} once all replied,
-        and the seqs in the order their replies came."""
-        for seq, (kind, payload) in enumerate(requests, 1):
-            dev.t.write(usb_proto.encode(kind, seq, payload))
+        """Sends every (kind, payload) in one write, seq 1.., so the device has them all however slowly the host runs:
+        {seq: (kind, status, body)} once all replied, and the seqs in the order their replies came."""
+        dev.t.write(b''.join(usb_proto.encode(kind, seq, payload) for seq, (kind, payload) in enumerate(requests, 1)))
         replies, order = {}, []
         deadline = time.monotonic() + timeout
         while len(replies) < len(requests) and time.monotonic() < deadline:

@@ -134,8 +134,10 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+function joinRead(parts: readonly Uint8Array[], bytes: number): Uint8Array {
+  // The reply decoder and unmask both return independent copies.
+  if (parts.length === 1) return parts[0]!;
+  const out = new Uint8Array(bytes);
   let at = 0;
   for (const p of parts) {
     out.set(p, at);
@@ -145,7 +147,13 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 export async function sha256(data: Uint8Array): Promise<Uint8Array> {
-  return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', data.slice()));
+  // Web Crypto snapshots the view on entry. Keep the copy for shared or resizable storage.
+  const buffer = data.buffer;
+  const input =
+    buffer instanceof ArrayBuffer && !('resizable' in buffer && buffer.resizable)
+      ? new Uint8Array(buffer, data.byteOffset, data.byteLength)
+      : data.slice();
+  return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', input));
 }
 
 /** Lowercase hex of bytes. */
@@ -517,7 +525,7 @@ export class Client {
     let stalled = false;
     const accept = (reply: Uint8Array): boolean => {
       const data = masked ? unmask(reply) : reply;
-      parts.push(data);
+      if (data.length) parts.push(data);
       done += data.length;
       options.onProgress?.(done, null);
       return data.length === step;
@@ -556,7 +564,7 @@ export class Client {
         step = Math.min(step, v1.MAX_READ);
       }
     }
-    return concat(parts);
+    return joinRead(parts, done);
   }
 
   /**
@@ -955,8 +963,7 @@ function parseEntries(data: Uint8Array): DirEntry[] {
 
 /** The SHA-256 input of file.rename and file.copy: source, a NUL, target. */
 function pathPair(source: string, target: string): Uint8Array {
-  const e = new TextEncoder();
-  return new Uint8Array([...e.encode(source), 0, ...e.encode(target)]);
+  return new TextEncoder().encode(source + '\0' + target);
 }
 
 /** Before anything is sent: a change outside the write area is `refused` here (status null), as the device would answer. */

@@ -149,7 +149,7 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 end = 8;
     const char* id = reinterpret_cast<const char*>(payload + 8);
     if (code == P::s_ok) {
-        while (end < length && payload[end]) ++end;
+        end = P::field_end(payload, length, end);
         const bool named = end != 8;
         if (end + 1 + 32 != length || named != (P::get32(payload + 4) >= 2) ||
             (named && (end - 8 > xyf::store::max_id || !xyf::store::valid_id(id))))
@@ -267,9 +267,7 @@ uint32_t setup_store(bool done) {
     namespace cv = xyf::converge;
     const char* text = done ? cv::setup_done_text : cv::setup_running_text;
     if (!done) trust_first = 1;
-    U32 n = 0;
-    while (text[n]) ++n;
-    return config_begin(text, n, "", cv::setup_path);
+    return config_begin(text, xt::length(text), "", cv::setup_path);
 }
 void setup_end() { setup_stage = 1; }
 bool setup_ending() { return setup_stage != 0; }

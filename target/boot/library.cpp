@@ -3,11 +3,7 @@
 namespace xyf { namespace library {
 namespace {
 using xyf_core::text::compare;
-void copy(char* out, uint32_t capacity, const char* in) {
-    uint32_t i = 0;
-    for (; in[i] && i + 1 < capacity; ++i) out[i] = in[i];
-    out[i] = 0;
-}
+using xyf_core::text::copy;
 bool append(char* out, uint32_t& at, const char* s) {
     for (; *s; ++s) {
         if (at + 1 >= detail::path_capacity) return false;
@@ -50,7 +46,7 @@ void add_entry(Library& out, const char* name) {
             ++out.skipped;
             return;
         }
-    copy(out.entries[out.count].id, sizeof(out.entries[0].id), name);
+    copy(out.entries[out.count].id, name);
     ++out.count;
 }
 void sort(Library& out) {                          // insertion sort by id (count <= 16)
@@ -78,7 +74,7 @@ void apply_state(Library& out, state::Source source, uint8_t* text, uint32_t len
 void finish(Library& out, Entry& e) {
     e.usable = e.image_present && !e.content_missing && !e.invalid_record;
     if (!e.usable) ++out.skipped;
-    if (!e.has_info || !e.info.name[0]) copy(e.info.name, sizeof(e.info.name), e.id);
+    if (!e.has_info || !e.info.name[0]) copy(e.info.name, e.id);
 }
 }
 

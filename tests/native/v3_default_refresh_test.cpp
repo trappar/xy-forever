@@ -88,7 +88,7 @@ const catalog::Catalog* catalog() { return ::xyf_boot::catalog(); }
 namespace mods_io {
 U32 startup_check(const char*) { return P::s_ok; }
 void startup_pick_id(const char*) {}
-bool menu_state(menu::State&) { return false; } // home's values, after the rescan
+bool library_read(menu::State&) { return false; } // home's values, after the rescan: other changes than before
 }
 }
 U32 content_begin(const char*, bool) { return P::s_ok; }
@@ -119,7 +119,7 @@ bool usb_command(U32 item) {
 void usb_patience(U32) {}
 }
 const U32 write_patience_ms = 60000;
-U32 reply = 99, dirty = 0, app_action = 123;
+U32 reply = 99, dirty = 0, app_action = U32(menu::Action::undo_all);
 menu::State app;
 #include "default.inc"
 void initialize() {

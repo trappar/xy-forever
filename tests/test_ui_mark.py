@@ -35,6 +35,20 @@ class MarkMaskTest(unittest.TestCase):
                 decoded = [(pixels[at + i // 2] >> (0 if i % 2 else 3)) & 7 for i in range(w)]
                 self.assertEqual(decoded, [int(7 * v + 0.5) for v in row])
 
+    def test_packed_rows_preserve_the_coverage_and_data_tag(self):
+        for size in M.MASKS.values():
+            for row in M.alpha(*size):
+                decoded = []
+                for run in M.pack(row):
+                    self.assertEqual(run & 0xC0, 0x40)
+                    if run >= 0x60:
+                        decoded.extend([0] * (run - 0x60 + 1))
+                    elif run >= 0x50:
+                        decoded.extend([15] * (run - 0x50 + 1))
+                    else:
+                        decoded.append(run - 0x40)
+                self.assertEqual(decoded, row)
+
     def test_masks_are_current_and_fill_their_box(self):
         for name, (width, height, stroke) in M.MASKS.items():
             with self.subTest(name):

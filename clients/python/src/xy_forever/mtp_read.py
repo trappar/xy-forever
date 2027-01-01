@@ -8,6 +8,7 @@ or a fake in the tests).
 """
 
 import ctypes.util
+import io
 import struct
 import subprocess
 from pathlib import Path
@@ -91,10 +92,15 @@ class Session:
                 raise MtpError('%s: short container (%d bytes)' % (name, len(got)))
             length, kind, rcode, _ = struct.unpack_from('<IHHI', got)
             if kind == 2:  # data phase (device to host)
-                data = bytearray(got[12:])
-                while len(data) < length - 12:
-                    data += self.read(name, 'data stopped at %d/%d bytes' % (len(data), length - 12))
-                payload, pending = bytes(data[: length - 12]), bytes(data[length - 12 :])
+                data = io.BytesIO()
+                size, piece = length - 12, got[12:]
+                while data.tell() + len(piece) < size:
+                    data.write(piece)
+                    piece = self.read(name, 'data stopped at %d/%d bytes' % (data.tell(), size))
+                # Only the last transfer can also hold the response. Split it before appending.
+                end = size - data.tell()
+                data.write(piece[:end])
+                payload, pending = data.getvalue(), piece[end:]
             elif kind == 3:  # response
                 n = max(0, min(length, len(got)) - 12) // 4
                 self.answer = struct.unpack_from('<%dI' % n, got, 12)

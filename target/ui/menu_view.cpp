@@ -1,4 +1,5 @@
 #include "ui/menu_view.hpp"
+#include "../../native/text.hpp"
 #include "platform/decimal.hpp"
 #include "content/pack_plan.hpp"
 #include "platform/hw.hpp"
@@ -192,10 +193,12 @@ void draw_row(uint16_t* fb, const Row& r, int x, int y, int w, bool selected, bo
                                          {ui::shape_bad_on, ui::shape_bad_on}};
     ui::shape(fb, ui::Shape(shapes[r.mark][ring ? 1 : 0]), x + 7, y + 4,
               c == tone::fg && (r.mark == off || r.pale) ? tone::grey : c);
-    const int side = r.side && *r.side ? font::width(r.side, small) + 12 : 0, room = w - 40 - side;
+    const bool side = r.side && *r.side;
+    const int side_width = side ? font::width(r.side, small) : 0, room = w - 40 - (side ? side_width + 12 : 0);
     if (r.mark == gone) struck(fb, x + 31, y + 17, r.name, room, bg);
     else font::draw(fb, x + 31, y + 17, r.name, body, c, bg, room);
-    if (side) font::right(fb, x + w - 9, y + 16, r.side, small, r.side_changes ? tone::amber : tone::grey, bg);
+    if (side)
+        font::draw(fb, x + w - 9 - side_width, y + 16, r.side, small, r.side_changes ? tone::amber : tone::grey, bg);
 }
 
 // ---- the pages -------------------------------------------------------------------------------------------------------
@@ -286,7 +289,7 @@ void draw_firmware(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrom
         const bool install = (b.flags & catalog::flag_pending) != 0;
         char name[64], size[16];
         size[0] = 0;
-        if (b.image_kib) packs::size_text(size, b.image_kib);
+        if (b.image_kib) xyf::size_text(size, b.image_kib);
         Row r(firmware_name(name, sizeof(name), b),
               base_marked(s, rows[i])                                             ? gone :
               !(b.flags & (catalog::flag_usable | catalog::flag_content_missing)) ? bad :
@@ -335,7 +338,7 @@ void draw_content(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome
         if (i < from || i >= from + k) continue;
         char size[16];
         size[0] = 0;
-        if (s.pack_kib && s.pack_kib[i]) packs::size_text(size, s.pack_kib[i]);
+        if (s.pack_kib && s.pack_kib[i]) xyf::size_text(size, s.pack_kib[i]);
         const Row r(s.pack_names[i],
                     f & pf_marked      ? gone :
                     f & pf_unavailable ? (f & pf_on ? bad_on : bad) :
@@ -393,7 +396,7 @@ void draw_mods(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* c
     rail(fb, 307, 31, h, t->shown, from, k);
     // the third column
     char size[16];
-    packs::size_text(size, packs::kib(mod->size));
+    xyf::size_text(size, packs::kib(mod->size));
     Text facts, whole;
     facts.add(mod->kind);
     if (open_xy::has_version(*mod)) {
@@ -497,10 +500,6 @@ void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (chrome && chrome->image) font::middle(fb, 240, 157, chrome->image, small, tone::grey);
     labels(fb, s, 0, 0, 0, 0);
 }
-bool same_id(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 // the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
 // entries say, OS 1.2.1 when the library has it (or no previous entry either: upgrade/'s copy may still be there), else
 // the previous entry ("Open-XY 0.0.8").
@@ -512,8 +511,8 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
         const catalog::Item& item = s.catalog->items[i];
         stock = stock || (item.kind == store::kind_official && store::is_121(item.version));
-        if (same_id(item.id, "previous")) previous = &item;
-        if (same_id(item.id, "upgrade")) upgrade = &item;
+        if (xyf_core::text::same(item.id, "previous")) previous = &item;
+        if (xyf_core::text::same(item.id, "upgrade")) upgrade = &item;
     }
     if (s.uninstall_os == 5) return upgrade ? firmware_name(out, bytes, *upgrade) : "OS in the upgrade folder";
     if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "OS before XY Forever";
@@ -540,7 +539,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::head(fb, "uninstall", 0, false, chrome, s.shift_held);
     const bool full = at <= 2, other = at == 3 || at == 5;
     const char* const keeps[3] = {restores_text(os, sizeof(os), s), "projects", "packs that are on"};
-    const char* const loses[5] = {"XY Forever", "other firmware", other ? "parked workspaces" : "mods",
+    const char* const loses[5] = {ui::product_name, "other firmware", other ? "parked workspaces" : "mods",
                                   "packs that are off",
                                   full  ? "OS logs, dev menu" :
                                   other ? 0 :

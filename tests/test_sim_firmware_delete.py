@@ -9,7 +9,6 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
-import test_sim_startup as startup
 
 from xy_forever import dev_entry, menu_log
 from xy_forever.usb_proto import ids
@@ -110,8 +109,8 @@ class FirmwareDelete(I.PackSetup):
         """m4 while the next boot would delete the startup firmware: refused on Firmware and on Home. SHIFT + m4 deletes
         it and stays; m4 is still refused."""
         self.seen = {}
-        self.assertEqual(startup.Startup.pick(self, SLOT), ids.S_OK)
-        startup.Startup.written(self, SLOT)
+        self.assertEqual(self.pick(SLOT), ids.S_OK)
+        self.written(SLOT)
         self.press(*self.home_row('firmware'), M2)  # (opens on the startup one)
         self.assertEqual(self.logged('firmware: '), 'delete | ' + SLOT)
         self.marked(SLOT)

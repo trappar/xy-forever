@@ -70,6 +70,19 @@ class UsbMenuTest(unittest.TestCase):
         self.lib.reset()
         self.assertEqual(self.device_feed(b'XF\x01\x01' + struct.pack('<I', P.MAX_PAYLOAD + 1) + frame)[0], 1)
 
+    def test_resync_keeps_a_split_marker_and_looks_inside_a_rejected_frame(self):
+        valid = P.encode(2, 3, b'hello')
+        bad = bytearray(P.encode(4, 5, b'noise' + valid))
+        bad[-1] ^= 1
+        parser = P.Parser()
+        self.assertEqual(parser.feed(b'noise' * 1000 + b'XXX'), [])
+        self.assertEqual(parser.buffer, b'X')
+        self.assertEqual(parser.feed(bad[1:] + b'junkX'), [(2, 3, b'hello')])
+        self.assertEqual(parser.bad_crc, 1)
+        self.assertEqual(parser.buffer, b'X')
+        self.assertEqual(parser.feed(valid[1:]), [(2, 3, b'hello')])
+        self.assertEqual(parser.buffer, b'')
+
     def test_random_streams_decode_identically(self):
         rng = random.Random(9)
         for _ in range(60):

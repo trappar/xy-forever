@@ -39,6 +39,21 @@ test('native JSON agrees with the shared C++ and Python schema fixtures', () => 
     }
   }
 });
+test('native JSON checks duplicate names and number spelling with and without escapes', () => {
+  const read = (fields: string) =>
+    nativePackageText(
+      new TextEncoder().encode('{"schema":"xy-forever.package","schema_version":1,"type":"mod",' + fields + '}'),
+    );
+  for (const value of ['plain', 'a "quote" and a \\u literal']) {
+    const name = '"name":' + JSON.stringify(value);
+    expect(new TextDecoder().decode(read(name))).toContain('name=' + value + '\n');
+    expect(() => read(name + ', "name" : "other"')).toThrow('duplicate JSON field');
+    expect(() => read(name + ',"bytes":1.0')).toThrow('JSON integer representation');
+  }
+  expect(() => read('"name":"\\u0041\0"')).toThrow('Unicode escapes unsupported');
+  expect(() => read('"name":"\0\\u0041"')).toThrow('JSON syntax');
+});
+
 test('native JSON writers use lists, numbers, null, booleans and a structured build', () => {
   const decoder = new TextDecoder();
   const manifest = nativePackageDocument({

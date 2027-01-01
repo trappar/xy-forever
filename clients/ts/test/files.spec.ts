@@ -6,7 +6,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, inject, test as vitestTest, vi } from 'vitest';
+import type { TestContext } from 'vitest';
 import {
   Client,
   XyfError,
@@ -33,6 +34,7 @@ import {
 } from '../src/node.ts';
 import type { FileSender } from '../src/aside.ts';
 import type { FirmwareStage } from '../src/firmware.ts';
+import { whenFree } from '../src/busy.ts';
 import { STOCK_ARCHIVE_SHA256, firmwareFiles, replaceable } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
@@ -70,6 +72,12 @@ async function failure(work: Promise<unknown>): Promise<Error> {
   return result;
 }
 
+/** The running test's body. Past its time limit Vitest starts the next test while the body still runs, on the same client
+ * and OP-XY: afterEach below waits for its end first. A long loop ends early by the context's signal. */
+let body: Promise<void> | undefined;
+const test = (name: string, run: (context: TestContext) => Promise<void>, timeout?: number): void =>
+  vitestTest(name, (context) => (body = run(context)), timeout);
+
 describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped: ${sims.why})`}`, () => {
   let client: Client;
   beforeAll(async () => {
@@ -78,6 +86,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
   afterAll(async () => {
     await client?.close();
   });
+  afterEach(() => body?.catch(() => {})); // (its failure is reported already)
 
   test('list /yaffs2: kinds, sizes and names as on the Mac', async () => {
     const entries = await client.listDir('/yaffs2');
@@ -796,6 +805,57 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('an inbox file the menu removes between the listing and its read is left out, any other error thrown', async () => {
+    const inbox = '/yaffs2/xy-forever/inbox';
+    const copy = `${inbox}/snaps.tfw`;
+    const tfw = (kind: number) => {
+      const data = new Uint8Array(512);
+      data.set([0xba, 0xbe, 0xca, 0xfe, 0, 0, 0, 0, 1, 0, 2, 0, 5]);
+      data.set([0xbe, 0xef, 0xca, 0xfe, kind], 64);
+      return data;
+    };
+    const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'snaps.tfw', runs_on: 'official', bytes: 5 };
+    seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
+    seed('/yaffs2/xy-forever/pack-records/snaps/xyf-pack.json', JSON.stringify(record));
+    const snaps = { id: 'snaps', name: 'Snaps', where: 'enabled', source: 'snaps.tfw', bytes: 5 };
+    const field = { id: 'field.tfw', name: 'field', where: 'inbox', source: 'field.tfw', bytes: 512 };
+    const read = client.readRange.bind(client);
+    const range = vi.spyOn(client, 'readRange');
+    /** list with a new copy of a pack the OP-XY has in the inbox, which the menu removes just before list reads it. */
+    const removedDuring = async <T>(list: () => Promise<T>): Promise<T> => {
+      range.mockImplementation(read);
+      await sendPack(client, tfw(6), 'snaps.tfw', [], { untilWritten: false }); // (packs not given: not refused)
+      let removed = false;
+      range.mockImplementation(async (path, ...rest) => {
+        if (path === copy) {
+          expect(existsSync(host(copy))).toBe(true); // listed
+          await until(sim!.control, 'the copy removed by the menu', () => !existsSync(host(copy)));
+          removed = true;
+        }
+        return read(path, ...rest);
+      });
+      const listed = await list();
+      expect(removed).toBe(true);
+      return listed;
+    };
+    try {
+      seed(`${inbox}/field.tfw`, tfw(6));
+      seed(`${inbox}/os.tfw`, tfw(1));
+      expect(await removedDuring(() => readPacks(client))).toEqual({ packs: [snaps, field], held: 2 });
+      const bases = await removedDuring(() => libraryBases(client));
+      expect(bases.filter((e) => e.pending).map((e) => e.id)).toEqual(['opxy-125']);
+      await removedDuring(() => sendPack(client, tfw(6), 'next.tfw', [])); // it counts the packs in the inbox
+      expect(existsSync(host(`${inbox}/next.tfw`))).toBe(true);
+      range.mockRejectedValue(new XyfError('storage', 'the read failed'));
+      for (const list of [() => readPacks(client), () => libraryBases(client)])
+        await expect(list()).rejects.toMatchObject({ code: 'storage' });
+    } finally {
+      range.mockRestore();
+      for (const path of ['content/dlc', 'xy-forever/pack-records', 'xy-forever/inbox'])
+        rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
+    }
+  });
+
   test('multiple pending firmware packages, counted separately and never selected by upload', async () => {
     const data = new Uint8Array(512);
     data.set([0xba, 0xbe, 0xca, 0xfe]);
@@ -1080,6 +1140,37 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     } finally {
       call.mockRestore();
       rmSync(host('/yaffs2/xy-forever/inbox'), { recursive: true, force: true });
+    }
+  });
+
+  test('an upload while the menu has still to save what it read of the .tfw before: the save waits for its end', async () => {
+    const inbox = '/yaffs2/xy-forever/inbox';
+    const data = new Uint8Array(64).fill(1);
+    const begin = { path: `${inbox}/during.bin`, size: data.length, crc: crc32(data), sha256: await sha256(data) };
+    try {
+      // The menu saves the packs switched on, reads the new .tfw, then saves its facts: the upload starts at each of
+      // these, and sends nothing for longer than the menu waits between them
+      for (const [i, after] of [1000, 1200, 1400, 1600, 1800].entries()) {
+        const pack = new Uint8Array(3000);
+        pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
+        pack.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+        pack[0x44] = 6;
+        pack.fill(0xa0 + i, 0x80 + 0x9c, 0x80 + 0x9c + 32); // its identity: each one is read
+        await sendPack(client, pack, `facts${i}.tfw`, await listPacks(client), { untilWritten: false });
+        await client.pause(after);
+        await whenFree(client, () => client.call('file.write_begin', begin));
+        await client.pause(700);
+        await client.call('file.write_data', { offset: 0, data });
+        await client.call('file.write_end', undefined);
+        const facts = host('/yaffs2/xy-forever/inbox-packs.json');
+        await until(
+          sim!.control,
+          'its facts saved',
+          () => existsSync(facts) && readFileSync(facts, 'utf8').includes(`"${(0xa0 + i).toString(16).repeat(8)}"`),
+        );
+      }
+    } finally {
+      rmSync(host(inbox), { recursive: true, force: true });
     }
   });
 
@@ -1609,72 +1700,91 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       }
     });
 
-    test('a cut before any change to the OP-XY leaves one that starts, and the same update finishes it', async () => {
-      official();
-      const changes =
-        /^(file\.(write_begin|write_end|delete|rmdir|mkdir|rename)|config\.set|config\.startup|content\.\w+)$/;
-      const real = client.call.bind(client) as (...args: unknown[]) => Promise<unknown>;
-      const builds = [await build(1, '0.2.0'), await build(2, '0.3.0')];
-      const manifest = `/yaffs2/xy-forever/firmware/${id}/manifest.json`;
-      try {
-        await addOpenXyFirmware(client, builds[0]!, { name: 'Open-XY' });
-        await makeDefault(client, id);
-        const steps: string[] = [];
-        const lost: string[] = [];
-        // what a power cut leaves: the OP-XY takes a choice at once and writes it later, never during an upload
-        const stored = () => (read('/yaffs2/xy-forever/config.json')['desired'] as { base: string }).base;
-        const lostAtPowerCut: string[] = [];
-        const settled = () => until(sim!.control, 'the choice stored', () => stored() === id);
-        await settled();
-        for (let cut = 0, done = false; !done; cut++) {
-          const next = builds[(cut + 1) % 2]!;
-          leftovers();
-          const newer = text(SETTINGS);
-          seed(manifest, text(manifest).replace('"Open-XY"', '"Open-XY 0.0.9"')); // as an older version named it
-          expect(text(manifest)).toContain('"Open-XY 0.0.9"');
-          let left = cut;
-          const call = vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
-            // as an OP-XY does, which has stored the restored firmware as the choice by then
-            if (name === 'config.startup' && (rest[0] as { prepare: number }).prepare === 0)
-              await until(sim!.control, 'the original OS stored', () => stored() === 'opxy-121');
-            if (changes.test(name) && left-- === 0) {
-              steps.push(name);
-              throw new XyfError('disconnected', 'cut');
-            }
-            return real(name, ...rest);
-          }) as typeof client.call);
-          const result = await addOpenXyFirmware(client, next, { name: 'Open-XY' }).catch((error: unknown) => error);
-          call.mockRestore();
-          done = !(result instanceof Error);
-          if (!done) {
-            expect(String(result), steps.at(-1)).toMatch(/cut/);
-            if (stored() !== id) lostAtPowerCut.push(steps.at(-1)!);
-            await client.call('file.write_end', undefined).catch(() => {}); // ends a write left open
-            // The old build, the new one, or (between its two renames) none: then the menu opens
-            if (existsSync(folder()))
-              expect([ldrImage(1), ldrImage(2)]).toContainEqual(new Uint8Array(readFileSync(join(folder(), 'os.ldr'))));
-            expect(JSON.stringify(read(STATE)['numbers'])).toContain('"gone":');
-            expect(['opxy-121', id]).toContain(await saved());
-            const again = await addOpenXyFirmware(client, next, { name: 'Open-XY' });
-            expect(again).toMatchObject({ id, name: 'Open-XY', mods: 'on' });
-          }
-          expect(new Uint8Array(readFileSync(join(folder(), 'os.ldr')))).toEqual(next.osLdr);
-          expect(read(manifest)['name']).toBe('Open-XY');
-          finished(newer);
-          if ((await saved()) !== id) lost.push(steps.at(-1)!);
-          rmSync(host(NEWER));
+    // Every change of an update is cut once, in four tests: each takes every fourth one.
+    const BACK = 'the startup choice back';
+    const CUT_TESTS = 4;
+    const cutTest =
+      (first: number) =>
+      async ({ signal }: TestContext) => {
+        official();
+        const changes =
+          /^(file\.(write_begin|write_end|delete|rmdir|mkdir|rename)|config\.set|config\.startup|content\.\w+)$/;
+        const real = client.call.bind(client) as (...args: unknown[]) => Promise<unknown>;
+        const builds = [await build(1, '0.2.0'), await build(2, '0.3.0')];
+        const manifest = `/yaffs2/xy-forever/firmware/${id}/manifest.json`;
+        try {
+          await addOpenXyFirmware(client, builds[0]!, { name: 'Open-XY' });
           await makeDefault(client, id);
+          const steps: string[] = [];
+          // what a power cut leaves: the OP-XY takes a choice at once and writes it later, never during an upload
+          const stored = () => (read('/yaffs2/xy-forever/config.json')['desired'] as { base: string }).base;
+          const settled = () => until(sim!.control, 'the choice stored', () => stored() === id);
           await settled();
+          for (let turn = 1, cut = first, done = false; !done; turn++, cut += CUT_TESTS) {
+            signal.throwIfAborted();
+            const next = builds[turn % 2]!;
+            leftovers();
+            const newer = text(SETTINGS);
+            seed(manifest, text(manifest).replace('"Open-XY"', '"Open-XY 0.0.9"')); // as an older version named it
+            expect(text(manifest)).toContain('"Open-XY 0.0.9"');
+            const made: string[] = []; // the changes the OP-XY took, in order
+            const call = vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
+              // as an OP-XY does, which has stored the restored firmware as the choice by then
+              const back = name === 'config.startup' && (rest[0] as { prepare: number }).prepare === 0;
+              if (back) await until(sim!.control, 'the original OS stored', () => stored() === 'opxy-121');
+              const change = changes.test(name);
+              if (change && made.length === cut) {
+                steps.push(back ? BACK : name);
+                throw new XyfError('disconnected', 'cut');
+              }
+              if (change) made.push(back ? BACK : name);
+              return real(name, ...rest).catch((error: unknown) => {
+                if (change && isXyfError(error, 'busy')) made.pop(); // nothing done: it is sent again
+                throw error;
+              });
+            }) as typeof client.call);
+            const result = await addOpenXyFirmware(client, next, { name: 'Open-XY' }).catch((error: unknown) => error);
+            call.mockRestore();
+            done = !(result instanceof Error);
+            if (!done) {
+              expect(String(result), steps.at(-1)).toMatch(/cut/);
+              // only the cut that keeps the startup choice from going back leaves the original OS chosen
+              expect(stored(), steps.at(-1)).toBe(steps.at(-1) === BACK ? 'opxy-121' : id);
+              await client.call('file.write_end', undefined).catch(() => {}); // ends a write left open
+              // The old build, the new one, or (between its two renames) none: then the menu opens
+              if (existsSync(folder()))
+                expect([ldrImage(1), ldrImage(2)]).toContainEqual(
+                  new Uint8Array(readFileSync(join(folder(), 'os.ldr'))),
+                );
+              expect(JSON.stringify(read(STATE)['numbers'])).toContain('"gone":');
+              expect(['opxy-121', id]).toContain(await saved());
+              const again = await addOpenXyFirmware(client, next, { name: 'Open-XY' });
+              expect(again).toMatchObject({ id, name: 'Open-XY', mods: 'on' });
+            }
+            expect(new Uint8Array(readFileSync(join(folder(), 'os.ldr')))).toEqual(next.osLdr);
+            expect(read(manifest)['name']).toBe('Open-XY');
+            finished(newer);
+            const lost = !done && steps.at(-1) === BACK;
+            expect(await saved(), steps.at(-1)).toBe(lost ? 'opxy-121' : id);
+            rmSync(host(NEWER));
+            await makeDefault(client, id); // its content too
+            await settled();
+            if (!done) continue;
+            // the whole update's changes: this test cut every fourth one
+            expect(steps).toEqual(made.filter((_, at) => at % CUT_TESTS === first));
+            expect(made.length).toBeGreaterThan(20);
+            expect(made.filter((step) => step === BACK)).toHaveLength(1);
+          }
+        } finally {
+          vi.restoreAllMocks();
+          await tidy();
         }
-        // only the cut that keeps the startup choice from going back leaves the original OS chosen
-        expect(lost).toEqual(['config.startup']);
-        expect(lostAtPowerCut).toEqual(['config.startup']);
-        expect(steps.length).toBeGreaterThan(20);
-      } finally {
-        vi.restoreAllMocks();
-        await tidy();
-      }
-    });
+      };
+    for (let first = 0; first < CUT_TESTS; first++)
+      test(
+        `a cut before any change to the OP-XY leaves one that starts, and the same update finishes it (${first + 1} of ${CUT_TESTS})`,
+        cutTest(first),
+      );
 
     test('a startup choice that the OP-XY never writes ends the update before anything is replaced', async () => {
       official();

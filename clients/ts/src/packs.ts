@@ -172,8 +172,10 @@ async function heldPacks(
   options: CallOptions,
 ) {
   let count = packs.filter((p) => p.where !== 'inbox').length;
-  for (const file of inbox.filter(inboxPackFile))
-    if (!firmwareInboxSupported(client) || !firmwarePreview(await inboxHead(client, file, options))) count++;
+  for (const file of inbox.filter(inboxPackFile)) {
+    const head = await inboxHead(client, file, options);
+    if (head && !(firmwareInboxSupported(client) && firmwarePreview(head))) count++;
+  }
   return count;
 }
 
@@ -219,7 +221,7 @@ export async function readPacks(client: Client, readOptions: ReadPacksOptions = 
   let held = packs.length;
   for (const file of files) {
     const head = await inboxHead(client, file, options);
-    if (firmwareInboxSupported(client) && firmwarePreview(head)) continue;
+    if (!head || (firmwareInboxSupported(client) && firmwarePreview(head))) continue;
     held++;
     if (packs.some((p) => p.source === file.name)) continue;
     if (packRefusal(head)) continue; // an OS update or not a package: never a pack

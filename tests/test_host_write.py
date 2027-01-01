@@ -324,6 +324,14 @@ class HostWriteTests(unittest.TestCase):
         dev.pipeline = pipeline
         self.assertEqual(dev.read_all('/yaffs2/x', limit=len(data)), (0, data))
 
+    def test_a_read_error_keeps_only_the_successful_pieces(self):
+        first, progress = b'a' * P.ids.MAX_READ, []
+        dev = Dev(first)
+        dev.pipeline = mock.Mock(return_value=iter([(P.ids.S_STORAGE, b'failed')]))
+        code, data = dev.read_all('/yaffs2/x', progress=progress.append)
+        self.assertEqual((code, data, progress), (P.ids.S_STORAGE, first, [len(first)]))
+        self.assertIsInstance(data, bytes)
+
     def test_a_read_reports_progress_from_the_first_piece(self):
         data, progress = b'x' * P.ids.MAX_READ + b'end', []
         self.assertEqual(Dev(data).read_all('/yaffs2/x', progress=progress.append), (0, data))

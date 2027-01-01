@@ -404,6 +404,15 @@ TEST_CASE("Firmware and Review: the selection stays on its item when the list ch
     menu::rescan(s, &after);
     REQUIRE(s.base_selected == 0);
     REQUIRE((press(s, m2) == Action::mark_base && !strcmp(after.items[s.entry].id, "c")));
+    REQUIRE(menu::still_marks(s));
+    menu::rescan(s, &before); // m2's firmware moves before the caller looks: entry follows it
+    REQUIRE((menu::still_marks(s) && !strcmp(before.items[s.entry].id, "c")));
+    s.base_marks = 1u << 2; // marked meanwhile: m2 again would take that away
+    REQUIRE(!menu::still_marks(s));
+    s.base_marks = 0;
+    before.count = 2; // gone, another in its place or none
+    REQUIRE(!menu::still_marks(s));
+    menu::rescan(s, &after);
     after.count = 0; // gone: none
     menu::rescan(s, &after);
     REQUIRE((s.base_selected == 0 && press(s, m2) == Action::none));

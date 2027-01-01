@@ -1,9 +1,13 @@
 #include "ui/gfx.hpp"
+#include "../../native/text.hpp"
 // XY Forever drawing layer (see gfx.hpp). The font is a classic 5x7
 // column-major bitmap (bit 0 = top row, bit 7 = descender row).
 namespace xyf { namespace gfx {
 namespace {
-const uint8_t font[95][5] = {
+struct Letter {
+    uint8_t columns[5];
+};
+constexpr Letter font[95] = {
     {0x00, 0x00, 0x00, 0x00, 0x00}, {0x00, 0x00, 0x5f, 0x00, 0x00}, {0x00, 0x07, 0x00, 0x07, 0x00},
     {0x14, 0x7f, 0x14, 0x7f, 0x14}, {0x24, 0x2a, 0x7f, 0x2a, 0x12}, {0x23, 0x13, 0x08, 0x64, 0x62},
     {0x36, 0x49, 0x56, 0x20, 0x50}, {0x00, 0x08, 0x07, 0x03, 0x00}, {0x00, 0x1c, 0x22, 0x41, 0x00},
@@ -38,6 +42,17 @@ const uint8_t font[95][5] = {
     {0x00, 0x41, 0x36, 0x08, 0x00}, {0x02, 0x01, 0x02, 0x04, 0x02},
 };
 
+constexpr int word_width(int letters, int scale) { return (letters * 6 - 1) * scale; }
+
+inline __attribute__((always_inline)) void draw_letter(uint16_t* fb, int x, int y, const Letter& glyph, Color color,
+                                                       int scale) {
+    for (int col = 0; col != 5; ++col, x += scale) {
+        int top = y;
+        for (uint32_t bits = glyph.columns[col]; bits; bits >>= 1, top += scale)
+            if (bits & 1) fill(fb, x, top, scale, scale, color);
+    }
+}
+
 inline void put(uint16_t* fb, int x, int y, Color color) {
     if (x < 0 || x >= width || y < 0 || y >= height) return;
     fb[(width - 1 - x) * column_stride + y] = color;
@@ -48,20 +63,27 @@ inline void put(uint16_t* fb, int x, int y, Color color) {
 inline uint32_t faded(uint32_t x, uint32_t a) { return (x * a * 273u + 2048u) >> 12; }
 }
 
-const Mask logo_mark = {63, 35, mark_logo_alpha};
-static_assert(sizeof(mark_logo_alpha) == 32 * 18, "logo mask size");
+const Mask logo_mark = {63, 35, mark_logo_runs};
+static_assert(mask_pixels(mark_logo_runs, sizeof(mark_logo_runs)) == 32 * 18, "logo mask size");
 
 void draw_mask(uint16_t* fb, int x, int y, const Mask& mask, Color color) {
     Color shade[16];
     const uint32_t r = color >> 11, g = color >> 5 & 63u, b = color & 31u;
     for (uint32_t a = 0; a != 16; ++a) shade[a] = Color(faded(r, a) << 11 | faded(g, a) << 5 | faded(b, a));
-    const uint8_t* alpha = mask.alpha;
+    const uint8_t* runs = mask.runs;
     const int right = mask.w - 1, bottom = mask.h - 1;
     for (int j = 0; 2 * j <= bottom; ++j)
-        for (int i = 0; 2 * i <= right; ++i)
-            if (const uint32_t a = *alpha++ & 15u)
-                for (int k = 0; k != 4; ++k)
-                    put(fb, x + (k & 1 ? right - i : i), y + (k & 2 ? bottom - j : j), shade[a]);
+        for (int i = 0; 2 * i <= right;) {
+            const uint8_t run = *runs++;
+            const int end = i + run_pixels(run);
+            if (run & 32) {
+                i = end;
+                continue;
+            }
+            const Color ink = run & 16 ? color : shade[run & 15];
+            for (; i < end; ++i)
+                for (int k = 0; k != 4; ++k) put(fb, x + (k & 1 ? right - i : i), y + (k & 2 ? bottom - j : j), ink);
+        }
 }
 
 void clear(uint16_t* fb, Color color) {
@@ -71,6 +93,7 @@ void clear(uint16_t* fb, Color color) {
 void fill(uint16_t* fb, int x, int y, int w, int h, Color color) {
     const int right = x + w < width ? x + w : width, bottom = y + h < height ? y + h : height;
     if (y < 0) y = 0;
+    if (y >= bottom) return; // the same clipped height applies to all columns
     for (int i = x < 0 ? 0 : x; i < right; ++i) { // a column is one run of the framebuffer
         uint16_t* const column = fb + (width - 1 - i) * column_stride;
         for (int j = y; j < bottom; ++j) column[j] = color;
@@ -79,22 +102,31 @@ void fill(uint16_t* fb, int x, int y, int w, int h, Color color) {
 
 int text_width(const char* s, int scale) {
     if (!s) return 0;
-    int n = 0;
-    while (s[n]) ++n;
-    return n ? (n * 6 - 1) * scale : 0;
+    const int n = int(xyf_core::text::length(s));
+    return n ? word_width(n, scale) : 0;
 }
 
 int text(uint16_t* fb, int x, int y, const char* s, Color color, int scale) {
     if (!s) return x;
     for (; *s; ++s) {
         const unsigned c = static_cast<unsigned char>(*s);
-        const uint8_t* glyph = font[(c >= 32 && c < 127) ? c - 32 : '?' - 32];
-        for (int col = 0; col != 5; ++col)
-            for (int row = 0; row != 8; ++row)
-                if (glyph[col] >> row & 1) fill(fb, x + col * scale, y + row * scale, scale, scale, color);
+        draw_letter(fb, x, y, font[(c >= 32 && c < 127) ? c - 32 : '?' - 32], color, scale);
         x += 6 * scale;
     }
     return x;
+}
+
+// Both logos use the same letters. Keep just those in the image when nothing else needs the full font.
+void logo_word(uint16_t* fb, int x, int y, LogoWord which, Color color, int scale) {
+    static constexpr Letter xy[] = {font['X' - 32], font['Y' - 32]};
+    static constexpr Letter forever[] = {font['F' - 32], font['O' - 32], font['R' - 32], font['E' - 32],
+                                         font['V' - 32], font['E' - 32], font['R' - 32]};
+    const Letter* p = which == LogoWord::xy ? xy : forever;
+    const Letter* end = which == LogoWord::xy ? xy + 2 : forever + 7;
+    while (p != end) {
+        draw_letter(fb, x, y, *p++, color, scale);
+        x += 6 * scale;
+    }
 }
 
 int logo(uint16_t* fb, int x, int y, Color mark, Color word) {
@@ -103,9 +135,9 @@ int logo(uint16_t* fb, int x, int y, Color mark, Color word) {
     // px between the three parts.
     draw_mask(fb, x, y, logo_mark, mark);
     const int text_x = x + logo_mark.w + logo_gap;
-    text(fb, text_x, y, "XY", word, 5);
-    const int forever_x = text_x + text_width("XY", 5) + logo_gap;
-    text(fb, forever_x, y + 35 - 14, "FOREVER", mark, 2);
-    return forever_x + text_width("FOREVER", 2) - x;
+    logo_word(fb, text_x, y, LogoWord::xy, word, 5);
+    const int forever_x = text_x + word_width(2, 5) + logo_gap;
+    logo_word(fb, forever_x, y + 35 - 14, LogoWord::forever, mark, 2);
+    return forever_x + word_width(7, 2) - x;
 }
 }}

@@ -413,15 +413,19 @@ def plan(dev, mods):
     if code:
         raise Refused('the switches that wait could not be read (%s)' % device_jobs.plain(code))
 
+    switches = set(waiting)
+
     def is_off(mod_id):
         for on, sign in (('!+', '!-'), '+-'):  # a mark first: a mod to delete has its -ID too
-            if on + mod_id in waiting or sign + mod_id in waiting:
-                return sign + mod_id in waiting
+            if on + mod_id in switches or sign + mod_id in switches:
+                return sign + mod_id in switches
         entry = modules.get(mod_id)
         return isinstance(entry, dict) and entry.get('enabled') is False
 
     off = {i for i in mods if is_off(i)}
-    held = {i for i in off if (i + '.xymod').encode() in there and not {'!+' + i, '!-' + i} & set(waiting)}
+    held = {
+        i for i in off if (i + '.xymod').encode() in there and '!+' + i not in switches and '!-' + i not in switches
+    }
     last = {i: mods[i] for i in off - held}
     return {i: d for i, d in mods.items() if i not in held}, {i: d for i, d in mods.items() if i not in last}, last
 

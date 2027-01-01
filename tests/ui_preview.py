@@ -447,7 +447,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_mods(b'', [], b'', b'')
     save('mods-empty.png')
     mods_example(lib)
-    lib.flow_turn(2, 4)
+    lib.flow_turn(2, 3)
     lib.flow_key(M3)
     save('mods-no-description.png')
     about(lib, ABOUT)

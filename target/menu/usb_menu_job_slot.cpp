@@ -501,12 +501,11 @@ U32 walk_step(Walk& w, uint8_t* page, U32 room, bool kept) {
 // the boot plan's resumable work in tmp/: an import's staging pkg-r-<16 hex> (usb_menu_pack_import.cpp), a
 // folder; the import's progress records pkg-r-<16 hex>.p0 and .p1, files.
 bool resumable(const char* name, bool folder) {
-    U32 n = 0;
-    while (name[n]) ++n;
+    const U32 n = xt::length(name);
     if (n != (folder ? 22u : 25u) || name[3] != '-' || name[4] != 'r' || name[5] != '-') return false;
     if (!(name[0] == 'p' && name[1] == 'k' && name[2] == 'g')) return false;
     for (U32 i = 6; i != 22; ++i)
-        if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f'))) return false;
+        if (!xt::is_hex_digit(name[i])) return false;
     return folder || (name[22] == '.' && name[23] == 'p' && (name[24] == '0' || name[24] == '1'));
 }
 // A folder of tmp/ whose work is over once the sweep runs: pkg-*, mtp-* (a firmware upload the website cut short when

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Field } from '@/lib/dot-field.ts';
 import { dotCanvas } from './dot-canvas.ts';
 
@@ -49,4 +49,29 @@ it('draws only the dots that changed, and the canvas looks as if every one was d
   expect(dots()).toEqual([]);
   field.draw(10_000 / 60, true);
   expect(dots().join('\n')).toBe(changed.join('\n'));
+});
+
+it('keeps the wave aligned when a resize adds a column', () => {
+  const { canvas, ctx, colours, columns } = dotCanvas({ clientWidth: 40, clientHeight: 160 });
+  const field = new Field(ctx);
+  for (const width of [40, 41]) {
+    canvas.clientWidth = width;
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0); // no sparkle at these times
+    try {
+      field.resize([], 1);
+    } finally {
+      random.mockRestore();
+    }
+    for (const time of [1000, 2000]) {
+      field.draw(time, true);
+      // The last row is well below the trace.
+      const xs = width === 40 ? [8, 24] : [8, 24, 40];
+      expect(columns()).toEqual(xs);
+      const expected = xs.map((x) => {
+        const g = Math.floor(40 + 10 * Math.sin(x * 0.011 + time * 0.0005) * Math.sin(152 * 0.014 - time * 0.00035));
+        return 'rgb(' + [g, g, g].join(',') + ')';
+      });
+      expect(colours().slice(-expected.length)).toEqual(expected);
+    }
+  }
 });

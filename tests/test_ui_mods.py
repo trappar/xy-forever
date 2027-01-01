@@ -41,9 +41,9 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual((lib.flow_turn(1, 1), lib.flow_turn(2, 1), lib.flow_key(M3)), (NONE, NONE, NONE))  # reading
         mods_example(lib)
         self.assertEqual(self.state(), (0, ON, False, b''))
-        self.assertEqual(self.listed(), (b'all', b'bus tide paper water grit quiet clock loose glass'))
-        self.assertEqual((lib.flow_turn(2, -1), lib.flow_turn(2, 4), lib.flow_key(M3)), (NONE, REDRAW, REDRAW))
-        self.assertEqual(self.state(), (4, sorted([*ON, b'grit']), True, b''))
+        self.assertEqual(self.listed(), (b'all', b'grit loose bus paper quiet clock tide water glass'))
+        self.assertEqual((lib.flow_turn(2, -1), lib.flow_turn(2, 5), lib.flow_key(M3)), (NONE, REDRAW, REDRAW))
+        self.assertEqual(self.state(), (5, sorted([*ON, b'clock']), True, b''))
         self.assertEqual((lib.flow_key(KNOB1), lib.flow_turn(3, 1)), (NONE, NONE))
         self.assertEqual((lib.flow_key(KNOB2), self.state()[1]), (REDRAW, ON))
         self.assertEqual((lib.flow_turn(2, 20), self.state()[0]), (NONE, 8))  # the last row
@@ -57,12 +57,13 @@ class UiModsTest(unittest.TestCase):
     def test_delete(self):
         lib = self.lib
         mods_example(lib)
+        lib.flow_turn(2, 2)
         plain = self.drawn()
         self.assertEqual(lib.flow_key(M2), REDRAW)
-        self.assertEqual((lib.flow_mods_marked(), self.state()), ([b'bus'], (0, ON, True, b'')))  # its switch as it was
+        self.assertEqual((lib.flow_mods_marked(), self.state()), ([b'bus'], (2, ON, True, b'')))  # its switch as it was
         marked = self.drawn()
         self.assertNotEqual(marked, plain)
-        self.assertEqual((lib.flow_key(M3), self.state()), (REDRAW, (0, ON, True, P.DELETED)))
+        self.assertEqual((lib.flow_key(M3), self.state()), (REDRAW, (2, ON, True, P.DELETED)))
         self.assertEqual((lib.flow_key(KNOB2), self.state()[1]), (REDRAW, ON))
         lib.flow_hold(SHIFT, 1)
         lib.flow_key(M2)  # (the line goes)
@@ -115,8 +116,8 @@ class UiModsTest(unittest.TestCase):
         lib.flow_turn(2, 5)
         kinds = [self.listed()] + [(lib.flow_turn(1, 1), self.listed())[1] for _ in range(8)]
         want = {
-            b'on only': b'bus tide paper quiet loose',
-            b'off only': b'water grit clock glass',  # the damaged file too: it is off
+            b'on only': b'loose bus paper quiet tide',
+            b'off only': b'grit clock water glass',  # the damaged file too: it is off
             b'synths': b'bus tide',
             b'drums': b'paper',
             b'samplers': b'water',
@@ -136,14 +137,16 @@ class UiModsTest(unittest.TestCase):
         mods_example(lib)
         lib.flow_turn(1, 1)
         lib.flow_key(M3)
-        self.assertEqual((self.listed()[1], self.state()[1]), (b'bus tide paper quiet loose', ON[1:]))
+        self.assertEqual(
+            (self.listed()[1], self.state()[1]), (b'loose bus paper quiet tide', [m for m in ON if m != b'loose'])
+        )
         lib.flow_turn(1, -1)
         lib.flow_turn(1, 1)
-        self.assertEqual(self.listed()[1], b'tide paper quiet loose')
+        self.assertEqual(self.listed()[1], b'bus paper quiet tide')
         lib.flow_key(M3)
         lib.flow_key(M1)
         lib.flow_key(KNOB1)  # opened again: what is on now
-        self.assertEqual(self.listed()[1], b'paper quiet loose')
+        self.assertEqual(self.listed()[1], b'paper quiet tide')
 
     def test_off_only_keeps_what_is_turned_on_until_the_kind_changes(self):
         lib = self.lib
@@ -151,18 +154,18 @@ class UiModsTest(unittest.TestCase):
         lib.flow_turn(1, 2)
         lib.flow_turn(2, 1)
         lib.flow_key(M3)
-        self.assertEqual(self.listed()[1], b'water grit clock glass')
-        self.assertEqual(self.state()[1], sorted([*ON, b'grit']))
+        self.assertEqual(self.listed()[1], b'grit clock water glass')
+        self.assertEqual(self.state()[1], sorted([*ON, b'clock']))
         lib.flow_turn(1, -1)
-        self.assertEqual(self.listed(), (b'on only', b'bus tide paper grit quiet loose'))
+        self.assertEqual(self.listed(), (b'on only', b'loose bus paper quiet clock tide'))
         lib.flow_turn(1, 1)
-        self.assertEqual(self.listed(), (b'off only', b'water clock glass'))
+        self.assertEqual(self.listed(), (b'off only', b'grit water glass'))
         # SHIFT + m3: every one that can be turned on, none leaving the list, then off again
         lib.flow_hold(SHIFT, 1)
         everything = sorted([*ON, b'water', b'grit', b'clock'])
         self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, everything))
-        self.assertEqual(self.listed()[1], b'water clock glass')
-        self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, sorted([*ON, b'grit'])))
+        self.assertEqual(self.listed()[1], b'grit water glass')
+        self.assertEqual((lib.flow_key(M3), self.state()[1]), (REDRAW, sorted([*ON, b'clock'])))
         lib.flow_key(M3)
         lib.flow_hold(SHIFT, 0)
         lib.flow_key(M1)
@@ -195,7 +198,7 @@ class UiModsTest(unittest.TestCase):
         selected; back to an Open-XY, the mods row is there again."""
         lib = self.lib
         mods_example(lib)
-        lib.flow_turn(2, 4)
+        lib.flow_turn(2, 5)
         lib.flow_home(b'OP-XY 1.2.1', 0)
         self.assertEqual((lib.flow_key(M3), lib.flow_screen()), (REDRAW, MODS_PAGE))
         self.drawn()
@@ -206,7 +209,7 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual(self.drawn(), gone)
         lib.flow_home(b'Open-XY 0.0.9', 0)
         self.assertEqual((lib.flow_turn(1, 1), lib.flow_key(KNOB1), lib.flow_screen()), (REDRAW, REDRAW, MODS_PAGE))
-        self.assertEqual(self.state()[1], sorted([*ON, b'grit']))
+        self.assertEqual(self.state()[1], sorted([*ON, b'clock']))
 
     def test_a_newer_file_turns_nothing_and_a_damaged_one_starts_with_none_on(self):
         mods_example(self.lib, settings=mod_settings(['tide'], version=2))
@@ -214,7 +217,7 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual(self.state(), (0, [b'tide'], False, b"Open-XY's settings are from a newer version."))
         mods_example(self.lib, settings=b'[]')
         self.assertEqual(self.lib.flow_key(M3), REDRAW)
-        self.assertEqual(self.state(), (0, [b'bus'], True, b''))
+        self.assertEqual(self.state(), (0, [b'grit'], True, b''))
 
     def test_a_mod_without_a_version_shows_none(self):
         shown = []

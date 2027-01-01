@@ -14,7 +14,7 @@ from test_tfw import KEY
 from test_tfw_os import PUBLIC_KEY
 
 from xy_forever import device_jobs as jobs
-from xy_forever import native_json
+from xy_forever import native_json, package_records
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
@@ -136,6 +136,20 @@ def mark_text(root, default, os_version='1.2.1+0'):
     return native_json.record(native_json.CONVERGED_SCHEMA, fields).decode()
 
 
+def relabel_firmware(entry, name, version, kind, *, loader=None):
+    """Change only the seed entry's identity. Its unchanged os.ldr already has size and digests in the record."""
+    manifest = entry / 'manifest.json'
+    fields = package_records.values(manifest.read_bytes())
+    fields.update(name=name, version=version or None, kind=kind, loader=loader)
+    manifest.write_bytes(package_records.document(fields))
+
+
+def add_firmware(entry, name, version, kind):
+    """An independent stand-in with just os.ldr and manifest.json, without the default entry's content list."""
+    sim.copy_seed(entry.parent / 'opxy-121-stock', entry)
+    relabel_firmware(entry, name, version, kind)
+
+
 class Driver:
     """What the simulator tests share, over self.sim, self.dev and self.connect() (a new connection, returned)."""
 
@@ -177,6 +191,16 @@ class Driver:
     def converge(self):
         """menu.converge mode 1, as PLAY on the menu's first row."""
         self.assertEqual(self.taken(lambda: jobs.converge(self.dev, 1)[0]), ids.S_OK)
+
+    def pick(self, entry, prepare=0):
+        """The startup firmware picked over USB: its status."""
+        return self.dev.call(ids.STARTUP, struct.pack('<II', 1, prepare) + entry.encode() + b'\0')[0]
+
+    def written(self, want):
+        """config.json's base, once the device wrote it (its quiet moment)."""
+        path = self.root / CONFIG
+        base = lambda: path.exists() and native_json.config_read(path.read_bytes())['desired']['base']
+        self.until(lambda: base() == want, 'base %s written' % want, 100)
 
     def os_runs(self):
         self.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'both processors in the OS')

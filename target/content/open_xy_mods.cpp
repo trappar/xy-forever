@@ -146,11 +146,6 @@ struct Json {
 uint32_t word_at(const uint8_t* p) {
     return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
-void copy(char* out, const char* in, uint32_t room) {
-    uint32_t i = 0;
-    for (; in[i] && i + 1 < room; ++i) out[i] = in[i];
-    out[i] = 0;
-}
 uint32_t decimal(const char* s, uint32_t n) { // digits alone, else ~0
     uint32_t v = 0;
     for (uint32_t i = 0; i != n; ++i) {
@@ -264,7 +259,7 @@ uint32_t row_of(Table& t, const char* id, uint32_t n, bool make) {
     Row& r = t.rows[t.count];
     for (uint32_t i = 0; i != n; ++i) r.id[i] = id[i];
     r.id[n] = 0;
-    copy(r.name, r.id, sizeof(r.name));
+    xt::copy(r.name, r.id);
     r.version[0] = r.kind[0] = 0;
     r.print = r.marked = r.mark = 0;
     r.crc = r.size = r.needs = r.last_crc[0] = r.last_crc[1] = 0;
@@ -312,7 +307,7 @@ void file_gone(Row& r) {
     turn(r, (r.flags & f_saved) != 0);
 }
 void unread(Row& r) {
-    copy(r.name, r.id, sizeof(r.name));
+    xt::copy(r.name, r.id);
     r.version[0] = r.kind[0] = 0;
     r.needs = 0;
     r.flags = uint8_t((r.flags & ~f_crc) | f_head);
@@ -354,17 +349,17 @@ void manifest(Row& r, const char* text, uint32_t n) {
         r.kind[0] = 0;
         return;
     }
-    copy(r.name, own, sizeof(r.name));
+    xt::copy(r.name, own);
     static const char* const names[2] = {"name", "title"}; // an extension's own longer name is its title
     for (uint32_t i = 0; i != 2; ++i) {
         char name[sizeof(r.name)];
         name[0] = 0;
         if (field(j, root, names[i], v)) j.text(v, name, sizeof(name));
-        if (name[0]) copy(r.name, name, sizeof(r.name));
+        if (name[0]) xt::copy(r.name, name);
     }
-    if (xt::same(r.kind, "sample")) copy(r.kind, "sampler", sizeof(r.kind));
+    if (xt::same(r.kind, "sample")) xt::copy(r.kind, "sampler");
     if (!xt::same(own, r.id)) {
-        copy(r.version, own, sizeof(r.version));
+        xt::copy(r.version, own);
         r.problem = p_misnamed;
         return;
     }
@@ -956,8 +951,8 @@ void show(Table& t, uint32_t filter, bool fresh) {
 void sort(Table& t) {
     t.files = 0;
     const auto after = [&t](uint32_t a, uint32_t b) { // row a sorts after row b
-        const uint32_t k = kind_filter(t.rows[a]), l = kind_filter(t.rows[b]);
-        if (k != l) return k > l;
+        const bool k = !t.rows[a].kind[0], l = !t.rows[b].kind[0];
+        if (k != l) return k;
         const char *x = t.rows[a].name, *y = t.rows[b].name;
         while (*x && xt::lower(*x) == xt::lower(*y)) ++x, ++y;
         const int d = int(xt::lower(*x)) - int(xt::lower(*y));

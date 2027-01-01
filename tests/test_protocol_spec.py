@@ -192,6 +192,15 @@ class GoldenFramesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 P.unmask(bytes(n))
 
+    def test_masked_replies_return_independent_bytes(self):
+        for i, mask in enumerate((0, 1, 37, 1, 255, 0)):
+            body = bytes(range(256)) + bytes([i])
+            sent = bytearray((mask, mask, 0, 0)) + body
+            data = P.unmask(sent)
+            sent[:] = bytes(len(sent))
+            self.assertIsInstance(data, bytes)
+            self.assertEqual(data, bytes(b ^ mask for b in body))
+
     def test_golden_frames_round_trip(self):
         s = spec()
         self.assertGreaterEqual(len(s['golden']), 5)

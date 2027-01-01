@@ -1,6 +1,7 @@
 // The call layer against a scripted device in memory: hello and the protocol check (outdated), the cmds
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, hex, sha256, SCREEN } from '../src/index.ts';
 import { checkWaitMs, parseSlot, sameBytes } from '../src/client.ts';
@@ -553,6 +554,23 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
   }
   const STREAM = v1.TYPE['file.read_stream'];
 
+  test('small file reads own their bytes and still report the empty final reply', async () => {
+    for (const hello of [PRODUCT_HELLO, PRODUCT_HELLO.replace('proto=' + v1.VERSION, 'proto=1.52')]) {
+      const dev = new FileDevice(hello);
+      const client = await connected(dev);
+      for (const size of [0, 39, v1.MAX_DATA, v1.MAX_DATA + 1]) {
+        dev.file = FILE.slice(0, size);
+        const progress: number[] = [];
+        const data = await client.readFile('/yaffs2/a', { onProgress: (n) => progress.push(n) });
+        expect(progress).toEqual(size < v1.MAX_DATA ? [size] : [v1.MAX_DATA, size]);
+        expect(data).toEqual(dev.file);
+        expect(data.buffer.byteLength).toBe(size);
+        data.fill(0);
+        expect(await client.readFile('/yaffs2/a')).toEqual(FILE.slice(0, size));
+      }
+    }
+  });
+
   test('a read stream: MAX_DATA pieces, pipe of them in flight, the whole file in order', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);
@@ -572,20 +590,22 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     ['every value', (i: number) => (i * 31 + (i >> 8) * 17) & 0xff, 'asked again'],
   ])('Chrome on a Mac, %s: masked replies (1.53) arrive whole; without: %3$s', async (_, byte, before) => {
     const file = Uint8Array.from({ length: 5 * v1.MAX_DATA + 1234 }, (_, i) => byte(i));
+    vi.useFakeTimers(); // all through: a pause of a busy computer would ask for a piece again
+    const read = async <T>(work: Promise<T>): Promise<T> => (await (await within(1000, work)).outcome) as T;
+    const link = (to: FileDevice) => read(connected(to));
     const dev = new FileDevice();
     dev.file = file;
     dev.tty = true;
-    expect(await (await connected(dev)).readFile('/yaffs2/a')).toEqual(file);
+    expect(await read((await link(dev)).readFile('/yaffs2/a'))).toEqual(file);
     expect([dev.dropped, dev.count(STREAM)]).toEqual([0, 6 + 3]);
-    expect(await (await connected(dev)).readRange('/yaffs2/a', 100, 1024)).toEqual(file.subarray(100, 1124));
+    expect(await read((await link(dev)).readRange('/yaffs2/a', 100, 1024))).toEqual(file.subarray(100, 1124));
     expect([dev.dropped, dev.count(v1.TYPE['file.read'])]).toEqual([0, 0]);
     const old = new FileDevice(PRODUCT_HELLO.replace(`proto=${v1.VERSION}`, 'proto=1.52'));
     old.file = file;
-    const client = await connected(old);
-    expect(await client.readFile('/yaffs2/a')).toEqual(file); // an older device is asked as before
+    const client = await link(old);
+    expect(await read(client.readFile('/yaffs2/a'))).toEqual(file); // an older device is asked as before
     expect(old.sent.at(-1)!.payload.length).toBe('/yaffs2/a'.length + 9);
     old.tty = true;
-    vi.useFakeTimers();
     const run = await within(60_000, client.readFile('/yaffs2/a', { timeoutMs: 500 }));
     if (before === 'timeout') expect(await run.outcome).toMatchObject({ code: 'timeout' });
     else expect(await run.outcome).toEqual(file);
@@ -1034,6 +1054,24 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
 });
 
 describe('helpers', () => {
+  test('sha256 hashes the selected bytes as they were at the call', async () => {
+    for (const storage of [
+      new Uint8Array(8),
+      Buffer.alloc(8),
+      new Uint8Array(new SharedArrayBuffer(8)),
+      // The ES2022 declarations lack the second ArrayBuffer constructor argument.
+      new Uint8Array(Reflect.construct(ArrayBuffer, [8, { maxByteLength: 16 }])),
+    ]) {
+      storage.set([7, 0, 1, 255, 3, 4, 5, 6]);
+      const view = storage.subarray(1, 6);
+      const expected = createHash('sha256').update(view).digest('hex');
+      const pending = sha256(view);
+      storage.fill(0);
+      expect(hex(await pending)).toBe(expected);
+      expect(hex(await sha256(view.subarray(2, 2)))).toBe(createHash('sha256').digest('hex'));
+    }
+  });
+
   test('byte comparisons and lowercase hex use only the selected range', () => {
     const bytes = Uint8Array.of(1, 0, 10, 255, 2).subarray(1, 4);
     expect(hex(bytes)).toBe('000aff');

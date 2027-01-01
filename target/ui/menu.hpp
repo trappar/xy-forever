@@ -97,6 +97,8 @@ struct State {
     bool shift_held;
     const catalog::Catalog* catalog; // may be null (library not loaded)
     uint32_t entry; // the catalog entry for mark_base, the list's row for undo_change
+    char mark_id[sizeof(catalog::Item::id)]; // mark_base's firmware, and whether m2 took its mark away: what was asked,
+    bool mark_was; // should the library be read again before the caller runs it (still_marks)
     // The picks: a click shows its value at once and the next click counts from it, also when several come before the
     // caller looks (inside a wait on storage, where the caller must not change what the waiting code uses). The caller
     // takes the last ones, between waits and before any action, and clears them; until then it leaves firmware and
@@ -291,6 +293,8 @@ void start(State& state, const catalog::Catalog* catalog);
 // its firmware (gone: the row now there). Everything else stays as it is,
 // the page shown and the keys held among it; the caller sets what follows from the catalog (mods_io menu_state).
 void rescan(State& state, const catalog::Catalog* catalog);
+// mark_base asked before a rescan: entry is that firmware's again. False: it is gone, or its mark is not as it was.
+bool still_marks(State& state);
 // SHIFT + m4 does something (its label "apply"): m4 would change something before the boot, and the status
 // line offers no undo. (picked, mods_edited: a firmware picked, a mod turned, not taken yet.)
 inline bool applies(const State& s) {

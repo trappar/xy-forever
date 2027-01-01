@@ -24,6 +24,14 @@ int ascii_compare(const char* a, const char* b) {
 #undef isxdigit
 #undef strcmp
 
+bool xyf_core::names::name_ok(const char* s, uint32_t n) {
+    if (!n || n >= name_bytes || s[n - 1] == '.' || s[n - 1] == ' ') return false;
+    for (uint32_t i = 0; i != n; ++i)
+        if (s[i] < 0x20 || s[i] > 0x7e || s[i] == '/' || s[i] == '\\' || s[i] == ':' || s[i] == ',' || s[i] == '"')
+            return false;
+    return true;
+}
+
 namespace xyf_core { namespace json {
 bool same(const char* a, const char* b) { return a && b && !ascii_compare(a, b); }
 const json_t* get(const json_t* object, const char* name) {
@@ -165,37 +173,6 @@ uint32_t schema_version(const Document& doc) {
     uint32_t v = 0;
     return doc.status == version && unsigned_value(get(doc.root, "schema_version"), v) ? v : 0;
 }
-namespace {
-struct Out {
-    char* data;
-    uint32_t bytes, capacity;
-    bool fits;
-    void byte(char c) {
-        if (bytes == capacity) fits = false;
-        else data[bytes++] = c;
-    }
-    void text(const char* s) {
-        while (*s) byte(*s++);
-    }
-    void number(uint32_t n) {
-        static const uint32_t powers[] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u,
-                                          10000u,      1000u,      100u,      10u,      1u};
-        bool started = false;
-        for (uint32_t i = 0; i != 10; ++i) {
-            char c = '0';
-            while (n >= powers[i]) {
-                n -= powers[i];
-                ++c;
-            }
-            if (c != '0' || started || i == 9) {
-                char s[2] = {c, 0};
-                text(s);
-                started = true;
-            }
-        }
-    }
-};
-}
 void Writer::begin(char* out, uint32_t room, const char* schema) {
     data = out;
     bytes = 0;
@@ -205,11 +182,15 @@ void Writer::begin(char* out, uint32_t room, const char* schema) {
     raw(schema);
     raw("\",\"schema_version\":1");
 }
+void Writer::byte(char c) {
+    if (bytes == capacity) fits = false;
+    else data[bytes++] = c;
+}
 void Writer::raw(const char* s) {
-    for (; *s; ++s) {
-        if (bytes == capacity) fits = false;
-        else data[bytes++] = *s;
-    }
+    uint32_t at = bytes;
+    while (*s && at < capacity) data[at++] = *s++;
+    bytes = at;
+    if (*s) fits = false;
 }
 namespace {
 void key(Writer& w, const char* name) {
@@ -220,20 +201,30 @@ void key(Writer& w, const char* name) {
 }
 void Writer::text(const char* name, const char* value) {
     key(*this, name);
-    raw("\"");
-    for (char c[3] = {0, 0, 0}; *value; ++value) {
-        c[0] = *value == '"' || *value == '\\' ? '\\' : *value;
-        c[1] = c[0] == '\\' ? *value : 0;
-        raw(c);
+    byte('"');
+    for (; *value; ++value) {
+        if (*value == '"' || *value == '\\') byte('\\');
+        byte(*value);
     }
-    raw("\"");
+    byte('"');
 }
 void Writer::number(const char* name, uint32_t value) {
     key(*this, name);
-    Out o = {data, bytes, capacity, fits};   // its divide-free decimal digits
-    o.number(value);
-    bytes = o.bytes;
-    fits = o.fits;
+    // Decimal digits without division.
+    static const uint32_t powers[] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u,
+                                      10000u,      1000u,      100u,      10u,      1u};
+    bool started = false;
+    for (uint32_t i = 0; i != 10; ++i) {
+        char c = '0';
+        while (value >= powers[i]) {
+            value -= powers[i];
+            ++c;
+        }
+        if (c != '0' || started || i == 9) {
+            byte(c);
+            started = true;
+        }
+    }
 }
 void Writer::boolean(const char* name, bool value) {
     key(*this, name);
@@ -257,15 +248,6 @@ bool word(const char* value, const char* words) {
 bool mod_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'; }
 uint32_t mod_name_bytes(const char* name) {
     return name[0] == 'e' && name[1] == 'x' && name[2] == 't' && name[3] == '-' ? 36 : 31;
-}
-// a pack's name (its folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
-// ending in . or a space.
-bool pack_char(char c) { return c >= 0x20 && c <= 0x7e && c != '/' && c != '\\' && c != ':' && c != ',' && c != '"'; }
-bool pack_name(const char* s, uint32_t n) {
-    if (!n || n > 63 || s[n - 1] == '.' || s[n - 1] == ' ') return false;
-    for (uint32_t i = 0; i != n; ++i)
-        if (!pack_char(s[i])) return false;
-    return true;
 }
 bool key_ok(const char* key) {
     uint32_t n = 0;
@@ -361,7 +343,7 @@ uint32_t length(const char* s) {
 Status pack_list(const json_t* list) {
     if (list->type != JSON_ARRAY) return type;
     for (const json_t* p = list->u.c.child; p; p = p->sibling)
-        if (p->type != JSON_TEXT || !pack_name(p->u.value, length(p->u.value))) return value;
+        if (p->type != JSON_TEXT || !names::name_ok(p->u.value, length(p->u.value))) return value;
     return ok;
 }
 }
@@ -446,17 +428,17 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
     if (!identifier(c.base, true, true) || !identifier(c.profile, false, true) ||
         !identifier(c.generation, false, true))
         return value;
-    Out o = {out, 0, capacity_, true};
-    o.text("{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"");
-    o.text(c.base);
-    o.text("\",\"profile\":\"");
-    o.text(c.profile);
-    o.text("\",\"generation\":\"");
-    o.text(c.generation);
-    o.text(c.expanded ? "\",\"memory\":\"expanded\"" : "\",\"memory\":\"standard\"");
-    o.text(c.unverified ? ",\"unverified\":true" : ",\"unverified\":false");
-    if (c.safe) o.text(",\"safe\":true");
-    o.text(",\"mods\":[");
+    Writer o;
+    o.begin(out, capacity_, config_schema);
+    o.raw(",\"desired\":{\"base\":\"");
+    o.raw(c.base);
+    o.byte('"');
+    o.text("profile", c.profile);
+    o.text("generation", c.generation);
+    o.text("memory", c.expanded ? "expanded" : "standard");
+    o.boolean("unverified", c.unverified);
+    if (c.safe) o.boolean("safe", true);
+    o.raw(",\"mods\":[");
     const char* p = c.mods;
     for (uint32_t n = 0; *p;) {
         if (++n > list_count) return capacity;
@@ -474,26 +456,26 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
             if (!*p) return value;
         }
     }
-    o.text("]");
+    o.byte(']');
     const char* const lists[3] = {",\"packs\":[", ",\"deleted\":[", ",\"off\":["};
     for (uint32_t i = 0; c.names && i != 3; ++i) { // packs also when it names none (a choice is saved)
         bool open = !i && c.names->saved;
-        if (open) o.text(lists[i]);
+        if (open) o.raw(lists[i]);
         uint32_t n = 0;
         for (uint32_t r = 0; r != c.names->count; ++r) {
             const names::Row& row = c.names->rows[r];
             if (!(row.lists >> i & 1u)) continue;
-            if (!pack_name(row.name, length(row.name))) return value;
-            if (!open) o.text(lists[i]);
+            if (!names::name_ok(row.name, length(row.name))) return value;
+            if (!open) o.raw(lists[i]);
             open = true;
-            o.text(n++ ? ",\"" : "\"");
-            o.text(row.name);
+            o.raw(n++ ? ",\"" : "\"");
+            o.raw(row.name);
             o.byte('"');
         }
         if (open) o.byte(']');
     }
     if (const char* s = c.mod_switches && *c.mod_switches ? c.mod_switches : 0) {
-        o.text(",\"mod_switches\":[");
+        o.raw(",\"mod_switches\":[");
         while (*s) { // whole switches, as many as fit in a value
             uint32_t n = 0;
             for (uint32_t i = 0;; ++i) {
@@ -508,30 +490,24 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
         }
         o.byte(']');
     }
-    o.text("},\"built\":");
+    o.raw("},\"built\":");
     if (const ConfigBuild* b = c.built) {
         if (!identifier(b->base, true, false) || !identifier(b->generation, false, false) || b->count > list_count ||
             !word(b->slot, "mods-a mods-b") || !digest(b->sha256))
             return value;
-        o.text("{\"base\":\"");
-        o.text(b->base);
-        o.text("\",\"generation\":\"");
-        o.text(b->generation);
-        o.text("\",\"set\":");
-        o.number(b->set);
-        o.text(",\"count\":");
-        o.number(b->count);
-        o.text(b->expanded ? ",\"memory\":\"expanded\"" : ",\"memory\":\"standard\"");
-        o.text(",\"slot\":\"");
-        o.text(b->slot);
-        o.text("\",\"sha256\":\"");
-        o.text(b->sha256);
-        o.text("\"}");
-    } else o.text("null");
-    o.text("}\n");
-    if (!o.fits) return capacity;
-    bytes = o.bytes;
-    return ok;
+        o.raw("{\"base\":\"");
+        o.raw(b->base);
+        o.byte('"');
+        o.text("generation", b->generation);
+        o.number("set", b->set);
+        o.number("count", b->count);
+        o.text("memory", b->expanded ? "expanded" : "standard");
+        o.text("slot", b->slot);
+        o.text("sha256", b->sha256);
+        o.byte('}');
+    } else o.raw("null");
+    bytes = o.end();
+    return bytes ? ok : capacity;
 }
 const char* message(Status s) {
     switch (s) {

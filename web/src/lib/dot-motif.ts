@@ -1,7 +1,7 @@
 // Home's section pictures in the dot field's language: a grid of grey dots that a motif lights orange (or lifts
 // toward white for its still parts). Each motif is a function of a dot's place and the time, laid out once per size.
 
-import { DotPaint } from '@/lib/dot-paint.ts';
+import { countDots, DotPaint } from '@/lib/dot-paint.ts';
 
 const TAU = Math.PI * 2;
 
@@ -74,8 +74,6 @@ type Put = (c: number, r: number, orange: number, white: number) => void;
 /** A picture drawn dot by dot: laid out once for its columns and rows, then painted at a time. wipe darkens a dot. */
 type Scene = (cols: number, rows: number) => (t: number, put: Put, wipe: (c: number, r: number) => void) => void;
 
-// The renderer lays down one point at half a step and then one per step while inside the canvas.
-const countDots = (span: number, step: number) => Math.ceil(span / step - 0.5);
 /** A scene as a layout: the whole grid is painted once a frame, then read dot by dot. */
 const painted =
   (scene: Scene): Layout =>
@@ -206,12 +204,15 @@ const storages: Layout = (w, h, step) => {
       [cx + step * 2, at(w * 0.9)],
     ] as const,
     plug = at(h * 0.08),
+    bend = at(h * 0.26),
+    wireTop = Math.min(plug, bend, top - step),
+    wireBottom = Math.max(plug, bend, top - step),
     paths = boxes.map(([l, r]): Pt[] => {
       const mid = at((l + r) / 2);
       return [
         [cx, plug],
-        [cx, at(h * 0.26)],
-        [mid, at(h * 0.26)],
+        [cx, bend],
+        [mid, bend],
         [mid, top - step],
       ];
     }),
@@ -225,18 +226,24 @@ const storages: Layout = (w, h, step) => {
   return (x, y, t) => {
     const turn = t / lap,
       j = Math.floor(turn),
-      phase = turn - j,
-      d = length * ease(phase / 0.45),
-      gone = ease((phase - 0.45) / 0.2),
-      arrive = phase > 0.45 ? 1 - ease((phase - 0.45) / 0.4) : 0;
-    if (Math.abs(x - cx) < step * 1.5 && Math.abs(y - plug) < half) return [0, 0.45];
-    const k = Math.max(on[0]!(x, y), on[1]!(x, y));
-    if (k >= 0) return [k <= d ? Math.exp(-(d - k) / (step * 2.5)) * (1 - gone) : 0, 0.3];
+      phase = turn - j;
+    if (span(y, wireTop, wireBottom, half)) {
+      if (Math.abs(x - cx) < step * 1.5 && Math.abs(y - plug) < half) return [0, 0.45];
+      const k = Math.max(on[0]!(x, y), on[1]!(x, y));
+      if (k >= 0) {
+        const d = length * ease(phase / 0.45),
+          gone = ease((phase - 0.45) / 0.2);
+        return [k <= d ? Math.exp(-(d - k) / (step * 2.5)) * (1 - gone) : 0, 0.3];
+      }
+    }
+    if (!span(y, top, bottom, half)) return [0, 0];
     const b = boxes.findIndex(([l, r]) => span(x, l, r, half));
-    if (b < 0 || !span(y, top, bottom, half)) return [0, 0];
+    if (b < 0) return [0, 0];
     const [l, r] = boxes[b]!;
-    if (Math.abs(x - l) < half || Math.abs(x - r) < half || Math.abs(y - top) < half || Math.abs(y - bottom) < half)
+    if (Math.abs(x - l) < half || Math.abs(x - r) < half || Math.abs(y - top) < half || Math.abs(y - bottom) < half) {
+      const arrive = phase > 0.45 ? 1 - ease((phase - 0.45) / 0.4) : 0;
       return [0.5 + 0.4 * arrive, 0];
+    }
     const i = rows.findIndex((v) => Math.abs(y - v) < half);
     if (i < 0 || x < l + step * 1.5 || x > l + step * 1.5 + (r - l - step * 3) * lengths[(i + b * 2) % 4]!)
       return [0, 0];
@@ -300,11 +307,20 @@ const stock = painted((cols, rows) => {
     pad = Math.floor((x0 + w - 1 - kx - (3 * knobs - 1)) / 2);
   const cx = (sw - 1) / 2,
     cy = (sh - 1) / 2,
-    points = 160,
-    curve = Array.from({ length: points }, (_, i): [number, number] => {
-      const a = (i / points) * TAU + Math.PI / 2;
-      return [cx + (cx - 1) * Math.cos(a), cy + (cy - 0.7) * Math.sin(2 * a)];
-    });
+    points = 160;
+  // Only the head and tail move. Cache the dots each point reaches and let put keep the brightest.
+  const trace: { x: number; y: number; at: number; strength: number }[] = [];
+  for (let i = 0; i < points; i++) {
+    const at = i / points,
+      a = at * TAU + Math.PI / 2,
+      px = cx + (cx - 1) * Math.cos(a),
+      py = cy + (cy - 0.7) * Math.sin(2 * a);
+    for (let r = 0; r < sh; r++)
+      for (let c = 0; c < sw; c++) {
+        const d = (c - px) ** 2 + (r - py) ** 2;
+        if (d <= 1.2) trace.push({ x: sx + c, y: sy + r, at, strength: Math.exp(-d / 0.38) });
+      }
+  }
   const lap = 11000,
     turn = 2300,
     tailLength = 0.9,
@@ -320,20 +336,16 @@ const stock = painted((cols, rows) => {
     // Turns drawn so far. The head stops, and the tail runs in after it.
     const head = Math.min(t - 250, 5000) / turn,
       tail = Math.max(0, (t - 250) / turn - tailLength);
-    if (head > tail)
-      for (let r = 0; r < sh; r++)
-        for (let c = 0; c < sw; c++) {
-          let lit = 0;
-          for (const [i, [px, py]] of curve.entries()) {
-            const d = (c - px) ** 2 + (r - py) ** 2;
-            if (d > 1.2) continue;
-            let u = Math.floor(head) + i / points;
-            if (u > head) u--;
-            if (u >= tail)
-              lit = Math.max(lit, Math.exp(-d / 0.38) * Math.min(1, 0.3 + (1.6 * (u - tail)) / tailLength));
-          }
-          if (lit > 0.12) put(sx + c, sy + r, lit, 0);
-        }
+    if (head > tail) {
+      const lapStart = Math.floor(head);
+      for (const { x, y, at, strength } of trace) {
+        let u = lapStart + at;
+        if (u > head) u--;
+        if (u < tail) continue;
+        const lit = strength * Math.min(1, 0.3 + (1.6 * (u - tail)) / tailLength);
+        if (lit > 0.12) put(x, y, lit, 0);
+      }
+    }
     const up = go(t, 7400, 600) - go(t, lap - 500, 400);
     if (up > 0)
       for (const [i, level] of bars.entries()) {
@@ -373,40 +385,33 @@ export class Motif {
   private readonly paint: DotPaint;
 
   constructor(
-    private readonly ctx: CanvasRenderingContext2D,
+    ctx: CanvasRenderingContext2D,
     private readonly layout: Layout,
   ) {
     this.paint = new DotPaint(ctx);
   }
 
   resize(dpr: number): boolean {
-    const el = this.ctx.canvas,
-      w = el.clientWidth,
-      h = el.clientHeight;
-    if (!w || !h) return false;
-    const width = Math.round(w * dpr),
-      height = Math.round(h * dpr);
-    if (el.width !== width) el.width = width;
-    if (el.height !== height) el.height = height;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (w === this.w && h === this.h) {
-      this.paint.clear(w, h);
-      return true;
+    const size = this.paint.resize(dpr);
+    if (!size) return false;
+    const [w, h] = size;
+    if (w !== this.w || h !== this.h) {
+      this.w = w;
+      this.h = h;
+      const s = 12; // All six pictures use the same pitch, even on narrow screens.
+      this.dots = [];
+      for (let y = s / 2; y < h; y += s)
+        for (let x = s / 2; x < w; x += s) this.dots.push({ x, y, ph: Math.random() * TAU });
+      this.shade = this.layout(w, h, s);
+      this.paint.layout(this.dots.length, s);
     }
-    this.w = w;
-    this.h = h;
-    const s = 12; // All six pictures use the same pitch, even on narrow screens.
-    this.dots = [];
-    for (let y = s / 2; y < h; y += s)
-      for (let x = s / 2; x < w; x += s) this.dots.push({ x, y, ph: Math.random() * TAU });
-    this.shade = this.layout(w, h, s);
-    this.paint.layout(this.dots.length, s);
     this.paint.clear(w, h);
     return true;
   }
 
   draw(T: number, moving: boolean): void {
-    for (const [i, d] of this.dots.entries()) {
+    for (let i = 0; i < this.dots.length; ++i) {
+      const d = this.dots[i]!;
       const [o, white] = this.shade(d.x, d.y, T);
       const g = 36 + (moving ? 8 * Math.sin(T * 0.0007 + d.ph) : 0),
         base = g + (225 - g) * white;

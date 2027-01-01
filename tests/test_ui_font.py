@@ -1,9 +1,11 @@
 """The menu's font tables (scripts/gen/font_tables.py -> target/ui/font_data.ipp): every byte 0x40 | six bits (no
-32-bit word of them looks like an address to the build's data audits), and each glyph's pixels inside its face's."""
+32-bit word of them looks like an address to the build's data audits), and each glyph's pixels inside the shared array."""
 
 import re
 import unittest
 from pathlib import Path
+
+from scripts.gen.font_tables import pixel_pool
 
 ROOT = Path(__file__).resolve().parents[1]
 FACES = ('body', 'small', 'tiny')
@@ -20,13 +22,19 @@ def arrays():
 
 
 class FontTablesTest(unittest.TestCase):
+    def test_shared_pixels(self):
+        # A contained glyph, a duplicate and two overlapping joins, in a different order from the final pixels.
+        bitmaps = [b'CDEF', b'ABC', b'BCDE', b'DE', b'ABC', b'']
+        self.assertEqual(pixel_pool(bitmaps), b'ABCDEF')
+
     def test_bytes_and_glyphs(self):
         tables = arrays()
-        self.assertEqual(sorted(tables), sorted('font_%s_%s' % (f, k) for f in FACES for k in ('glyphs', 'pixels')))
+        self.assertEqual(set(tables), {'font_pixels'} | {'font_%s_glyphs' % face for face in FACES})
         for name, values in tables.items():
             self.assertTrue(all(v & 0xC0 == 0x40 for v in values), name)
+        pixels = tables['font_pixels']
         for face in FACES:
-            glyphs, pixels = tables['font_%s_glyphs' % face], tables['font_%s_pixels' % face]
+            glyphs = tables['font_%s_glyphs' % face]
             self.assertEqual(len(glyphs), 96 * 8)
             for c in range(96):
                 g = [v & 63 for v in glyphs[8 * c : 8 * c + 8]]

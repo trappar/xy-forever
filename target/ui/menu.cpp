@@ -1,4 +1,5 @@
 #include "ui/menu.hpp"
+#include "../../native/text.hpp"
 #include "records/settings.hpp"
 #include "records/store.hpp"
 namespace xyf { namespace menu {
@@ -23,10 +24,6 @@ const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
 }
 
 namespace {
-bool same_text(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 // The firmware selected now, by its id (base_id).
 void hold_base(State& s) {
     uint32_t rows[max_bases];
@@ -52,9 +49,18 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
     for (uint32_t i = 0; i != n; ++i)
-        if (same_text(s.catalog->items[rows[i]].id, s.base_id)) s.base_selected = i;
+        if (xyf_core::text::same(s.catalog->items[rows[i]].id, s.base_id)) s.base_selected = i;
     if (s.base_selected >= n) s.base_selected = n ? n - 1 : 0;
     hold_base(s);
+}
+
+bool still_marks(State& s) {
+    for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i)
+        if (xyf_core::text::same(s.catalog->items[i].id, s.mark_id)) {
+            s.entry = i;
+            return base_marked(s, i) == s.mark_was;
+        }
+    return false;
 }
 
 const char* boot_label(const State& s) {
@@ -253,6 +259,8 @@ Action firmware_key(State& s, uint32_t k) {
     const uint32_t entry = rows[s.base_selected];
     if (k == m2 && !s.shift_held) {
         s.entry = entry;
+        for (uint32_t i = 0; i != sizeof(s.mark_id); ++i) s.mark_id[i] = s.catalog->items[entry].id[i];
+        s.mark_was = base_marked(s, entry);
         return Action::mark_base;
     }
     if (((k != m3 || s.shift_held) && k != key_knob1) || !startable(s, entry)) return Action::none;

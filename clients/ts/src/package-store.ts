@@ -1,6 +1,6 @@
 // Host package transactions over the existing file service, session ABI 1.
 import { busyCause, patient } from './busy.ts';
-import type { Client, CallOptions, DirEntry, TransferOptions } from './client.ts';
+import { hex, type Client, type CallOptions, type DirEntry, type TransferOptions } from './client.ts';
 import { isXyfError, orMissing } from './errors.ts';
 import { LIBRARY_ROOT, TMP_ROOT, XYF_ROOT } from './paths.ts';
 import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
@@ -179,19 +179,16 @@ export class PackageSession {
     return orMissing(this.client.listDir(path, this.options), []);
   }
   async mkdir(path: string): Promise<void> {
+    const slash = path.lastIndexOf('/'),
+      name = path.slice(slash + 1);
+    if ((await this.entries(path.substring(0, slash))).some((entry) => entry.name === name)) return;
     await this.command(1);
-    if (
-      (await this.entries(path.substring(0, path.lastIndexOf('/')))).some(
-        (entry) => entry.name === path.split('/').at(-1),
-      )
-    )
-      return;
     await this.client.makeDir(path, this.options);
   }
   async scratch(): Promise<string> {
     await this.mkdir(TMP);
     const token = crypto.getRandomValues(new Uint8Array(8));
-    const path = `${TMP}/pkg-v1-${[...token].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+    const path = `${TMP}/pkg-v1-${hex(token)}`;
     await this.mkdir(path);
     return path;
   }

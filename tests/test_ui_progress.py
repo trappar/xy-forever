@@ -77,6 +77,25 @@ class Progress(unittest.TestCase):
         lib.mods_update(fb)
         self.assertNotIn(FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])
 
+    def test_a_pulse_at_a_row_boundary_keeps_the_display_columns(self):
+        lib, fb = self.lib, self.fb
+        row = (23, 23 + 39 * 11 + 5)
+        for done, span in ((39, row), (40, (23, 23 + 11 + 5)), (399, row)):
+            with self.subTest(done=done):
+                lib.mods_reset()
+                lib.mods_saving(1, done, 400)
+                lib.mods_progress(1100)
+                lib.mods_draw(fb)
+                bright = bytes(fb)
+                x, y = 23 + done % 40 * 11 + 2, 44 + done // 40 * 11 + 2
+                self.assertEqual(self.pixel(x, y), AMBER)
+                lib.mods_progress(1100 + 256 + 512)
+                self.assertEqual(lib.mods_frame(fb), span)
+                self.assertEqual(self.pixel(x, y), DIM)
+                lib.mods_progress(1100 + 256 + 1024)
+                self.assertEqual(lib.mods_frame(fb), span)
+                self.assertEqual(bytes(fb), bright)
+
     def test_the_position_glides_never_past_what_is_done(self):
         """A new position is reached in about a quarter of a second: dot by dot, the light as a whole only growing, never
         more than what is done, never back when the count moves on meanwhile; at the plan's end every dot is lit at once."""
@@ -334,6 +353,8 @@ class Progress(unittest.TestCase):
             (0, 2_700_000, b'0.0 of 2.6 MiB'),
             (1 << 20, 2_700_000, b'1.0 of 2.6 MiB'),
             (2_700_000, 2_700_000, b'2.5 of 2.6 MiB'),
+            ((10 << 20) - 1, (10 << 20) - 1, b'9.9 of 10.0 MiB'),
+            (10 << 20, 10 << 20, b'10 of 10 MiB'),
         ):
             lib.mods_count(done, total, 1, 1)
             self.assertEqual(lib.mods_count_text(), text)

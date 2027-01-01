@@ -25,6 +25,7 @@ import { PYTHON, REPO, control, findSimulator, startAll, until as simUntil } fro
 import type { SimInfo } from 'xy-forever/test/simulators.ts';
 import { Client, tcpOpener } from 'xy-forever/node';
 import { verifiedBuild } from './needs.ts';
+import { nav } from './navigation.ts';
 import { isXyfError, protocol as wire } from 'xy-forever';
 
 const IMAGE = Buffer.from(Uint8Array.from({ length: 70_000 }, (_, i) => (i * 31 + 7) & 0xff));
@@ -36,9 +37,6 @@ const ENTRY = 'xy-forever/firmware/opxy-121';
 const LOOK_MS = 3000,
   POLL_MS = 700,
   TUTORIAL_MS = 1000;
-
-const nav = (page: Page, name: string): Locator =>
-  page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true });
 
 const found = findSimulator();
 // This worker's state folder: other workers and checkouts may run this test at the same time (the simulator and relay
@@ -1040,7 +1038,9 @@ test('OP-XY 1.2.6 chosen during the setup is added behind the tutorial, which go
   expect(existsSync(join(sim.root, NEWER_ENTRY))).toBe(true);
   adopted(sim); // the startup firmware stays
   await handedOff(page);
-  await nav(page, 'Firmware').click();
+  const firmware = nav(page, 'Firmware');
+  await expect(firmware).toHaveAccessibleName('Firmware 2 firmwares');
+  await firmware.click();
   await untilPage(page, 'its row', () => page.locator('[data-firmware=opxy-126]').isVisible());
   await page.close();
 });

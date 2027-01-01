@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 import { firmwareFiles, renameFirmware } from '../src/firmware.ts';
 import { libraryBases } from '../src/library.ts';
 import { Client, XyfError, configGet, hex, packMarked, savePackChange, setStartup, sha256 } from '../src/node.ts';
-import { packageTransaction, withFileSession } from '../src/package-store.ts';
+import { PackageSession, packageTransaction, withFileSession } from '../src/package-store.ts';
 import { countSim } from './cpu-setup.ts';
 import { ldrImage } from './ldr-image.ts';
 import { PYTHON, REPO, advance, control, simOpener, until } from './simulators.ts';
@@ -18,6 +18,40 @@ const sim = countSim(sims.swap);
 const ID = 'user-mine';
 const CHANGES = /^file\.(mkdir|rmdir|delete|rename|write_end|copy)$/;
 type Files = ReadonlyMap<string, Uint8Array>;
+
+test('mkdir renews once before listing and again only to create a missing folder', async () => {
+  const calls: string[] = [];
+  let refuse = 0;
+  const session = new PackageSession(
+    {
+      async call(command: string, fields: unknown) {
+        expect(command).toBe('package.session');
+        expect(fields).toEqual({ version: 1, action: 1, token: session.token });
+        calls.push('renew');
+        if (calls.length === refuse) throw new Error('renew failed');
+      },
+      async listDir(path: string) {
+        calls.push('list ' + path);
+        return [{ name: 'existing' }];
+      },
+      async makeDir(path: string) {
+        calls.push('create ' + path);
+      },
+    } as unknown as Client,
+    {},
+  );
+  await session.mkdir('/dir/existing');
+  expect(calls).toEqual(['renew', 'list /dir']);
+  calls.length = 0;
+  await session.mkdir('/dir/new');
+  const expected = ['renew', 'list /dir', 'renew', 'create /dir/new'];
+  expect(calls).toEqual(expected);
+  for (refuse of [1, 3]) {
+    calls.length = 0;
+    await expect(session.mkdir('/dir/new')).rejects.toThrow('renew failed');
+    expect(calls).toEqual(expected.slice(0, refuse));
+  }
+});
 
 describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.why})`}`, () => {
   const library = join(sim?.root ?? '', 'xy-forever/firmware');

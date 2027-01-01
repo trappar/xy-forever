@@ -42,7 +42,7 @@ function text(value: unknown, maximum = 127): string {
 // JSON.parse has already accepted the document. This scan checks duplicate names
 // before its last-value-wins object representation can hide them. It does not
 // supply a second JSON syntax validator or reject harmless parser permissiveness.
-function duplicates(source: string, schema: string): void {
+function duplicates(source: string, schema: string, escapes: boolean): void {
   const scopes: { keys: Set<string> | null; role: string }[] = [];
   let pending = '';
   for (let at = 0; at < source.length; at++) {
@@ -56,14 +56,16 @@ function duplicates(source: string, schema: string): void {
     } else if (c === ',') pending = '';
     else if (c === '"') {
       const start = at++;
-      while (source[at] !== '"') {
-        if (source[at] === '\\') at++;
-        at++;
-      }
+      if (escapes) {
+        while (source[at] !== '"') {
+          if (source[at] === '\\') at++;
+          at++;
+        }
+      } else at = source.indexOf('"', at); // JSON.parse already found a closing quote.
       let next = at + 1;
       while (/\s/.test(source[next] ?? 'x')) next++;
       if (source[next] === ':') {
-        const name = JSON.parse(source.slice(start, at + 1)) as string,
+        const name = escapes ? (JSON.parse(source.slice(start, at + 1)) as string) : source.slice(start + 1, at),
           seen = scopes.at(-1)?.keys;
         need(seen && !seen.has(name), 'duplicate JSON field');
         seen!.add(name);
@@ -94,14 +96,17 @@ function parseNative(data: Uint8Array, schema: string): ObjectValue {
   const config = schema === CONFIG_SCHEMA;
   need(data.length > 0 && data.length <= (config ? CONFIG_BYTES : DOCUMENT_BYTES), 'JSON document size');
   const source = new TextDecoder('utf-8', { fatal: true }).decode(data);
-  let escaped = false;
-  for (const c of source) {
-    need(c !== '\0', 'JSON syntax');
-    need(!(escaped && c === 'u'), 'Unicode escapes unsupported in native JSON');
-    escaped = !escaped && c === '\\';
+  const escapes = source.includes('\\');
+  if (escapes || source.includes('\0')) {
+    let escaped = false;
+    for (const c of source) {
+      need(c !== '\0', 'JSON syntax');
+      need(!(escaped && c === 'u'), 'Unicode escapes unsupported in native JSON');
+      escaped = !escaped && c === '\\';
+    }
   }
   const root = object(JSON.parse(source));
-  duplicates(source, schema);
+  duplicates(source, schema, escapes);
   let count = 0;
   const pending: [unknown, number][] = [[root, 0]];
   while (pending.length) {

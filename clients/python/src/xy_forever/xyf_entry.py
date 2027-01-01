@@ -73,27 +73,14 @@ MANIFEST_STATUS = (
 TYPES = ('firmware', 'mod-base', 'mod', 'companion')
 MACHINES = ('synth', 'drum', 'sample', 'effect', 'player', 'extension')
 _CAPACITY = dict(name=48, version=32, content=32, generation=32, profile=32, source=128, licence=64)
-_FIRMWARE_KEYS = {
-    'name',
-    'version',
-    'kind',
-    'bytes',
-    'crc32',
-    'sha256',
-    'content',
-    'needs_os',
-    'generation',
-    'profile',
-    'source',
-    'licence',
-    'machines',
-    'loader',
-}
+_COMMON_KEYS = {'name', 'version', 'generation', 'profile', 'source', 'licence'}
+_BASE_KEYS = _COMMON_KEYS | {'needs_os', 'machines'}
+_FIRMWARE_KEYS = _BASE_KEYS | {'kind', 'bytes', 'crc32', 'sha256', 'content', 'loader'}
 _ALLOWED = {
     None: _FIRMWARE_KEYS,
     'firmware': _FIRMWARE_KEYS,
-    'mod-base': {'name', 'version', 'profile', 'generation', 'needs_os', 'source', 'licence', 'machines'},
-    'mod': {'name', 'version', 'machine', 'generation', 'profile', 'source', 'licence'},
+    'mod-base': _BASE_KEYS,
+    'mod': _COMMON_KEYS | {'machine'},
 }
 _NEEDS = {
     None: set(),
@@ -167,12 +154,12 @@ def _admit(fields, lines, type_):
     if extra:
         key = min(extra, key=lines.get)
         raise ManifestError('key_not_for_type', lines[key], key, type_)
-    needs = set(_NEEDS[type_])
-    if type_ in (None, 'firmware') and ({'generation', 'needs_os'} & set(fields)):
-        needs |= {'generation', 'needs_os'}
-    missing = [k for k in MANIFEST_KEYS if k in needs - set(fields)]
-    if missing:
-        raise ManifestError('missing_key', 0, missing[0], type_)
+    needs = _NEEDS[type_]
+    if type_ in (None, 'firmware') and ('generation' in fields or 'needs_os' in fields):
+        needs = needs | {'generation', 'needs_os'}
+    for key in MANIFEST_KEYS:
+        if key in needs and key not in fields:
+            raise ManifestError('missing_key', 0, key, type_)
     return fields
 
 
@@ -291,12 +278,22 @@ class ListError(ValueError):
         self.status, self.line = status, line
 
 
-def _list_path_ok(path):
-    if not 0 < len(path) <= LIST_LIMITS['path']:
-        return False
-    if any(not 0x20 <= c <= 0x7E or c in b'\\:' for c in path):
-        return False
-    return all(part and part[-1:] not in (b'.', b' ') for part in path.split(b'/'))
+_BAD_PATH_BYTE = re.compile(rb'[^\x20-\x7e]|[\\:]')
+
+
+def _list_path_problem(rel):
+    """Why a file-list path is malformed, before checking for refused names."""
+    if not 0 < len(rel) <= LIST_LIMITS['path']:
+        return 'longer than %d bytes' % LIST_LIMITS['path'] if rel else 'empty path'
+    if _BAD_PATH_BYTE.search(rel):
+        return 'a byte outside printable ASCII, or \\ or :'
+    if any(not part or part.endswith((b'.', b' ')) for part in rel.split(b'/')):
+        return 'an empty, "." or ".." name, or a name ending in "." or space'
+    return None
+
+
+def _refused_path(rel):
+    return rel == b'files.sha256' or b'bootloader' in rel.lower()
 
 
 def read_files_sha256(data):
@@ -311,9 +308,9 @@ def read_files_sha256(data):
         if len(line) < 66 or line[64:65] != b' ' or line[65:66] not in (b' ', b'*'):
             raise ListError('syntax', number)
         path = line[66:]
-        if not _list_path_ok(path):
+        if _list_path_problem(path):
             raise ListError('bad_path', number)
-        if path == b'files.sha256' or b'bootloader' in path.lower():
+        if _refused_path(path):
             raise ListError('refused_path', number)
         if previous is not None and path <= previous:
             raise ListError('duplicate' if path == previous else 'order', number)

@@ -12,6 +12,7 @@ import unittest
 
 import pytest
 import test_sim_pack_import as I
+from sim_base import relabel_firmware
 from test_sim_pack_import import row
 
 from xy_forever import menu_log, native_json
@@ -31,7 +32,7 @@ def kib(n):
 
 
 def size(k):
-    """As the menu shows a size (pack_plan.hpp size_text): KiB below 1 MiB, MiB (to one decimal below 100), GiB from 1024."""
+    """As the menu shows a size (decimal.cpp size_text): KiB below 1 MiB, MiB (to one decimal below 100), GiB from 1024."""
     if k >= 1 << 20:
         return f'{(k >> 10) * 10 // 1024 / 10} GiB'
     return f'{k >> 10:,} MiB' if k >= 100 << 10 else f'{(k * 10 >> 10) / 10} MiB' if k >= 1024 else f'{k:,} KiB'
@@ -42,11 +43,7 @@ def size(k):
 class PacksAtBoot(I.PackSetup):
     def seeded(self):
         if 'not_official' in self._testMethodName:  # the default base as a previous OS, not an official one
-            from xy_forever.xyf_entry import firmware_document
-
-            entry = self.root / 'xy-forever/firmware' / BASE
-            image = (entry / 'os.ldr').read_bytes()
-            (entry / 'manifest.json').write_bytes(firmware_document('Previous OS', '', 'unverified', image))
+            relabel_firmware(self.root / 'xy-forever/firmware' / BASE, 'Previous OS', '', 'unverified')
 
     @pytest.mark.gate  # a simulator sweep: four boots in a chain
     def test_turn_on_import_at_boot_turn_off_then_delete(self):
@@ -225,9 +222,13 @@ class PacksAtBoot(I.PackSetup):
         page = lambda: [line for line in self.lines('] pack ') if line.startswith(('row:', 'page:'))]
 
         def apply():
+            ended = len(self.lines('menu: plan ended, the menu stays'))
             for name, pressed in ('shift', 1), ('m4', 1), ('m4', 0), ('shift', 0):
                 self.key(xyf_host.KEYS[name], pressed)
+            # not just "No changes:", which can come while the progress screen still takes the keys
+            self.until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'the plan')
             changes('No changes:')
+            self.sim.settle()
 
         self.save('enable', 'test.tfw', ('test.tfw', None))
         changes('Changes: 1: test.tfw=on')
