@@ -36,6 +36,9 @@ export interface CallOptions {
   signal?: AbortSignal | undefined;
   /** RequestOptions.again (link.ts): only for a request that may run twice. */
   again?: ((copy: number) => number | undefined) | undefined;
+  /** false: a file command answered `busy` for a job of the OP-XY's own throws that at once, for a caller that looks
+   * again by itself. Default: it waits for the job's end (busy.ts whenFree), however many jobs follow one another. */
+  awaitJobs?: boolean | undefined;
 }
 export interface TransferOptions extends CallOptions {
   /** After each chunk: bytes done, and the total when known. */
@@ -537,6 +540,7 @@ export class Client {
         const first = await this.fileCall('file.read_stream', ask(done), path, {
           ...(stalled ? { timeoutMs: patience, again: readAgain } : { timeoutMs: wait }),
           signal: options.signal,
+          awaitJobs: options.awaitJobs,
         });
         stalled = false;
         if (!accept(first.data)) break;

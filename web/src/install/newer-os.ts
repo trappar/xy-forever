@@ -3,7 +3,7 @@
 // Firmware page's code, at the menu (protocol 1.54). The startup firmware stays as it is. The file is kept in this page
 // only: after a reload it is asked for again, unless the OP-XY has it already.
 import { LIBRARY_ROOT, addFirmwareTfw, firmwareTfw, importQueuedFirmware, isXyfError, libraryBases } from 'xy-forever';
-import type { Client, FileSender } from 'xy-forever';
+import type { CallOptions, Client, FileSender } from 'xy-forever';
 import { speaks } from '@/install/release.ts';
 import { NO_ANSWER, errorText } from '@/link/device.ts';
 
@@ -50,14 +50,14 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
   };
 
   /** Reads the library: true once it has it. */
-  async function there(client: Client, signal?: AbortSignal): Promise<boolean> {
-    const entry = (await libraryBases(client, { signal })).find((e) => e.id === ID);
+  async function there(client: Client, options: CallOptions): Promise<boolean> {
+    const entry = (await libraryBases(client, options)).find((e) => e.id === ID);
     queued = !!entry?.pending;
     return !!entry && !entry.pending;
   }
 
   async function sendAndUnpack(client: Client, signal: AbortSignal): Promise<void> {
-    if (await there(client, signal)) return to('over');
+    if (await there(client, { signal })) return to('over');
     if (!queued) {
       if (!file) return to('ask');
       const data = await file.arrayBuffer().catch(() => null);
@@ -79,7 +79,7 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
       onProgress: (part) => moved(part === null ? null : SENDING + (1 - SENDING) * part),
     });
     // refused without a reason: the import ran before this page asked (a reload), or the next start does it
-    if (result.ready || (!result.reason && (await there(client, signal)))) return to('over');
+    if (result.ready || (!result.reason && (await there(client, { signal })))) return to('over');
     if (!result.queued) {
       queued = false;
       file = null; // it can't be unpacked: another one
@@ -92,16 +92,22 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
     /** Asked for and neither added nor skipped. */
     open: (): boolean => state !== 'unknown' && state !== 'over',
     is: (which: NewerOs['state'] | 'over'): boolean => state === which,
-    /** Whether the OP-XY takes it, and has it already. setsUp: its setup runs, so one look that waits for nothing. */
-    async check(client: Client, setsUp: boolean): Promise<void> {
-      if (state === 'over') return;
-      if (!speaks(client.info.proto, 54)) return to('over');
+    /** Whether the OP-XY takes it, and has it already. setsUp: its setup runs, so one look that waits for nothing. True
+     * once that is certain: false during the setup, and while a job keeps the library from being read (ask again). */
+    async check(client: Client, setsUp: boolean): Promise<boolean> {
+      if (state !== 'over' && !speaks(client.info.proto, 54)) to('over');
+      if (state === 'over') return true;
       if (!setsUp) {
-        if (await there(client)) to('over');
-        else if (state !== 'failed') waits();
-        return;
+        try {
+          if (await there(client, { awaitJobs: false })) to('over');
+          else if (state !== 'failed') waits();
+          return true;
+        } catch (error) {
+          if (isXyfError(error, 'busy')) return false;
+          throw error;
+        }
       }
-      if (state !== 'unknown') return;
+      if (state !== 'unknown') return false;
       try {
         await client.call('file.read', { path: `${LIBRARY_ROOT}/${ID}/os.ldr`, offset: 0, length: 1 });
         to('over');
@@ -109,6 +115,7 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
         if (!isXyfError(error)) throw error;
         if (isXyfError(error, 'not_found', 'busy')) to('ask');
       }
+      return false;
     },
     async choose(chosen: File): Promise<void> {
       if (state !== 'ask') return;

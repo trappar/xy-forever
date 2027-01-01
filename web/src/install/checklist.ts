@@ -399,12 +399,13 @@ export function installFlow(deps: InstallDeps) {
     setup = null;
     problem = null;
     render();
-    await newer.check(client, false);
+    let checked = false; // whether the OP-XY has OP-XY 1.2.6 is known
     const left = new AbortController();
     let adding: Promise<void> | null = null;
     try {
       while (shown) {
-        if (newer.is('ready') && !adding)
+        if (!checked) checked = await newer.check(client, false);
+        if (checked && newer.is('ready') && !adding)
           adding = newer.add(client, left.signal).finally(() => {
             adding = null;
             wake();
@@ -415,12 +416,12 @@ export function installFlow(deps: InstallDeps) {
           tutorial = 'over';
           return;
         }
-        if (tutorial !== 'over' && !lesson && !newer.is('ask')) {
+        if (tutorial !== 'over' && !lesson && checked && !newer.is('ask')) {
           lesson = 'now';
           save();
         }
         render();
-        if (tutorial === 'over' && !newer.open()) return;
+        if (tutorial === 'over' && checked && !newer.open()) return;
         if (!woken)
           await new Promise<void>((resolve) => {
             const timer = setTimeout(resolve, TUTORIAL_MS);
@@ -466,7 +467,7 @@ export function installFlow(deps: InstallDeps) {
         fraction = setupBar = Math.max(setupBar, barFraction(SETUP_MS, step - 1, done, total));
       return { label, fraction, note: '' };
     }
-    const label = state.kind === 'adopting' ? 'Adding firmware to the library' : 'About to add firmware to the library';
+    const label = state.kind !== 'waiting' ? 'Adding firmware to the library' : 'About to add firmware to the library';
     const fraction = state.kind === 'adopting' && state.total > 0 ? state.done / state.total : null;
     return { label, fraction, note: '' };
   }
@@ -513,6 +514,12 @@ export function installFlow(deps: InstallDeps) {
         if (state.kind === 'refused') {
           stop(state.verdict, 5);
           return;
+        }
+        // some job, and no setup of this install under way: whose it is shows once it ends, or says so
+        if (state.kind === 'busy' && (!(copied || found) || setUp || lesson !== null)) {
+          await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+          if (!lease.client.connected) return;
+          continue;
         }
         found = true;
         if (problem?.group !== 5) problem = null;

@@ -95,9 +95,11 @@ async function jobEnd(client: Client, busy: XyfError, options: CallOptions): Pro
   }
 }
 
-/** Runs send, with a closing write window (retryBusy) and a job of the OP-XY's own (afterJob) waited out. */
+/** Runs send, with a closing write window (retryBusy) and, unless options.awaitJobs is false, a job of the OP-XY's own
+ * (afterJob) waited out. */
 export function whenFree<T>(client: Client, send: () => Promise<T>, options: CallOptions = {}): Promise<T> {
-  return afterJob(client, () => retryBusy(client, send, options), options);
+  const free = () => retryBusy(client, send, options);
+  return options.awaitJobs === false ? free() : afterJob(client, free, options);
 }
 
 /** Runs send again every pollMs while it answers `busy`, whatever the cause, for up to readMs. */

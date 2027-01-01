@@ -439,12 +439,12 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.defaultEntry = 'missing'; // a default naming no entry: not set up
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
   });
-  it('adopting while the job runs (its progress), and while reads answer busy', async () => {
+  it('adopting while the job runs (its progress); busy while another job keeps the record from being read', async () => {
     const c = new FakeClient();
     c.job = { phase: 5, error: 0, done: 1_000_000, total: STOCK_121.bytes, detail: ADOPT_DETAIL };
     expect(await state(c)).toEqual({ kind: 'adopting', done: 1_000_000, total: STOCK_121.bytes });
     c.job = { phase: 1, error: 0, done: 0, total: 0, detail: 'something else' }; // another job holds the storage
-    expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+    expect(await state(c)).toEqual({ kind: 'busy' });
   });
   it('follows the setup in the menu step by step; installed only once its last step is answered', async () => {
     const c = new FakeClient();
