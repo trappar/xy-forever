@@ -3,6 +3,7 @@ processor again with its memory as it was where the OP-XY's stub loads the image
 do is the device test's (scripts/device/start_without_restart.py)."""
 
 import hashlib
+import re
 import struct
 import unittest
 
@@ -87,13 +88,15 @@ class StartWithoutRestart(unittest.TestCase):
         self.assertIn('hand-over: refused, reason %d\n' % reason, log)
         self.assertIn('menu: line: XY Forever installed.', log)
         self.assertEqual(self.sim.status()['partition'], 0)
+        ahead = int(re.search(r"B resets (-?\d+) ms after A's last reset", log).group(1))
+        self.assertTrue(90 <= ahead <= 150, ahead)  # as every restart that worked on the OP-XY
 
     @pytest.mark.sim
     def test_updates(self):
         """Kept: the feature: updates one after another in one power-on, storage whole after each, then a firmware starts.
         Every refusal, on each side, ends in the new version through the restart as ever, as does an image at another
-        level (a version from before this). The one thing that no restart ends, a processor that stands still in its loader,
-        ends with a power cycle."""
+        level (a version from before this). What no restart ends, a processor that stands still in its loader or a link that
+        died, ends with a power cycle."""
         listed = lambda: self.connect(startup_ready=True).list_dir('/yaffs2/xy-forever/firmware')
         before = listed()
         for processor in (1, 2):
@@ -101,6 +104,19 @@ class StartWithoutRestart(unittest.TestCase):
                 self.sim.set('hand_over_halt', processor)
                 self.update(version('hangs'), starts=0)
                 self.wait(lambda s: s['ab'[processor - 1]] == 'halted', 'the hang')
+                boots = self.sim.status()['b_boots']
+                self.sim.control('power play')
+                self.restarted(boots)
+        for at in (3, 4):  # the link dies at GO, or after the release: no restart of B alone, which would hang it
+            with self.subTest(link_dies=at):
+                self.sim.set('hand_over_halt', at)
+                self.update(version('link'), starts=0)
+                self.wait(lambda s: s['b'] == 'halted', 'the message')
+                log = self.log()
+                self.assertIn("screen: can't start | Internal link lost. | Turn the OP-XY off and on.", log)
+                self.assertNotIn('board: B resets', log)
+                for name in ('hand_over_halt', 'a_silent'):
+                    self.sim.set(name, 0)
                 boots = self.sim.status()['b_boots']
                 self.sim.control('power play')
                 self.restarted(boots)

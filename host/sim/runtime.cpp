@@ -290,10 +290,10 @@ int64_t reset_ms[2] = {-1, -1}; // device clock (ms) of the last resets
 // [U] bootloader start times: A's (a_boot_ms, 300) comes first after a REBOOT's 100 ms stagger (REBOOTs
 // work on the device) and outlasts B's 250 ms keepalive interval (else B loses the link).
 const int32_t b_boot_ms = 400;
-// a REBOOT's A-then-B stagger (100 ms on the device, plus host scheduling here) must fall
-// inside the window, every lone restart (B notices a lost A after 1 s or more) outside it. The device
-// boundary lies between 0.15 s and 1.4 s [U]; 400 ms sits in that range.
-const int32_t boot_a_window_ms = 400;
+// The longest A was ahead of B in a restart that worked on the OP-XY; 1.4 s froze (2026-11-14).
+const int32_t boot_a_window_ms = 150;
+// Both at once, in no order, works too: every dry run on the OP-XY (68 by 2027-01-01).
+const int32_t boot_together_ms = 10;
 uint64_t board_us() { return shared->clock_ns.load() / 1000u; } // the device clock: host/sim/clock.cpp
 int64_t board_ms() { return int64_t(shared->clock_ns.load() / 1000000u); }
 
@@ -384,14 +384,13 @@ void resetting(int which) {
     Proc& p = procs[which];
     p.state = "resetting";
     shared->in_bootloader[which] = 0;
-    // host/sim/boot.cpp b_boot_a: a reset of A lets a B that is resetting or waits in its
-    // bootloader through; a reset of B gets through at once only if A reset at most boot_a_window_ms
-    // before it (A still in its boot ROM).
+    // host/sim/boot.cpp b_boot_a: a reset of B gets through only if A reset at most boot_a_window_ms before it, or with it.
     if (which == 0) {
-        shared->b_gate = 1;
         shared->rw_at_reset = shared->rw_open.load();
+        if (reset_ms[1] >= 0 && board_ms() - reset_ms[1] <= boot_together_ms) shared->b_gate = 1;
     } else {
         shared->b_waits_a = 0;
+        for (auto& o : shared->outstanding) o.tag = 0; // the master that sent them is gone
         shared->b_gate = reset_ms[0] >= 0 && board_ms() - reset_ms[0] <= boot_a_window_ms ? 1 : 0;
         log("board: B resets %lld ms after A's last reset: its bootloader %s",
             (long long)(reset_ms[0] >= 0 ? board_ms() - reset_ms[0] : -1),

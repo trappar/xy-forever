@@ -50,6 +50,11 @@ struct Writer { // a ring's writers, one at a time: held for a copy only
 // Straight to the other processor, unless the board has to see it: a link fault is set, an earlier message is still
 // with the board (order), an answer to a request the board injected.
 bool direct(const Message& m) {
+    if (role == 1 && m.kind == k_request && shared->hand_over_halt.load() > 2) { // the link dies for good: at B's GO,
+        if (shared->hand_over_halt == 3 && (m.a0 >> 16) == 0x434du && (m.a0 >> 8 & 0xffu) == 0x15u)
+            shared->a_silent = 1;
+        if (shared->hand_over_halt == 4 && m.op == 7) shared->b_cut = 1; // or after its release: A hears that one
+    }
     if (m.kind == k_event || (m.tag & inject_bit) || shared->a_silent.load() || shared->outflight[role].load())
         return false;
     if (role == 1) return !shared->drop_request.load() && shared->a_slow_ms.load() <= 0 && !shared->a_delayed.load();

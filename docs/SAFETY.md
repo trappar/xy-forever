@@ -117,9 +117,9 @@ Always keep a known-good build and its dev-menu kit ready.
   repeated self-reboot. A held restart with no HELLO boots normally; held restarts wait 30 s
   for the host.
 - **Prevent hangs; do not recover from lone restarts.** Use time-limited waits and simple main loops.
-  A restart of B completes only if A restarts at about the same time or after it. B never resets
-  itself on a lost link: the menu stays with USB, commands that need A answer `link`, and a power
-  cycle recovers. A real hang needs a power cycle; that is accepted. Do not propose new device
+  B restarts only with A or up to 0.15 s after: 1.4 s after and 1.5 s before froze (2026-11-14, 2027-01-01). A lost
+  link never resets B: the menu stays with USB, what needs A answers `link`, a power
+  cycle recovers. A real hang needs one; that is accepted. Do not propose new device
   experiments for lone-restart recovery; prefer removing such machinery.
 - **The stock Track-5 writer** erases the old partition's block 0 even when its verify fails.
   It retries forever if A leaves mid-install. Check stock return conventions before any boot write.

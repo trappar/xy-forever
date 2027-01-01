@@ -29,9 +29,9 @@ for about a second. Nothing else starts this way: uninstall, an OS start, a cras
 | When | What happens |
 |---|---|
 | Steps 1 and 2: anything | the normal restart; USB had not stopped |
-| Step 3, before the commit: a refusal, a wrong byte, no answer for 3 s | B restarts, then A (1.5 s after a refusal, else 3.5 s after item `0x15`) |
+| Step 3, before the commit: a refusal, a wrong byte, the link dead after item `0x15`'s answer | A restarts 3.5 s after item `0x15`, B 0.1 s after A ([why](../../hardware/stock-contracts.md)): both count from that answer, so neither needs the link |
+| Step 3: no answer to item `0x15`, or none to the release | "Internal link lost. Turn the OP-XY off and on.": B cannot know whether A restarts, and alone it would freeze |
 | The new start: the USB timer is open but does not tick, USB is off, storage does not mount | one normal restart |
-| The new start on A: B does not come for 10 s | A restarts itself, once. A takes the commit before B has the answer: a B that missed it has restarted, and its bootloader waits for A's |
 | After the commit: a processor stands still, or A does not answer B | a power cycle (in the second case the screen says so); the boot partition holds the new version |
 
 The menu log of the next start says `started without a restart`, or `restarted after the install, reason N` (`Reason` in

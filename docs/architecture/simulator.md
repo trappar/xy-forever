@@ -41,7 +41,8 @@ framing of its own). Code reaches the device only after it passes here.
   still it follows the wall instead, so a person sees the device's own timers fire (a deferred save is written). Tests
   never run that way: their launcher passes `--idle-still`, and device time moves only by `advance`, `until`, `settle`.
 - **Resets** (`host/sim/boot.cpp`): a stock reset always lands in the bootloader stand-in (no WDOG0 model). B's probes A
-  first: on only if A reset <= 400 ms (`boot_a_window_ms`; device 0.15-1.4 s) before B or later, else waits (`b_waits_a`).
+  first: on only if A reset at most 150 ms before B (`boot_a_window_ms`) or with it, else B waits until a power cycle
+  (`b_waits_a`), as seen on the OP-XY ([restart order](../hardware/stock-contracts.md)).
 - **Pictures:** with `XYF_SIM_PICTURES=FILE` every menu page that is presented is drawn by the OP-XY's own code and added
   to FILE when it differs from the last one (`key_ui.cpp` `keep_picture`; `tests/test_sim_start_pictures.py`).
 - **Not hosted:** the other screens' drawing and the stock key link, os.ldr itself, CDC ring and USB timing, NAND timing, real encryption,

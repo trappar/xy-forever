@@ -112,7 +112,7 @@ void choose_hand_over(); // the menu ends for it
 namespace usb_menu {
 static const uint32_t leave_hand_over = 0xffffffffu; // home_pump's value for it (1: the default, 2 + i: entry i)
 void hand_over_marker(); // the next start opens the menu and says what was installed, however it comes
-void hand_over_restart(); // the link's session has ended
+bool hand_over_closed(); // the link's session has ended: B may reset
 }
 }
 #endif

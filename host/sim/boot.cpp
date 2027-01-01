@@ -96,18 +96,15 @@ uint32_t fetch() {
 }
 
 // 88a1d34c [L]: early in B's bootloader (before the display reset, USB and the link)
-// B sends A 0x03. A freshly reset A (its boot ROM answers 0xff) gets the bootloader's LDR blocks from
-// B's flash, and both go on; any other answer (A running its bootloader or XY Forever) makes B send
-// eleven 0x0f and wait for PA6 with no bound: it goes on only once A resets. The board decides which
-// (b_gate, runtime.cpp: A reset at most boot_a_window_ms before B's reset, or at any time after it).
+// B sends A 0x03. A freshly reset A answers 0xff, and both go on; any other answer (A running its bootloader or
+// XY Forever) makes B send eleven 0x0f and wait for PA6 with no bound. A reset of A after that did not bring the OP-XY
+// back (2027-01-01), so here nothing does but a power cycle. The board decides which (b_gate, runtime.cpp).
 void b_boot_a() {
     if (!shared->b_gate.load()) {
         shared->b_waits_a = 1;
-        log("stock bootloader (B): A is already running (probe not 0xff): B waits for A with no bound "
-            "(off USB, the screen keeps its last frame) until A resets");
-        while (!shared->b_gate.load()) idle_pause(0);
-        shared->b_waits_a = 0;
-        log("stock bootloader (B): A reset: B goes on");
+        log("stock bootloader (B): A is already running (probe not 0xff): B waits with no bound "
+            "(off USB, the screen keeps its last frame) until a power cycle");
+        for (;;) idle_pause(0);
     }
     while (!shared->in_bootloader[0].load()) idle_pause(0);   // B pushes A's bootloader; A's slave opens
 }

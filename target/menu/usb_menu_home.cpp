@@ -690,9 +690,7 @@ void menu_release() {
 }
 
 void hand_over_marker() { marker_write(marker_reboot | marker_menu | flags() | marker_installed, 0); }
-void hand_over_restart() {
-    if (b_link_closed(false)) reset_self();
-}
+bool hand_over_closed() { return b_link_closed(false); }
 
 void reset_self() {
     key_ui::crash_disarm(); // the stock exception vector, before the reset

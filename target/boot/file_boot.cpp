@@ -553,7 +553,8 @@ extern "C" void xy_forever_no_image() {
     const U32 o = result.outcome;
     namespace ku = xy_forever::key_ui; // the menu ended without its key link: it never opened
     const bool no_keys = ku::result.exit_reason == ku::exit_link && !(ku::result.stages & ku::stage_link);
-    xy_forever::key_ui::fault_screen(no_keys           ? "The keys don't answer." :
+    xy_forever::key_ui::fault_screen(b_unsure          ? "Internal link lost." :
+                                     no_keys           ? "The keys don't answer." :
                                      o == outcome_link ? "Storage doesn't answer." :
                                      o == outcome_copy ? "Can't load the firmware." :
                                                          "No firmware can start.");
