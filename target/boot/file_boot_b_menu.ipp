@@ -199,10 +199,16 @@ bool b_fetch_step(Stock121PeerSession& session) {
 bool role1_menu_boot(U32& bytes) {
     Result& r = result;
     const U32 frame = 0x8807ce7eu; // stock key status reply
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+    const bool observe = emmc_chord(frame);
+#endif
     r.menu.play = byte(frame + 2) == 0x42 && byte(frame + 3) == 0x0a && (byte(frame + 4 + 51 / 8) >> (51 % 8) & 1u);
 #if defined(XYF_BLE_PROBE) || defined(XYF_SIM)
     // Only the stock snapshot, before any software menu override or injected key. PLAY + SHIFT.
-    if (!ho::arrived() && r.menu.play && (byte(frame + 4 + 55 / 8) & (1u << (55 % 8)))) xyf::ble_uart::arm();
+#if defined(XYF_SIM)
+    if (!emmc_mode())
+#endif
+        if (!ho::arrived() && r.menu.play && (byte(frame + 4 + 55 / 8) & (1u << (55 % 8)))) xyf::ble_uart::arm();
 #endif
     const char* why = r.menu.play ? "PLAY held at power-on" : 0; // the boot decision's reason, logged
     if (usb_menu::menu_requested()) { // the host asked for the menu
@@ -233,6 +239,12 @@ bool role1_menu_boot(U32& bytes) {
         } // bounded by handshake_ms
     }
     if (!b_lost) r.link_ms = now();
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+    if (observe) {
+        b_emmc(session);
+        return false;
+    }
+#endif
 #if defined(XYF_SIM)
     // Before any startup decision. Only the adapter needs the live file service. The catalog waits
     // for A's first mount with the boot timeout, before B starts sending short-deadline requests.

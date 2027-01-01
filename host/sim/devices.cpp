@@ -63,6 +63,7 @@ void load_stock(bool fresh, bool fresh_sdram) {
 }
 // The retained state at cold entry that the hosted code checks (cold_storage capture_state,
 // peer_services capture_state, cold_heap inspect, retained_lookup), as the device's cold-entry reports showed it.
+bool emmc_mode() { return shared->emmc_probe && !ble_adapter() && !ble_observe(); }
 void cold_state(int which, bool power_on, bool play) {
     otp_start();                                      // stock may have initialized B's OTP before XY Forever
     if (!which && ble_observe()) {
@@ -75,6 +76,33 @@ void cold_state(int which, bool power_on, bool play) {
             w8(at + 33, at == second);
             w8(at + 249, 0);
             w8(at + 250, 8);
+            w8(at + 251, 0);
+            w8(at + 252, 0);
+        }
+    }
+    if (!which && emmc_mode()) {
+        const int fault = shared->emmc_probe;
+        w32(0x880730f8u, 3);
+        w32(0x880730f4u, 0x5a7e);
+        w32(0x20076000u, 0x10);
+        w32(0x20076024u, 0xffc2);
+        w32(0x20076044u, fault == 2 ? 0x10025 : 0x10021);
+        w32(0x2007602cu, fault == 3 ? 0xa000204d : fault == 8 ? 0x20002251 : 0x2000204d);
+        w32(0x20076030u, fault == 4 ? 0xe00 : 0x900);
+        w32(0x20076080u, 0x600);
+        w32(0x11b002a4u, 0);
+        w32(0x11b002a8u, 0);
+        w32(0x11b002acu, fault == 5 ? 0x80 : 0);
+        w32(0x88072d90u, 0);
+        constexpr uint32_t first = 0x11802f80u, second = 0x11803180u;
+        w32(0x11802f4cu, first);
+        w32(0x11802f50u, fault == 6 ? 0xffffffffu : second);
+        for (uint32_t at : {first, second}) {
+            w8(at + 179, fault == 7 ? 1 : 0);
+            w8(at + 192, 8);
+            w8(at + 33, 1);
+            w8(at + 249, 0);
+            w8(at + 250, 4);
             w8(at + 251, 0);
             w8(at + 252, 0);
         }
@@ -158,6 +186,20 @@ void cold_state(int which, bool power_on, bool play) {
         w8(frame + 2, 0x42);
         w8(frame + 3, 0x0a);
         if (play) w8(frame + 4 + 51 / 8, uint8_t(1u << (51 % 8)));
+        if (power_on && emmc_mode()) {
+            const int held = shared->emmc_keys.exchange(0);
+            if (held) w8(frame + 10, r8(frame + 10) | 0x10);
+            if (held == 2) w8(frame + 7, 1); // extra COM
+            if (held == 3) w8(frame + 5, 0x20); // other stock menu key
+            if (held == 4) w8(frame + 10, r8(frame + 10) | 0x80); // extra SHIFT
+        }
+        if (power_on && emmc_mode() && shared->emmc_probe == 9) { // retained reboot marker and stock USB
+            namespace menu = xy_forever::usb_menu;
+            w32(menu::reboot_marker, menu::reboot_magic);
+            w32(menu::reboot_marker + 4, ~menu::reboot_magic);
+            w8(0x88a35934u, 1);
+            w32(0x88a3593cu, 0x40);
+        }
         if (shared->ble_task == 5) w8(frame + 4 + 55 / 8, r8(frame + 4 + 55 / 8) | 0x80);
         constexpr uint32_t h = 0x88a3e014u, u = h + 0x80f8;
         w32(h, 0x88a24220u);

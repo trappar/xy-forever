@@ -21,6 +21,7 @@ USB_MODES = (
     'xyf-hand-over-faults',
     'xyf-ble-probe',
     'xyf-ble-rehearsal',
+    'xyf-emmc-probe',
 )
 
 

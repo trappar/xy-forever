@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <type_traits>
 namespace xyf_sim {
+bool emmc_mode();
 void ble_startup();
 bool ble_adapter();
 bool ble_rehearsal();

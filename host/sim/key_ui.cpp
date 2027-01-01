@@ -18,6 +18,7 @@
 #include <string.h>
 #include "ui/key_ui.hpp"
 #include "ui/frame.hpp"
+#include "ui/emmc_page.hpp"
 #include "ui/menu.hpp"
 #include "ui/menu_view.hpp"
 #include "ui/mods.hpp"
@@ -470,6 +471,20 @@ void crash_fault(uint32_t kind) { // no exception vector here: B stops answering
     xyf_sim::exit_processor(xyf_sim::exit_halt);
 }
 #endif
+void emmc_snapshot(const xyf::emmc_probe::Report& r) {
+    xyf_sim::log("eMMC: B report %08x %08x %08x %08x %08x %08x %u Kbit", r.flags, r.command, r.raw, r.mask, r.irq,
+                 r.card, r.cache_kbit);
+    if (const char* path = getenv("XYF_SIM_PICTURES")) {
+        static uint16_t fb[xyf::gfx::framebuffer_halfwords];
+        xyf::emmc_probe::draw(fb, r);
+        if (FILE* file = fopen(path, "ab")) {
+            const uint32_t stamp[2] = {device_ms(), 0};
+            fwrite(stamp, sizeof(stamp), 1, file);
+            fwrite(fb, sizeof(fb), 1, file);
+            fclose(file);
+        }
+    }
+}
 bool fault_screen(const char* line) {
     xyf_sim::log("screen: %s | %s | %s", fault_title, line, xy_forever::usb_menu::power_cycle_text());
     return true;

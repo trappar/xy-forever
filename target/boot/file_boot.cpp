@@ -2,6 +2,9 @@
 #include "ui/ble_uart.hpp"
 #include "boot/ble_cache.hpp"
 #endif
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+#include "link/emmc_probe.hpp"
+#endif
 #include "boot/cold_layout.hpp"
 #include "platform/hw.hpp"
 #include "platform/stack_mark.hpp"
@@ -494,6 +497,9 @@ static_assert(xyf_boot::role0_cap_ms == peer_services::no_cap && xyf_boot::role1
 U32 b_check(Stock121PeerSession& session, U32 item);
 void a_unmount(cold_storage::Stock121ReadOnlySession& storage, bool& mounted);
 #include "file_boot_hand_over.ipp" // the new version after an install, without a restart
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+#include "file_boot_emmc.ipp"
+#endif
 #include "file_boot_a_menu.ipp" // A: storage session, command dispatch, image ownership
 
 #include "file_boot_b_menu.ipp" // B: checks, catalog, stage 2 load, role1_menu_boot
@@ -554,6 +560,16 @@ extern "C" void xy_forever_file_boot() {
 extern "C" void xy_forever_no_image() {
     using namespace xy_forever::file_boot;
     if (result.role != 1) return;
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+    if (emmc_screen == 2) {
+        xy_forever::key_ui::emmc_snapshot(XYF_PTR(const Observation*, xyf_boot::b_status_buffer)->report);
+        return;
+    }
+    if (emmc_screen) {
+        xy_forever::key_ui::fault_screen("No eMMC report, restart holding PLAY.");
+        return;
+    }
+#endif
     const U32 o = result.outcome;
     namespace ku = xy_forever::key_ui; // the menu ended without its key link: it never opened
     const bool no_keys = ku::result.exit_reason == ku::exit_link && !(ku::result.stages & ku::stage_link);

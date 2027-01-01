@@ -33,6 +33,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--xyf-hand-over-faults` | device test: the product plus `diag.hand_over_fault` (0x66), a step of the [start after an install](boot/hand-over.md) that fails (`scripts/device/start_without_restart.py`) | that test only |
 | `--xyf-ble-rehearsal` | [Bluetooth storage rehearsal](bluetooth-rehearsal.md) using the firmware importer, no UART1 | that test only |
 | `--xyf-ble-probe` | [Bluetooth diagnostic](bluetooth-probe.md) with a passive cache report and an explicitly approved mode check | that test only |
+| `--xyf-emmc-probe` | [Passive eMMC snapshot](emmc-probe.md) on PLAY + STOP at startup | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
@@ -72,6 +73,7 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
 | `XYF_BLE_REHEARSAL` | `--xyf-ble-rehearsal` | pinned application staging and storage test |
+| `XYF_EMMC_PROBE` | `--xyf-emmc-probe` | A reads the controller and B shows the result |
 | `XYF_BLE_PROBE` | `--xyf-ble-probe` | UART1 mode check and cached card fields |
 | `XYF_HAND_OVER_FAULTS` | `--xyf-hand-over-faults` | `diag.hand_over_fault` |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |

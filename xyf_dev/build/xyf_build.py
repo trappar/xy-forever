@@ -35,6 +35,7 @@ from xyf_dev.build.build_modules import (
 )
 from xyf_dev.build.build_modules import own_sources as build_sources
 from xyf_dev.build.compile import SOURCE, Jobs, compile_core, toolchain
+from xyf_dev.build.emmc_audit import check_emmc
 from xyf_dev.build.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
 from xyf_dev.build.otp_audit import ModuleListing, check_otp_data, check_otp_rules
 from xyf_dev.build.outer import package, verify_outer
@@ -62,6 +63,7 @@ MODES = (
     'xyf-hand-over-faults',
     'xyf-ble-probe',
     'xyf-ble-rehearsal',
+    'xyf-emmc-probe',
 )
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
 
@@ -309,11 +311,21 @@ def check_mtp_usb(boot, targets):
 # (called only by 88a2123c, selector 0x13 with a 16-byte in/out buffer) and 04000050 (never called
 # by the 1.2.1 bootloader: unknown, the likeliest place of an OTP program entry). Writing OTP is
 # a brick path (SAFETY.md).
+EMMC_PROBE_MODE = 'xyf-emmc-probe'
 BLE_PROBE_MODE = 'xyf-ble-probe'
 BLE_REHEARSAL_MODE = 'xyf-ble-rehearsal'
 BLE_UART_CALLS = {'11a049aa', '11a04b42', '11a04b88', '11a04c80'}
 BLE_PROBE_OBJECTS = ('ble_uart', 'ble_wire')
 FORBIDDEN_TARGETS = {
+    # The stock eMMC command, poll and flush paths are unbounded or discard errors.
+    '88a08322',
+    '88a0826c',
+    '88a07734',
+    '88a08076',
+    '88a065dc',
+    '88a066ce',
+    '88a067ac',
+    '88a0604c',
     # Stock Nordic dispatch, update and exit paths. Only the diagnostic may call raw UART1.
     '11a09582',
     '88a26e7e',
@@ -888,6 +900,11 @@ def verify(out, boot):
     rom = {t for t in targets if re.fullmatch(r'[0-9a-f]{8}', t) and BOOT_ROM[0] <= int(t, 16) < BOOT_ROM[1]}
     rom |= raw.rom_references()
     check_hand_over(raw, symbols)
+    emmc = mode == EMMC_PROBE_MODE
+    require(has('emmc_probe7observe') == emmc and has('emmc_snapshot') == emmc, 'Wrong eMMC observation linkage')
+    require(not has('ble_flush') and not has('emmc_transport_mock'), 'Unqualified eMMC command transport linked')
+    require('XYF_EMMC_OFFLINE_TEST' not in ' '.join(manifest.get('compiler_flags', ())), 'Offline eMMC mock enabled')
+    check_emmc(raw, symbols, module, MODULE, emmc)
     probe = mode == BLE_PROBE_MODE
     require(has('ble_uart') == probe, 'Wrong Bluetooth diagnostic linkage')
     rehearsal = mode == BLE_REHEARSAL_MODE
@@ -1126,6 +1143,8 @@ def build(out, boot, mode):
     compile_module(jobs, mode)
     compile_descriptor(jobs)
     jobs.assembly('entry', SOURCE / 'target/boot/storage_probe_entry.s')
+    if mode == EMMC_PROBE_MODE:
+        jobs.cpp('emmc_probe', SOURCE / 'target/link/emmc_probe.cpp')
     if mode == BLE_PROBE_MODE:
         jobs.cpp('ble_uart', SOURCE / 'target/ui/ble_uart.cpp')
         jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
@@ -1158,6 +1177,8 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, *REHEARSAL_DEFINES]
     if mode == BLE_REHEARSAL_MODE:
         flags = [*flags, '-DXYF_BLE_REHEARSAL=1']
+    if mode == EMMC_PROBE_MODE:
+        flags = [*flags, '-DXYF_EMMC_PROBE=1']
     if mode == BLE_PROBE_MODE:
         flags = [*flags, '-DXYF_BLE_PROBE=1']
     if mode == HAND_OVER_FAULTS_MODE:
@@ -1311,6 +1332,8 @@ MODULE_OBJECTS = (
 
 
 def module_objects(mode):
+    if mode == EMMC_PROBE_MODE:
+        return (*MODULE_OBJECTS, 'emmc_probe')
     if mode == BLE_REHEARSAL_MODE:
         return (*MODULE_OBJECTS, 'ble_image')
     return MODULE_OBJECTS + (BLE_PROBE_OBJECTS if mode == BLE_PROBE_MODE else ())
@@ -1436,6 +1459,13 @@ def main():
         action='store_const',
         const=BLE_REHEARSAL_MODE,
         help='Bluetooth storage and menu rehearsal only, no UART1 or programming',
+    )
+    modes.add_argument(
+        '--xyf-emmc-probe',
+        dest='mode',
+        action='store_const',
+        const=EMMC_PROBE_MODE,
+        help='Passive eMMC snapshot on PLAY + STOP at startup, no card commands or Bluetooth interface',
     )
     args = parser.parse_args()
     require(args.verify or args.mode, 'Choose a build mode (normally --xyf-product)')

@@ -212,6 +212,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"ble_store_fail", &shared->ble_store_fail},
                       {"ble_store_hold", &shared->ble_store_hold},
                       {"ble_delay_ms", &shared->ble_delay_ms},
+                      {"emmc_probe", &shared->emmc_probe},
+                      {"emmc_keys", &shared->emmc_keys},
                       {"ble_trial", &shared->ble_trial},
                       {"ble_fault", &shared->ble_fault},
                       {"ble_cut", &shared->ble_cut},

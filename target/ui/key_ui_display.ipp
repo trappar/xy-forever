@@ -1,5 +1,8 @@
 // Part of key_ui.cpp: B's screen (what a picture draws), included in place; the screen's facts: key_ui_keys.ipp; how a
 // picture is sent: key_ui_present.ipp.
+#if defined(XYF_EMMC_PROBE)
+const xyf::emmc_probe::Report* emmc_report XYF_DATA = nullptr;
+#endif
 const char* volatile fault_line XYF_DATA = ""; // screen 4 (fault_screen)
 // the line a frame shows (a notice, an error, the main menu's status), to the menu log (at most once per text
 // and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; what the USB
@@ -50,6 +53,12 @@ xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
 xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Drawn& d) {
     using namespace xyf::ui;
     namespace xs = xyf::screen;
+#if defined(XYF_EMMC_PROBE)
+    if (emmc_report) {
+        xyf::emmc_probe::draw(fb, *emmc_report);
+        return xyf::gfx::whole;
+    }
+#endif
     home_kept = 0;
     xyf::menu::hold_time(app, ms_since(result.start_cycles));
     if (kind == xs::saver) return xyf::saver::draw(fb, saver, d.saver); // (the menu's state stays under it)

@@ -10,6 +10,7 @@ TARGET_SOURCES = (
     'link/file_engine',
     'link/file_client',
     'link/ble_journal',
+    'link/emmc_probe',
     'link/menu_link',
     'boot/file_boot',
     'boot/hand_over',
