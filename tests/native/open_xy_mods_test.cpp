@@ -546,3 +546,18 @@ TEST_CASE("a description: what the font has, one space between words, never past
     for (size_t n = 0; n != whole.size(); ++n) CHECK(about_of(whole.substr(0, n)) == "");
     CHECK(about_of("{\"description\":\"x\"}") == "");
 }
+
+TEST_CASE("optional mod instructions are bounded and separate from the summary") {
+    const auto guide = [](const std::string& extra) {
+        const auto text = manifest("halo", ",\"description\":\"Summary\"" + extra);
+        char out[guide_bytes];
+        about(text.data(), uint32_t(text.size()), out, sizeof(out), true);
+        return std::string(out);
+    };
+    CHECK(guide("") == "");
+    CHECK(guide(",\"how_to\":42") == "");
+    CHECK(guide(",\"how_to\":\"Hold MIX. Tap REC.\"") == "Hold MIX. Tap REC.");
+    CHECK(guide(",\"how_to\":\"" + std::string(240, 'a') + "\"") == std::string(240, 'a'));
+    CHECK(guide(",\"how_to\":\"" + std::string(241, 'a') + "\"") == "");
+    CHECK(guide(",\"how_to\":\"bad\\u0000text\"") == "");
+}

@@ -256,7 +256,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
   );
   const [giving, setGiving] = useState<Giving>('no');
   // on the whole page: a file dropped beside the box would open in the browser, in this page's place
-  const drop = useFileDrop(f.chooseNewer, v.newer?.state === 'ask' && giving === 'file');
+  const drop = useFileDrop(f.chooseNewer, v.newer?.state === 'ask');
   const newer = <Newer v={v} f={f} giving={giving} setGiving={setGiving} over={drop.over} />;
   const now = (n: StepNumber) => (
     <>
@@ -619,7 +619,7 @@ function Restart({ v, f, inUse, now }: { v: View; f: InstallFlow; inUse: boolean
   );
 }
 
-/** What the owner did in the 1.2.6 box: file: has the file, or went to download it; skipped: goes on without it. */
+/** What the owner did in the 1.2.6 box: file: went to download it; skipped: goes on without it. */
 type Giving = 'no' | 'file' | 'skipped';
 
 /** A line to do in the 1.2.6 box, with an empty circle: the page can't see it done. */
@@ -662,7 +662,10 @@ function Newer({
     action();
   };
   const choose = (file: File): void => on(() => f.chooseNewer(file))();
-  const give = on(() => setGiving('file'));
+  const give = on(() => {
+    setGiving('file');
+    f.retryNewer(); // what was wrong with a file given before the download
+  });
   const skip = on(() => {
     setGiving('skipped');
     f.skipNewer();
@@ -698,7 +701,14 @@ function Newer({
     </p>
   );
   return (
-    <section data-testid="newer" data-state={shown} className="flex flex-col gap-3 border border-line px-6 pt-5 pb-3">
+    <section
+      data-testid="newer"
+      data-state={shown}
+      className={cn(
+        'flex flex-col gap-3 border px-6 pt-5 pb-3',
+        over && shown === 'ask' ? 'border-primary' : 'border-line',
+      )}
+    >
       {shown === 'ready' && (
         <>
           {heading(
@@ -738,15 +748,15 @@ function Newer({
           <P>Adding it with XY Forever is safe. You can still use custom firmware.</P>
           {notWithTeBoot}
           {reason}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 pb-2 max-md:*:w-full">
             <Button asChild variant="default" className="max-w-full py-2 whitespace-normal">
               <ExternalLink href={NEWER_TFW} newTab onClick={give}>
                 Download it from teenage engineering
               </ExternalLink>
             </Button>
+            <ChooseFile label="I have the file" accept=".tfw" onFile={choose} />
             <Button onClick={skip}>Skip 1.2.6</Button>
           </div>
-          <Skip onClick={give}>I have the file</Skip>
         </>
       )}
       {shown === 'file' && (

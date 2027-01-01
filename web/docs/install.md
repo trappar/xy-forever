@@ -47,8 +47,8 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    once, also while somebody runs the tutorial from Settings. OP-XY 1.2.6 is added meanwhile, and the step lasts until both are over.
 
 **OP-XY 1.2.6** (`src/install/newer-os.ts`): the owner downloads the `.tfw` from teenage engineering (a direct link: their
-download page tells how to install it with te-boot). After that click, or **I have the file**, the card asks for the file:
-dropped on the page, or chosen, with the same checks. A file that is something else is named and asked for again. After the setup it goes to the inbox and is unpacked at the menu, as on the Firmware page (`addFirmwareTfw`,
+download page tells how to install it with te-boot). After that click the card asks for the file.
+**I have the file** opens the file chooser at once. In both states it can be dropped on the page or chosen, with the same checks. A file that is something else is named and asked for again. After the setup it goes to the inbox and is unpacked at the menu, as on the Firmware page (`addFirmwareTfw`,
 `importQueuedFirmware`; [the tutorial keeps the screen](../../docs/storage/onboarding.md)), with one bar for both. The
 startup firmware stays. A failure shows its reason, **Try again** and **Skip 1.2.6**. No card with 1.2.6 in the library
 already, or an XY Forever before protocol 1.54. Without step 6 it is added at the end of step 5. The page alone keeps the

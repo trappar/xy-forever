@@ -31,7 +31,7 @@ const char note_many[] = "Too many mods on: turn others off first.";
 // save settings.json as it is in the first half and as it will be in the second.
 const U32 switches_at = (sizeof(ox::Table) + 63u) & ~63u;
 const U32 about_at = switches_at + ox::switches_bytes;
-const U32 text_at = (about_at + ox::about_bytes + 63u) & ~63u;
+const U32 text_at = (about_at + ox::about_bytes + ox::guide_bytes + 63u) & ~63u;
 const U32 text_bytes = XYF_MODS_LIST_END - XYF_MODS_LIST_BEGIN - text_at, half = (text_bytes / 2) & ~63u;
 static_assert(half > ox::max_settings + 1024, "room for settings.json and one more entry");
 const U32 load_piece = 0x4000, head_piece = file_client::piece_max, slice_ms = 12, again_ms = 500, tries = 3,
@@ -137,7 +137,11 @@ bool read_head(ox::Row& r, char* about = 0) {
         }
         if (code == P::s_ok) {
             const bool whole = bytes && (r.problem == ox::p_none || r.problem == ox::p_misnamed);
-            if (about && whole) ox::about(reinterpret_cast<const char*>(p) + at, bytes, about, ox::about_bytes);
+            if (about && whole) {
+                const char* const data = reinterpret_cast<const char*>(p) + at;
+                ox::about(data, bytes, about, ox::about_bytes);
+                ox::about(data, bytes, about + ox::about_bytes, ox::guide_bytes, true);
+            }
             return true;
         }
     }
@@ -157,6 +161,7 @@ void publish(xmenu::State& s) {
     page.ready = 1;
     page.removed = 0;
     page.about = 0; // (its file may be another now)
+    s.guide_pending = false;
     menu_log_event("mods: read");
 #if defined(XYF_SIM)
     ::xyf_sim::log("mods: %u read", unsigned(t.files));
@@ -365,10 +370,10 @@ static bool about_step(const xmenu::State& s) {
     if (!row || page.about == row || now() - page.rest < rest_ms || mods_io::converging() || !storage_free())
         return false;
     page.about = 0;
-    about_text()[0] = 0;
+    about_text()[0] = about_text()[ox::about_bytes] = 0;
     if (!read_head(table().rows[row - 1], about_text())) return page.rest = now(), false; // later
     page.about = row;
-    return *about_text() != 0;
+    return *about_text() || about_text()[ox::about_bytes];
 }
 bool open_xy_step(xmenu::State& s, const char*& line) {
     begin();
@@ -428,6 +433,9 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
     if (about_step(s)) changed = true;
     s.mods_about = page.about ? about_text() : 0;
     s.mods_about_row = page.about;
+    s.mods_guide = page.about ? about_text() + ox::about_bytes : 0;
+    if (!xmenu::selected_guide(s)) s.guide_open = false;
+    if (xmenu::guide_step(s)) changed = true;
     return changed;
 }
 const ox::Table* open_xy_mods() { return page.ready ? &table() : 0; }

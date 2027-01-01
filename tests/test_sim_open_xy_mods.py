@@ -176,8 +176,12 @@ class ModsPage(I.PackSetup):
     def test_the_description_comes_once_the_selection_rests(self):
         self.open_mods()
         self.about('glass: About Glass Bell.')
-        self.press(NEXT)
+        self.press(NEXT, KEYS['click3'])  # the press can arrive before the new row's text
         self.about('grit: About Grit Box.')
+        grit = (9, 3, 'grit', 'Grit Box', 'effect', 'off', '')
+        self.page(*grit, 'This mod has no guide.')
+        self.sim.advance(5000)
+        self.page(*grit, '')
         self.press(NEXT)  # one without a description
         self.page(9, 3, 'loose')
         self.sim.settle()

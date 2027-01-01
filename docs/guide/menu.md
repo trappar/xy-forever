@@ -116,6 +116,9 @@ settings stay as they are meanwhile. For a build added before XY Forever noted t
 
 - The **dark grey knob** picks what is listed. The page opens again on the one you left.
 - The **mid grey knob** moves through the mods. The right side shows the selected mod: its kind, version, size and description.
+- When **push knob 3 for guide** appears below the description, push the third knob from the left to read the guide.
+  Press **m1** or push the same knob again to return. If the mod has no guide, pushing knob 3 briefly shows
+  **This mod has no guide.**
 - **m2** deletes the selected mod at the next boot; until then **m2** again keeps it.
 - **m3**, or a push on the mid grey knob, turns the selected mod on or off.
 - **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.

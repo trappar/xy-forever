@@ -150,7 +150,7 @@ export function ChooseFile({
   return (
     <label
       className={cn(
-        'flex min-h-11 shrink-0 cursor-pointer items-center border px-[18px]',
+        'flex min-h-11 shrink-0 cursor-pointer items-center justify-center border px-[18px]',
         primary
           ? 'border-primary bg-primary text-base font-medium text-primary-foreground hover:bg-primary/90'
           : 'border-input text-[15px] hover:border-foreground',

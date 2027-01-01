@@ -193,6 +193,8 @@ struct State {
         mods_resume; // mods_resume: m4 on paused mods (the caller deletes what pauses them, and clears it)
     // the caller's too: the description of the mod in row mods_about_row - 1 of the table (0: none read)
     const char* mods_about;
+    const char* mods_guide;
+    bool guide_open, guide_pending; // a press before the selected file's delayed read
     uint32_t mods_about_row;
     // what the Uninstall page restores, as the look at its files found it (names and sizes; the whole check runs once
     // the owner has confirmed), or as an uninstall that found damaged files offers it instead (the caller's, every pass:
@@ -207,7 +209,7 @@ struct State {
     // StorageView (the caller's, after start() and every pass) and the line a refused key left (0: none).
     uint32_t storage;
     const char* note;
-    // home's line that passes (pass_line: something the user may like to know, not a failure), its time
+    // home or Mods line that passes (pass_line: something the user may like to know, not a failure), its time
     // (passing_step), kept across a rescan; pressed: a key was pressed since the caller last looked (key(): a failure's
     // or a refusal's line stays until then).
     const char* passing;
@@ -260,6 +262,12 @@ inline const char* selected_about(const State& s) {
     const bool own = selected_mod(s) && s.mods_about_row == s.mods->list[s.mods_selected] + 1u;
     return own ? s.mods_about : 0;
 }
+// Only after the selected row's text has arrived.
+inline const char* selected_guide(const State& s) {
+    return selected_about(s) && s.mods_guide && *s.mods_guide ? s.mods_guide : 0;
+}
+// Finish a knob 3 press when the selected mod's text arrives. Returns true for a redraw.
+bool guide_step(State& s);
 // What SHIFT + m3 does on the Mods page to the mods listed: on, those whose file is not bad; off, once all of them are.
 enum class AllMods : uint32_t { none, on, off };
 AllMods all_mods(const State& s);
@@ -298,8 +306,8 @@ Action hold_step(State& state, uint32_t now_ms);
 uint32_t hold_due(const State& state);
 // a line that is only for information goes passing_ms after it is first drawn; a confirmation of what the user
 // just did is never shown (they see it), a failure or a line to act on stays until the next key press. pass_line:
-// line (the caller's home line) passes (0: none does). passing_step, each pass: the passing line's time from the pass
-// that draws it; the line once it has gone (the caller's line goes back to blank and is drawn once), else 0.
+// line (home or mods_line) passes (0: none does). passing_step, each pass: the passing line's time from the pass
+// that draws it; the line once it has gone (mods_line clears here, the caller clears its own line and redraws), else 0.
 // passing_due: when it goes (ms; the simulator's clock steps to it), 0 with none.
 static const uint32_t passing_ms = 5000;
 void pass_line(State& state, const char* line);

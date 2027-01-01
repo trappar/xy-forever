@@ -7,7 +7,7 @@ const char note_hold[] = "Hold m2 to uninstall.", note_import[] = "To cancel, de
            note_marked[] = "Deleted at the next boot: m2 undoes it.", note_kept[] = "OP-XY 1.2.1 is kept for recovery.",
            note_stays[] = "This firmware can't be deleted.",
            note_marked_first[] = "It's marked for deletion: undo that first.",
-           note_applies[] = "Nothing to undo: the next boot applies it.",
+           note_applies[] = "Nothing to undo: the next boot applies it.", note_no_guide[] = "This mod has no guide.",
            note_packs_unread[] = "The sound packs are not read yet.";
 
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
@@ -157,8 +157,8 @@ bool one_of(const char* line, const char* const* lines, uint32_t n) {
 }
 }
 bool informs(const char* line) {
-    static const char* const lines[] = {note_hold,  note_import,       note_marked, note_kept,
-                                        note_stays, note_marked_first, note_applies};
+    static const char* const lines[] = {note_hold,  note_import,       note_marked,  note_kept,
+                                        note_stays, note_marked_first, note_applies, note_no_guide};
     return one_of(line, lines, sizeof(lines) / sizeof(lines[0]));
 }
 bool waits(const char* line) {
@@ -179,7 +179,19 @@ AllMods all_mods(const State& s) {
     return any ? AllMods::off : AllMods::none;
 }
 
+bool guide_step(State& s) {
+    if (!s.guide_pending || !selected_about(s)) return false;
+    s.guide_pending = false;
+    s.guide_open = selected_guide(s) != 0;
+    if (!s.guide_open) {
+        s.mods_line = note_no_guide;
+        pass_line(s, s.mods_line);
+    }
+    return true;
+}
+
 void show_mods(State& s, uint32_t filter) {
+    s.guide_open = s.guide_pending = false;
     open_xy::Table& t = *s.mods;
     s.mods_rows[t.filter] = uint16_t(s.mods_selected);
     open_xy::show(t, filter, true);
@@ -307,6 +319,10 @@ Action mods_key(State& s, uint32_t k) {
         return Action::redraw;
     }
     open_xy::Row* const r = selected_mod(s);
+    if (r && k == key_knob1 + 2) {
+        s.guide_pending = true;
+        return guide_step(s) ? Action::redraw : Action::none;
+    }
     const bool mark = k == m2 && !s.shift_held;
     if (!r || (!mark && k != m3 && k != key_knob1 + 1)) return Action::none;
     const bool to = !open_xy::on(*r);
@@ -463,6 +479,14 @@ Action key(State& s, uint32_t k, bool pressed) {
         return Action::redraw;
     }
     if (!pressed) return Action::none;
+    s.guide_pending = false; // a later key or turn cancels a press waiting for the file
+    if (s.screen == Screen::mods && s.guide_open) {
+        if (k == key_knob1 + 2 || k == m1) {
+            s.guide_open = false;
+            return Action::redraw;
+        }
+        if (k != m4) return Action::none;
+    }
     s.pressed = true; // a failure's line stays until a key: the caller's home line, the pages' own here
     const bool said = page_note(s) != 0;
     s.note = s.settings_note = s.pack_result = s.changes_note = s.base_note = s.mods_line = s.mods_note = 0;
@@ -493,6 +517,7 @@ const char* passing_step(State& s, uint32_t now_ms) {
     if (now_ms - s.passing_since < passing_ms) return 0;
     const char* gone = s.passing;
     s.passing = 0;
+    if (s.mods_line == gone) s.mods_line = 0;
     return gone;
 }
 uint32_t passing_due(const State& s) { return s.passing && s.passing_timed ? s.passing_since + passing_ms : 0; }

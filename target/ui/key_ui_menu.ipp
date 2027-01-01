@@ -497,14 +497,14 @@ bool saver_step() {
     return saver.on && frame;
 }
 
-// home's passing line (pass_line) goes passing_ms after it is first drawn, drawn once more.
+// Redraw when a passing line on Home or Mods expires. Leave any newer status alone.
 void passing_step(Result& r, Menu& m) {
     if (xy_forever::mods_io::page_waits() || lesson_shown() || home_kept) return; // home does not show yet
-    if (app.passing && app.passing != m.status) xyf::menu::pass_line(app, 0); // replaced or gone
+    if (app.passing && app.passing != m.status && app.passing != app.mods_line) xyf::menu::pass_line(app, 0);
     const uint32_t now = ms_since(r.start_cycles);
     if (const char* gone = xyf::menu::passing_step(app, now)) {
         XYF_SIM_LOG("menu: line gone: %s at %u ms (shown at %u ms)", gone, now, app.passing_since);
-        m.status = " ";
+        if (m.status == gone) m.status = " ";
         dirty = 1;
         xy_forever::usb_menu::menu_log_event("screen: gone:", gone);
     }

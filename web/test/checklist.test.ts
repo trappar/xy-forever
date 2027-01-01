@@ -753,6 +753,8 @@ describe('OP-XY 1.2.6 beside the install', () => {
       flow.chooseNewer(file);
       await vi.waitFor(() => expect(newer()).toMatchObject({ state: 'ask', reason }));
     }
+    flow.retryNewer(); // the download is clicked after it
+    expect(newer()).toMatchObject({ state: 'ask', reason: '' });
   });
 
   it('an import that stopped: the reason, then again without sending, or skipped; it never holds up the install', async () => {

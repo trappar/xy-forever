@@ -373,23 +373,29 @@ void manifest(Row& r, const char* text, uint32_t n) {
     }
 }
 
-void about(const char* text, uint32_t n, char* out, uint32_t room) {
+void about(const char* text, uint32_t n, char* out, uint32_t room, bool guide) {
     Json j(text, 0, n);
     Span root, v;
     uint32_t version = 0, o = 0;
+    if (!room) return;
     out[0] = 0;
-    if (!record(text, n, "\"open-xy.module\"", j, root, version) || !field(j, root, "description", v) ||
-        text[v.at] != '"')
+    if (!record(text, n, "\"open-xy.module\"", j, root, version) ||
+        !field(j, root, guide ? "how_to" : "description", v) || text[v.at] != '"')
         return;
-    for (uint32_t i = v.at + 1; i + 1 < v.end && o + 1 < room; ++i) { // (an escape is whole: string() has checked it)
+    for (uint32_t i = v.at + 1; i + 1 < v.end; ++i) { // (an escape is whole: string() has checked it)
         uint32_t c = uint8_t(text[i]);
         if (c == '\\') {
             c = uint8_t(text[++i]);
             if (c == 'u') {
                 c = 0;
                 for (uint32_t k = 0; k != 4; ++k) c = c << 4 | xt::hex_digit(xt::lower(text[++i]));
-            } else if (c != '"' && c != '\\' && c != '/') c = ' '; // \n, \t and the like
+            } else if (c != '"' && c != '\\' && c != '/') c = guide ? 0 : ' '; // \n, \t and the like
         }
+        if (guide && (c < ' ' || c > '~' || o + 1 >= room)) {
+            out[0] = 0; // never present part of an instruction
+            return;
+        }
+        if (o + 1 >= room) break;
         if (c == '\n' || c == '\t' || c == '\r') c = ' ';
         if (c < ' ' || c > '~' || (c == ' ' && (!o || out[o - 1] == ' '))) continue;
         out[o++] = char(c);

@@ -436,8 +436,12 @@ void bind_flow(nb::module_ m) {
     m.def("flow_mods_about", [](nb::bytes manifest) {
         static char text[open_xy::about_bytes];
         open_xy::about(manifest.c_str(), uint32_t(manifest.size()), text, sizeof(text));
+        static char guide[open_xy::guide_bytes];
+        open_xy::about(manifest.c_str(), uint32_t(manifest.size()), guide, sizeof(guide), true);
+        flow_state.mods_guide = guide;
         flow_state.mods_about = text;
         flow_state.mods_about_row = flow_state.mods->list[flow_state.mods_selected] + 1u;
+        menu::guide_step(flow_state);
         return nb::bytes(text, std::strlen(text));
     });
     // the mods the next boot deletes, by ID

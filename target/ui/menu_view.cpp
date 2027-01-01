@@ -361,6 +361,13 @@ void draw_content(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome
 void draw_mods(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     const open_xy::Table* const t = s.mods;
     const uint32_t k = 7 - boxed;
+    const char* const about = selected_about(s);
+    const char* const guide = selected_guide(s);
+    if (guide && s.guide_open) {
+        ui::head(fb, selected_mod(s)->name, "guide", false, chrome, s.shift_held);
+        font::paragraph(fb, 10, 52, guide, 460, 9u - 2 * boxed, tone::fg);
+        return labels(fb, s, 0, 0, 0, 0);
+    }
     Text detail;
     if (t && t->files) detail.add(open_xy::count_on(*t)).add(" of ").add(open_xy::count(*t)).add(" on");
     ui::head(fb, "mods", detail.text, false, chrome, s.shift_held);
@@ -413,7 +420,14 @@ void draw_mods(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* c
     const bool two = font::width(whole.add(size).text, tiny) > 158;
     font::draw(fb, 315, 43, two ? facts.text : whole.text, tiny, tone::grey, gfx::black, 158);
     if (two) font::draw(fb, 315, 57, size, tiny, tone::grey);
-    font::paragraph(fb, 315, two ? 76 : 62, selected_about(s), 157, 9u - 2 * boxed - (two ? 1u : 0u), tone::fg);
+    // Leave the guide prompt at the foot of the third column, above any status box.
+    const uint32_t lines = guide ? 7u - boxed : 9u - 2 * boxed;
+    font::paragraph(fb, 315, two ? 76 : 62, about, 157, lines - (two ? 1u : 0u), tone::fg);
+    if (guide) {
+        const int y = boxed ? 163 : 185;
+        gfx::fill(fb, 315, y - 16, 157, 1, tone::line);
+        font::draw(fb, 315, y, "push knob 3 for guide", small, tone::fg);
+    }
     const AllMods all = all_mods(s);
     switch_labels(fb, s, open_xy::gone(*mod), open_xy::on(*mod),
                   !open_xy::fixed(*t) && (open_xy::on(*mod) || !mod->problem), !open_xy::fixed(*t),
