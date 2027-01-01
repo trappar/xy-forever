@@ -200,7 +200,7 @@ export class FakePort extends EventTarget {
           throw new TypeError('Can only write an ArrayBuffer or ArrayBufferView.');
         if (this.silent) return;
         const socket = this.host ? this.host.socket : this.socket;
-        if (!socket) throw lost();
+        if (socket?.readyState !== WebSocket.OPEN) throw lost(); // (closing: its close event is on its way)
         const view =
           chunk instanceof ArrayBuffer
             ? new Uint8Array(chunk)
