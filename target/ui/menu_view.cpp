@@ -539,7 +539,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::head(fb, "uninstall", 0, false, chrome, s.shift_held);
     const bool full = at <= 2, other = at == 3 || at == 5;
     const char* const keeps[3] = {restores_text(os, sizeof(os), s), "projects", "packs that are on"};
-    const char* const loses[5] = {"XY Forever", "other firmware", other ? "parked workspaces" : "mods",
+    const char* const loses[5] = {ui::product_name, "other firmware", other ? "parked workspaces" : "mods",
                                   "packs that are off",
                                   full  ? "OS logs, dev menu" :
                                   other ? 0 :

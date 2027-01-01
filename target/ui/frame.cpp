@@ -5,6 +5,10 @@
 #include "ui/motion.hpp"
 // What the menu's pages are drawn with (frame.hpp), in device pixels.
 namespace xyf { namespace ui {
+const char website[] = "xy-forever.trappar.com";
+const char product_name[] = "XY Forever";
+const char setup_title[] = "setting up XY Forever";
+
 namespace {
 using namespace gfx;
 #include "font_data.ipp"
@@ -552,7 +556,7 @@ void draw_crash(uint16_t* fb, const char* title, const char* line, const char* c
 
 void draw_checking(uint16_t* fb) {
     page_start(fb);
-    head(fb, "XY Forever", 0, false, 0, false);
+    head(fb, product_name, 0, false, 0, false);
     message(fb, picture_wait, "checking storage", checking_line);
 }
 

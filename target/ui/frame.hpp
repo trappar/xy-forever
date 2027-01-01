@@ -127,7 +127,8 @@ gfx::Span light(uint16_t* fb, uint32_t ms);
 bool same_light(const uint16_t* a, const uint16_t* b);
 // The USB and MTP marks of that page again, filled or hollow (they blink while a computer works); their columns.
 gfx::Span host_marks(uint16_t* fb, bool usb_hollow, bool mtp_hollow);
-static const char website[] = "xy-forever.trappar.com", mods_website[] = "open-xy.com";
+extern const char website[], product_name[];
+static const char mods_website[] = "open-xy.com";
 // A key held (the Uninstall page's m2): a red box in the status box's place that fills with the time, held ms of total.
 // h: what fb holds of it (on 0: nothing); only the columns that filled since are drawn: the ones it returns.
 struct Hold {
@@ -149,7 +150,7 @@ static const char checking_line[] = "This can take a moment after a power cut or
 // a first start whose install page has not connected yet: what to do, a moving light (light, picture_usb), m4's way on
 // without a computer. The page's button has that name (web/src/pages/install.tsx CONNECT).
 void draw_waiting(uint16_t* fb, const Chrome* chrome);
-static const char setup_title[] = "setting up XY Forever";
+extern const char setup_title[];
 static const char waiting_line[] = "Go back to the install page and click Connect.", waiting_skip[] = "skip connecting";
 // the screen B leaves for the OS: the logo, "starting <what>" centred under it.
 void draw_starting(uint16_t* fb, const char* what, const char* stays); // stays: the startup firmware, not what starts
