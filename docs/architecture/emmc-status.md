@@ -23,16 +23,20 @@ or live journal is available through this diagnostic.
   repair, installation, partition change, active transfer or file request. An unready A
   replies with a refusal instead of asking for a decision.
 - B checks the exact first reply (peer CRC, length and magic). It opens the same checked
-  PSoC key link as the menu. It must display the release page and get releases of both
-  startup keys within 2.5 seconds of opening the link. The question appears only after
-  at least half a second. For each page B requires evidence that the frame was sent
-  and DMA finished and drains any queued input before accepting the answer. A key already queued, an injected key, a different
-  press or a second press cancels the request. Only a fresh m2 press and release lasting
-  at least 150 ms and less than 2 seconds, within the displayed five-second window, qualifies.
-  B also limits the entire poll loop to 7.5 seconds or 2,500 passes.
-- A waits up to 9 seconds after the first response (within its normal ten-second idle
-  timeout). Only the exact second item `b8` hex, sequence 2, after the first blob was
-  restored can request a status. A checks the storage conditions again. There is no retry.
+  PSoC key link as the menu, spends at least half a second draining startup events,
+  displays a single question and checks that the frame was sent and DMA finished.
+  A final queue drain discards early input. Releasing PLAY or STOP never answers the
+  question, even if one or both were already released when the link opened.
+- Only a new physical press and release of button 2 while the question is visible can
+  confirm. There is no required hold duration. A press that was already down at the
+  end of the drain must be released before a new one can count. Another button press,
+  a repeated press or injected input cancels. The question times out after two minutes.
+  Link setup has a five-second bound, with 125 seconds or 30,000 polls for the entire loop.
+- B keeps the peer link alive while the question is visible. These ordinary link echoes
+  are independent of the two diagnostic commands. A still ends its session after ten
+  seconds without traffic and waits at most 130 seconds overall. Only the exact second
+  item `b8` hex, sequence 2, after the first blob was restored can request a status.
+  A checks the storage conditions again. There is no retry.
 - A returns only the fixed-size report. It never unmasks, acknowledges events, unmounts,
   repairs storage, serves files or tries to boot after this check. B never starts XY Forever
   USB or its usual menu. Stock may already have started USB during battery wait. Both end
@@ -60,8 +64,7 @@ XYF_NO_DEVICE=1 uv run scripts/device/device_pass.py --plan --stages read --inst
 ```
 
 In an isolated simulator use `set emmc_status 1`, `set emmc_keys 1`, `power play`, advance
-until the first instruction, then `realkey 51 0` and `realkey 52 0`. After the question,
-press realkey 7 for 300 ms and release it. Values 2–9 instead of
+until the question and send `realkey 7 1` followed by `realkey 7 0`. Values 2–9 instead of
 1 simulate DONE too early, timeout, nonready R1, lost mask, error with DONE, error before
 submission, error during readback and a stale completion before takeover, respectively.
 The mock fails on any other store, retry or premature response read. Its scripted timing
@@ -74,12 +77,11 @@ Record the exact status mode, SHA-256 and image, and verify the actual restore c
 from its own commit. Check successful install read-back, HELLO for the expected image and
 `mode=emmc-status`, startup and packs. End hold and host traffic once storage is closed.
 
-From power off hold PLAY first and add STOP before switching on, with no other keys.
-Keep both held until “Release PLAY and STOP now.”, then release both promptly. The
-release window is 2.5 seconds. An early release can cancel the test. If “Send CMD13 once?”
-is missing or anything differs, stop.
-Only with the maintainer's approval for this exact attempt, hold m2 for about half a second
-then release. Waiting cancels. Never send a key from the host or try a second time.
+From power off, hold PLAY and STOP while switching on. Release them at your own pace.
+Wait for “Read card status once?” If it is missing or anything differs, stop.
+Only with approval for this exact attempt, press button 2 below the screen once.
+To cancel, press button 1 or wait two minutes. Never send a key
+from the host or try a second time.
 
 Photograph the entire terminal screen privately. Check all six words using the
 [report description](../hardware/emmc-status.md). A warning, no report, another screen or

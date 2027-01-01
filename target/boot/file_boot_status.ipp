@@ -38,12 +38,13 @@ __attribute__((noinline)) void a_status_once(Stock121PeerSession& session,
     out.magic = ready ? ask_magic : reply_magic;
     if (!ready) out.report.flags = es::unsafe;
     if (!a_status_send(session) || !ready) return;
-    // The participant is idle for at most nine seconds, within A's ten second session timeout.
+    // B sends ordinary link keepalives during the question. A's ten-second idle timeout still applies.
+    constexpr U32 decision_ms = 130000;
     const U32 start = now();
-    while (now() - start < 9000 && running(session.poll(now()))) {
+    while (now() - start < decision_ms && running(session.poll(now()))) {
         if (session.commands_seen() == 1) continue;
         if (session.commands_seen() != 2 || session.last_command() != peer_services::command_value(status_go, 2) ||
-            session.blobs() != 1 || now() - start >= 9000)
+            session.blobs() != 1 || now() - start >= decision_ms)
             return;
         out.magic = reply_magic;
         out.report = es::query(a_status_ready(session, storage, mounted));
@@ -73,7 +74,15 @@ __attribute__((noinline)) void b_status_once(Stock121PeerSession& session) {
         return;
     }
     if (ready->magic != ask_magic || ready->report.flags) return;
-    if (!key_ui::emmc_confirm()) {
+    // Keepalives use their own tag and must not renumber the two status commands.
+    const U32 first = b_sequence;
+    b_last_send = now();
+    b_session = &session;
+    const bool yes = key_ui::emmc_confirm();
+    b_session = nullptr;
+    b_sequence = first;
+    if (b_lost) return;
+    if (!yes) {
         status_screen = 2;
         return;
     }

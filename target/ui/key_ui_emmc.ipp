@@ -18,14 +18,16 @@ __attribute__((noinline)) bool emmc_confirm() {
 #endif
     const uint32_t start = prompt_ms();
     uint32_t shown_ms = 0;
-    bool release_page = false;
-    for (uint32_t polls = 0; polls != 2500; ++polls) {
+    // Keep A's ordinary idle limit intact while the person reads the question.
+    for (uint32_t polls = 0; polls != 30000; ++polls) {
+        xy_forever::xyf_boot::tick();
+        if (!xy_forever::xyf_boot::link_up()) break;
         poll_keys();
         const uint32_t t = prompt_ms();
-        if (t - start >= 7500 || (shown_ms && t - shown_ms >= 5000) || emmc_question.phase == es::cancelled) break;
+        if (t - start >= 125000 || (shown_ms && t - shown_ms >= 120000) || emmc_question.phase == es::cancelled) break;
         if (emmc_question.phase == es::confirmed) break;
-        if (emmc_question.phase == es::clearing && t - start >= 2500) break;
-        if (emmc_question.phase == es::clearing && (!release_page || (t - start >= 500 && !emmc_question.held))) {
+        if (emmc_question.phase == es::clearing && t - start >= 500) {
+            if (t - start >= 5000) break;
 #if !defined(XYF_SIM)
             if (!byte(psoc_open)) break;
             if (!byte(psoc_greeted)) {
@@ -34,19 +36,12 @@ __attribute__((noinline)) bool emmc_confirm() {
             }
             const uint32_t frames = r.presents;
 #endif
-            emmc_result(release_page ? 0 : 4, nullptr);
+            emmc_result(0, nullptr);
 #if !defined(XYF_SIM)
             if (r.presents == frames || !dma_idle(200)) break;
 #endif
-            // Drain again after DMA. A key already in the queue cannot answer either page.
-            poll_keys();
+            poll_keys(); // discard the queue again after display DMA
             if (emmc_question.phase != es::clearing) break;
-            if (!release_page) {
-                release_page = true;
-                emmc_question.held = 3; // require real releases of both startup keys after display
-                continue;
-            }
-            if (emmc_question.held) break;
             shown_ms = prompt_ms();
             emmc_question.phase = es::asking;
         }
@@ -61,5 +56,5 @@ __attribute__((noinline)) bool emmc_confirm() {
     if (!byte(psoc_open) || !byte(psoc_greeted)) return false;
 #endif
     const uint32_t end = prompt_ms();
-    return emmc_question.phase == es::confirmed && shown_ms && end - shown_ms < 5000 && end - start < 7500;
+    return emmc_question.phase == es::confirmed && shown_ms && end - shown_ms < 120000 && end - start < 125000;
 }

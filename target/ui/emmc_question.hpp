@@ -7,30 +7,28 @@ namespace xyf { namespace emmc_status {
 enum Phase : uint32_t { idle, clearing, asking, down, confirmed, cancelled };
 struct Question {
     Phase phase;
-    uint32_t held, since;
-    void key(uint32_t k, uint32_t pressed, bool injected, uint32_t now) {
+    bool stale;
+    void key(uint32_t k, uint32_t pressed, bool injected) {
         if (injected || pressed > 1) phase = cancelled;
-        else if (phase == clearing && (k == 51 || k == 52)) {
-            const uint32_t bit = k == 51 ? 1 : 2;
-            if (pressed) held |= bit;
-            else held &= ~bit;
-        } else if (k == 7 && pressed && phase == asking) {
-            since = now;
-            phase = down;
-        } else if (k == 7 && !pressed && phase == down && now - since >= 150 && now - since < 2000) phase = confirmed;
+        else if (phase == clearing) {
+            // Inputs that predate the displayed question cannot answer it. A queued press
+            // still down at the end of the drain must be released before another can count.
+            if (k == 7) stale = pressed != 0;
+        } else if (!pressed && (k == 51 || k == 52)) {
+            // PLAY and STOP may have been released before the key link even opened.
+        } else if (phase == asking && k == 7 && !pressed) stale = false;
+        else if (phase == asking && k == 7 && !stale) phase = down;
+        else if (phase == down && k == 7 && !pressed) phase = confirmed;
         else phase = cancelled;
     }
 };
 static inline void draw(uint16_t* fb, uint32_t stage, const Report* r) {
     const char* restart = "Power off, then turn on holding PLAY.";
     if (!r) {
-        if (stage == 4) {
-            const char* lines[] = {"Use no other keys.", "Wait for the m2 question."};
-            ui::draw_crash(fb, "eMMC status", "Release PLAY and STOP now.", lines, 2, nullptr);
-        } else if (!stage) {
-            const char* lines[] = {"One status request, no flush.", "Hold m2 briefly and release within 5 s.",
-                                   "Wait to cancel."};
-            ui::draw_crash(fb, "eMMC status", "Send CMD13 once?", lines, 3, nullptr);
+        if (!stage) {
+            const char* lines[] = {"No data will be written.", "Use the buttons below the screen.",
+                                   "Press button 2 to read.", "Press button 1 to cancel.", "Cancels after 2 minutes."};
+            ui::draw_crash(fb, "eMMC status", "Read card status once?", lines, 5, nullptr);
         } else {
             const char* lines[] = {restart};
             ui::draw_crash(fb, "eMMC status",

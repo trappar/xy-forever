@@ -95,39 +95,54 @@ class OneStatus(T.Driver, unittest.TestCase):
         self.assertEqual(self.connect(startup_ready=True).call(P.STATUS)[0], 0)
         self.assertEqual(self.lines().count('CMD13 write'), 3)
 
-    def test_timeout_early_repeat_short_held_or_different_key_cannot_request_a_status(self):
+    def test_timeout_or_cancel_never_send_a_command(self):
         for delay, events in (
-            (1300, []),
-            (100, [(1, 500), (0, 100)]),
+            (1300, [(1, 100, 6)]),  # m1
             (1300, [(1, 200), (1, 100), (0, 100)]),
-            (1300, [(1, 30), (0, 100)]),
-            (1300, [(1, 2500), (0, 100)]),
             (1300, [(1, 200), (1, 50, 52), (0, 100)]),
-            (1300, [(0, 200), (1, 200), (0, 100)]),
-            (1300, [(1, 7000), (0, 100)]),
+            (1300, [(1, 121000)]),  # no release
+            (121000, []),
         ):
             with self.subTest(delay=delay, events=events):
                 self.start(wait=delay)
                 for event in events:
                     if self.sim.status()['b'] == 'halted':
-                        break  # already cancelled, no key should be queued for the next boot
+                        break
                     self.key(*event)
                 log = self.terminal()
                 self.assertIn('CMD13 page 2', log)
                 self.assertNotIn('CMD13 write', log)
 
-    def test_both_startup_keys_must_be_released_after_the_first_prompt(self):
-        for keys in ([], [51], [52]):
-            with self.subTest(keys=keys):
+    def test_one_question_without_timed_releases_or_hold_length(self):
+        for release, delay, press in (([], 0, 30), ([51], 0, 3500), ([52, 51], 55000, 200)):
+            with self.subTest(release=release, delay=delay, press=press):
                 self.start(release=False)
-                self.assertIn('CMD13 page 4', self.lines())
-                for k in keys:
-                    self.key(0, 20, k)
-                self.key(1, 300)  # this press itself must cancel
+                self.assertIn('CMD13 page 0', self.lines())
+                self.assertNotIn('CMD13 page 4', self.lines())
+                if delay:
+                    self.sim.advance(delay)
+                for key in release:
+                    self.key(0, 50, key)
+                self.key(1, press)
+                self.assertNotIn('CMD13 write', self.lines())
+                self.key(0, 50)
                 log = self.terminal()
-                self.assertIn('CMD13 page 2', log)
-                self.assertNotIn('CMD13 write', log)
-                self.assertNotIn('CMD13 page 0', log)
+                self.assertIn('CMD13 result 00000000', log)
+                self.assertEqual(log.count('CMD13 write'), 3)
+
+    def test_queued_press_or_release_does_not_answer_the_question(self):
+        for held in (True, False):
+            with self.subTest(held=held):
+                self.start(wait=100, release=False)
+                self.key(1, 50)
+                if not held:
+                    self.key(0, 50)
+                self.sim.advance(1300)
+                self.assertIn('CMD13 page 0', self.lines())
+                self.key(0, 100)
+                self.assertNotIn('CMD13 write', self.lines())
+                self.key(1, 100, 6)
+                self.assertNotIn('CMD13 write', self.terminal())
 
     def test_unready_mount_and_missing_reply_never_enter_the_prompt(self):
         self.sim.set('needs_repair', 1)
