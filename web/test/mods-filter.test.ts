@@ -28,19 +28,17 @@ it('Off only lists every mod On only does not, and what was switched on there', 
   expect(listed('off', ['a_drum', 'a_synth'], ['a_synth'])).toEqual(listed('all').filter((id) => id !== 'a_drum'));
 });
 
-it('sorted by kind as the filters are, then name; a kind not known and a file not read last', () => {
+it('sorted by name whatever the kind, of one name by ID; a file not read last', () => {
   const files = [
-    ['', 'a'],
-    ['extension', 'b'],
-    ['newer', 'B'],
-    ['effect', 'c'],
-    ['synth', 'z'],
-    ['sample', 'd'],
-    ['player', 'e'],
-    ['synth', 'Y'],
-    ['drum', 'f'],
-  ].map(([kind, name]) => ({ id: name, kind, name }) as Mod);
-  expect(modsInOrder(files).map(({ name }) => name)).toEqual(['Y', 'z', 'f', 'd', 'c', 'e', 'b', 'a', 'B']);
+    ['', 'aaa', 'aaa'],
+    ['synth', 'e', 'echo'],
+    ['extension', 'd', 'Delta'],
+    ['newer', 'c', 'charlie'],
+    ['synth', 'b2', 'BRAVO'],
+    ['player', 'b1', 'bravo'],
+    ['drum', 'a', 'Alpha'],
+  ].map(([kind, id, name]) => ({ id, kind, name }) as Mod);
+  expect(modsInOrder(files).map(({ id }) => id)).toEqual(['a', 'b1', 'b2', 'c', 'd', 'e', 'aaa']);
 });
 
 it("the sidebar's count: the files whose switch is on, of all of them", () => {

@@ -116,7 +116,7 @@ mods.
 - **Add mods:** drop or choose one or more `.xymod` files. Each is checked, sent and turned on. A file that can't be
   used says why, and the others are still added. A mod you have already is replaced.
 - **All, On only, Off only, Synths, Drums, Samplers, Effects, Players, Extensions** pick what the list shows, sorted by
-  kind, then name. A mod you turn off under On only, or on under Off only, stays listed until you pick another.
+  name. A mod you turn off under On only, or on under Off only, stays listed until you pick another.
 - **On / off** waits for the next time Open-XY starts, and shows in orange until then. The OP-XY lists it on its
   [review](menu.md#review) page, where you can undo it or apply it without booting.
 - A mod that is on but didn't load the last time Open-XY started says why, for example that there wasn't enough memory

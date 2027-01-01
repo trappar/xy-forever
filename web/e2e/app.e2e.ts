@@ -929,7 +929,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     const show = mods.getByRole('radiogroup', { name: 'Show' });
     const ids = () => mods.locator('[data-mod]').evaluateAll((all) => all.map((tr) => tr.getAttribute('data-mod')));
     const kinds = mods.getByRole('columnheader', { name: 'Kind' });
-    expect(await ids()).toEqual(['halo', 'silt', 'dust']); // a synth, a drum, an effect
+    expect(await ids()).toEqual(['dust', 'halo', 'silt']); // an effect, a synth, a drum
     await expect(kinds).toBeVisible();
     await show.getByRole('radio', { name: 'Drums' }).click();
     expect(await ids()).toEqual(['silt']);
@@ -940,11 +940,11 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     await expect(mods.getByTestId('mods-listed')).toHaveText('No mods of this kind.');
     await expect(mods.getByRole('table')).toHaveCount(0);
     await show.getByRole('radio', { name: 'On only' }).click();
-    expect(await ids()).toEqual(['silt', 'dust']);
+    expect(await ids()).toEqual(['dust', 'silt']);
     await expect(kinds).toBeVisible();
     await mods.getByRole('switch', { name: 'Silt on' }).click();
     await expect(mods.getByRole('switch', { name: 'Silt on' })).not.toBeChecked();
-    expect(await ids()).toEqual(['silt', 'dust']);
+    expect(await ids()).toEqual(['dust', 'silt']);
     // "Off only" the other way round
     await show.getByRole('radio', { name: 'Off only' }).click();
     expect(await ids()).toEqual(['halo', 'silt']);
@@ -1058,7 +1058,7 @@ test('Mods: one deleted, on or damaged, asks first and goes with its setting; a 
     expect(existsSync(at('dust'))).toBe(true);
     await press('Dust');
     await ask.getByRole('button', { name: 'Delete' }).click();
-    await expect.poll(ids).toEqual(['halo', 'dust (1)', 'torn']);
+    await expect.poll(ids).toEqual(['dust (1)', 'halo', 'torn']);
     expect(existsSync(at('dust'))).toBe(false);
     expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: true } } });
     expect(saved()['modules']).not.toHaveProperty('dust');
