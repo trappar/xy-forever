@@ -1,4 +1,5 @@
 #include "doctest.h"
+#include <initializer_list>
 #include "link/ble_flush_msi.hpp"
 #include "emmc_fake.hpp"
 
