@@ -9,6 +9,7 @@ uint32_t ch_due XYF_DATA = 1, ch_units XYF_DATA = 0; // the changes list: comput
 struct PackPick {
     uint32_t flips, written, since, stage, job; // flips: pack_save's count; written: the count the write running has
     uint32_t failed, failed_flips; // the writes of change failed_flips that failed in a row
+    uint32_t mods_lost; // flips + 1 when the mods' own write (usb_menu mods_writing) failed: until the next change
 };
 PackPick ppick XYF_DATA = {};
 // A write that failed is tried again at the next quiet moment, pack_tries writes in all; then the change stays unsaved,

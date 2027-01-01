@@ -10,11 +10,13 @@ import {
   HEADER,
   MAX_MANIFEST,
   MODULES,
+  STATUS,
   isObject,
   jsonObject,
   manifestId,
   readSettings,
   readStored,
+  unlimited,
 } from './open-xy-mods.ts';
 import type { Json, ModSettings } from './open-xy-mods.ts';
 import type { BaseEntry } from './library.ts';
@@ -202,10 +204,11 @@ export async function letModsLoad(client: Client, options: CallOptions = {}): Pr
 
 /** Deletes what an Open-XY that was just replaced left of its crashes and unfinished starts: the new one would count them
  * as its own, or keep every mod off for a record from a newer version. So would a newer version's request for one start
- * without mods, which an older loader follows at every start. */
-export async function forgetStarts(client: Client, options: CallOptions): Promise<void> {
+ * without mods, which an older loader follows at every start; and the last start's status, when it may say that more mods
+ * can be on than the new one takes (offers: its interface). */
+export async function forgetStarts(client: Client, offers: string, options: CallOptions): Promise<void> {
   const remove = (path: string) => orMissing(client.deleteFile(path, options), undefined);
-  for (const path of [...STARTING, CRASH]) await remove(path);
+  for (const path of [...STARTING, CRASH, ...(unlimited(offers) ? [] : STATUS)]) await remove(path);
   const request = await orMissing(client.readFile(NEXT_START, options), null);
   if (request && Number(jsonObject(request)?.['schema_version']) > 1) await remove(NEXT_START);
 }
@@ -236,8 +239,8 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
     if (on) turned.add(id);
     else turned.delete(id);
   const settings = { ...stored, on: turned };
-  const audio = modStatus(await read(`${OPEN_XY_ROOT}/logs/status-audio.json`));
-  const gui = modStatus(await read(`${OPEN_XY_ROOT}/logs/status-gui.json`));
+  const audio = modStatus(await read(STATUS[0]!));
+  const gui = modStatus(await read(STATUS[1]!));
   const crashed = [audio, gui].some((status) => [...(status?.rows.values() ?? [])].some((row) => row.reason === 24));
   const skips = crashed ? record(await read(`${OPEN_XY_ROOT}/state.json`), 'open-xy.state')?.['skipped'] : null;
   const skipped = new Map(

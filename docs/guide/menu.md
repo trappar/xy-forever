@@ -118,12 +118,13 @@ settings stay as they are meanwhile. For a build added before XY Forever noted t
 - The **mid grey knob** moves through the mods. The right side shows the selected mod: its kind, version, size and description.
 - **m2** deletes the selected mod at the next boot; until then **m2** again keeps it.
 - **m3**, or a push on the mid grey knob, turns the selected mod on or off.
-- **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.
+- **SHIFT + m3** turns every mod listed on, or off if they all are (or if some are, and Open-XY takes no more). It leaves the other kinds alone.
 
 A mod you turn off under **on only**, or on under **off only**, stays listed until you pick another list.
 
 A switch waits for the next boot, as a pack's does: until then the mod is orange and listed under **review**, where you can undo
 it; turning the mod back does the same. If the startup firmware can't load mods, the switch waits until one that can starts.
+About a hundred switches or more at once are saved right away instead: they aren't listed there, and you can't undo them.
 
 A mod that is on but wasn't loaded the last time Open-XY started is red, and so is one whose file is damaged or misnamed. Select
 it and the box at the bottom says why. A bad file can't be turned on.

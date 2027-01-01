@@ -82,12 +82,12 @@ Said page_says(const State& s, char* room) {
     const open_xy::Table* const t = s.mods;
     if (s.screen != Screen::mods) return nothing;
     if (!t) return {"Reading the mods, one moment.", ui::says_busy};
-    const bool held = t->held && t->files;
+    const bool many = open_xy::too_many(*t), held = (t->held || many) && t->files;
     if (const open_xy::Row* const r = selected_mod(s))
         if (!open_xy::gone(*r) && (r->problem || !held))
             if (const char* const why = open_xy::problem(*t, t->list[s.mods_selected], open_xy::unchanged(*t), room))
                 return {why, ui::says_wrong};
-    if (held) return {open_xy::held_line(*t), ui::says_wrong};
+    if (held) return {t->held ? open_xy::held_line(*t) : open_xy::too_many_line, ui::says_wrong};
     if (open_xy::fixed(*t)) return {mods_fixed_line(*t), ui::says_wrong};
     if (t->settings == open_xy::s_damaged) return {"Open-XY's settings are damaged: every mod is off.", ui::says_wrong};
     return {t->more ? "Too many mod files: some are not shown." : 0, ui::says_wrong};
@@ -382,20 +382,21 @@ void draw_mods(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* c
         font::draw(fb, 128, 47, "no mods here", body, tone::grey);
         return labels(fb, s, 0, 0, 0, 0);
     }
-    const bool same = open_xy::unchanged(*t), loads = loads_mods(next_startup(s), t);
+    const bool same = open_xy::unchanged(*t), loads = loads_mods(next_startup(s), t),
+               none = t->held || open_xy::too_many(*t); // Open-XY loads none of them
     from = top(list_mods, t->shown, s.mods_selected, k);
     for (uint32_t i = from; i != t->shown && i != from + k; ++i) {
         const open_xy::Row& m = t->rows[t->list[i]];
         char why[open_xy::problem_bytes];
         const bool is_on = open_xy::on(m);
         const bool deleted = open_xy::gone(m),
-                   wrong = m.problem || (!t->held && open_xy::problem(*t, t->list[i], same, why));
+                   wrong = m.problem || (!none && open_xy::problem(*t, t->list[i], same, why));
         const Row r(m.name,
                     deleted ? gone :
                     wrong   ? (is_on ? bad_on : bad) :
                     is_on   ? on :
                               off,
-                    loads && open_xy::edited(m), t->held, 0);
+                    loads && open_xy::edited(m), none, 0);
         draw_row(fb, r, 120, first_y + int(i - from) * step, 182, i == s.mods_selected, true, false);
     }
     rail(fb, 307, 31, h, t->shown, from, k);

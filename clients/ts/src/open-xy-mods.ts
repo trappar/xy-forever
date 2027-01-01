@@ -19,6 +19,8 @@ export const SETTINGS_NEWER = `${OPEN_XY_ROOT}/settings.newer.json`;
 const STATE = `${OPEN_XY_ROOT}/state.json`;
 /** Where the loader puts a damaged state.json: until it is repaired, no number is given out. */
 const STATE_DAMAGED = `${OPEN_XY_ROOT}/state.damaged.json`;
+/** What each processor's last start said, the audio one's first. */
+export const STATUS = ['audio', 'gui'].map((name) => `${OPEN_XY_ROOT}/logs/status-${name}.json`);
 /** Where Open-XY's site keeps a file while it replaces it. */
 const previousOf = (path: string): string => path.replace(/\.json$/, '.previous.json');
 const SCHEMA = 'open-xy.settings';
@@ -37,13 +39,15 @@ const KIND_WORDS: Readonly<Record<string, readonly number[]>> = {
   player: [4],
   extension: [5],
 };
-/** What the loader reads of settings.json: bytes, JSON values (keys included), nesting, IDs turned on. */
+/** The nesting every loader reads. */
+const MAX_DEPTH = 16;
+/** The first Open-XY interface that takes any number of mods. */
+export const UNLIMITED = '1.9';
+/** What a loader before it reads of settings.json and state.json: bytes, JSON values (keys included), IDs turned on. */
 const MAX_SETTINGS = 32 * 1024;
 const MAX_VALUES = 2048;
-const MAX_DEPTH = 16;
 const MAX_ENABLED = 256;
 const MAX_HELD = 256;
-const MAX_SKIPPED = 32;
 /** An ID in settings.json or state.json, a machine's or an extension's. */
 const MOD_ID = /^[a-z][a-z0-9_]{0,18}$/;
 
@@ -113,17 +117,36 @@ export function settingsRefusal(data: Uint8Array): string | null {
   return value['schema_version'] === 1 ? null : 'its version is not supported';
 }
 
-function withinLimits(value: unknown): boolean {
+/** Whether an Open-XY that offers this interface ('1.6'; '' when not known) takes any number of mods. */
+export function unlimited(offers: string): boolean {
+  if (!/^\d+\.\d+$/.test(offers)) return false;
+  const [major, minor] = offers.split('.').map(Number);
+  const [first, from] = UNLIMITED.split('.').map(Number);
+  return major! > first! || (major === first && minor! >= from!);
+}
+
+/** Whether Open-XY's last start says so of itself, on both processors. */
+async function startedUnlimited(client: Client, options: CallOptions): Promise<boolean> {
+  for (const path of STATUS) {
+    const data = await readOr(client, path, options);
+    const imports = data && jsonObject(data)?.['imports'];
+    const offers = isObject(imports) ? imports['open-xy'] : null;
+    if (typeof offers !== 'string' || !unlimited(offers)) return false;
+  }
+  return true;
+}
+
+function withinLimits(value: unknown, most = MAX_VALUES): boolean {
   let count = 0;
   const pending: [unknown, number][] = [[value, 0]];
   while (pending.length) {
     const [next, depth] = pending.pop()!;
-    if (++count > MAX_VALUES || depth > MAX_DEPTH) return false;
+    if (++count > most || depth > MAX_DEPTH) return false;
     if (isObject(next)) count += Object.keys(next).length;
     if (next !== null && typeof next === 'object')
       for (const child of Object.values(next)) pending.push([child, depth + 1]);
   }
-  return count <= MAX_VALUES;
+  return count <= most;
 }
 
 /** Open-XY's mod settings (settings.json) as its loader takes them. */
@@ -158,9 +181,16 @@ export function readSettings(existing: Uint8Array | null): ModSettings {
 /**
  * settings.json with each mod in changes turned on or off and everything else existing holds kept. null: existing is
  * a newer version, which stays as it is. A missing or unreadable one (the loader turns nothing on from it) starts
- * afresh.
+ * afresh. anyNumber: the Open-XY that reads it is unlimited; for one that is not, the entries that only say off go when
+ * there is no room for them (its loader takes a mod without an entry as off). checked: throws when it would read none of the result; not
+ * when mods are only turned off, the way back under the limits.
  */
-export function changeSettings(existing: Uint8Array | null, changes: ReadonlyMap<string, boolean>): Uint8Array | null {
+export function changeSettings(
+  existing: Uint8Array | null,
+  changes: ReadonlyMap<string, boolean>,
+  anyNumber = false,
+  checked = [...changes.values()].includes(true),
+): Uint8Array | null {
   const { value, state } = parseSettings(existing);
   if (state === 'newer') return null;
   const { modules = {}, options = {} } = value ?? {};
@@ -169,13 +199,22 @@ export function changeSettings(existing: Uint8Array | null, changes: ReadonlyMap
     const entry = merged[id];
     merged[id] = { ...(isObject(entry) ? entry : {}), enabled };
   }
-  const result = { ...(value ?? { schema: SCHEMA, schema_version: 1 }), modules: merged, options };
-  const data = new TextEncoder().encode(`${JSON.stringify(result, null, 1)}\n`);
-  const on = Object.values(merged).filter((entry) => isObject(entry) && entry['enabled'] === true).length;
-  // turning mods off always works: it is the way back under the limits
-  const adds = [...changes.values()].includes(true);
-  if (adds && (data.length > MAX_SETTINGS || on > MAX_ENABLED || !withinLimits(result)))
-    throw new Error('Too many mods: open-xy/settings.json would hold more than Open-XY reads.');
+  const written = (entries: Json): { data: Uint8Array; fits: boolean } => {
+    const result = { ...(value ?? { schema: SCHEMA, schema_version: 1 }), modules: entries, options };
+    const data = new TextEncoder().encode(`${JSON.stringify(result, null, 1)}\n`);
+    const on = Object.values(entries).filter((entry) => isObject(entry) && entry['enabled'] === true).length;
+    const fits = anyNumber
+      ? withinLimits(result, Infinity)
+      : data.length <= MAX_SETTINGS && on <= MAX_ENABLED && withinLimits(result);
+    return { data, fits };
+  };
+  const onlyOff = (entry: unknown): boolean =>
+    isObject(entry) && entry['enabled'] === false && Object.keys(entry).length === 1;
+  let { data, fits } = written(merged);
+  if (!fits && !anyNumber)
+    ({ data, fits } = written(Object.fromEntries(Object.entries(merged).filter(([, entry]) => !onlyOff(entry)))));
+  if (checked && !fits)
+    throw new Error('Too many mods: open-xy/settings.json would hold more than this Open-XY reads.');
   return data;
 }
 
@@ -190,18 +229,22 @@ function dropEntries(existing: Uint8Array | null, ids: readonly string[]): Uint8
 }
 
 const turnedOn = (ids: Iterable<string>): ReadonlyMap<string, boolean> => new Map([...ids].map((id) => [id, true]));
-/** changeSettings with every mod in ids turned on. */
-export const mergeSettings = (existing: Uint8Array | null, ids: Iterable<string>): Uint8Array | null =>
-  changeSettings(existing, turnedOn(ids));
+/** changeSettings with every mod in ids turned on, always checked: an Open-XY that takes the place of another reads what
+ * is there, also when nothing is turned on. */
+export const mergeSettings = (
+  existing: Uint8Array | null,
+  ids: Iterable<string>,
+  anyNumber = false,
+): Uint8Array | null => changeSettings(existing, turnedOn(ids), anyNumber, true);
 
 /** settings.json afresh for an Open-XY older than the one that wrote newer: each mod whose entry there says plainly that
  * it is on or off stays so, and ids are on. What else is in newer (its options too) may mean something else by now. */
-export function olderSettings(newer: Uint8Array, ids: Iterable<string>): Uint8Array {
+export function olderSettings(newer: Uint8Array, ids: Iterable<string>, anyNumber = false): Uint8Array {
   const modules = jsonObject(newer)?.['modules'];
   const carried = new Map<string, boolean>();
   for (const [id, entry] of Object.entries(isObject(modules) ? modules : {}))
     if (MOD_ID.test(id) && isObject(entry) && typeof entry['enabled'] === 'boolean') carried.set(id, entry['enabled']);
-  return changeSettings(null, new Map([...carried, ...turnedOn(ids)]))!;
+  return changeSettings(null, new Map([...carried, ...turnedOn(ids)]), anyNumber, true)!;
 }
 
 /** A mod's numbers, which projects name it by: one of its kind's pool, and its page (null: none of its own yet). */
@@ -328,8 +371,9 @@ const NO_STATE = '{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {
  * A value that a known field can't have is damage. */
 function readState(existing: Uint8Array | null): ModState | null {
   const data = existing ?? new TextEncoder().encode(NO_STATE);
-  const value = data.length <= MAX_SETTINGS ? jsonObject(data) : null;
-  if (value?.['schema'] !== 'open-xy.state' || value['schema_version'] !== 1 || !withinLimits(value)) return null;
+  const value = jsonObject(data);
+  if (value?.['schema'] !== 'open-xy.state' || value['schema_version'] !== 1 || !withinLimits(value, Infinity))
+    return null;
   const { numbers: held = {}, skipped: skipping = {} } = value;
   if (!isObject(held) || !isObject(skipping)) return null;
   const text = new TextDecoder().decode(data);
@@ -356,7 +400,7 @@ function readState(existing: Uint8Array | null): ModState | null {
     if (!known) return null;
     if (known.length === 2 && MOD_ID.test(id)) skips.add(id);
   }
-  if (slots.length > 2 * MAX_HELD || skips.size > MAX_SKIPPED || new Set(slots).size !== slots.length) return null;
+  if (slots.length > 2 * MAX_HELD || new Set(slots).size !== slots.length) return null;
   const used = new Set([...slots, ...others.flatMap((n) => [`engine ${n}`, `player ${n}`, `page ${n}`])]);
   return { text, root, numbers, skipped, used, skips };
 }
@@ -372,7 +416,8 @@ function stateWhole(data: Uint8Array): boolean {
  * state.json with each mod's numbers in it as well, or null: nothing to add, or existing is damaged or a newer version.
  * The rest of its text stays as it stands. A mod that has an entry there keeps it. One without a page of its own, or
  * whose page another mod has, gets a free one; one whose number another mod has gets its own from the loader, as all do
- * when the file would be more than Open-XY reads. unskip: the mods it skips after a crash are no longer skipped.
+ * when the file would be more than an Open-XY before UNLIMITED reads. unskip: the mods it skips after a crash are no
+ * longer skipped.
  */
 export function seedState(
   existing: Uint8Array | null,
@@ -416,7 +461,8 @@ export function seedState(
   for (const edit of edits.sort((a, b) => b.at - a.at))
     text = text.slice(0, edit.at) + edit.text + text.slice(edit.end);
   const data = new TextEncoder().encode(text);
-  return added.length && !readState(data) ? seedState(existing, new Map(), unskip) : data;
+  const fits = data.length <= MAX_SETTINGS && withinLimits(jsonObject(data));
+  return added.length && !fits ? seedState(existing, new Map(), unskip) : data;
 }
 
 const readOr = (client: Client, path: string, options: CallOptions): Promise<Uint8Array | null> =>
@@ -457,12 +503,21 @@ export async function keepNumbers(
 export const readStored = (client: Client, options: CallOptions) =>
   readContract(client, SETTINGS, (data) => parseSettings(data).state !== 'damaged', options);
 
-/** Throws, with nothing written, when Open-XY's mod settings have no room for these mods (IDs) too. sendMods doesn't
- * look: call this first. */
-export async function checkMods(client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<void> {
+export interface ModOptions extends CallOptions {
+  /** The interface of the Open-XY that the mods are for ('1.6', a bundle's `interface`), which says whether it takes any
+   * number of them. Not given: the one that started last on the OP-XY. */
+  offers?: string | undefined;
+}
+const takesAny = async (client: Client, { offers, ...options }: ModOptions): Promise<boolean> =>
+  offers === undefined ? startedUnlimited(client, options) : unlimited(offers);
+
+/** Throws, with nothing written, when these mods (IDs) too are more than Open-XY takes. sendMods doesn't look: call this
+ * first. */
+export async function checkMods(client: Client, ids: Iterable<string>, options: ModOptions = {}): Promise<void> {
   const on = [...ids];
+  const any = await takesAny(client, options);
   const { from } = await readStored(client, options);
-  if (!mergeSettings(from, on)) olderSettings(from!, on); // a newer Open-XY's: what startSettings would write
+  if (!mergeSettings(from, on, any)) olderSettings(from!, on, any); // a newer Open-XY's: what startSettings would write
 }
 
 /** What a build's mods get (planMods). */
@@ -507,10 +562,10 @@ export async function planMods(
 /** Before enableMods, for a build that was just put in place: settings.json from a newer Open-XY, from which this one would
  * turn on nothing, is copied to SETTINGS_NEWER (whole before anything else changes), then replaced by olderSettings.
  * Whether it was. */
-export async function startSettings(client: Client, ids: Iterable<string>, options: CallOptions): Promise<boolean> {
+export async function startSettings(client: Client, ids: Iterable<string>, options: ModOptions): Promise<boolean> {
   const { from, copied } = await readStored(client, options);
   if (!from || parseSettings(from).state !== 'newer') return false;
-  const fresh = olderSettings(from, ids);
+  const fresh = olderSettings(from, ids, await takesAny(client, options));
   await client.writeFile(SETTINGS_NEWER, from, options);
   await writeContract(client, SETTINGS, fresh, copied, options);
   return true;
@@ -561,10 +616,10 @@ export async function sendMods(
 export async function setMods(
   client: Client,
   changes: ReadonlyMap<string, boolean>,
-  options: CallOptions = {},
+  options: ModOptions = {},
 ): Promise<boolean> {
   const { stored, from, copied } = await readStored(client, options);
-  const changed = changeSettings(from, changes);
+  const changed = changeSettings(from, changes, await takesAny(client, options));
   if (!changed) return false;
   if (!stored || !sameBytes(stored, changed)) await writeContract(client, SETTINGS, changed, copied, options);
   const { mods: waiting, deleting } = await configGet(client, options);
@@ -591,7 +646,7 @@ export async function switchMods(
 const SWITCHES = 60;
 
 /** Turns ids on in settings.json, after their packages (setMods). */
-export const enableMods = (client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<boolean> =>
+export const enableMods = (client: Client, ids: Iterable<string>, options: ModOptions = {}): Promise<boolean> =>
   setMods(client, turnedOn(ids), options);
 
 export interface UpdateModsOptions extends CallOptions {
@@ -609,10 +664,11 @@ export async function updateMods(
   { turnOn = [], onProgress, ...options }: UpdateModsOptions = {},
 ): Promise<boolean> {
   const { on, first, last } = await planMods(client, bundle.mods, turnOn, options);
-  await checkMods(client, on, options);
+  const room = { ...options, offers: bundle.interface };
+  await checkMods(client, on, room);
   await sendMods(client, first, { ...options, onProgress });
   await keepNumbers(client, bundle.numbers, options);
-  if (!(await enableMods(client, on, options))) return false;
+  if (!(await enableMods(client, on, room))) return false;
   if (last.size) await sendMods(client, last, { ...options, onProgress });
   return true;
 }

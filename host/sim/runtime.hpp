@@ -97,6 +97,7 @@ struct Shared {
     // scan each, scan_ms MS more of device time here).
     std::atomic<int32_t> rw_open, unsaved, unclean_mounts, scan_ms;
     std::atomic<int32_t> rw_at_reset; // rw_open as A's last reset found it (the next start may open it again)
+    std::atomic<int32_t> folder_reads; // names A read of /yaffs2 folders
     std::atomic<int32_t> object_stats; // stats A answered from a blob's object (its table of blobs)
     std::atomic<int32_t> blob_loads; // files in blobs/ whose header yaffs read (once a mount each)
     std::atomic<int32_t> blob_steps; // names in blobs/ yaffs passed looking for one

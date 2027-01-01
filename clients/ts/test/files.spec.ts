@@ -44,7 +44,18 @@ import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 import { installedMods, modProblems } from '../src/open-xy-installed.ts';
-import { enableMods, keepNumbers, planMods, removeMods, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
+import {
+  STATUS,
+  UNLIMITED,
+  checkMods,
+  enableMods,
+  keepNumbers,
+  planMods,
+  removeMods,
+  sendMods,
+  setMods,
+  switchMods,
+} from '../src/open-xy-mods.ts';
 import { ldrImage, modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
 
 const sims = inject('sims');
@@ -1508,6 +1519,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       seed(`${OPEN_XY}/logs/starting-gui.json`, JSON.stringify({ schema: 'x', schema_version: 1, attempts: 2 }));
       seed(`${OPEN_XY}/crash.json`, JSON.stringify({ schema: 'x', schema_version: 1, unattributed_in_a_row: 2 }));
       seed(`${OPEN_XY}/next-start.json`, JSON.stringify(newer));
+      for (const path of STATUS) seed(path, modStatusFile({}, UNLIMITED));
     };
     const numbers = {
       dust: { engine: 191, page: 251 },
@@ -1518,6 +1530,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const finished = (wasNewer: string) => {
       expect(read(STATE)).toMatchObject({ numbers, skipped: {} });
       for (const path of CRASHES) expect(existsSync(host(`${OPEN_XY}/${path}`)), path).toBe(false);
+      for (const path of STATUS) expect(existsSync(host(path)), path).toBe(false); // (it takes fewer mods)
       expect(text(NEWER)).toBe(wasNewer);
       expect(read(SETTINGS)).toEqual({
         schema: 'open-xy.settings',
@@ -1830,6 +1843,32 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         await tidy();
       }
     });
+  });
+
+  test('any number of mods on once both processors said UNLIMITED, or for a build that offers it', async () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => `m${i}`);
+    const on = async () => (await installedMods(client)).settings.on.size;
+    const more = new Map([['one_more', true]]);
+    try {
+      seed('/yaffs2/open-xy/settings.json', modSettings(ids));
+      for (const [audio, gui] of [[], ['1.6', '1.6'], ['1.8', '1.8'], [UNLIMITED, '1.8'], [UNLIMITED]]) {
+        for (const [i, offers] of [audio, gui].entries())
+          if (offers) seed(STATUS[i]!, modStatusFile({}, offers));
+          else rmSync(host(STATUS[i]!), { force: true });
+        await expect(checkMods(client, ['one_more'])).rejects.toThrow('Too many mods');
+        await expect(setMods(client, more)).rejects.toThrow('Too many mods');
+      }
+      await expect(checkMods(client, [], { offers: '1.6' })).rejects.toThrow('Too many mods'); // it would load none
+      expect(await on()).toBe(2000);
+      await checkMods(client, ['one_more'], { offers: UNLIMITED });
+      for (const path of STATUS) seed(path, modStatusFile({}, UNLIMITED));
+      await expect(checkMods(client, ['one_more'], { offers: '1.6' })).rejects.toThrow('Too many mods');
+      await checkMods(client, ['one_more']);
+      expect(await setMods(client, more)).toBe(true);
+      expect(await on()).toBe(2001);
+    } finally {
+      rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
+    }
   });
 
   test('Mods on the OP-XY: listed from their first bytes, switched alone, a package that fails leaves the rest', async () => {

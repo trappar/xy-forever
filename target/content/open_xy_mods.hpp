@@ -12,11 +12,14 @@ static const char settings_path[] = "/yaffs2/open-xy/settings.json";
 // The copy that Open-XY's own site keeps while it replaces that file: read when the file is missing or damaged.
 static const char previous_path[] = "/yaffs2/open-xy/settings.previous.json";
 static const uint32_t header_bytes = 32, format = 4, max_manifest = 16 * 1024;
-// What Open-XY reads of settings.json: bytes, JSON values (keys included), nesting, mods turned on.
-static const uint32_t max_settings = 32 * 1024, max_values = 2048, max_depth = 16, max_enabled = 256;
-static const uint32_t max_files = 256; // the files listed
-static const uint32_t max_rows = 320;  // them, and the IDs that only settings.json or a status file names
+static const uint32_t max_depth = 16; // the nesting of settings.json that every Open-XY reads
+static const uint32_t unlimited_from = 1u << 16 | 9; // the first Open-XY interface that takes any number of mods: 1.9
+// What one before it reads of settings.json: bytes, JSON values (keys included), mods turned on.
+static const uint32_t max_settings = 32 * 1024, max_values = 2048, max_enabled = 256;
+static const uint32_t max_files = 8192;  // the files listed: the room there is (cold_layout.hpp XYF_MODS_LIST)
+static const uint32_t max_rows = 10240;  // them, and the IDs that only settings.json or a status file names
 static const uint32_t no_row = 0xffffu;
+static const uint32_t places = 32768;    // of Table::place: a power of two, well over max_rows
 enum Flag : uint8_t {
     f_file = 1,     // a file in modules/ (else a row only the records name: never listed)
     f_on = 2,       // on, as the page shows it
@@ -63,10 +66,12 @@ struct Table {
     uint8_t held;              // Held: why Open-XY's next start loads no mod (starts_held, crashes_held)
     uint32_t offers[2];        // the interface each offers (version_word)
     uint32_t files;            // the files listed, and their rows by name (sort)
-    uint16_t order[max_files];
     uint32_t filter, shown;    // Filter, and the rows of order it lists (show)
-    uint16_t list[max_files];
     bool more;                 // files past max_files: not listed
+    bool over, over_sent;      // settings.json is past the limits below unlimited; so is edit_settings' text
+    uint16_t order[max_files];
+    uint16_t list[max_files];
+    uint16_t place[places];    // the rows by their ID's hash (row_of); no_row: none there
     Row rows[max_rows];
 };
 static inline bool on(const Row& r) { return (r.flags & f_on) != 0; }
@@ -82,6 +87,13 @@ static inline void unmark(Row& r) { r.marked = r.mark = 0; }
 static inline void mark(Row& r) { // for deletion: the file it is now
     r.marked = r.print;
     r.mark = r.flags & f_saved ? m_was : 0;
+}
+// Whether the Open-XY that started last takes any number of mods, as both its processors said (one not known: it doesn't).
+static inline bool unlimited(const Table& t) { return t.offers[0] >= unlimited_from && t.offers[1] >= unlimited_from; }
+// Whether it loads none of them for that.
+static inline bool too_many(const Table& t) {
+    return t.over &&
+           ((t.has_status & 1u && t.offers[0] < unlimited_from) || (t.has_status & 2u && t.offers[1] < unlimited_from));
 }
 static inline void turn(Row& r, bool to) { r.flags = uint8_t(to ? r.flags | f_on : r.flags & ~f_on); }
 
@@ -108,7 +120,8 @@ void read_settings(Table& t, const char* text, uint32_t n);
 void settings_unread(Table& t);
 bool settings_whole(const char* text, uint32_t n); // settings to go by: neither missing nor damaged
 // settings.json with every change in t made, a mod that the next boot deletes turned off (each changed row's f_sent set as it writes it): the new text's bytes in
-// out, or 0 and why. A missing or damaged one starts afresh.
+// out, or 0 and why. A missing or damaged one starts afresh. Entries that only say off are left out when
+// an Open-XY with limits would not read the text with them.
 enum EditError : uint32_t { e_none = 0, e_newer, e_too_many, e_room };
 uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32_t room, uint32_t& why);
 void saved(Table& t); // the text edit_settings made is written
@@ -119,13 +132,14 @@ void put_back(Table& t, bool additions);
 // says how the mod is once its mark is taken away, also after a cut when settings.json has it off already.
 // wire: that text as config.get says it (docs/protocol): "-halo,!+halo" for a mark, so that a computer that knows no mark
 // sees a mod that the next boot turns off, and turns it on if it adds it. Into out (switches_bytes); its bytes, no NUL.
-// switches: t's, into out; false: they don't fit, or an ID can't be in the text. A mod without a file has none (its
-// switch goes). switch_mods: the mods text names switched, any other as it is. own: config.json's text; else a
+// switches: t's, into out, when that is sw_fit; sw_many: more than fit, and the marks alone would; sw_bad: not even those,
+// or an ID can't be in the text. A mod without a file has none (its switch goes). switch_mods: the mods text names switched, any other as it is. own: config.json's text; else a
 // computer's, which marks none, and whose switch keeps a file that was to be deleted.
 static const uint32_t switches_bytes = 2048; // the text and its NUL
 static const uint32_t mark_on = 4;
 uint32_t wire(const char* text, uint32_t n, char* out);
-bool switches(Table& t, char* out);
+enum Switches : uint32_t { sw_fit = 0, sw_many, sw_bad };
+Switches switches(Table& t, char* out);
 void switch_mods(Table& t, const char* text, bool own);
 bool unsaved(const Table& t);
 // The marks on files that were replaced since taken away. Whether there was one.
@@ -133,8 +147,10 @@ bool drop_marks(Table& t);
 void file_gone(Row& r); // its file was deleted: nothing of the mod waits any more
 uint32_t count(const Table& t); // the listed mods that the next boot leaves there
 uint32_t count_on(const Table& t); // those of them that are on
-// status-audio.json (role 0) or status-gui.json (1); n 0: none. status_end after both: what was on.
-void read_status(Table& t, uint32_t role, const char* text, uint32_t n);
+bool takes(const Table& t, uint32_t more); // whether that Open-XY loads this many more than are on now
+// status-audio.json (role 0) or status-gui.json (1); n 0: none. cut: text is the first part of a longer one, so the mods
+// past it count as not named there. status_end after both: what was on.
+void read_status(Table& t, uint32_t role, const char* text, uint32_t n, bool cut = false);
 void status_end(Table& t);
 bool wants_state(const Table& t); // a mod was skipped after a crash and only state.json says which file that was
 void read_state(Table& t, const char* text, uint32_t n);
@@ -154,6 +170,7 @@ uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, ch
 Held starts_held(const char* text, uint32_t n);
 Held crashes_held(const char* text, uint32_t n);
 const char* held_line(const Table& t);
+static const char too_many_line[] = "Too many mods on for this Open-XY: none loads.";
 // Whether nothing was switched or replaced since the last start: what a reason that depends on the other mods needs.
 bool unchanged(const Table& t);
 // What to say of mod i: its file's own problem, or, for one that is on, that mods are held or why it did not load at the last start; 0:

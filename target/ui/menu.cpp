@@ -169,14 +169,20 @@ bool waits(const char* line) {
 
 AllMods all_mods(const State& s) {
     if (!s.mods || open_xy::fixed(*s.mods)) return AllMods::none;
+    const bool every = open_xy::unlimited(*s.mods);
     bool any = false;
+    uint32_t more = 0;
     for (uint32_t i = 0; i != s.mods->shown; ++i) {
         const open_xy::Row& r = s.mods->rows[s.mods->list[i]];
         if (open_xy::gone(r)) continue;
         if (open_xy::on(r)) any = true;
-        else if (!r.problem) return AllMods::on;
+        else if (!r.problem) {
+            if (every) return AllMods::on;
+            ++more;
+        }
     }
-    return any ? AllMods::off : AllMods::none;
+    if (more && (!any || open_xy::takes(*s.mods, more))) return AllMods::on;
+    return any ? AllMods::off : AllMods::none; // (some are on, and Open-XY loads no more: the way back)
 }
 
 void show_mods(State& s, uint32_t filter) {

@@ -204,14 +204,14 @@ def mod_settings(on, version=1, **more):
     return json.dumps({'schema': 'open-xy.settings', 'schema_version': version, 'modules': modules} | more).encode()
 
 
-def mod_status(reasons):
+def mod_status(reasons, offers='0.6'):
     """A status file of the last start: ID to reason (0 it loaded, 22 it was off)."""
     rows = {
         mod: {'state': {0: 'active', 22: 'off'}.get(why, 'refused'), 'reason': why, 'crc32': '%08x' % MOD_CRC}
         for mod, why in reasons.items()
     }
     return json.dumps(
-        {'schema': 'open-xy.status', 'schema_version': 1, 'imports': {'open-xy': '0.6'}, 'modules': rows}
+        {'schema': 'open-xy.status', 'schema_version': 1, 'imports': {'open-xy': offers}, 'modules': rows}
     ).encode()
 
 
@@ -518,6 +518,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
         ('paused-marker', {'held': HELD_MARKER}),
         ('not-resumed', {'held': HELD_CRASHES}),
         ('not-saved', {}),
+        ('too-many', {'settings': mod_settings(['x%03d' % i for i in range(257)])}),
     ):
         mods_example(lib, **more)
         lib.flow_turn(2, -99)

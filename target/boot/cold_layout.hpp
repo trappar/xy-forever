@@ -21,9 +21,6 @@
 // B's read-ahead buffer (link/file_client.hpp stream_buffer). A and B each use its first 16 KiB for a stock copy.
 #define XYF_READ_BUFFER_BEGIN 0x8ac10000u
 #define XYF_READ_BUFFER_END 0x8ac20000u
-// B's Mods page (menu/usb_menu_open_xy.cpp): the mods it read and the text it works on, above it; nothing on A.
-#define XYF_MODS_LIST_BEGIN 0x8ac20000u
-#define XYF_MODS_LIST_END 0x8ac40000u
 // B's second framebuffer (ui/key_ui_present.ipp), above it; nothing on A.
 #define XYF_SECOND_FRAME_BEGIN 0x8ac40000u
 #define XYF_SECOND_FRAME_END 0x8ac7c000u
@@ -40,6 +37,9 @@
 // B's MTP objects (native/mtp_responder.hpp Table): every entry of an open folder; nothing on A.
 #define XYF_MTP_TABLE_BEGIN 0x8acc0000u
 #define XYF_MTP_TABLE_END 0x8ad80000u
+// B's Mods page (menu/usb_menu_open_xy.cpp): the mods it read and the text it works on, up to the job region; nothing on A.
+#define XYF_MODS_LIST_BEGIN 0x8ad80000u
+#define XYF_MODS_LIST_END 0x8b000000u
 #define XYF_STACK_END 0x8ab8c000u
 // The stack watermark (file_boot, key_ui) paints from the module end, but no lower
 // than 32 KiB below the stack top (the stack and 16 KiB under it, about what earlier builds painted), so a large code window costs no time.

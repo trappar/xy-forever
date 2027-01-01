@@ -593,7 +593,7 @@ export async function addOpenXyFirmware(
       await checkOfficialContent(client, bundle.content, call);
       if (!bundle.loader) return;
       plan = await planMods(client, bundle.mods, turnOn, call);
-      await checkMods(client, plan.on, call);
+      await checkMods(client, plan.on, { ...call, offers: bundle.interface });
     },
     first: (call) => send(plan.first, call),
     reportAllBytes: true,
@@ -603,10 +603,11 @@ export async function addOpenXyFirmware(
   if (!bundle.loader) return added;
   const { signal, timeoutMs } = options;
   const call = { signal, timeoutMs };
+  const room = { ...call, offers: bundle.interface };
   await keepNumbers(client, bundle.numbers, call, true);
-  await forgetStarts(client, call);
-  const kept = await startSettings(client, plan.on, call);
-  await enableMods(client, plan.on, call);
+  await forgetStarts(client, bundle.interface, call);
+  const kept = await startSettings(client, plan.on, room);
+  await enableMods(client, plan.on, room);
   await send(plan.last, call);
   return { ...added, mods: 'on', ...(kept && { settingsKept: SETTINGS_NEWER }) };
 }

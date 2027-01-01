@@ -31,6 +31,11 @@ TO_TIDE = [NEXT] * 7  # from glass
 STARTED = {'tide': 0, 'paper': 0, 'quiet': 10}
 
 
+def many_id(i):
+    """As long as an ID gets: a few switches fill config.json."""
+    return 'an_extension_%05d' % i
+
+
 @pytest.mark.sim
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class ModsPage(I.PackSetup):
@@ -50,9 +55,13 @@ class ModsPage(I.PackSetup):
         (self.root / 'open-xy/logs').mkdir()
         mods = MODS
         if 'many' in name:
-            mods = [('Mod %03d' % i, 'm%03d' % i, 'synth') for i in range(121)]
-            self.settings.write_bytes(mod_settings([m[1] for m in mods[:40]]))
-            (self.root / 'open-xy/logs/status-gui.json').write_bytes(mod_status({m[1]: 0 for m in mods[:40]}))
+            mods = [('Mod %04d' % i, many_id(i), 'extension') for i in range(2000 if '2000' in name else 121)]
+            on = [m[1] for m in mods[:10]]
+            self.settings.write_bytes(mod_settings(on))
+            for processor in ('audio', 'gui'):
+                (self.root / ('open-xy/logs/status-%s.json' % processor)).write_bytes(
+                    mod_status(dict.fromkeys(on, 0), open_xy_mods.UNLIMITED)
+                )
         else:
             self.settings.write_bytes(mod_settings(STARTED, options={'heap': [1, 2.50]}, later=None))
         for title, mod, kind in mods:
@@ -662,7 +671,7 @@ class ModsPage(I.PackSetup):
         # turned off in the menu, then added by a computer, which turns it on: it stays on
         self.assertEqual(self.switch('-bus')[0], ids.S_OK)
         self.waits('-bus')
-        self.assertEqual(open_xy_mods.enable(self.dev, {'bus': b''}, {}), (True, 'mods turned on: 1'))
+        self.assertEqual(open_xy_mods.enable(self.dev, {'bus': b''}, {}, ''), (True, 'mods turned on: 1'))
         self.waits()
         # to be deleted in the menu: said without the file's print; added or switched by a computer, it stays
         self.press(*self.home_row('mods'), *[NEXT] * 3)
@@ -855,7 +864,8 @@ class ModsPage(I.PackSetup):
         self.page(9, 3)
         self.press(FLIP)
         self.waits('+glass')
-        self.put('/yaffs2/open-xy/settings.json', whole + b' ' * 200000)  # far over what Open-XY takes
+        self.settings.write_bytes(whole + b' ' * (5 << 19))  # more than there is room for
+        self.put('/yaffs2/open-xy/changed.json', b'{}')
         self.changes('No changes:')
         self.assertEqual(self.switch('+bus'), (ids.S_REFUSED, "Open-XY's settings can't be read."))
         self.press(M1, M4)
@@ -870,7 +880,7 @@ class ModsPage(I.PackSetup):
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
 
     def test_more_mods_than_open_xy_reads(self):
-        """256 on already: one more goes off again, with a line."""
+        """256 on already: one more goes off again, with a line; not once Open-XY takes any number."""
         self.put('/yaffs2/open-xy/settings.json', mod_settings(['x%03d' % i for i in range(256)]))
         self.open_mods()
         self.page(9, 0)
@@ -878,6 +888,19 @@ class ModsPage(I.PackSetup):
         self.page(9, 0, 'glass', 'Glass Bell', 'synth', 'off', '', 'Too many mods on: turn others off first.')
         self.waits()
         self.changes('No changes:')
+        for processor in ('audio', 'gui'):
+            self.put('/yaffs2/open-xy/logs/status-%s.json' % processor, mod_status({}, open_xy_mods.UNLIMITED))
+        self.sim.settle()
+        self.press(FLIP)
+        self.waits('+glass')
+        self.press(M1)
+        self.sim.settle()
+        self.apply()
+        self.mods_saved(['glass', *('x%03d' % i for i in range(256))])
+        # an older one started since: it loads none
+        self.put('/yaffs2/open-xy/logs/status-audio.json', mod_status({}, '1.8'))
+        self.open_mods()
+        self.page(9, 1, 'glass', 'Glass Bell', 'synth', 'on', '', 'Too many mods on for this Open-XY: none loads.')
 
     def test_settings_lost_in_an_interrupted_send_go_on_from_their_copy(self):
         """Open-XY's own site keeps settings.previous.json while it replaces settings.json."""
@@ -965,18 +988,78 @@ class ModsPage(I.PackSetup):
         self.waits()
         self.assertEqual({p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}, files)
 
-    def test_many_mods(self):
-        """121 files: read in the background, no pass long; every row reached."""
-        self.open_mods()
-        self.page(121, 40, 'm000')
-        self.press(*[NEXT] * 120, FLIP)
-        self.page(121, 41, 'm120', 'Mod 120', 'synth', 'on')
-        self.waits('+m120')
+    def all_mods(self):
         self.key(SHIFT, 1)
         self.press(M3)
         self.key(SHIFT, 0)
-        self.page(121, 121)
-        self.waits(*('+m%03d' % i for i in range(40, 121)))
+
+    def test_many_mods(self):
+        """121 files: read in the background, no pass long, each name once however many pages. More switches than
+        config.json holds are made in settings.json at once: a computer's, in batches as the website's, and the menu's; a
+        write that fails turns them back; a restart before the write makes them too. A delete waits for the boot."""
+        mods = [many_id(i) for i in range(121)]
+        self.open_mods()
+        self.assertLess(self.sim.status()['folder_reads'], 2 * len(mods))  # the start's other folders too
+        self.page(121, 10, mods[0])
+        self.press(*[NEXT] * 10, FLIP)
+        self.page(121, 11, mods[10], 'Mod 0010', 'extension', 'on')
+        self.waits('+' + mods[10])
+        self.press(M2)
+        for some in (mods[11:90], mods[90:]):
+            self.assertEqual(self.switch(','.join('+' + i for i in some)), (ids.S_OK, ''))
+        self.mods_saved(mods[:10] + mods[11:])
+        self.waits('!' + mods[10], '+' + mods[10])
+        self.changes('Changes: 1: Mod 0010=delete')
+        self.press(M2)
+        self.waits('+' + mods[10])
+        self.sim.settle()
+        self.sim.set('fail_write', 1)
+        self.all_mods()
+        self.page(121, 121, mods[10], 'Mod 0010', 'extension', 'on', '', "Can't save the change.")
+        self.sim.set('fail_write', 0)
+        self.assertEqual(sorted(self.on()), mods[:10] + mods[11:])
+        saving = lambda: self.dev.call(ids.CONFIG_GET, struct.pack('<I', 2))[1][16]
+        self.assertEqual(saving(), 2)
+        self.all_mods()
+        boots = self.sim.status()['b_boots']
+        self.assertEqual((saving(), self.dev.call(ids.REBOOT, struct.pack('<I', 2))[0]), (1, ids.S_OK))
+        self.until(lambda: self.sim.status()['b_boots'] > boots, 'the restart', 100)
+        self.assertEqual(self.on(), [])
+        self.waits()  # no switch from before is left to come back
+
+    @pytest.mark.sweep
+    def test_many_mods_2000(self):
+        mods = [many_id(i) for i in range(2000)]
+        self.open_mods()
+        self.page(2000, 10, mods[0])
+        self.all_mods()
+        self.page(2000, 2000, mods[0])
+        self.mods_saved(mods)
+        # while the files are read again, and on a page that doesn't read them
+        self.put('/yaffs2/open-xy/modules/one_more.xymod', mod_package('One More', 'one_more', 'synth'))
+        self.sim.advance(500)
+        self.all_mods()
+        self.press(M1, *self.home_row('settings'))
+        began = self.sim.status()['clock_ms']
+        self.mods_saved([])
+        self.assertLess(self.sim.status()['clock_ms'] - began, 2800)
         self.press(M1)
+        self.open_mods()
+        self.page(2001, 0)
+        self.press(FLIP)
+        self.waits('+' + self.shown()[2])
+        self.press(M1)
+        self.sim.settle()
         self.apply()
-        self.mods_saved(['m%03d' % i for i in range(121)])
+        self.assertEqual(len(self.on()), 1)
+        self.open_mods()
+        self.page(2001, 1)
+        deleted = self.shown()[2]
+        self.press(M2)
+        self.all_mods()
+        self.press(M1)
+        self.key(M4, 1)  # a boot before the write makes them, and the delete
+        self.os_runs()
+        self.assertEqual(len(self.on()), 2000)
+        self.assertNotIn(deleted, self.on())
+        self.assertNotIn(deleted, self.files())

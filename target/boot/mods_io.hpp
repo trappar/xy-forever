@@ -114,6 +114,11 @@ bool saving_startup();
 // a change taken and not written yet (a pack change, a base pick, a USB config.set's): a boot
 // converges to write it first (key_ui: PLAY's continue_boot taken after a key becomes apply).
 bool unsaved();
+// Its write begun now, or its next step (the caller runs the job). False: nothing waits, or it failed.
+bool save_now();
+// The write of more switches than config.json holds failed, and they are turned back: config.get says so (saving 2) until
+// the next change, or a write that works (false).
+void mods_lost(bool lost);
 // workspaces enabled and workspace-state.json does not match the default entry: continue_boot converges.
 bool workspace_mismatch();
 bool version_mismatch(); // firmware.version is not the default's (one small read)

@@ -369,6 +369,10 @@ uint32_t mods_switch(const char* switches, const char*& reason);
 uint32_t mods_plan(uint32_t& count, uint32_t& deletes);
 uint32_t mods_store(const char*& why);
 void mods_stored();
+// More switches than config.json holds wait for their quiet moment or are being written to settings.json. mods_flush: they
+// and config.json's changes are written before it returns (settings_flush): config.json alone would bring old ones back.
+bool mods_writing();
+void mods_flush();
 bool mods_marked();
 bool mods_kept(); // any that could not be deleted
 // the setup ended (mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu

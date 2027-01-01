@@ -469,7 +469,9 @@ class SimulatorTest(Driver, unittest.TestCase):
                 if mode == 'read entry':
                     self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
                 elif mode == 'write entry':
+                    self.sim.set('hold_clock', 1)  # (B's own file work could close the window on a busy computer)
                     self.write_entry()
+                    self.sim.set('hold_clock', 0)
                 tag = self.sim.inject(cls, op, argument, 0, body)
                 self.wait(lambda s: s['a_boots'] > status['a_boots'], what='A restarted')
                 self.assertFalse(self.sim.injected(tag)['done'])

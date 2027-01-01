@@ -218,6 +218,9 @@ void parse(const char* text, uint32_t n, Settings& s) {
         if (!usable) s.modules.end = s.modules.at;
     } else if (version == 1 && usable) s.state = s_ok;
 }
+bool past_limits(const Settings& s, uint32_t n, uint32_t enabled) {
+    return n > max_settings || s.values > max_values || enabled > max_enabled;
+}
 // Damaged file, whatever the loader called it; reasons that also depend on the other mods.
 bool in(uint32_t set, uint32_t reason) { return reason < 32 && (set >> reason & 1u); }
 const uint32_t damage = 1u << 2 | 1u << 3 | 1u << 4 | 1u << 12 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 16,
@@ -229,6 +232,16 @@ bool current(const Row& r, uint32_t role) {
     if (r.last_crc[role]) return file && (r.flags & f_crc) && r.crc == r.last_crc[role];
     // a row without a CRC-32 tells less: the loader found no file, or no package in it, and now there is one
     return r.reason[role] == 1 ? !file : !in(damage, r.reason[role]) || !file || r.problem != p_none;
+}
+// Where the row of id (n bytes) is in t.place, or would be.
+uint16_t& place_of(Table& t, const char* id, uint32_t n) {
+    uint32_t at = 0x811c9dc5u; // FNV-1a
+    for (uint32_t i = 0; i != n; ++i) at = (at ^ uint8_t(id[i])) * 0x01000193u;
+    at ^= at >> 16;
+    for (;; ++at) {
+        uint16_t& row = t.place[at & (places - 1)];
+        if (row == no_row || xt::same(id, n, t.rows[row].id)) return row;
+    }
 }
 struct Out {
     char* s;
@@ -248,13 +261,14 @@ struct Out {
 
 void clear(Table& t) {
     t.count = t.settings = t.has_status = t.offers[0] = t.offers[1] = t.files = t.filter = t.shown = 0;
-    t.more = false;
+    t.more = t.over = t.over_sent = false;
     t.held = held_none;
+    for (uint32_t i = 0; i != places; ++i) t.place[i] = no_row;
 }
 
 uint32_t row_of(Table& t, const char* id, uint32_t n, bool make) {
-    for (uint32_t i = 0; i != t.count; ++i)
-        if (xt::same(id, n, t.rows[i].id)) return i;
+    uint16_t& place = place_of(t, id, n);
+    if (place != no_row) return place;
     if (!make || !n || n >= sizeof(t.rows[0].id) || t.count == max_rows) return no_row;
     Row& r = t.rows[t.count];
     for (uint32_t i = 0; i != n; ++i) r.id[i] = id[i];
@@ -266,6 +280,7 @@ uint32_t row_of(Table& t, const char* id, uint32_t n, bool make) {
     r.other[0] = r.other[1] = no_row;
     r.reason[0] = r.reason[1] = r.refused = r.listed = r.flags = r.problem = 0;
     r.kept = 0;
+    place = uint16_t(t.count);
     return t.count++;
 }
 
@@ -406,17 +421,20 @@ void read_settings(Table& t, const char* text, uint32_t n) {
     Settings s;
     parse(text, n, s);
     t.settings = n ? s.state : uint32_t(s_ok);
+    uint32_t on_n = 0;
     if (n && s.state != s_damaged && s.modules.end != s.modules.at) {
         Json j(text, s.modules.at, s.modules.end);
         Span key, value;
         j.open('{');
         while (j.member(key) && j.skip(value)) {
             const bool enabled = same_field(j, value, "enabled", "true");
+            on_n += enabled;
             const uint32_t i = row_of(t, text + key.at, key.end - key.at, enabled);
             if (i == no_row) continue;
             t.rows[i].flags = uint8_t((t.rows[i].flags & ~f_saved) | (enabled ? f_saved : 0));
         }
     }
+    t.over = n && s.state == s_ok && past_limits(s, n, on_n);
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         const bool now = (r.flags & f_saved) != 0;
@@ -470,9 +488,9 @@ uint32_t wire(const char* text, uint32_t n, char* out) {
     }
     return o;
 }
-bool switches(Table& t, char* out) {
+Switches switches(Table& t, char* out) {
     static const char digits[] = "0123456789abcdef";
-    uint32_t n = 0, sent = 0; // sent: its bytes as wire has it
+    uint32_t n = 0, sent = 0, marks = 0, marks_sent = 0; // sent: its bytes as wire has it; marks: the marks' alone
     out[0] = 0;
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
@@ -481,21 +499,28 @@ bool switches(Table& t, char* out) {
             unmark(r);
         }
         if (!gone(r) && !edited(r)) continue;
-        const uint32_t id = xt::length(r.id);
-        sent += gone(r) ? 2 * id + 5 : id + 2;
-        if (n + id + (gone(r) ? 12 : 3) > switches_bytes || sent >= switches_bytes)
-            return false; // a comma, what is before the ID, the NUL
-        if (n) out[n++] = ',';
-        out[n++] = gone(r) ? '!' : on(r) ? '+' : '-';
-        if (gone(r)) out[n++] = digits[(on(r) ? mark_on : 0u) | (r.mark & (m_was | m_failed))];
-        for (uint32_t k = 32; gone(r) && k; k -= 4) out[n++] = digits[r.marked >> (k - 4) & 15u];
-        for (const char* c = r.id; *c; ++c) {
-            if (*c < ' ' || *c > '~' || *c == ',' || *c == '"' || *c == '\\') return false;
-            out[n++] = *c;
+        uint32_t id = 0;
+        for (const char* c = r.id; *c; ++c, ++id)
+            if (*c < ' ' || *c > '~' || *c == ',' || *c == '"' || *c == '\\') return sw_bad;
+        const uint32_t at = n, bytes = id + (gone(r) ? 10 : 1), says = gone(r) ? 2 * id + 5 : id + 2;
+        n += bytes + (n != 0); // (a comma)
+        sent += says;
+        if (gone(r)) {
+            marks += bytes + (marks != 0);
+            marks_sent += says;
         }
-        out[n] = 0;
+        if (n >= switches_bytes || sent >= switches_bytes) continue; // (none after it fits either)
+        char* o = out + at;
+        if (at) *o++ = ',';
+        *o++ = gone(r) ? '!' : on(r) ? '+' : '-';
+        if (gone(r)) *o++ = digits[(on(r) ? mark_on : 0u) | (r.mark & (m_was | m_failed))];
+        for (uint32_t k = 32; gone(r) && k; k -= 4) *o++ = digits[r.marked >> (k - 4) & 15u];
+        for (const char* c = r.id; *c; ++c) *o++ = *c;
+        *o = 0;
     }
-    return true;
+    return n < switches_bytes && sent < switches_bytes           ? sw_fit :
+           marks < switches_bytes && marks_sent < switches_bytes ? sw_many :
+                                                                   sw_bad;
 }
 void switch_mods(Table& t, const char* text, bool own) {
     while (*text) {
@@ -546,26 +571,27 @@ uint32_t count_on(const Table& t) {
     for (uint32_t i = 0; i != t.files; ++i) n += stays(t.rows[t.order[i]]);
     return n;
 }
+bool takes(const Table& t, uint32_t more) {
+    if (unlimited(t)) return true;
+    for (uint32_t i = 0; i != t.count; ++i) more += on(t.rows[i]); // (one without its file counts too)
+    return more <= max_enabled;
+}
 
-uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32_t room, uint32_t& why) {
-    static const char fresh[] =
-        "{\n \"schema\": \"open-xy.settings\",\n \"schema_version\": 1,\n \"modules\": {},\n \"options\": {}\n}\n";
-    Settings s;
-    why = e_newer;
-    if (n) parse(text, n, s);
-    if (n && s.state == s_newer) return 0;
-    if (!n || s.state == s_damaged) {
-        text = fresh;
-        n = sizeof(fresh) - 1;
-        parse(text, n, s);
-    }
-    bool adds = false;
-    for (uint32_t i = 0; i != t.count; ++i) { // f_seen: in the text already
-        Row& r = t.rows[i];
-        r.flags = uint8_t((r.flags & ~(f_seen | f_sent)) | (stays(r) ? f_sent : 0));
-        adds = adds || (due(r) && stays(r));
-    }
-    Out o = {out, 0, room};
+namespace {
+// Whether the entry v says "enabled" and nothing else, or nothing at all.
+bool plain(const Json& j, const Span& v) {
+    if (!j.object(v)) return false;
+    Json o(j.s, v.at, v.end);
+    Span key, value;
+    o.open('{');
+    while (o.member(key) && o.skip(value))
+        if (!o.is(key, "enabled")) return false;
+    return o.ok;
+}
+// text (s: parsed) with every change into o. bare: without the entries that only say off, which the loader takes a mod
+// without one for. Returns the mods on in it.
+uint32_t write_settings(Table& t, const Settings& s, const char* text, uint32_t n, bool bare, Out& o) {
+    for (uint32_t i = 0; i != t.count; ++i) t.rows[i].flags &= uint8_t(~f_seen); // f_seen: in the text already
     uint32_t enabled = 0;
     const bool has = s.modules.end != s.modules.at;
     const uint32_t root_end = s.root.end - 1; // its closing brace
@@ -576,11 +602,21 @@ uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32
         Span key, value;
         j.open('{');
         while (j.member(key) && j.skip(value)) {
-            empty = false;
+            const uint32_t before = last;
             last = value.end;
             const uint32_t i = row_of(t, text + key.at, key.end - key.at, false);
             const bool now = same_field(j, value, "enabled", "true");
             const bool change = i != no_row && due(t.rows[i]);
+            if (bare && (change ? !stays(t.rows[i]) : same_field(j, value, "enabled", "false")) &&
+                (plain(j, value) || (change && !j.object(value)))) {
+                if (change) t.rows[i].flags |= f_seen;
+                o.put(text, from, before);
+                from = last;
+                continue;
+            }
+            if (empty && before != s.modules.at + 1) // the first one kept: without the comma before it
+                while (text[from++] != ',') {}
+            empty = false;
             enabled += change ? stays(t.rows[i]) : now;
             if (!change) continue;
             const char* const to = stays(t.rows[i]) ? "true" : "false";
@@ -617,7 +653,7 @@ uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32
     }
     for (uint32_t i = 0; i != t.count; ++i) {
         const Row& r = t.rows[i];
-        if (!due(r) || (r.flags & f_seen)) continue;
+        if (!due(r) || (r.flags & f_seen) || (bare && !stays(r))) continue;
         o.put(empty ? "\n  \"" : ",\n  \"");
         for (const char* c = r.id; *c; ++c) {
             if (*c == '"' || *c == '\\') o.put('\\');
@@ -633,28 +669,61 @@ uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32
         o.put(",\n \"options\": {}");
     }
     o.put(text, from, n);
-    why = o.n > room ? e_room : e_none;
-    if (why) return 0;
-    if (adds) { // turning mods off always works: it is the way back under the limits
-        Settings check;
-        parse(out, o.n, check);
-        if (check.state != s_ok || o.n > max_settings || check.values > max_values || check.deepest > max_depth ||
-            enabled > max_enabled) {
-            why = e_too_many;
-            return 0;
-        }
+    return enabled;
+}
+}
+
+uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32_t room, uint32_t& why) {
+    static const char fresh[] =
+        "{\n \"schema\": \"open-xy.settings\",\n \"schema_version\": 1,\n \"modules\": {},\n \"options\": {}\n}\n";
+    Settings s;
+    why = e_newer;
+    if (n) parse(text, n, s);
+    if (n && s.state == s_newer) return 0;
+    if (!n || s.state == s_damaged) {
+        text = fresh;
+        n = sizeof(fresh) - 1;
+        parse(text, n, s);
     }
-    return o.n;
+    bool adds = false;
+    for (uint32_t i = 0; i != t.count; ++i) {
+        Row& r = t.rows[i];
+        r.flags = uint8_t((r.flags & ~f_sent) | (stays(r) ? f_sent : 0));
+        adds = adds || (due(r) && stays(r));
+    }
+    Settings check;
+    uint32_t bytes = 0;
+    for (uint32_t bare = 0; bare != 2;
+         ++bare) { // the plain "off" entries go only where the limits leave no room for them
+        Out o = {out, 0, room};
+        const uint32_t enabled = write_settings(t, s, text, n, bare != 0, o);
+        why = o.n > room ? e_room : e_none;
+        if (!why) {
+            parse(out, o.n, check);
+            t.over_sent = past_limits(check, o.n, enabled);
+        }
+        bytes = o.n;
+        if (unlimited(t) || (!why && !t.over_sent)) break;
+    }
+    if (why) return 0;
+    // turning mods off always works: it is the way back under the limits
+    if (adds && (check.state != s_ok || check.deepest > max_depth || (t.over_sent && !unlimited(t)))) {
+        why = e_too_many;
+        return 0;
+    }
+    return bytes;
 }
 void saved(Table& t) {
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         r.flags = uint8_t((r.flags & ~f_saved) | (r.flags & f_sent ? f_saved : 0));
+        if (gone(r) && r.flags & f_sent) r.mark |= m_was; // (marked while the text was written)
     }
     t.settings = s_ok;
+    t.over = t.over_sent;
 }
 
-void read_status(Table& t, uint32_t role, const char* text, uint32_t n) {
+void read_status(Table& t, uint32_t role, const char* text, uint32_t n, bool cut) {
     const uint32_t bit = 1u << role;
     t.has_status &= ~bit;
     t.offers[role] = 0;
@@ -664,13 +733,21 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n) {
         r.refused &= uint8_t(~bit);
     }
     Json j(text, 0, n);
-    Span root, modules, v;
+    Span root, modules, v, imports = {0, 0}, name;
     uint32_t version = 0;
-    if (!record(text, n, "\"open-xy.status\"", j, root, version) || version != 1 ||
-        !field(j, root, "modules", modules) || !j.object(modules))
+    if (cut) { // Open-XY writes the mods after what it says of itself
+        j.open('{');
+        while (j.member(name) && !j.is(name, "modules") && j.skip(v))
+            if (j.is(name, "imports")) imports = v;
+        if (!imports.end || !j.is(name, "modules") || j.peek() != '{') return;
+        modules.at = j.at;
+        modules.end = n;
+    } else if (!record(text, n, "\"open-xy.status\"", j, root, version) || version != 1 ||
+               !field(j, root, "modules", modules) || !j.object(modules))
         return;
+    else if (!field(j, root, "imports", imports)) imports.end = 0;
     t.has_status |= bit;
-    if (field(j, root, "imports", v) && field(j, v, "open-xy", v)) {
+    if (imports.end && field(j, imports, "open-xy", v)) {
         char offers[16];
         j.text(v, offers, sizeof(offers));
         t.offers[role] = version_word(offers);
@@ -964,9 +1041,19 @@ void sort(Table& t) {
             t.more = true;
             break;
         }
-        uint32_t at = t.files++;
-        for (; at && after(t.order[at - 1], i); --at) t.order[at] = t.order[at - 1];
-        t.order[at] = uint16_t(i);
+        t.order[t.files++] = uint16_t(i);
+    }
+    for (uint32_t run = 1; run < t.files; run *= 2) { // runs of this length are in order: merged in pairs, through list
+        for (uint32_t a = 0, o = 0; o != t.files;) {
+            const uint32_t mid = a + run < t.files ? a + run : t.files, end = mid + run < t.files ? mid + run : t.files;
+            uint32_t b = mid;
+            while (a != mid || b != end) {
+                const bool second = a == mid || (b != end && after(t.order[a], t.order[b]));
+                t.list[o++] = t.order[second ? b++ : a++];
+            }
+            a = end;
+        }
+        for (uint32_t i = 0; i != t.files; ++i) t.order[i] = t.list[i];
     }
     show(t, t.filter, false);
 }

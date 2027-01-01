@@ -56,6 +56,7 @@ def open_xy_bundle_bytes(
     source_sha256=None,
     build_format='opxy-kit-build/1',
     layout='default',
+    interface=None,
     loader=None,
     extra=None,
     compression=zipfile.ZIP_STORED,
@@ -85,6 +86,8 @@ def open_xy_bundle_bytes(
     }
     if version is not None:
         build['version'] = version
+    if interface is not None:
+        build['interface'] = interface
     members.append(('build.json', json.dumps(build).encode('utf-8')))
     if layout == 'default':
         layout_doc = {
@@ -305,7 +308,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
     def test_xyf_dev_accepts_open_xy_zip_without_sdk_or_stock(self):
         archive = self.tmp / 'open-xy.zip'
         loader = {'modules/karplus.xymod': xymod('karplus'), 'settings.json': mod_settings('karplus')}
-        archive.write_bytes(open_xy_bundle_bytes(loader=loader))
+        archive.write_bytes(open_xy_bundle_bytes(loader=loader, interface=open_xy_mods.UNLIMITED))
         lines = []
         captured = {}
         order = []
@@ -338,14 +341,16 @@ class TestXyfAddAndDevZip(unittest.TestCase):
             mock.patch('xy_forever.xyf.remember_dev'),
             mock.patch('xy_forever.dev_entry.preflight', return_value=False),
             mock.patch('xy_forever.dev_entry.run', side_effect=fake_run),
-            mock.patch('xy_forever.open_xy_mods.check'),
+            mock.patch('xy_forever.open_xy_mods.check') as check,
             mock.patch('xy_forever.open_xy_mods.send', side_effect=step('send')),
-            mock.patch('xy_forever.open_xy_mods.enable', side_effect=step('enable')),
+            mock.patch('xy_forever.open_xy_mods.enable', side_effect=step('enable')) as enable,
         ):
             rc = xyf.dev_build(args, archive, out=lines.append, connect=fake_connect, menu=lambda *_: False)
         self.assertEqual(rc, 0, lines)
         self.assertEqual(order, [('send', ['karplus']), ('enable', ['karplus']), 'run'])
         self.assertIn('stay on after the test. Update XY Forever', lines[0])
+        # so they are no more than the Open-XY that is there takes, whatever the build tried does
+        self.assertEqual((check.call_args.args[2], enable.call_args.args[3]), ('', ''))
         fields = package_records.parse(captured['files']['manifest.json'])
         self.assertEqual((fields['kind'], fields['loader']), (dev_entry.KIND_OPEN_XY, 'yes'))
         self.assertIn('content/op1_factory.json', captured['files'])
@@ -433,12 +438,14 @@ class TestOpenXyZipSim(unittest.TestCase):
         # The number its layout has, for projects made with an earlier build; then an interrupted send's copies
         numbers = {'karplus': ('engine', 191, 251)}
         state = seeded / 'open-xy/state.json'
-        self.assertEqual(open_xy_mods.enable(dev, bundle.mods, numbers), (True, 'mods turned on: 1'))
+        self.assertEqual(open_xy_mods.enable(dev, bundle.mods, numbers, bundle.interface), (True, 'mods turned on: 1'))
         self.assertEqual(state.read_bytes(), open_xy_mods.seed_state(None, numbers))
         for path in (state, settings):
             path.rename(path.with_suffix('.previous.json'))
         numbers['weave'] = ('engine', 7, 8)
-        self.assertEqual(open_xy_mods.enable(dev, {'weave': b''}, numbers), (True, 'mods turned on: 1'))
+        self.assertEqual(
+            open_xy_mods.enable(dev, {'weave': b''}, numbers, bundle.interface), (True, 'mods turned on: 1')
+        )
         self.assertEqual(sorted(json.loads(state.read_text())['numbers']), ['karplus', 'weave'])
         self.assertEqual(sorted(json.loads(settings.read_text())['modules']), ['karplus', 'mine', 'weave'])
         self.assertEqual(list((seeded / 'open-xy').glob('*.previous.json')), [])
@@ -454,7 +461,9 @@ class TestOpenXyZipSim(unittest.TestCase):
         copy.unlink()
         state.write_bytes(held)
         settings.write_bytes(mod_settings(version=2))  # a newer Open-XY's: left alone, and said so
-        self.assertEqual(open_xy_mods.enable(dev, bundle.mods, bundle.numbers), (True, open_xy_mods.KEPT))
+        self.assertEqual(
+            open_xy_mods.enable(dev, bundle.mods, bundle.numbers, bundle.interface), (True, open_xy_mods.KEPT)
+        )
         self.assertEqual(settings.read_bytes(), mod_settings(version=2))
 
         # The same build again, after two crashes that name no mod: in place, and its mods can load
@@ -463,7 +472,7 @@ class TestOpenXyZipSim(unittest.TestCase):
         crash.write_text('{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}')
         next_start = seeded / 'open-xy/next-start.json'
         next_start.write_text('{"schema":"open-xy.next-start","schema_version":2}')
-        for name in ('starting.json', 'starting-gui.json'):
+        for name in ('starting.json', 'starting-gui.json', 'status-audio.json', 'status-gui.json'):
             (seeded / 'open-xy/logs' / name).write_text('{"attempts":2}')
         held = json.loads(state.read_text())
         skipped = {'weave': {'crc32': '0012abcd', 'reason': 'crashed'}}

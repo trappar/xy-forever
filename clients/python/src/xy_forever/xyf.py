@@ -443,7 +443,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
 
     persist = getattr(args, 'persist', False)
     watch = getattr(args, 'watch', False)
-    mods, numbers, loader = {}, {}, None
+    mods, numbers, loader, interface = {}, {}, None, ''
     name = getattr(args, 'name', None)
     if bad_name(args, out):
         return 2
@@ -451,7 +451,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         if not watch and open_xy_zip.is_zip_path(folder):
             bundle = open_xy_zip.parse_zip(folder)
             image, content, kind = bundle.os_ldr, bundle.content, dev_entry.KIND_OPEN_XY
-            mods, numbers, loader = bundle.mods, bundle.numbers, bundle.loader
+            mods, numbers, loader, interface = bundle.mods, bundle.numbers, bundle.loader, bundle.interface
         else:
             image, content = dev_entry.read_build(folder, persist=persist, watch=watch)
             dev_entry.check_image(image)
@@ -475,7 +475,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         # The mods before the build, which boots as soon as it is on the OP-XY
         steps = ()
         if loader and not persist and dev_mods.apart(dev):
-            data = dev_mods.settings(dev, mods)
+            data = dev_mods.settings(dev, mods, interface)
             steps = (
                 lambda: open_xy_mods.send(dev, mods, dev_mods.MODULES),
                 lambda: dev_mods.turn_on(dev, mods, numbers, data),
@@ -483,10 +483,11 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         elif mods:
             if not persist:
                 out('xyf dev: the mods in this ZIP stay on after the test. %s' % UPDATE_FIRMWARE)
-            open_xy_mods.check(dev, mods)
+            offers = interface if persist else ''  # else the Open-XY there reads the settings after the test
+            open_xy_mods.check(dev, mods, offers)
             if persist:
                 dev_persist.check(dev)
-            steps = (lambda: open_xy_mods.send(dev, mods), lambda: open_xy_mods.enable(dev, mods, numbers))
+            steps = (lambda: open_xy_mods.send(dev, mods), lambda: open_xy_mods.enable(dev, mods, numbers, offers))
         phases = device_jobs.Phases(out, 'xyf dev', detail)
         if not all(phases.run('mods', step) for step in steps):
             return 1

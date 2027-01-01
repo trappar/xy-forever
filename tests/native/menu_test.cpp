@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <utility>
 #include <string.h>
+#include <string>
 using namespace xyf;
 using menu::Action;
 using menu::Screen;
@@ -595,6 +596,14 @@ TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; 
     REQUIRE(says(note) == note);
     chrome.activity = installs;
     REQUIRE((menu::passing_step(s, 1000 + menu::passing_ms) == note && says(" ") == installs));
+    static open_xy::Table mods;
+    open_xy::clear(mods);
+    mods.files = 1;
+    mods.held = open_xy::held_crashes;
+    s.mods = &mods;
+    s.screen = Screen::mods; // why no mod loads stays above it too
+    REQUIRE(says(0) == open_xy::held_line(mods));
+    s.mods = 0;
     // A page's failure stays however long, until the next key press (its own line, if it fails again, after it).
     s.screen = Screen::changes;
     s.changes_note = "Busy: try again.";
@@ -651,4 +660,31 @@ TEST_CASE("a rescan keeps the uninstall's check, a key not seen yet and the Sett
     s.screen = Screen::uninstall;
     menu::rescan(s, &cat);
     REQUIRE((s.screen == Screen::uninstall && s.can_uninstall() && menu::key(s, m2, true) == Action::redraw && s.hold));
+}
+TEST_CASE("Mods page: SHIFT + m3 turns all off where Open-XY loads no more") {
+    static open_xy::Table mods;
+    const auto press_all = [&](uint32_t offers, uint32_t files, uint32_t on) {
+        open_xy::clear(mods);
+        for (uint32_t i = 0; i != files; ++i) {
+            const std::string id = "m" + std::to_string(i);
+            open_xy::Row& r = mods.rows[open_xy::row_of(mods, id.c_str(), uint32_t(id.size()), true)];
+            r.flags |= open_xy::f_file;
+            open_xy::turn(r, i < on);
+        }
+        open_xy::sort(mods);
+        mods.offers[0] = mods.offers[1] = offers;
+        menu::State s = {};
+        s.screen = Screen::mods;
+        s.mods = &mods;
+        menu::key(s, menu::key_shift, true);
+        press(s, menu::key_track1 + 2);
+        return open_xy::count_on(mods);
+    };
+    const uint32_t old = 1u << 16, any = open_xy::unlimited_from;
+    CHECK(press_all(old, 256, 9) == 256);
+    CHECK(press_all(old, 300, 256) == 0); // was: 300, which Open-XY refuses, so all stayed as they were
+    CHECK(press_all(old, 300, 9) == 0);
+    CHECK(press_all(old, 300, 0) == 300); // refused with its line, as before
+    CHECK(press_all(any, 300, 256) == 300);
+    CHECK(press_all(any, 300, 300) == 0);
 }

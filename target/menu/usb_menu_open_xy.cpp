@@ -11,7 +11,8 @@ namespace xy_forever { namespace usb_menu {
 // /yaffs2/open-xy/ (file_client::mods_touched). The keys turn a mod in the table; the switches (the mods that differ from
 // settings.json) are saved in config.json as a pack's on/off is (mods_io mod_switches_save), and the boot plan makes them
 // (mods_plan, mods_store). settings.json (or, with it missing or damaged, the copy an interrupted send left) is read anew
-// for that, so what a host changed meanwhile stays, and a switch it made itself is none any more. Of the rest only
+// for that, so what a host changed meanwhile stays, and a switch it made itself is none any more. More switches than
+// config.json holds are made in settings.json at once (Page::direct). Of the rest only
 // Open-XY's records that pause its mods are touched: m4's resume deletes them (resume_step). m2 marks a mod's file for
 // deletion: that waits with the switches, and the plan deletes it once settings.json has the mod off (remove_next). The
 // mod's options, and its number in state.json, stay.
@@ -35,7 +36,7 @@ const U32 text_at = (about_at + ox::about_bytes + 63u) & ~63u;
 const U32 text_bytes = XYF_MODS_LIST_END - XYF_MODS_LIST_BEGIN - text_at, half = (text_bytes / 2) & ~63u;
 static_assert(half > ox::max_settings + 1024, "room for settings.json and one more entry");
 const U32 load_piece = 0x4000, head_piece = file_client::piece_max, slice_ms = 12, again_ms = 500, tries = 3,
-          rest_ms = 100;
+          rest_ms = 100, flush_ms = 3000;
 ox::Table& table() { return *XYF_PTR(ox::Table*, XYF_MODS_LIST_BEGIN); }
 char* text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + text_at); }
 char* about_text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + about_at); }
@@ -44,9 +45,9 @@ char* switches_text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + switches_at)
 enum Stage : U32 {
     rd_settings = 0,
     rd_previous, // its copy, only when it is missing or damaged
-    rd_list,
-    rd_audio,
+    rd_audio, // before a save: whether that Open-XY has limits
     rd_gui,
+    rd_list,
     rd_state,
     rd_starting,
     rd_starting_gui,
@@ -56,6 +57,7 @@ enum Stage : U32 {
 };
 struct Page {
     U32 begun, ready, stage, at; // ready: read once; at: the stage's bytes, entries or row so far
+    U32 dir, epoch; // the folder, open on A from its first page to its last, and file_client::mount_epoch() at the open
     U32 stale, stale_ms, wait_ms; // read again: since when; wait_ms: a request failed then
     U32 damaged; // settings.json is there, and damaged
     U32 starts; // what the processors' starting files say (ox::Held)
@@ -68,12 +70,16 @@ struct Page {
     U32 about; // the row + 1 that about_text is of (0: none)
     U32 told; // the menu has said what the last start left
     U32 removed; // files are gone that the page still lists
+    U32 direct; // more switches than config.json holds: due makes them in settings.json, not the next boot
+    U32 job; // the config job that does
 };
 Page page XYF_DATA = {};
 
 bool storage_free() { return menu_link::usb_idle() && !content_holds() && !page_claim() && a_serving(); }
-enum Loaded : U32 { ld_more = 0, ld_done, ld_none, ld_failed, ld_again };
-// The file at path into the text, a piece a call (page.at: its bytes). ld_none: no file, 0 bytes.
+bool folder_open() { return page.dir && mounted == 1 && file_client::mount_epoch() == page.epoch; }
+enum Loaded : U32 { ld_more = 0, ld_done, ld_none, ld_failed, ld_again, ld_long };
+// The file at path into the text, a piece a call (page.at: its bytes). ld_none: no file, 0 bytes. ld_long: there is more
+// than the text holds.
 Loaded load(const char* path) {
     uint32_t got = 0;
     const U32 code = file_client::read_file(path, page.at, true, reinterpret_cast<uint8_t*>(text()) + page.at,
@@ -83,14 +89,38 @@ Loaded load(const char* path) {
     page.at += got;
     if (code != P::s_ok) return ld_failed;
     if (got != load_piece) return ld_done;
-    return page.at + load_piece > text_bytes ? ld_failed : ld_more;
+    return page.at + load_piece > text_bytes ? ld_long : ld_more;
 }
-// The next page of the folder. True once it is listed (or there is none).
+// The folder closed, if its handle is still good (as FILE_LIST's: usb_menu_file_write.cpp).
+void folder_end() {
+    if (folder_open() && file_client::closedir(page.dir).outcome == file_client::link)
+        mounted = file_client::mounted_stale;
+    page.dir = 0;
+}
+U32 folder_begin() {
+    namespace fc = file_client;
+    folder_end();
+    page.at = 0;
+    ox::list_begin(table());
+    const U32 ready = fc::mount_ready(mounted);
+    if (ready != P::s_ok) return ready;
+    const fc::Reply d = fc::opendir(folder);
+    if (d.outcome == fc::link) mounted = fc::mounted_stale;
+    if (d.outcome) return fc::status(d.outcome);
+    if (!d.value || d.value == -1) return fc::open_failed(folder, true, d.error, mounted);
+    page.dir = U32(d.value);
+    page.epoch = fc::mount_epoch();
+    return P::s_ok;
+}
+// The next page of the folder, each name read once. True once it is listed (or there is none).
 bool list_page(bool& again) {
     uint8_t* const p = reinterpret_cast<uint8_t*>(text());
     uint32_t count = 0, more = 0, bytes = 0;
-    if (!page.at) ox::list_begin(table());
-    const U32 code = file_client::list(folder, page.at, p, file_engine::list_bytes, count, more, bytes, mounted);
+    U32 code = page.at && folder_open() ? U32(P::s_ok) : folder_begin();
+    if (code == P::s_ok) {
+        code = file_client::list_more(page.dir, folder, p, file_engine::list_bytes, count, more, bytes, mounted, 1);
+        if (code != P::s_ok || !more) folder_end();
+    }
     if (code != P::s_ok && code != P::s_not_found) return page.at = 0, again = true, false; // never "0 on" for it
     for (U32 at = 0; code == P::s_ok && at + 6 <= bytes; at += 6u + p[at + 5])
         if (!p[at]) ox::list_file(table(), reinterpret_cast<const char*>(p) + at + 6, p[at + 5], P::get32(p + at + 1));
@@ -169,7 +199,7 @@ bool read_step(xmenu::State* s) {
     if (page.stage == rd_list) {
         bool again = false;
         if (!list_page(again)) return !again;
-        page.stage = rd_audio;
+        page.stage = rd_state;
         page.at = 0;
         if (t.settings == ox::s_unread) page.switched = 0; // (put in again once they can be read)
         if (page.switched) switches_out(); // (a computer made one itself, or deleted its mod)
@@ -195,12 +225,14 @@ bool read_step(xmenu::State* s) {
                                                           crash_path);
     if (l == ld_more) return true;
     if (l == ld_again) return false;
-    const U32 n = l == ld_done ? page.at : 0u;
+    const bool status = page.stage == rd_audio || page.stage == rd_gui;
+    const U32 n = l == ld_done || (l == ld_long && status) ? page.at : 0u;
     page.at = 0;
     if (page.stage == rd_settings) {
         page.damaged = n != 0;
-        if (l != ld_failed && !ox::settings_whole(text(), n)) return page.stage = rd_previous, true;
-        if (l == ld_failed) ox::settings_unread(t);
+        const bool unread = l == ld_failed || l == ld_long;
+        if (!unread && !ox::settings_whole(text(), n)) return page.stage = rd_previous, true;
+        if (unread) ox::settings_unread(t);
         else ox::read_settings(t, text(), n);
         page.stage = rd_previous;
     } else if (page.stage == rd_previous) {
@@ -213,7 +245,7 @@ bool read_step(xmenu::State* s) {
         if (held > page.starts) page.starts = held;
     } else if (page.stage == rd_crash) t.held = page.starts ? uint8_t(page.starts) : ox::crashes_held(text(), n);
     else {
-        ox::read_status(t, page.stage - rd_audio, text(), n);
+        ox::read_status(t, page.stage - rd_audio, text(), n, l == ld_long);
         if (page.stage == rd_gui) ox::status_end(t);
     }
     ++page.stage;
@@ -228,17 +260,33 @@ void switches_in() {
     page.switched = 1;
     switches_out();
 }
+void turned() {
+    mods_io::mods_lost(false);
+    page.due = 1;
+    page.since = now();
+}
+// The switches as saved again. The line.
+const char* switches_lost() {
+    ox::put_back(table(), false);
+    if (page.switched) ox::switch_mods(table(), mods_io::mod_switches(), true);
+    return note_failed;
+}
 // The table's switches saved as a pack change is (mods_io.hpp mod_switches_save). 0, or why not: they are as saved again.
 const char* switches_out() {
     ox::Table& t = table();
+    page.direct = 0;
     if (t.settings == ox::s_unread) { // they wait as saved
         page.switched = 0;
         return 0;
     }
-    if (page.switched && ox::switches(t, switches_text()) && mods_io::mod_switches_save(switches_text())) return 0;
-    ox::put_back(t, false);
-    if (page.switched) ox::switch_mods(t, mods_io::mod_switches(), true);
-    return note_failed;
+    const U32 fit = page.switched ? ox::switches(t, switches_text()) : U32(ox::sw_bad);
+    if (fit == ox::sw_many) {
+        page.direct = 1;
+        turned();
+        return 0;
+    }
+    if (fit == ox::sw_fit && mods_io::mod_switches_save(switches_text())) return 0;
+    return switches_lost();
 }
 // settings.json read anew, and with every switch made in it in the text's second half: bytes of it, 0 when none is left
 // to make (or why).
@@ -310,6 +358,15 @@ const char* too_many() {
     switches_out();
     return note_many;
 }
+// settings.json with every switch, its write begun (the config job), or why not. s_not_found: it has them all.
+U32 switches_store(const char*& why) {
+    uint32_t bytes = 0, error = 0;
+    const U32 code = settings_with_switches(bytes, error);
+    if (code != P::s_ok) return code;
+    if (error == ox::e_too_many || error == ox::e_room) return why = too_many(), U32(P::s_too_large);
+    if (!bytes) return P::s_not_found;
+    return config_begin_large(reinterpret_cast<const uint8_t*>(text() + half), bytes, ox::settings_path);
+}
 }
 
 // The records that pause the mods deleted, one a call, each read again first: one that doesn't pause them now stays.
@@ -348,9 +405,46 @@ static void begin() {
     ox::clear(table());
     page.begun = 1;
 }
-static void turned() {
-    page.due = 1;
-    page.since = now();
+// The write that page.direct began: whether it still runs (the text is its); over, why it failed, if it did.
+static bool direct_runs(const char*& why) {
+    if (!page.job) return false;
+    JobView v;
+    job_view(v);
+    const bool own = v.id == page.job;
+    if (own && v.state == job_busy) return true;
+    page.job = 0;
+    if (own && !v.error) mods_stored();
+    else {
+        page.direct = 0;
+        why = switches_lost();
+        mods_io::mods_lost(true);
+    }
+    return false;
+}
+// settings.json with every switch, its write begun, or the line why not; tried again when A is busy.
+static void direct_begin(const char*& why) {
+    page.due = 0;
+    const U32 code = switches_store(why);
+    if (code == P::s_ok) {
+        JobView v;
+        job_view(v);
+        page.job = v.id;
+    } else if (code == P::s_not_found) why = switches_out(); // (settings.json has them already)
+    else if (!why) turned(); // later
+}
+bool mods_writing() { return page.job || (page.direct && page.due); }
+void mods_flush() {
+    const char* why = 0;
+    const U32 t = now();
+    while ((mods_writing() || mods_io::save_now()) &&
+           (job_running() || now() - t < flush_ms)) { // (a write always ends)
+        if (!direct_runs(why) && page.direct && page.due && !mods_io::converging() && storage_free()) {
+            if (page.stage >= rd_heads) direct_begin(why);
+            else read_step(0);
+        }
+        job_pump();
+        settle_turn();
+    }
 }
 // The selected mod's description, read once the selection rests: a knob that turns never waits for storage. True: there
 // is one to draw.
@@ -362,7 +456,8 @@ static bool about_step(const xmenu::State& s) {
         page.picked = row;
         page.rest = now();
     }
-    if (!row || page.about == row || now() - page.rest < rest_ms || mods_io::converging() || !storage_free())
+    if (!row || page.about == row || page.job || now() - page.rest < rest_ms || mods_io::converging() ||
+        !storage_free())
         return false;
     page.about = 0;
     about_text()[0] = 0;
@@ -374,27 +469,37 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
     begin();
     const bool on_page = xmenu::on_mods(s.screen);
     bool changed = false;
-    switches_in();
+    const char* why = 0;
+    const bool writes = direct_runs(why);
+    if (why) {
+        s.mods_note = why;
+        changed = true;
+    }
+    if (!writes) switches_in();
     if (s.mods_edited) {
         s.mods_edited = false;
         s.mods_note = switches_out();
         changed = s.mods_note != 0;
         turned();
     }
-    if (file_client::mods_touched && !mods_io::converging()) { // (not the plan's own write: mods_stored)
+    if (file_client::mods_touched && !writes && !mods_io::converging()) { // (not the plan's own write: mods_stored)
         file_client::mods_touched = 0;
         page.stale = 1;
         page.stale_ms = now();
     }
-    if (resume_step(s)) changed = true;
-    if (page.due && page.stage == rd_done && now() - page.since >= xyf::settings::quiet_ms && !mods_io::converging() &&
+    if (!writes && resume_step(s)) changed = true;
+    const bool read = page.stage == rd_done || (page.direct && page.stage == rd_heads); // (what a direct save needs)
+    if (page.due && !writes && read && now() - page.since >= xyf::settings::quiet_ms && !mods_io::converging() &&
         storage_free()) {
-        uint32_t bytes = 0, why = 0;
-        const U32 code = settings_with_switches(bytes, why);
-        page.due = 0;
-        if (code != P::s_ok) turned(); // later
-        else if (why == ox::e_too_many || why == ox::e_room) {
-            s.mods_note = too_many();
+        if (page.direct) direct_begin(why);
+        else {
+            uint32_t bytes = 0, error = 0;
+            page.due = 0;
+            if (settings_with_switches(bytes, error) != P::s_ok) turned(); // later
+            else if (error == ox::e_too_many || error == ox::e_room) why = too_many();
+        }
+        if (why) {
+            s.mods_note = why;
             if (!on_page) line = s.mods_note;
             changed = true;
         }
@@ -411,8 +516,9 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
             changed = true;
         }
     }
-    const bool here = on_page || page.asked || s.screen == xmenu::Screen::main || s.screen == xmenu::Screen::changes;
-    if (page.stage != rd_done && here && (!page.wait_ms || now() - page.wait_ms >= again_ms) &&
+    const bool here =
+        on_page || page.asked || page.direct || s.screen == xmenu::Screen::main || s.screen == xmenu::Screen::changes;
+    if (page.stage != rd_done && !page.job && here && (!page.wait_ms || now() - page.wait_ms >= again_ms) &&
         (s.storage == xmenu::storage_ready || s.storage == xmenu::storage_unknown) && !mods_io::converging() &&
         storage_free()) {
         const U32 start = now();
@@ -433,7 +539,7 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
 const ox::Table* open_xy_mods() { return page.ready ? &table() : 0; }
 uint32_t mods_switch(const char* switches, const char*& reason) {
     const bool read = page.ready && !page.stale && !file_client::mods_touched && page.stage > rd_list;
-    if (!read || (!page.switched && !ox::fixed(table()))) {
+    if (!read || page.job || (!page.switched && !ox::fixed(table()))) {
         page.asked = 1; // (a mod it just added is not in the table yet)
         return P::s_busy;
     }
@@ -467,7 +573,9 @@ bool mods_marked() {
 bool mods_kept() { return page.begun && kept(); }
 uint32_t mods_plan(uint32_t& count, uint32_t& deletes) {
     count = deletes = 0;
-    if (!*mods_io::mod_switches()) return P::s_ok;
+    const char* why = 0;
+    if (direct_runs(why)) return P::s_busy;
+    if (!*mods_io::mod_switches() && !page.direct) return P::s_ok;
     begin();
     if (page.stage == rd_done && (page.stale || file_client::mods_touched)) {
         page.stage = rd_settings;
@@ -492,22 +600,18 @@ uint32_t mods_plan(uint32_t& count, uint32_t& deletes) {
     return P::s_ok;
 }
 uint32_t mods_store(const char*& why) {
-    uint32_t bytes = 0, error = 0;
     why = 0;
     U32 code = remove_next(true);
     if (code != P::s_not_found) return code == P::s_ok ? U32(P::s_busy) : code;
-    code = settings_with_switches(bytes, error);
-    if (code != P::s_ok) return code;
-    if (error == ox::e_too_many || error == ox::e_room) return why = too_many(), uint32_t(P::s_too_large);
-    if (!bytes) { // settings.json has them all: the files next
-        code = remove_next(false);
-        if (code == P::s_ok) return P::s_busy;
-        if (code == P::s_not_found) why = kept();
-        return switches_out(), code;
-    }
-    return config_begin_large(reinterpret_cast<const uint8_t*>(text() + half), bytes, ox::settings_path);
+    code = switches_store(why);
+    if (code != P::s_not_found) return code;
+    code = remove_next(false); // settings.json has them all: the files next
+    if (code == P::s_ok) return P::s_busy;
+    if (code == P::s_not_found) why = kept();
+    return switches_out(), code;
 }
 void mods_stored() {
+    mods_io::mods_lost(false);
     file_client::mods_touched = 0; // the plan's own write
     ox::saved(table());
     switches_out();

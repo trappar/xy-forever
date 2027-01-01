@@ -383,6 +383,7 @@ void settings_flush() {
         job_pump();
         settle_turn();
     }
+    mods_flush();
 }
 bool settings_view(xyf::menu::State& s, const char*& line) {
     using xyf::menu::Screen;

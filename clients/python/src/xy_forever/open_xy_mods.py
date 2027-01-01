@@ -21,6 +21,8 @@ MODULES = ROOT + '/modules'
 SETTINGS = ROOT + '/settings.json'
 SETTINGS_NEWER = ROOT + '/settings.newer.json'  # a newer Open-XY's, when an older one takes its place
 STATE = ROOT + '/state.json'
+# What each processor's last start said
+STATUS = (ROOT + '/logs/status-audio.json', ROOT + '/logs/status-gui.json')
 # What an Open-XY leaves of its crashes and unfinished starts, each processor's own
 STARTS = (ROOT + '/logs/starting.json', ROOT + '/logs/starting-gui.json', ROOT + '/crash.json')
 NEXT_START = ROOT + '/next-start.json'
@@ -33,13 +35,13 @@ MAX_MANIFEST = 16 * 1024
 MAX_SECTIONS = 32
 # What the header's last word can be for each kind; a synth's has two forms. A kind not here is the loader's to judge.
 KIND_WORDS = {'synth': (0, 16), 'drum': (1,), 'sample': (2,), 'effect': (3,), 'player': (4,), 'extension': (5,)}
-# What the loader reads of settings.json: bytes, JSON values (keys included), nesting, IDs turned on
+MAX_DEPTH = 16  # the nesting every loader reads
+UNLIMITED = '1.9'  # the first Open-XY interface that takes any number of mods
+# What a loader before it reads of settings.json and state.json: bytes, JSON values (keys included), IDs turned on
 MAX_SETTINGS = 32 * 1024
 MAX_VALUES = 2048
-MAX_DEPTH = 16
 MAX_ENABLED = 256
 MAX_HELD = 256
-MAX_SKIPPED = 32
 MOD_ID = re.compile(r'[a-z][a-z0-9_]{0,18}')  # in settings.json or state.json, a machine's or an extension's
 POOLS = ('engine', 'effect', 'player')
 # Pages the OS has of its own (2 and 7: samplers, 21: effects): a machine built into the firmware there has no page of
@@ -106,22 +108,39 @@ def settings_refusal(data):
     return None if value.get('schema_version') == 1 else 'its version is not supported'
 
 
-def _within_limits(value):
+def unlimited(interface):
+    """Whether an Open-XY that offers interface ('1.6'; '' when not known) takes any number of mods."""
+    if not re.fullmatch(r'[0-9]+\.[0-9]+', interface):
+        return False
+    offers, first = ([int(n) for n in text.split('.')] for text in (interface, UNLIMITED))
+    return offers >= first
+
+
+def _within_limits(value, most=MAX_VALUES):
     count, pending = 0, [(value, 0)]
     while pending:
         item, depth = pending.pop()
         count += 1
-        if count > MAX_VALUES or depth > MAX_DEPTH:
+        if count > most or depth > MAX_DEPTH:
             return False
         if isinstance(item, dict):
             count += len(item)
             pending += [(child, depth + 1) for child in item.values()]
         elif isinstance(item, list):
             pending += [(child, depth + 1) for child in item]
-    return count <= MAX_VALUES
+    return count <= most
 
 
-def older_settings(newer, ids):
+def _written(value, interface):
+    """(settings.json holding value, whether an Open-XY that offers interface reads it)."""
+    data = (json.dumps(value, indent=1) + '\n').encode('ascii')
+    if unlimited(interface):
+        return data, _within_limits(value, float('inf'))
+    on = sum(isinstance(entry, dict) and entry.get('enabled') is True for entry in value['modules'].values())
+    return data, len(data) <= MAX_SETTINGS and on <= MAX_ENABLED and _within_limits(value)
+
+
+def older_settings(newer, ids, interface=''):
     """settings.json afresh for an Open-XY older than the one that wrote newer: each mod whose entry there says plainly
     that it is on or off stays so, and ids are on. What else is in newer (its options too) may mean something else by
     now."""
@@ -133,12 +152,14 @@ def older_settings(newer, ids):
     }
     on.update(dict.fromkeys(ids, True))
     fresh = {'schema': SCHEMA, 'schema_version': 1, 'modules': {i: {'enabled': on[i]} for i in sorted(on)}}
-    return merge_settings(json.dumps(fresh).encode(), ids)
+    return merge_settings(json.dumps(fresh).encode(), ids, interface)
 
 
-def merge_settings(existing, ids):
+def merge_settings(existing, ids, interface=''):
     """settings.json with ids turned on and everything else existing holds kept. None: existing is a newer version,
-    which stays as it is. A missing or unreadable one (the loader turns nothing on from it) starts afresh."""
+    which stays as it is. A missing or unreadable one (the loader turns nothing on from it) starts afresh. interface: what
+    the Open-XY that reads it offers; for one with limits, the entries that only say off go when there is no room for them
+    (its loader takes a mod without an entry as off). Refused when that one would read none of it."""
     value = None if existing is None else _json_object(existing)
     version = value.get('schema_version') if value and value.get('schema') == SCHEMA else None
     if type(version) is int and version > 1:
@@ -155,10 +176,12 @@ def merge_settings(existing, ids):
     for mod_id in sorted(ids):
         entry = modules.get(mod_id)
         modules[mod_id] = dict(entry if isinstance(entry, dict) else {}, enabled=True)
-    data = (json.dumps(value, indent=1) + '\n').encode('ascii')
-    on = sum(isinstance(entry, dict) and entry.get('enabled') is True for entry in modules.values())
-    if len(data) > MAX_SETTINGS or on > MAX_ENABLED or not _within_limits(value):
-        raise Refused('too many mods: open-xy/settings.json would hold more than Open-XY reads')
+    data, fits = _written(value, interface)
+    if not fits and not unlimited(interface):
+        value['modules'] = {i: entry for i, entry in modules.items() if entry != {'enabled': False}}
+        data, fits = _written(value, interface)
+    if not fits:
+        raise Refused('too many mods: open-xy/settings.json would hold more than this Open-XY reads')
     return data
 
 
@@ -258,11 +281,11 @@ def _read_state(data):
     there may be held, in every pool. A value that a known field can't have is damage."""
     if data is None:
         data = b'{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n},\n"skipped": {\n}}\n'
-    value = _json_object(data) if len(data) <= MAX_SETTINGS else None
+    value = _json_object(data)
     if value is None or value.get('schema') != 'open-xy.state' or value.get('schema_version') != 1:
         return None
     held, skipped = value.get('numbers', {}), value.get('skipped', {})
-    if not _within_limits(value) or not isinstance(held, dict) or not isinstance(skipped, dict):
+    if not _within_limits(value, float('inf')) or not isinstance(held, dict) or not isinstance(skipped, dict):
         return None
     text = data.decode('utf-8-sig')
     rows = {None: _rows(text, text.index('{')), 'numbers': [], 'skipped': []}
@@ -282,7 +305,7 @@ def _read_state(data):
             return None
         if len(known) == len(SKIP_FIELDS) and MOD_ID.fullmatch(mod_id):
             skips.add(mod_id)
-    if len(slots) > 2 * MAX_HELD or len(skips) > MAX_SKIPPED or len(set(slots)) != len(slots):
+    if len(slots) > 2 * MAX_HELD or len(set(slots)) != len(slots):
         return None
     return text, rows, {*slots, *((pool, n) for pool in ('engine', 'player', 'page') for n in others)}, skips
 
@@ -298,8 +321,8 @@ def seed_state(existing, numbers, unskip=False):
     """state.json with each mod's numbers in it as well, or None: nothing to add, or existing is damaged or a newer
     version. The rest of its text stays as it stands. A mod that has an entry there keeps it. One without a page of its
     own, or whose page another mod has, gets a free one; one whose number another mod has gets its own from the loader,
-    as all do when the file would be more than Open-XY reads. unskip: the mods it skips after a crash are no longer
-    skipped."""
+    as all do when the file would be more than an Open-XY before UNLIMITED reads. unskip: the mods it skips after a
+    crash are no longer skipped."""
     state = _read_state(existing)
     if state is None:
         return None
@@ -330,7 +353,7 @@ def seed_state(existing, numbers, unskip=False):
     for start, end, new in sorted(edits, reverse=True):
         text = text[:start] + new + text[end:]
     data = text.encode()
-    if added and _read_state(data) is None:
+    if added and (len(data) > MAX_SETTINGS or not _within_limits(_json_object(data))):
         return seed_state(existing, {}, unskip)
     return data
 
@@ -342,7 +365,7 @@ def _previous(path):
 
 def _read(dev, path):
     """The file at path, or None when there is none."""
-    code, data = unless_busy(dev, lambda: dev.read_all(path, limit=1 << 20))
+    code, data = unless_busy(dev, lambda: dev.read_all(path))
     if code and code != P.ids.S_NOT_FOUND:
         raise Refused('%s could not be read (%s)' % (path.removeprefix('/yaffs2/'), device_jobs.plain(code)))
     return None if code else data
@@ -383,18 +406,18 @@ def keep_numbers(dev, numbers, unskip=False):
     return True, ''
 
 
-def _merged(dev, ids):
+def _merged(dev, ids, interface):
     """(settings.json as the OP-XY holds it, or None; the same with ids turned on, None for a newer version; whether that
     was made from the copy left of it)."""
     stored, base, copied = _contract(dev, SETTINGS, _settings_whole)
-    return stored, merge_settings(base, ids), copied
+    return stored, merge_settings(base, ids, interface), copied
 
 
-def check(dev, mods):
-    """Refuses, before anything is written, mods that settings.json has no room for."""
+def check(dev, mods, interface):
+    """Refuses, before anything is written, mods that are too many for the Open-XY that offers interface."""
     _, base, _ = _contract(dev, SETTINGS, _settings_whole)
-    if merge_settings(base, mods) is None:
-        older_settings(base, mods)  # a newer Open-XY's: what _start_settings would write
+    if merge_settings(base, mods, interface) is None:
+        older_settings(base, mods, interface)  # a newer Open-XY's: what _start_settings would write
 
 
 def plan(dev, mods):
@@ -467,11 +490,12 @@ def _drop_switches(dev, ids):
     return not code, 'the mods could not be turned on (%s)' % device_jobs.plain(code) if code else ''
 
 
-def _forget_starts(dev):
+def _forget_starts(dev, interface):
     """Deletes what an Open-XY that was just replaced left of its crashes and unfinished starts: the new one would count
     them as its own, or keep every mod off for a record from a newer version. So would a newer version's request for one
-    start without mods, which an older loader follows at every start. (ok, line)."""
-    gone = list(STARTS)
+    start without mods, which an older loader follows at every start; and the last start's status, when it may say that
+    more mods can be on than the new one takes (interface: what it offers). (ok, line)."""
+    gone = [*STARTS, *(() if unlimited(interface) else STATUS)]
     request = _json_object(_read(dev, NEXT_START) or b'')
     version = request.get('schema_version') if request else None
     if type(version) is int and version > 1:
@@ -483,13 +507,13 @@ def _forget_starts(dev):
     return True, ''
 
 
-def _start_settings(dev, mods):
+def _start_settings(dev, mods, interface):
     """settings.json from a newer Open-XY, from which the build just put in place would turn on nothing, is copied to
     SETTINGS_NEWER (whole before anything else changes), then replaced by older_settings. (ok, line): what was kept."""
     _, base, copied = _contract(dev, SETTINGS, _settings_whole)
-    if base is None or merge_settings(base, ()) is not None:
+    if base is None or merge_settings(base, (), interface) is not None:
         return True, ''
-    fresh = older_settings(base, mods)
+    fresh = older_settings(base, mods, interface)
     for path, data, last in ((SETTINGS_NEWER, base, False), (SETTINGS, fresh, copied)):
         ok, line = _write_contract(dev, path, data, last)
         if not ok:
@@ -497,33 +521,33 @@ def _start_settings(dev, mods):
     return True, "; the newer Open-XY's mod settings are kept in %s" % SETTINGS_NEWER.removeprefix('/yaffs2/')
 
 
-def take_over(dev, mods, last, numbers):
+def take_over(dev, mods, last, numbers, interface):
     """Once a build with the loader is in place: what would keep its mods off goes (crash records, mods skipped after a
     crash, settings only a newer Open-XY reads), mods are turned on, and the files that go last (plan) are sent. As
     addOpenXyFirmware does (clients/ts/src/firmware.ts). (ok, line)."""
     kept = ''
     for step in (
         lambda: keep_numbers(dev, numbers, unskip=True),
-        lambda: _forget_starts(dev),
-        lambda: _start_settings(dev, mods),
+        lambda: _forget_starts(dev, interface),
+        lambda: _start_settings(dev, mods, interface),
     ):
         ok, kept = step()
         if not ok:
             return ok, kept
-    ok, line = enable(dev, mods, {})
+    ok, line = enable(dev, mods, {}, interface)
     if ok and last:
         ok, sent = send(dev, last)
         line = line if ok else sent
     return ok, line + kept if ok else line
 
 
-def enable(dev, mods, numbers):
+def enable(dev, mods, numbers, interface):
     """Keeps the mods' numbers, then turns them on in settings.json, after their packages. (ok, line); a newer version is
     left as it is."""
     ok, line = keep_numbers(dev, numbers)
     if not ok:
         return ok, line
-    existing, merged, copied = _merged(dev, mods)
+    existing, merged, copied = _merged(dev, mods, interface)
     if merged is None:
         return True, KEPT
     if merged != existing:

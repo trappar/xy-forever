@@ -63,6 +63,9 @@ std::string status(const std::string& rows, const char* offers = "0.6") {
     return std::string("{\"schema\":\"open-xy.status\",\"schema_version\":1,\"imports\":{\"open-xy\":\"") + offers +
            "\"},\"modules\":{" + rows + "}}";
 }
+const std::string first_unlimited =
+    std::to_string(unlimited_from >> 16) + "." + std::to_string(unlimited_from & 0xffffu);
+const char* const no_limit = first_unlimited.c_str(); // the interface
 void statuses(Mods& m, const std::string& audio, const std::string& gui = "") {
     read_status(*m, 0, audio.data(), uint32_t(audio.size()));
     read_status(*m, 1, gui.data(), uint32_t(gui.size()));
@@ -131,13 +134,47 @@ TEST_CASE("the list: by name whatever the kind, of one name by ID") {
 TEST_CASE("the list: more files than it shows") {
     Mods m;
     list_begin(*m);
-    for (int i = 0; i != 300; ++i) {
+    for (uint32_t i = 0; i != max_files + 3; ++i) {
         const std::string name = "m" + std::to_string(i) + ".xymod";
         list_file(*m, name.c_str(), uint32_t(name.size()), 100);
     }
     list_end(*m);
     sort(*m);
     CHECK((m->files == max_files && m->more));
+    uint32_t in_order = 1;
+    for (uint32_t i = 1; i != m->files; ++i)
+        in_order += std::strcmp(m->rows[m->order[i - 1]].name, m->rows[m->order[i]].name) < 0;
+    CHECK(in_order == max_files);
+}
+TEST_CASE("2,000 mods: listed in order, switched and saved") {
+    Mods m;
+    list_begin(*m);
+    for (uint32_t i = 0; i != 2000; ++i) { // by name the other way round, the kinds in turn
+        const std::string id = "mod" + std::to_string(i), name = std::to_string(9999 - i);
+        file(m, id, package(manifest(id, ",\"name\":\"" + name + "\"", i % 2 ? "effect" : "synth")));
+    }
+    list_end(*m);
+    sort(*m);
+    REQUIRE((m->files == 2000 && !m->more));
+    for (uint32_t i = 0; i != 2000; ++i)
+        CHECK(std::string(m->rows[m->order[i]].id) == "mod" + std::to_string(1999 - i)); // whatever the kind
+    for (uint32_t i = 0; i != 2000; ++i) turn(m->rows[m->order[i]], true);
+    static char out[switches_bytes];
+    CHECK(switches(*m, out) == sw_many);
+    const auto marks = [&](uint32_t n) {
+        for (uint32_t i = 0; i != n; ++i) m->rows[i].marked = 7;
+    };
+    marks(70);
+    CHECK(switches(*m, out) == sw_many); // the files to delete alone fit
+    marks(200);
+    CHECK(switches(*m, out) == sw_bad); // not even those
+    for (uint32_t i = 0; i != 200; ++i) unmark(m->rows[i]);
+    statuses(m, status("", no_limit), status("", no_limit));
+    const std::string text = m.edit("", e_none, 200000);
+    saved(*m);
+    Mods again;
+    again.settings(text);
+    CHECK((count_on(*m) == 2000 && again->count == 2000 && on(again["mod0"]) && on(again["mod1999"])));
 }
 TEST_CASE("the manifest past the first piece") {
     Mods m;
@@ -247,6 +284,90 @@ TEST_CASE("settings: Open-XY's limits stop only turning on") {
         put_back(*n, true);
         turn(n["ape"], false);
         n.edit(text);
+    }
+    // An Open-XY that offers unlimited_from on both processors has no limit but the nesting
+    for (const char* offers : {no_limit, "1.99", "2.0", "1.8", "1.7", "1.6", "0.9", "1", ""}) {
+        CAPTURE(offers);
+        const std::string last = offers;
+        const uint32_t want = last == no_limit || last == "1.99" || last == "2.0" ? e_none : e_too_many;
+        for (const std::string& text : {wrap("{" + many + "}"), big[0], big[1], big[2]}) {
+            Mods n;
+            n.settings(text);
+            row_of(*n, "one", 3, true);
+            turn(n["one"], true);
+            statuses(n, status("", no_limit));
+            n.edit(text, e_too_many); // the other processor hasn't said
+            statuses(n, status("", no_limit), status("", offers));
+            n.edit(text, &text == &big[2] || text == big[2] ? uint32_t(e_too_many) : want, 80000);
+        }
+    }
+    // Whether the one that started last loads none, by settings.json as it is
+    for (const std::string& text : {wrap("{" + many + ",\"one\":{\"enabled\":true}}"), big[0], big[1]}) {
+        Mods n;
+        n.settings(text);
+        CHECK(!too_many(*n)); // none has started
+        statuses(n, status("", no_limit), status("", no_limit));
+        CHECK(!too_many(*n));
+        statuses(n, status("", no_limit), status("", "1.8"));
+        CHECK(too_many(*n));
+        n.settings(wrap("{" + many + "}"));
+        CHECK(!too_many(*n));
+    }
+    Mods less; // and as it is once a mod is turned off
+    const std::string past = wrap("{" + many + ",\"one\":{\"enabled\":true}}");
+    less.settings(past);
+    statuses(less, status("", "1.6"));
+    turn(less["one"], false);
+    less.edit(past);
+    CHECK(too_many(*less));
+    saved(*less);
+    CHECK(!too_many(*less));
+    // Entries that only say off count against the limits too: they go when there is no room for them, and only then
+    const std::string kept = "\"dust\":{\"enabled\":false,\"level\":3}";
+    std::string offs, few = "\"m0\":{\"enabled\":false}, " + kept + ",\n\"m1\":{\"enabled\":false}";
+    for (int i = 0; i != 1000; ++i) offs += "\"m" + std::to_string(i) + "\": {\"enabled\": false},\n ";
+    for (const char* offers : {"1.0", no_limit}) {
+        CAPTURE(offers);
+        const bool any = !std::strcmp(offers, no_limit);
+        for (const std::string& text :
+             {wrap("{" + offs + kept + "}"), wrap("{" + kept + ", " + offs + kept + "}"),
+              wrap("{" + offs + "\"ape\":{\"enabled\":true}}"), wrap("{" + offs + "\"m1000\":{\"enabled\":false}}")}) {
+            Mods n;
+            n.settings(text);
+            statuses(n, status("", offers), status("", offers));
+            CHECK(too_many(*n) == !any);
+            row_of(*n, "one", 3, true);
+            turn(n["one"], true);
+            const std::string out = n.edit(text, e_none, 80000);
+            CHECK((out.find("\"m7\"") != std::string::npos) == any);
+            CHECK((out.find(kept) != std::string::npos) == (text.find(kept) != std::string::npos));
+            saved(*n);
+            CHECK(!too_many(*n));
+            Mods again;
+            again.settings(out);
+            CHECK((again->settings == s_ok && on(again["one"])));
+            CHECK((row_of(*again, "ape", 3, false) != no_row) == (text.find("ape") != std::string::npos));
+            turn(n["one"], false); // the last one on, off again: no entry left for it either
+            const std::string none = n.edit(out, e_none, 80000);
+            again.settings(none);
+            CHECK((again->settings == s_ok && !on(again["one"])));
+        }
+        Mods n;
+        n.settings(wrap("{" + few + "}"));
+        statuses(n, status("", offers), status("", offers));
+        row_of(*n, "one", 3, true);
+        turn(n["one"], true);
+        CHECK(n.edit(wrap("{" + few + "}")).find(few) != std::string::npos);
+        // a mod turned off now goes the same way, but for what else its entry holds
+        const std::string text =
+            wrap("{\"cat\":{\"enabled\":true},\"eel\":{\"enabled\":true,\"level\":3}," + offs + kept + "}");
+        n.settings(text);
+        turn(n["cat"], false);
+        turn(n["eel"], false);
+        const std::string out = n.edit(text, e_none, 80000);
+        CHECK((out.find("\"cat\"") != std::string::npos) == any);
+        CHECK(out.find("\"eel\":{\"enabled\":false,\"level\":3}") != std::string::npos);
+        CHECK(settings_whole(out.data(), uint32_t(out.size())));
     }
     Mods full; // no room for the text
     row_of(*full, "one", 3, true);
@@ -366,7 +487,7 @@ TEST_CASE("the switches not made yet, as text and back") {
     const std::string now = wrap("{\"ape\":{\"enabled\":true},\"bat\":{\"enabled\":true},\"gone\":{\"enabled\":true}}");
     m.settings(now);
     static char out[switches_bytes];
-    const auto text = [&] { return switches(*m, out) ? std::string(out) : std::string("none fits"); };
+    const auto text = [&] { return switches(*m, out) == sw_fit ? std::string(out) : std::string("none fits"); };
     CHECK(text() == "");
     switch_mods(*m, "-ape,+cow,+bat,-gone,+never,,x,+", true); // bat is on; gone and never have no file
     CHECK((!on(m["ape"]) && on(m["cow"]) && on(m["bat"])));
@@ -390,6 +511,19 @@ TEST_CASE("the switches not made yet, as text and back") {
     CHECK(text() == "");
 }
 
+TEST_CASE("the first part of a status file too long to be read whole") {
+    const std::string row = "\"reason\":5,\"state\":\"refused\"", ape = "\"ape\":{" + row + "}",
+                      bat = "\"bat\":{" + row + "}";
+    const std::string whole = status(ape + "," + bat, no_limit);
+    for (uint32_t n = 0; n <= whole.size(); ++n) {
+        Mods m;
+        read_status(*m, 0, whole.data(), n, true);
+        const size_t mods = whole.find("\"modules\":{") + 11;
+        CHECK((m->offers[0] == unlimited_from) == (n >= mods));
+        CHECK(m->count == (n >= mods) * ((n >= whole.find(ape) + ape.size()) + (n >= whole.find(bat) + bat.size())));
+    }
+}
+
 TEST_CASE("the files to delete, as text and back, and what the settings then hold") {
     Mods m;
     for (const char* id : {"ape", "bat", "cow"}) file(m, id, package(manifest(id)));
@@ -398,7 +532,7 @@ TEST_CASE("the files to delete, as text and back, and what the settings then hol
                                  ",\"options\":{\"ape\": {\"a\":1.0}}");
     m.settings(now);
     static char out[switches_bytes];
-    const auto text = [&] { return switches(*m, out) ? std::string(out) : std::string("none fits"); };
+    const auto text = [&] { return switches(*m, out) == sw_fit ? std::string(out) : std::string("none fits"); };
     const auto sent = [&] {
         static char as[switches_bytes];
         const std::string have = text();

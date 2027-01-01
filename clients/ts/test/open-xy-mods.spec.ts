@@ -4,11 +4,14 @@ import { expect, test } from 'vitest';
 import { crc32, readXymod } from '../src/index.ts';
 import {
   changeSettings,
+  jsonObject,
   layoutNumbers,
   mergeSettings,
   olderSettings,
   readSettings,
   seedState,
+  UNLIMITED,
+  unlimited,
   xymodRefusal,
 } from '../src/open-xy-mods.ts';
 import { modSettings, utf8, xymod } from './open-xy-build.ts';
@@ -135,19 +138,88 @@ test('settings.json: the mods on, everything else kept; a newer version left alo
   ];
   for (const existing of over) expect(() => mergeSettings(existing, ids)).toThrow(/Too many mods/);
 
+  // No mod to turn on: an Open-XY that takes another's place still has to read what is there
+  const many = modSettings(Array.from({ length: 2000 }, (_, i) => `m${i}`));
+  const none: [Uint8Array, string, boolean][] = [
+    [many, '1.6', false],
+    [many, '1.7', false],
+    [many, '1.8', false],
+    [many, UNLIMITED, true],
+    [over[1]!, '', false],
+    [over[0]!, '1.6', true],
+  ];
+  const reads = none.map(([existing, offers]) => {
+    try {
+      return !!mergeSettings(existing, [], unlimited(offers));
+    } catch {
+      return false;
+    }
+  });
+  expect(reads).toEqual(none.map(([, , fits]) => fits));
+  const theirReads = python(
+    'def reads(h, i):\n' +
+      ' try: return bool(m.merge_settings(bytes.fromhex(h), [], i))\n' +
+      ' except m.Refused: return False\n' +
+      'print(json.dumps([reads(h, i) for h, i in given]))',
+    none.map(([existing, offers]) => [toHex(existing), offers]),
+  );
+  expect(theirReads).toEqual(reads);
+
   // turning mods off always works, the way back under those limits
   const off = changeSettings(over[0]!, new Map([['m0', false]]))!;
   expect(readSettings(off).on.size).toBe(254);
 
+  // An Open-XY from UNLIMITED on reads it all but the nesting
+  const whole = [...over.slice(0, 3), many].map((existing) => text(mergeSettings(existing, ids, true)));
+  expect(readSettings(utf8(whole[3]!)).on.size).toBe(2002);
+  expect(() => mergeSettings(over[3]!, ids, true)).toThrow(/Too many mods/);
+
+  // Under those limits, the entries that only say off go when there is no room for them; what else an entry holds stays
+  const offs = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`m${i}`, { enabled: false }]));
+  const holds = { dust: { enabled: false, level: 3 }, ape: { enabled: true } };
+  const roomless = doc({ modules: { ...offs, ...holds } });
+  const roomy = doc({ modules: { m0: { enabled: false }, ...holds } });
+  const entries = (data: Uint8Array | null) => Object.keys(jsonObject(data!)!['modules'] as object);
+  expect(entries(mergeSettings(roomless, ids))).toEqual(['dust', 'ape', 'karplus', 'weave']);
+  expect(entries(mergeSettings(roomless, ids, true))).toHaveLength(2004);
+  expect(entries(mergeSettings(roomy, ids))).toEqual(['m0', 'dust', 'ape', 'karplus', 'weave']);
+  expect(entries(changeSettings(roomless, new Map([['ape', false]])))).toEqual(['dust']);
+
   const theirs = python(
-    'def merge(h):\n' +
-      ' try: d = m.merge_settings(None if h is None else bytes.fromhex(h), ["weave", "karplus"])\n' +
+    'def merge(h, i):\n' +
+      ' try: d = m.merge_settings(None if h is None else bytes.fromhex(h), ["weave", "karplus"], i)\n' +
       ' except m.Refused: return "refused"\n' +
       ' return d and d.decode()\n' +
-      'print(json.dumps([merge(h) for h in given]))',
-    [...cases.map(([existing]) => existing), ...over].map((data) => data && toHex(data)),
+      'print(json.dumps([merge(h, i) for h, i in given]))',
+    [
+      ...[...cases.map(([existing]) => existing), ...over].map((data) => [data && toHex(data), '1.6']),
+      ...[...over.slice(0, 3), many, over[3]!].map((data) => [toHex(data), UNLIMITED]),
+      ...[roomless, roomy].map((data) => [toHex(data), '1.6']),
+    ],
   );
-  expect(theirs).toEqual([...mine, ...over.map(() => 'refused')]);
+  expect(theirs).toEqual([
+    ...[...mine, ...over.map(() => 'refused'), ...whole, 'refused'],
+    ...[roomless, roomy].map((data) => text(mergeSettings(data, ids))),
+  ]);
+});
+
+test('any number of mods: from UNLIMITED on (1.7 and 1.8 have the old limits), never when it is not known', () => {
+  const cases = {
+    [UNLIMITED]: true,
+    '1.99': true,
+    '2.0': true,
+    '1.8': false,
+    '1.7': false,
+    '1.6': false,
+    '0.9': false,
+    '1': false,
+    [`${UNLIMITED}x`]: false,
+    '': false,
+  };
+  expect(Object.keys(cases).map(unlimited)).toEqual(Object.values(cases));
+  expect(python('print(json.dumps([m.unlimited(i) for i in given]))', Object.keys(cases))).toEqual(
+    Object.values(cases),
+  );
 });
 
 test('settings.json from a newer version: afresh, with what it says plainly of each mod', () => {
@@ -276,6 +348,7 @@ test('state.json with what a later Open-XY may add: written back as it stands, i
   const added = ',\n  "bat": {"engine": 31, "page": 101},\n  "eel": {"effect": 32, "page": 103}';
   const plain = (rest: string) => `{"schema": "open-xy.state", "schema_version": 1${rest}}`;
   const wide = `, "numbers": {}, "text": "${'x'.repeat(32 * 1024 - 240)}"`;
+  const crashes = Array.from({ length: 300 }, (_, i) => crash.slice(0, -2).replace('moth', `m${i}`)).join(', ');
   const cases: StateCase[] = [
     [file(held, crash + skips), file(held + added, crash + skips), file(held, `\n  ${skips.replace(', ', ',\n  ')}\n`)],
     [file(held + added, skips), null, null],
@@ -283,6 +356,8 @@ test('state.json with what a later Open-XY may add: written back as it stands, i
     // more than Open-XY reads: no number is added, and what it skips can still go
     [plain(wide), null, null],
     [plain(`${wide}, "skipped": {${crash.slice(0, -2)}}`), null, plain(`${wide}, "skipped": {\n}`)],
+    // a newer one may: any number of them can go
+    [plain(`${wide}, "skipped": {${crashes}}`), null, plain(`${wide}, "skipped": {\n}`)],
     // a value that a known field can't have is damage
     ...['{"engine": 0, "later": 1}', '{"page": "84"}', '{"engine": 7, "player": 256, "page": 84}'].map(
       (entry): [string, null, null] => [plain(`, "numbers": {"a": ${entry}}`), null, null],

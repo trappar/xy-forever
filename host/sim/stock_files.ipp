@@ -443,6 +443,7 @@ void look_ahead(int i) {
     do e = readdir(handles[i].dir);
     while (e && (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")));
     if (!e) return;
+    ++shared->folder_reads;
     struct stat st = {};
     if (fstatat(dirfd(handles[i].dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW))
         st.st_mode = e->d_type == DT_DIR ? S_IFDIR : S_IFREG;

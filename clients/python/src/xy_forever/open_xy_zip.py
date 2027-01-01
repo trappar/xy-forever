@@ -528,7 +528,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
     files = entry_files(bundle, target_name, source)
     if bundle.loader:
         turn_on, first, last = open_xy_mods.plan(dev, bundle.mods)
-        open_xy_mods.check(dev, turn_on)
+        open_xy_mods.check(dev, turn_on, bundle.interface)
     if found and not replace:
         was = found[1].get('version')
         named = 'keeping its name' if target_name == old_name else 'now named %s' % target_name
@@ -585,7 +585,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         if ok and bundle.loader:
 
             def turned_on():
-                ok, line = open_xy_mods.take_over(dev, turn_on, last, bundle.numbers)
+                ok, line = open_xy_mods.take_over(dev, turn_on, last, bundle.numbers, bundle.interface)
                 off = len(bundle.mods) - len(turn_on)
                 return ok, line + ('; left off: %d' % off if ok and off else '')
 

@@ -13,6 +13,7 @@ from .transport import unless_busy
 SINCE = (1, 59)  # the protocol whose menu.converge mode 2 swaps the folders
 TEST, OWN = '/yaffs2/xy-forever/open-xy-test', '/yaffs2/xy-forever/open-xy-own'
 MODULES, LOGS, SETTINGS = TEST + '/modules', TEST + '/logs', TEST + '/settings.json'
+WHOLE = open_xy_mods.UNLIMITED  # the owner's settings are only read here, however many mods are on in them
 UNFINISHED = ('starting.json', 'starting-gui.json')  # of LOGS: a last test's starts, which would keep the mods off
 
 
@@ -21,16 +22,17 @@ def apart(dev):
     return tuple(int(part) for part in dev.hello_info.proto.split('.')[:2]) >= SINCE
 
 
-def settings(dev, mods):
+def settings(dev, mods, interface):
     """settings.json for the test: the OP-XY's options, and the build's mods alone, all on. Refused when it is too much
-    for Open-XY, or while the last test's set is still in open-xy/ (the menu could not swap it back)."""
+    for an Open-XY that offers interface, or while the last test's set is still in open-xy/ (the menu could not swap it
+    back)."""
     code, _ = unless_busy(dev, lambda: dev.list_dir(OWN))
     if code != P.ids.S_NOT_FOUND:
         raise Refused("the last test's mods are still in place: restart the OP-XY into its menu, then try again")
     _, base, _ = open_xy_mods._contract(dev, open_xy_mods.SETTINGS, open_xy_mods._settings_whole)
-    value = json.loads(open_xy_mods.merge_settings(base, ()) or open_xy_mods.older_settings(base, ()))
+    value = json.loads(open_xy_mods.merge_settings(base, (), WHOLE) or open_xy_mods.older_settings(base, (), WHOLE))
     value['modules'] = {i: entry for i, entry in value['modules'].items() if i in mods}
-    return open_xy_mods.merge_settings(json.dumps(value).encode(), mods)
+    return open_xy_mods.merge_settings(json.dumps(value).encode(), mods, interface)
 
 
 def _clear(dev, mods):

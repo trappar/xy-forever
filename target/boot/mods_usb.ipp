@@ -15,7 +15,11 @@ uint32_t remote_set(uint32_t flags, const char* mods, const char*& reason) {
     }
     return s_ok;
 }
-uint32_t packs_saving() { return pack_gave_up() ? 2u : ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u; }
+uint32_t packs_saving() {
+    if (pack_gave_up()) return 2;
+    if (ppick.stage == 1 || ppick.written != ppick.flips || usb_menu::mods_writing()) return 1;
+    return ppick.mods_lost == ppick.flips + 1u ? 2u : 0u;
+}
 uint32_t remote_view(ConfigView& v) {
     auto& b = buffers();
     if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
