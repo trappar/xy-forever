@@ -42,7 +42,6 @@ struct Said {
 };
 const char* storage_text(uint32_t storage) {
     switch (storage) {
-    case storage_starting: return "Starting storage, one moment.";
     case storage_repairing: return "Repairing storage, one moment.";
     case storage_retrying: return "Can't open storage, trying again.";
     default: return "Checking storage, one moment.";
@@ -95,7 +94,8 @@ Said page_says(const State& s, char* room) {
 }
 ui::Says says(const char* line) { return informs(line) ? ui::says_info : waits(line) ? ui::says_busy : ui::says_wrong; }
 // There is one box, so the nearest goes first: what must not be missed, storage, the answer to a press, what is wrong
-// with the selection, the page, the next boot, then the cable and what a computer is doing.
+// with the selection, the page, the next boot, then the cable and what a computer is doing. A passing line only reports what
+// is over: it gives way to what a computer is doing.
 Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room) {
     const bool home = s.screen == Screen::main;
     const char* const activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
@@ -105,6 +105,7 @@ Said said(const State& s, const char* line, const ui::Chrome* chrome, char* room
         return {line && home ? line : "Storage not available: turn the OP-XY off and on.", ui::says_wrong};
     if (storage_waits(s.storage)) return {storage_text(s.storage), ui::says_busy};
     if (const char* const note = page_note(s)) return {note, says(note)};
+    if (activity && s.passing == line) line = 0;
     if (home && line) return {line, s.line_runs ? ui::says_busy : s.passing == line ? ui::says_info : says(line)};
     if (home && s.packs_wait) return {storage_text(storage_checking), ui::says_busy};
     const Said page = page_says(s, room);

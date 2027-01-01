@@ -146,6 +146,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"fail_mount", &shared->fail_mount},
                       {"otp_fail", &shared->otp_fail},
                       {"hold_clock", &shared->hold_clock},
+                      {"hand_over_halt", &shared->hand_over_halt},
+                      {"hand_over_fault", &shared->hand_over_fault},
                       {"fail_select", &shared->fail_select},
                       {"statfs_override", &shared->statfs_override},
                       {"statfs_block_bytes", &shared->statfs_block_bytes},

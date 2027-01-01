@@ -182,7 +182,7 @@ class UiFlowTest(unittest.TestCase):
         lib.ui_battery(61, True)
         lib.flow_refusal(b'Not enough space: free 12 MiB more.')
         lib.flow_pack_result(b"Can't save the pack change.")
-        lib.flow_storage(4)
+        lib.flow_storage(3)
         order = [said()]
         for step in (
             lambda: lib.flow_storage(1),
@@ -206,7 +206,7 @@ class UiFlowTest(unittest.TestCase):
                 b'',
             ],
         )
-        lib.flow_storage(6)
+        lib.flow_storage(5)
         lib.ui_chrome(b'v0.1.0', 1, b'Install failed: do not turn off, install again.', True)
         self.assertEqual(said(), b'Install failed: do not turn off, install again.')
         lib.flow_storage(1)

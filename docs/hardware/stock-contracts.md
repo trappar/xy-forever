@@ -8,9 +8,11 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The storage requests th
 - **Restart order (stock boot, read from the listing):**
   - B boots A, not the reverse: early in B's bootloader (`88a1d34c`, before the display reset,
     USB and the link) B sends A `0x03`. A fresh A (boot ROM, `0xff`) gets the bootloader pushed
-    and both go on; a running A (its bootloader or XY Forever) makes B wait for PA6 with no
-    bound. So a lone B reset freezes (old frame on screen) until A resets; REBOOT works
-    because A resets ~0.1 s first. XY Forever never resets B unless A follows or went first.
+    and both go on; at any other answer B waits for PA6 with no bound, the old frame on screen.
+  - Seen on the OP-XY. Works: A reset about 0.1 s before B, 0.15 s at most (every restart), or both at once (the dry
+    run). Frozen until a power cycle: A reset 1.4 s before B (2026-11-14), A not at all, and B first with A due 1.5 s later
+    (2027-01-01). One early build came back when A reset 25 s after B (2026-11): not to be relied on.
+    So reset B only about 0.1 s after A, or with it.
   - Both processors run the same main (`88a35668`) and boot routine (`88a34a00`). A
     (role 0) first serves in `88a35b90`: it polls until B's release (op 7) arrives, with
     no timeout, then reads `os.ldr` itself and boots. So A may restart long before B.

@@ -1,4 +1,5 @@
 #include "fat_volume.hpp"
+#include "boot_zero.hpp"
 #include "fat_region.hpp"
 // ChaN's FatFs R0.16 (third_party/fatfs: version, licence and local changes in its README), configured by its
 // ffconf.h, compiled here as part of this file. On the device there is no libc: the copies come from
@@ -50,16 +51,16 @@ extern "C" unsigned long __umulsi3_highpart(unsigned long a, unsigned long b) {
 
 namespace xyf_core { namespace fat {
 namespace {
-// Every object below is zero-initialized data (no BSS on the device).
+// cold.cpp clears the large buffers. The smaller objects stay in the image.
 SectorIo io = {0, 0, 0};
 bool attached = false, is_mounted = false;
-FATFS volume = {};
-FIL files[max_files] = {};
+FATFS volume XYF_BOOT_ZERO = {};
+FIL files[max_files] XYF_BOOT_ZERO = {};
 bool file_used[max_files] = {};
-DIR folders[max_folders] = {};
+DIR folders[max_folders] XYF_BOOT_ZERO = {};
 bool folder_used[max_folders] = {};
 // One run of sectors, 32-byte aligned for the eMMC controller's DMA.
-uint8_t bounce[max_run * fat_region::sector_bytes] __attribute__((aligned(32))) = {};
+uint8_t bounce[max_run * fat_region::sector_bytes] __attribute__((aligned(32))) XYF_BOOT_ZERO = {};
 
 int error(FRESULT r) {
     switch (r) {

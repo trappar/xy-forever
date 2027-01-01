@@ -923,6 +923,21 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.sim.set('a_silent', 0)
         self.lost_but_answering(dev)
 
+    @pytest.mark.sim
+    def test_a_restart_without_a_never_resets_b_alone(self):
+        """Alone, B's bootloader waits for A's for ever. With a dead link, not noticed yet and then known, the menu stays,
+        says so, and answers USB."""
+        dev = self.connect(startup_ready=True)
+        self.sim.set('a_silent', 1)
+        for times in (1, 2):
+            self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+            self.sim.advance(16000)  # boot.hpp command_ms
+            self.assertEqual(self.sim.status()['b_waits_a'], 0)
+            said = dev.call(ids.MENU_LOG, struct.pack('<I', 0))[1].decode(errors='replace')
+            self.assertEqual(said.count('Not restarted: internal link lost. | Turn the OP-XY off and on.'), times, said)
+        self.assertEqual(self.sim.status()['b_boots'], 1)
+        self.assertIn('link lost: Internal link lost: turn the OP-XY off and on. (USB', self.sim.log.read_text())
+
     # requests held in B's SPI driver (b_queue) and answered after their bound, on the device
     # clock (advance), never on host time.
     def held_then_late(self, dev, payload, nth=1):

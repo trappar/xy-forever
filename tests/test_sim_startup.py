@@ -172,8 +172,7 @@ class Startup(I.PackSetup):
         self.sim.wait_listening(30.0)
         lines = lambda: [line for line in self.lines('menu (home): ') if "can't start" in line]
         self.sim.until(lines, 'the menu line', 5000)
-        # the simulator's seed names the entry "OP-XY 1.2.1" (a device's: "OP-XY"), then its version
-        self.assertEqual(lines()[-1], "OP-XY 1.2.1 1.2.1 can't start: its file is damaged")
+        self.assertEqual(lines()[-1], "OP-XY 1.2.1 can't start: its file is damaged")
 
 
 @pytest.mark.sim

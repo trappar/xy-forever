@@ -9,7 +9,12 @@
 #include "sim.hpp"
 namespace xyf_sim {
 // Processor exit codes (the board restarts a processor after exit_reset).
-enum Exit { exit_reset = 40, exit_halt = 41, exit_os = 42, exit_crash = 43 };
+enum Exit { exit_reset = 40, exit_halt = 41, exit_os = 42, exit_crash = 43, exit_hand_over = 44 };
+// A start without a restart (target/boot/hand_over.hpp): a processor starts again with its memory as it was.
+const uint32_t private_bytes = 0x700000; // L2, L1 and the MMRs (runtime.cpp regions)
+void hand_over_leave(); // never returns
+void kept_clock(bool set); // clock.cpp: its counter's zero
+uint32_t kept_device(bool set); // stock.cpp: yaffs's device, which only this process knew
 // Emulated memory: one 4 GiB window, device address a at base + a. Regions:
 // L2, L1 (data and instruction), core and system MMRs, and SDRAM (0x80000000..0x90000000).
 // SDRAM is a shared memory object per processor: it survives a processor reset (as on
@@ -43,6 +48,12 @@ struct Ring {
 };
 // Shared state between the board and both processors (anonymous shared mapping).
 struct Shared {
+    uint8_t* kept[2]; // a processor's private memory between its two starts (shared mappings)
+    std::atomic<uint32_t> kept_device;
+    std::atomic<uint64_t> kept_clock[2];
+    std::atomic<int32_t>
+        hand_over_halt; // set hand_over_halt 1|2: A|B stands still after the commit (its loader hangs); 3|4: the link dies at GO|the release
+    std::atomic<int32_t> hand_over_fault; // set hand_over_fault N: the step that fails (hand_over.hpp Fault)
     Ring ring[2]; // to A, to B
     // Class requests B sent that A has not answered: the tag (0: free) and where in A's ring it is, kept until then.
     // After a reset of A they reach A's bootloader once it is on the link ("the request still in
@@ -154,14 +165,10 @@ struct Shared {
     // Test hook (set cut_body N): the next reply body longer than N bytes reaches B cut after N bytes,
     // and then nothing more from A reaches B (the link dropped mid-body) until B restarts.
     std::atomic<int32_t> b_queue, b_queued, cut_body;
-    // a reset of B lands in B's bootloader, which probes A
-    // (one byte) before the display, USB or the link: a freshly reset A (boot ROM, 0xff) gets its
-    // bootloader pushed and both go on; an A already running anything (its bootloader with the slave
-    // open, XY Forever) makes B wait with no bound until A resets. The board decides at B's reset:
-    // b_gate opens if A reset at most boot_a_window_ms (runtime.cpp) before (device: about 0.1 s worked; the boundary
-    // lies between 0.15 s and 1.4 s [U]), or later at any reset of A. b_waits_a: 1 while B's
-    // bootloader waits (off USB, the screen keeps its last frame). The reset call itself always
-    // completes.
+    // a reset of B lands in B's bootloader, which probes A (one byte) before the display, USB or the link: an A that reset
+    // at most boot_a_window_ms (runtime.cpp) before gets its bootloader and both go on (b_gate, decided at B's reset). Else B
+    // waits until a power cycle (b_waits_a: off USB, the screen keeps its last frame), also when A resets later: seen on the
+    // OP-XY on 2027-01-01 (docs/hardware/stock-contracts.md). The reset call itself always completes.
     std::atomic<int32_t> b_gate, b_waits_a;
     // Opens of anything under /yaffs2/xy-forever/stage2/ on A (a plain boot makes none), and
     // stage-2 calls through the trampoline stand-in (host/sim/stage2.cpp).

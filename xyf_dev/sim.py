@@ -54,6 +54,8 @@ def product_defines(version=None, mode='xyf-product'):
     ]
     if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; host/sim/key_ui.cpp halts B in place of the fault
         flags += xyf_build.CRASH_TRIGGER_DEFINES
+    if mode == xyf_build.HAND_OVER_FAULTS_MODE:  # diag.hand_over_fault
+        flags += xyf_build.HAND_OVER_FAULTS_DEFINES
     if mode == xyf_build.REHEARSAL_MODE:  # the uninstall rehearsal
         flags += xyf_build.REHEARSAL_DEFINES
     if mode == xyf_build.FRAMES_MODE:  # the measuring build (its hold on Uninstall does nothing); no frame is timed
@@ -211,7 +213,7 @@ _seeds = {}  # seed()'s, by kind
 
 def _write_seed(root, image, listed):
     base = root / 'xy-forever'
-    for entry, name in (('opxy-121', 'OP-XY 1.2.1'), ('opxy-121-stock', 'OP-XY 1.2.1 (stock copy)')):
+    for entry, name in (('opxy-121', 'OP-XY'), ('opxy-121-stock', 'OP-XY (stock copy)')):
         folder = base / 'firmware' / entry
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'os.ldr').write_bytes(image)

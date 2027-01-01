@@ -1327,6 +1327,7 @@ class InTheSimulatorTest(unittest.TestCase):
                     return False
                 asked.append(1)
                 simulator.set('hold_clock', 0)
+                simulator.set('a_slow_ms', 0)
                 return simulator.control('os greet')['ok'] and simulator.control('os reboot')['ok']
 
             dev = device_client.Device(transport.TcpPort(simulator.address), on_log=None)
@@ -1346,6 +1347,9 @@ class InTheSimulatorTest(unittest.TestCase):
                 mock.patch.object(transport.TcpPort, 'read', stepped),
             ):
                 simulator.set('hold_clock', 1)
+                # The boot takes about 10 ms: a few looks more on a busy computer, and USB was off before the menu had
+                # answered. Slow storage makes it last hundreds.
+                simulator.set('a_slow_ms', 10)
                 self.assertEqual(dev.call(P.KEY, struct.pack('<II', 9, 1))[0], 0)  # m4: the boot starts
                 dev.t.close()
                 self.assertEqual(xyf.menu(args, lines.append, request=request, os_port=in_os), 0, lines)

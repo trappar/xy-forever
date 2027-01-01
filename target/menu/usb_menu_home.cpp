@@ -18,6 +18,7 @@
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_entry.hpp"
 #include "menu/usb_menu_composite.hpp"
+#include "boot/hand_over.hpp"
 namespace xy_forever { namespace usb_menu {
 #if defined(XYF_MTP_USB)
 // The MTP mark turns hollow and solid like the USB mark (usb_pulse.hpp, the same rule) while a transfer runs, by what
@@ -259,16 +260,23 @@ void home_os_start(bool dev, const uint8_t* image, uint32_t bytes) {
 }
 
 // REBOOT from home: a resets on the reboot item, b 100 ms later; target OS = no marker,
-// anything else = home again (held carried).
+// anything else = home again (held carried). Only once a has answered: alone, b would wait for a's bootloader for ever
+// (docs/SAFETY.md). An a that is still busy (its first mount, a file) is waited for, until the link counts as lost (boot.hpp
+// start_ms, lost_ms). Back here: not restarted, the link is lost, and home says so.
 void home_reboot(U32 target) {
     if (must_repeat()) return say(again_text());
     say("Restarting...");
-    menu_link::usb_command(storage_server::reboot_item);
+    bool answered = false;
+    while (!answered && menu_link::usb_link_up()) {
+        answered = menu_link::usb_command(storage_server::reboot_item);
+        if (!answered) menu_link::tick();
+    }
     const U32 t = now();
-    while (now() - t < 100u) {}
+    while (answered && now() - t < 100u) {}
     const U32 failed = !install_failed ? 0u : marker_failed | (install_failed == 2 ? marker_uninstall : 0u);
     const U32 carry = flags() | (installed ? marker_installed : failed);
-    if (!b_link_closed(true)) return; // refused: home stays, the link lost
+    if (!answered || !b_link_closed(true)) // (say would leave a second one out)
+        return menu_log_event("Not restarted: internal link lost.", power_cycle_text());
     menu_release();
     if (target == reboot_os) marker_clear();
     else marker_write(marker_reboot | marker_menu | carry, 0);
@@ -285,6 +293,23 @@ struct LoopMark {
 // Every pass of the menu loop: 0 = stay home, 1 = leave home and boot the default, 2 + i = leave
 // home and boot catalog entry i once (library.boot).
 static U32 home_receive();
+// The start after a hand-over, once: what a restart would have set up is there. Else that restart, which is no hand-over.
+static void new_start() {
+    namespace ho = hand_over;
+    static U32 step XYF_DATA = 0; // 0 nothing looked at, 1 USB may start, 2 storage answered too
+    if (step == 2) return;
+    const U32 storage = xyf_boot::storage_start.phase; // 2 mounted, 3 A's mount failed, 4 no link: no restart helps
+    const U32 reason = !menu_usb                ? ho::r_usb :
+                       !step && !ho::timer_ok() ? ho::r_timer :
+                       storage == 3             ? ho::r_storage :
+                                                  ho::fine;
+    step = reason || storage == 2 || storage == 4 ? 2 : 1;
+    if (!reason) return;
+    installed = (result.boot_marker & marker_installed) != 0; // its line comes after the restart
+    ho::refuse(reason);
+    home_reboot(reboot_menu);
+    if (reason == ho::r_timer) menu_usb = 0; // refused, home stays: no USB start that waits for that timer
+}
 uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
     const LoopMark loop; // the pause after this pass
@@ -292,6 +317,7 @@ uint32_t home_pump() {
     XYF_LAP(lap_keys);
     image_step(); // the image's hash, a slice per pass
     XYF_LAP(lap_image);
+    if (hand_over::arrived()) new_start();
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
     // the settings first (USB mode, the trust question: settings.json through A, which serves within a pass or two); a
@@ -461,8 +487,11 @@ static void reboot(uint8_t seq, const uint8_t* payload, U32 length) {
         else menu_log_restart("restart: device.reboot", "to the menu");
         settle_writes(false);
         const U32 t = now();
+        // CHECK leaves USB running. Count it towards the 50 ms for the reply to get out, even if it refuses.
+        const bool hand = target != reboot_os && installed && xyf_boot::hand_over_ready();
         while (now() - t < 50u) {}
-        home_reboot(target);
+        if (hand) home_leave = leave_hand_over;
+        else home_reboot(target);
     }
 }
 static void install_request(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -490,6 +519,9 @@ struct Command {
 static const Command commands[] = {
 #if defined(XYF_CRASH_TRIGGER)
     {t_crash, crash_command}, // a fault on purpose (test build only)
+#endif
+#if defined(XYF_HAND_OVER_FAULTS)
+    {t_hand_over_fault, hand_over_fault}, // (test build only)
 #endif
     {P::t_uninstall_start, uninstall_command},
     {P::t_recovery, recovery_command},
@@ -665,6 +697,9 @@ void menu_release() {
     usb_stop();
     set_cdc_callback(result.stock_callback);
 }
+
+void hand_over_marker() { marker_write(marker_reboot | marker_menu | flags() | marker_installed, 0); }
+bool hand_over_closed() { return b_link_closed(false); }
 
 void reset_self() {
     key_ui::crash_disarm(); // the stock exception vector, before the reset

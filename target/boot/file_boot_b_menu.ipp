@@ -206,6 +206,8 @@ bool role1_menu_boot(U32& bytes) {
     usb_menu::menu_log_begin(); // this boot's lines start here
     if (why) usb_menu::menu_log_event("boot: the menu:", why);
     else if (const char* marker = usb_menu::home_why()) usb_menu::menu_log_event("boot:", marker);
+    if (const char* how = ho::told()) usb_menu::menu_log_event("boot:", how);
+    if (ho::arrived()) ho_wait(ho_b_wait_ms);
     Stock121PeerSession session(r.diagnostic);
     session.stage(role0_idle_ms, handshake_ms);
     SessionResult status = session.begin(services::Phase::cold_after_teardown, XYF_PTR(Byte*, scratch), scratch_bytes,
@@ -282,6 +284,7 @@ bool role1_menu_boot(U32& bytes) {
         b_session = 0;
         r.menu.menu_ms = now();
         if (b_lost || !b_choice) break; // link lost, or the menu ended without a choice
+        if (b_choice == 3) return b_hand_over(session);
         while (b_fetching && !b_lost) b_fetch_step(session); // a choice before A answered: its answer first
         // (and the repair's, when that answer asked again)
         if (b_lost) break;

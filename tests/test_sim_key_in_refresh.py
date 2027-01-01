@@ -32,7 +32,7 @@ class KeyInRefresh(I.PackSetup):
         folder.mkdir()
         os.link(stock / 'os.ldr', folder / 'os.ldr')
         manifest = (stock / 'manifest.json').read_bytes()
-        (folder / 'manifest.json').write_bytes(manifest.replace(b'"OP-XY 1.2.1"', b'"%s"' % name.encode()))
+        (folder / 'manifest.json').write_bytes(manifest.replace(b'"OP-XY"', b'"%s"' % name.encode()))
 
     def select(self, name):
         """The Firmware page, its row of firmware name."""

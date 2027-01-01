@@ -46,6 +46,12 @@ bool starts_change(U32 type);
 const uint8_t t_crash = 0x63;
 void crash_command(uint8_t seq, const uint8_t* payload, U32 length);
 #endif
+#if defined(XYF_HAND_OVER_FAULTS)
+// diag.hand_over_fault (0x66; dev, test build xyf-hand-over-faults only, never the product; not in the published spec): the
+// one step that fails at the next start without a restart (boot/hand_over.hpp Fault; 0: none). Request: u8 fault.
+const uint8_t t_hand_over_fault = 0x66;
+void hand_over_fault(uint8_t seq, const uint8_t* payload, U32 length);
+#endif
 // what settings.json holds, never B's unsaved pick on the page), the first serial request of a connection but hello
 // opens the question "Let this computer control your OP-XY?" (key_ui draws it; trust_prompt) and is refused with
 // waiting, as is every request while it asks: nothing is held, the host retries. A real m4 trusts the computer, a

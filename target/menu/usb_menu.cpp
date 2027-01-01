@@ -2,6 +2,7 @@
 #include "menu/usb_menu.hpp"
 #include "spans/usb_spans.hpp"
 #include "spans/span_check.hpp"
+#include "boot/hand_over.hpp"
 // XY Forever USB service (see usb_menu.hpp). Stock addresses: the
 // authenticated 1.2.1 bootloader, mapped offline (docs/hardware/usb.md, Boot partition and USB).
 namespace xy_forever { namespace usb_menu {
@@ -10,7 +11,9 @@ namespace xy_forever { namespace usb_menu {
 Result result XYF_DATA = {magic};
 #endif
 
-uint32_t identity() { return xyf::spans::mismatch(xyf::usb_spans::table); }
+uint32_t identity() { // (after a hand-over USB has run since the restart)
+    return hand_over::arrived() ? hand_over::identity() : xyf::spans::mismatch(xyf::usb_spans::table);
+}
 
 bool has_descriptor(const uint8_t* data, uint32_t size) {
     for (uint32_t i = 0; i + 8 <= size; i += 4)

@@ -4,6 +4,7 @@ bool rom_otp_initialised = false;                      // per processor start, a
 void otp_start() {
     rom_otp_initialised = false;
     w8(0x11b01650u, 0);
+    memcpy(host(0x11802908u), boot_iv, 16);            // the image's IV, made up as the key
 }
 void rom_otp_failure() {
     const int32_t fault = role ? shared->otp_fail.load() : 0;
@@ -19,10 +20,9 @@ const uint8_t p224_generator[56] = {                   // a valid P-224 point th
                                     0xbd, 0x37, 0x63, 0x88, 0xb5, 0xf7, 0x23, 0xfb, 0x4c, 0x22, 0xdf, 0xe6, 0xcd, 0x43,
                                     0x75, 0xa0, 0x5a, 0x07, 0x47, 0x64, 0x44, 0xd5, 0x81, 0x99, 0x85, 0x00, 0x7e, 0x34};
 uint32_t rom_otp_read(uint32_t selector, uint8_t* out) {
-    if (!role) return 0;                               // A's OTP answers nothing
-    ++shared->otp_reads;
+    if (role) ++shared->otp_reads;                     // the faults and the count are B's; A's OTP holds the same
     rom_otp_failure();
-    const int32_t fault = shared->otp_fail.load();
+    const int32_t fault = role ? shared->otp_fail.load() : 0;
     const uint8_t* lengths = shared->otp_length;
     const uint8_t (*fields)[64] = shared->otp_field;
     if (!rom_otp_initialised || fault == 1 || selector >= 16 || !lengths[selector]) return 0;

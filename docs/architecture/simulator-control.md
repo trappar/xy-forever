@@ -40,6 +40,8 @@ the OP-XY take power (0: none does); each one is a bus reset. Tests: `tests/test
   there instead, status `hold_after` -1, any `advance` answered at once, the disk as a cut leaves it, until it is set again), `fail_select` (switches, then fails),
   `fail_unmount` (while set), `fail_dlc_list` (content/dlc's
   opendir: EMFILE), `full_path` (240 B, no NUL).
+- **A start without a restart** (`target/boot/hand_over.hpp`): `hand_over_fault` (the `Fault` that fails),
+  `hand_over_halt` 1 or 2 (A or B stands still after the commit), 3 or 4 (the link dies at B's GO, or after its release).
 - **Delays**, in device time: `rw_mount_ms`, `scan_ms` (a mount without a checkpoint), `unmount_ms`, `a_stall_now`.
 - **Ask before USB control:** `set ask 1` (or `--ask`: the setting as settings.json says, or as `settings.set`
   changes it, so requests answer `not_ready` until settings.json is read; else it reads Off, and hosts here

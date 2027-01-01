@@ -17,6 +17,21 @@ class ProductLayoutTest(unittest.TestCase):
         self.assertEqual(builder.STAGE2_WINDOW, (0x8AB90000, 0x8AC00000))
         self.assertLessEqual(end, builder.STAGE2_WINDOW[0])  # below the (dormant) window, no overlap
 
+    def test_only_zero_words_after_the_image_and_below_the_stack_can_be_omitted(self):
+        at = builder.WIDE_STACK - 16
+        section = dict(address=at, size=16, flags=3, type=1, data=bytes(16))
+        symbols = dict(__boot_zero_start=dict(value=at), __boot_zero_end=dict(value=at + 16))
+        builder.check_boot_zero(section, symbols, at)
+        for patch in (dict(data=bytes(15) + b'X'), dict(type=8), dict(flags=7), dict(size=12, data=bytes(12))):
+            with self.assertRaises(ValueError):
+                builder.check_boot_zero(section | patch, symbols, at)
+        with self.assertRaises(ValueError):
+            builder.check_boot_zero(section, symbols, at + 1)
+        for offset in (4, -1):
+            bounds = {name: dict(value=s['value'] + offset) for name, s in symbols.items()}
+            with self.assertRaises(ValueError):
+                builder.check_boot_zero(section | dict(address=at + offset), bounds, at - 4)
+
     def test_memory_map_audit(self):
         builder.check_memory_map()  # the real layout passes
         self.assertEqual(builder.FREE_GAP, (0x8AA65BF4, 0x8B000000))

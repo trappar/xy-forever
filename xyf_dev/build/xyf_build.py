@@ -58,6 +58,8 @@ MODES = (
     'xyf-signal',
     # The uninstall rehearsal: the product whose uninstall skips the stock boot write (REHEARSAL_MODE).
     'xyf-uninstall-rehearsal',
+    # The failure test of the start without a restart (HAND_OVER_FAULTS_MODE).
+    'xyf-hand-over-faults',
 )
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
 
@@ -246,6 +248,18 @@ FRAMES_IN = (FRAMES_MODE, SIGNAL_MODE)
 # refuses it in every other mode: the product's uninstall always writes.
 REHEARSAL_MODE, REHEARSAL_DEFINES = 'xyf-uninstall-rehearsal', ('-DXYF_UNINSTALL_REHEARSAL=1',)
 REHEARSAL_IN = (REHEARSAL_MODE,)
+# The start without a restart (target/boot/hand_over.hpp): cold.hpp warm_level, in every image's descriptor.
+WARM_LEVEL = 1
+# Only its stub (hand_over_stub.s) may go where nothing else goes:
+# the boot ROM's loader, the entry; and only xyf_hand_over_enter to the stub's copy at the start of HAND_OVER.
+HAND_OVER_TARGETS = {
+    '04000008': 'xyf_hand_over_stub',
+    '11a00000': 'xyf_hand_over_stub',
+    '8ac08000': 'xyf_hand_over_enter',
+}
+# Its failure test: the product plus diag.hand_over_fault, which makes one chosen step of it fail
+# (scripts/device/start_without_restart.py). The verifier refuses it in every other mode.
+HAND_OVER_FAULTS_MODE, HAND_OVER_FAULTS_DEFINES = 'xyf-hand-over-faults', ('-DXYF_HAND_OVER_FAULTS=1',)
 
 
 def mtp_usb_pid():
@@ -592,6 +606,7 @@ SERIAL_RING = (0x8AC80000, 0x8AC82000)  # the serial's receive ring on B (cold_l
 TUTORIAL = (0x8AC90000, 0x8AC92000)  # B's practice tables (cold_layout.hpp)
 PACKS = (0x8ACA0000, 0x8ACC0000)  # B's Sound packs page (cold_layout.hpp)
 MTP_TABLE = (0x8ACC0000, 0x8AD80000)  # B's MTP objects (cold_layout.hpp)
+HAND_OVER = (0x8AC08000, 0x8AC10000)  # the start without a restart: stub, stack, record (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -655,6 +670,7 @@ def check_memory_map():
         TUTORIAL,
         PACKS,
         MTP_TABLE,
+        HAND_OVER,
     )
     for name, own in (
         ('BLOB_TABLE', BLOB_TABLE),
@@ -665,6 +681,7 @@ def check_memory_map():
         ('TUTORIAL', TUTORIAL),
         ('PACKS', PACKS),
         ('MTP_TABLE', MTP_TABLE),
+        ('HAND_OVER', HAND_OVER),
     ):
         require(
             declared(name) == own
@@ -672,6 +689,11 @@ def check_memory_map():
             and all(apart(own, r) for r in (*busy, *placed) if r != own),
             '%s leaves the free gap or overlaps another reservation' % name,
         )
+    require(
+        'stub_at = %#xu, stub_max = 0x400u, stack_end = 0x8ac0c000u, record_at = 0x8ac0e000u' % HAND_OVER[0]
+        in target_source('hand_over.hpp'),
+        'The start without a restart leaves its reservation',
+    )
     require(
         all(apart(JOB_REGION, r) for r in busy if r != JOB_REGION)
         and apart(JOB_REGION, STAGE2_WINDOW)
@@ -696,6 +718,7 @@ def check_boot_reservations(boot):
             TUTORIAL,
             PACKS,
             MTP_TABLE,
+            HAND_OVER,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
         ):
@@ -728,15 +751,29 @@ def source_hashes():
 
 
 def descriptor_words():
-    """The cold descriptor (target/boot/cold.hpp): magic, version, payload size and CRC (0: no embedded OS), stock helper
-    CRCs (stock_facts)."""
-    return [0x584C4348, 1, 0, 0, *stock_facts.helper_crcs()]
+    """The cold descriptor (target/boot/cold.hpp): magic, version, payload size (0: no embedded OS), the level of the
+    start without a restart, stock helper CRCs (stock_facts)."""
+    return [0x584C4348, 1, 0, WARM_LEVEL, *stock_facts.helper_crcs()]
+
+
+def check_boot_zero(section, symbols, image_end):
+    """Both processors clear this range before use. Only initialized zero words outside the file may go there."""
+    start, size = section['address'], section['size']
+    end = start + size
+    require(section['type'] == 1 and section['flags'] == 3, 'Expected writable boot data')
+    require(image_end <= start < end <= WIDE_STACK and not (start | end) & 3, 'Bad boot zero range')
+    require(
+        start == symbols['__boot_zero_start']['value'] and end == symbols['__boot_zero_end']['value'],
+        'Boot zero symbols differ',
+    )
+    require(section['data'] == bytes(size), 'Nonzero initializer omitted from boot image')
 
 
 def verify_elf(out):
     sections, symbols = elf32((out / 'module.elf').read_bytes())
     module = (out / 'module.bin').read_bytes()
     require(not sections.get('.bss', {}).get('size', 0), 'Uninitialized target BSS')
+    check_boot_zero(sections.pop('.boot_zero'), symbols, MODULE + len(module))
     initialized = [s for s in sections.values() if s['flags'] & 2 and s['type'] != 8 and s['size']]
     require(
         all(
@@ -755,6 +792,18 @@ def verify_elf(out):
     require(bytes(expected) == module, 'ELF reconstruction differs')
     require(symbols['xy_forever_cold_entry']['value'] == MODULE, 'ELF entry differs')
     return module, symbols
+
+
+def check_hand_over(raw, symbols):
+    """The stub of the start without a restart: it fits its place, and it alone goes where HAND_OVER_TARGETS says."""
+    size = symbols['xyf_hand_over_stub_end']['value'] - symbols['xyf_hand_over_stub']['value']
+    require(0 < size <= 0x400, 'The hand-over stub exceeds its place')
+    require(symbols['xyf_hand_over_stub']['value'] % 32 == 0, 'The hand-over stub is not aligned')
+    for address, name in HAND_OVER_TARGETS.items():
+        users = set(raw.loaders.get(int(address, 16), ()))
+        require(name in users, 'The hand-over stub lacks its jump to ' + address)
+        if address == '04000008':
+            require(users == {name}, "The boot ROM's loader reached outside the stub: " + ', '.join(sorted(users)))
 
 
 def verify(out, boot):
@@ -821,6 +870,9 @@ def verify(out, boot):
     )
     rom = {t for t in targets if re.fullmatch(r'[0-9a-f]{8}', t) and BOOT_ROM[0] <= int(t, 16) < BOOT_ROM[1]}
     rom |= raw.rom_references()
+    check_hand_over(raw, symbols)
+    allowed_targets |= set(HAND_OVER_TARGETS)
+    rom.discard('04000008')  # its stub alone
     require(
         rom <= ROM_TARGETS and not rom & FORBIDDEN_TARGETS,
         'Module uses a boot-ROM entry outside 040201c4/04000048/04000054: ' + ', '.join(sorted(rom - ROM_TARGETS)),
@@ -840,6 +892,10 @@ def verify(out, boot):
     require(
         has('uninstall_rehearsal') == (mode in REHEARSAL_IN),
         'Uninstall rehearsal linked outside ' + ', '.join(REHEARSAL_IN),
+    )
+    require(
+        has('hand_over_fault') == (mode == HAND_OVER_FAULTS_MODE),
+        'Hand-over failure test linked outside ' + HAND_OVER_FAULTS_MODE,
     )
     trigger = mode == CRASH_TRIGGER_MODE
     require(
@@ -1065,6 +1121,8 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, *(SIGNAL_DEFINES if mode == SIGNAL_MODE else FRAMES_DEFINES)]
     if mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
+    if mode == HAND_OVER_FAULTS_MODE:
+        flags = [*flags, *HAND_OVER_FAULTS_DEFINES]
     return Jobs(out, compiler, tools, commands, flags, GC_MODULES)
 
 
@@ -1102,7 +1160,7 @@ def compile_module(jobs, mode):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
     jobs.assembly('crc32_blackfin', SOURCE / 'target/platform/crc32_blackfin.s')
-    # FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
+    # FatFs over /fat32's sectors (A); its statics in .data and .boot_zero (no implicit BSS); every call
     # direct (the call audit resolves them)
     cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
     for name in USB_STORAGE_MODULES:
@@ -1140,6 +1198,8 @@ def compile_module(jobs, mode):
         ('-fno-optimize-sibling-calls', '-fno-zero-initialized-in-bss'),
     )
     cpp('cold', SOURCE / 'target/boot/cold.cpp')
+    cpp('hand_over', SOURCE / 'target/boot/hand_over.cpp')
+    jobs.assembly('hand_over_stub', SOURCE / 'target/boot/hand_over_stub.s')
 
 
 def compile_descriptor(jobs):
@@ -1206,6 +1266,8 @@ MODULE_OBJECTS = (
     'mtp_usb_stock',
     'mtp_session',
     'mtp_responder',
+    'hand_over',
+    'hand_over_stub',
 )
 
 
@@ -1308,6 +1370,13 @@ def main():
         action='store_const',
         const=CRASH_TRIGGER_MODE,
         help='Device test: the product plus diag.crash, a fault on purpose; never the product',
+    )
+    modes.add_argument(
+        '--xyf-hand-over-faults',
+        dest='mode',
+        action='store_const',
+        const=HAND_OVER_FAULTS_MODE,
+        help='Device test: the product plus diag.hand_over_fault, a step of the start without a restart that fails; never the product',
     )
     args = parser.parse_args()
     require(args.verify or args.mode, 'Choose a build mode (normally --xyf-product)')

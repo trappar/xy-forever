@@ -104,13 +104,21 @@ class Jobs:
         self.compiled()
         out, tools = self.out, self.tools
         script = out / (stem + '.ld')
+        # Keep the zero initializers in the ELF so verify_elf can prove that clearing exactly this
+        # range on entry reproduces them. Only the flat module excludes these bytes.
+        zero = (
+            ' .boot_zero : ALIGN(32) { __boot_zero_start = .; *(.boot_zero) . = ALIGN(4); __boot_zero_end = .; }\n'
+            if stem == 'module'
+            else ''
+        )
         script.write_text(
             'OUTPUT_FORMAT("elf32-bfin")\nENTRY(' + entry + ')\nSECTIONS {\n'
             ' . = ' + hex(base) + ';\n'
             ' .text : { KEEP(*(.text.entry)) *(.text*) }\n'
             ' .rodata : ALIGN(4) { *(.rodata*) *(.data.rel.ro*) }\n'
             ' .data : ALIGN(4) { *(.data*) *(.sdata*) }\n'
-            ' .bss (NOLOAD) : ALIGN(4) { *(.bss*) *(.sbss*) *(COMMON) }\n'
+            + zero
+            + ' .bss (NOLOAD) : ALIGN(4) { *(.bss*) *(.sbss*) *(COMMON) }\n'
             ' __end = .;\n /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) }\n}\n'
             'ASSERT(SIZEOF(.bss) == 0, "No implicit BSS")\n'
             'ASSERT(__end <= ' + hex(limit) + ', "Module exceeds reservation")\n'
@@ -130,7 +138,8 @@ class Jobs:
                 *[out / (n + '.o') for n in names],
             ]
         )
-        self.invoke([tools['objcopy'], '-O', 'binary', out / (stem + '.elf'), out / (stem + '.bin')])
+        omit = ['-R', '.boot_zero'] if stem == 'module' else []
+        self.invoke([tools['objcopy'], *omit, '-O', 'binary', out / (stem + '.elf'), out / (stem + '.bin')])
         (out / (stem + '.asm')).write_text(self.invoke([tools['objdump'], '-d', out / (stem + '.elf')]))
 
     def shutdown(self):

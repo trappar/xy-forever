@@ -26,7 +26,7 @@ struct RestoreChoice {
     uint8_t sha[32];
     char label[96];
 };
-static RestoreChoice choice XYF_DATA = {};
+static RestoreChoice choice XYF_BOOT_ZERO = {};
 U32 uninstall_choice(U32 id) {
     if (id != choice.job) return 0;
     if (uninstall_active()) return 1;
@@ -36,7 +36,7 @@ U32 uninstall_choice(U32 id) {
     return choice.target == 2 ? 3u : choice.target == 3 ? 5u : 4u;
 }
 
-UninstallJob uninstall_job XYF_DATA = {};
+UninstallJob uninstall_job XYF_BOOT_ZERO = {};
 // The whole check found less than names and sizes promised: until one finds everything, each preview is a whole check.
 static bool look_doubted XYF_DATA = false;
 constexpr char root_image_path[] = "/yaffs2/os.ldr", open_xy_folder[] = "/yaffs2/open-xy";

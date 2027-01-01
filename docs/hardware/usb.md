@@ -36,7 +36,7 @@ USB timing and host enumeration still require device qualification.
 - `ConfigDesc` is **0x18 bytes**, including `n_iads` at +0x10 (at most 4) and the IAD array at +0x14.
   The stack writes driver fields +0x10/+0x14/+0x1c. Layouts and endpoint numbers live beside the
   structures in `mtp_usb.hpp`; do not infer them from USB wire descriptor sizes.
-- Start once per boot. Stop `88a34fec(0)` keeps GP timer 7 open; nonzero closes it. Controller init
+- Start once per boot, but for the [start after an install](../architecture/boot/hand-over.md). Stop `88a34fec(0)` keeps GP timer 7 open; nonzero closes it. Controller init
   waits five timer ticks with no bound, so closing/reopening that timer inside a boot can hang B.
 - `recv_setup` gets the static EP0 urb (`880732d0`, 640-byte buffer) after any data stage, whose bytes the stack
   has counted in `done`; it then sends `wanted - done`. End a request without a reply as the stock CDC class does

@@ -30,6 +30,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--xyf-frames` | the product plus the frame log, for measuring (`xyf-host frames`, `scripts/device/paces.py`) | measuring |
 | `--xyf-signal` | device test: the measuring build plus the [test of the display's refresh signal](../operating/paces.md#the-refresh-signal) | that test only |
 | `--xyf-uninstall-rehearsal` | device test: the product whose uninstall skips the stock boot write (`scripts/device/uninstall_rehearsal.py`) | that test only |
+| `--xyf-hand-over-faults` | device test: the product plus `diag.hand_over_fault` (0x66), a step of the [start after an install](boot/hand-over.md) that fails (`scripts/device/start_without_restart.py`) | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
@@ -38,6 +39,14 @@ candidates (for changes that must not alter the firmware). Builds are determinis
 linked into the product. Never linked, run on the host only: `native/tfw_os` and
 `native/package_policy`. The verifier re-checks every CRC span, every stock call target and every symbol rule
 ([safety rules](code-rules.md)).
+
+### Empty buffers
+
+The stock writer erases whole blocks and writes 128 sectors at a time. Keeping the image plus its header within
+512 KiB saves an erase and a write on the OP-XY. Large empty buffers marked `XYF_BOOT_ZERO` stay in the ELF's
+`.boot_zero` section after `.data`, inside the module reservation and below the stack. The flat image omits just that
+section. The verifier checks every initializer is zero and both linker symbols match its bounds. On both processors,
+`xy_forever_cold_run` clears those words before use on every start, including a hand-over. Implicit BSS is still forbidden.
 
 ### Stage-2 image audit
 
@@ -60,6 +69,7 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | `XYF_SIGNAL_PROBE` | `--xyf-signal` | the refresh signal's test |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
+| `XYF_HAND_OVER_FAULTS` | `--xyf-hand-over-faults` | `diag.hand_over_fault` |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |
 
 ## Source layout

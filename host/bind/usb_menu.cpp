@@ -20,6 +20,12 @@ const uint8_t* bytes_of(const nb::bytes& data) { return static_cast<const uint8_
 nb::bytes as_bytes(const uint8_t* p, size_t n) { return nb::bytes(reinterpret_cast<const char*>(p), n); }
 }  // namespace
 
+// usb_menu.cpp's identity() asks it; not started here.
+namespace xy_forever { namespace hand_over {
+bool arrived() { return false; }
+uint32_t identity() { return 0; }
+}}
+
 void bind_usb_menu(nb::module_ m) {
     // encode(type, seq, payload, capacity) -> the frame (b'': refused; capacity 0 passes no buffer)
     m.def("encode", [](unsigned type, unsigned seq, nb::bytes payload, unsigned capacity) {

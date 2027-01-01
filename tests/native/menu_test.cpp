@@ -1,6 +1,7 @@
 // target/ui/menu.hpp: the XY Forever menu state machine.
 #include "doctest.h"
 #include "ui/menu.hpp"
+#include "ui/menu_view.hpp"
 #include "records/settings.hpp"
 #include <initializer_list>
 #include <utility>
@@ -245,7 +246,7 @@ TEST_CASE("Home while storage is not there: no key does anything") {
     REQUIRE(s.storage == menu::storage_unknown);
     s.storage = menu::storage_waiting;
     REQUIRE(!strcmp(menu::boot_label(s), ""));
-    for (uint32_t view : {menu::storage_starting, menu::storage_checking, menu::storage_unavailable}) {
+    for (uint32_t view : {menu::storage_checking, menu::storage_unavailable}) {
         s.storage = view;
         REQUIRE(!strcmp(menu::boot_label(s),
                         view == menu::storage_unavailable ? "Storage unavailable" : "Starting storage..."));
@@ -581,6 +582,19 @@ TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; 
     menu::pass_line(s, note);
     menu::pass_line(s, 0); // replaced (a failure, a new line): nothing passes
     REQUIRE((!menu::passing_step(s, 1000) && !menu::passing_step(s, 9000) && !menu::passing_due(s)));
+    // What a computer does now shows instead of it, until its time is over; what is wrong stays above that.
+    static const char failed[] = "Can't set the startup firmware.", installs[] = "USB: installing XY Forever";
+    ui::Chrome chrome = {};
+    char room[open_xy::problem_bytes];
+    const auto says = [&](const char* line) { return menu::status_line(s, line, &chrome, room); };
+    menu::pass_line(s, note);
+    REQUIRE((says(note) == note && !menu::passing_step(s, 1000)));
+    chrome.activity = installs;
+    REQUIRE((says(note) == installs && says(failed) == failed));
+    chrome.activity = 0;
+    REQUIRE(says(note) == note);
+    chrome.activity = installs;
+    REQUIRE((menu::passing_step(s, 1000 + menu::passing_ms) == note && says(" ") == installs));
     // A page's failure stays however long, until the next key press (its own line, if it fails again, after it).
     s.screen = Screen::changes;
     s.changes_note = "Busy: try again.";
@@ -609,7 +623,7 @@ TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and st
     s.refusal_disk = "Too little space for the packs: 2 KiB short.";
     REQUIRE((shift_m4(s) == Action::redraw && s.note == s.refusal_disk));
     s.refusal_disk = 0;
-    s.storage = menu::storage_starting;
+    s.storage = menu::storage_checking;
     s.note = 0;
     REQUIRE((shift_m4(s) == Action::none && !s.note));
     s.storage = menu::storage_ready;

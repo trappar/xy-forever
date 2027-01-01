@@ -140,6 +140,13 @@ void set_leaving(bool on) {
     leaving = on ? 1u : 0u;
     xy_forever::usb_menu::boot_claim(on);
 }
+// A start without a restart finds Home on the display, its values right. It stays until this version knows them too, so that
+// they do not go and come back: kept_step (key_ui_menu.ipp), or a key, or something a computer does.
+volatile uint32_t home_kept XYF_DATA = 0;
+void show_home() {
+    if (home_kept) dirty = 1;
+    home_kept = 0;
+}
 // The facts of the menu's screen (screen.hpp); the includer adds its own (the crash screen, the starting screen, the
 // USB service's).
 xyf::screen::Facts screen_facts() {
@@ -153,6 +160,7 @@ xyf::screen::Facts screen_facts() {
     f.converging = plan_covers();
     f.progress = xy_forever::mods_io::progress_shown();
     f.tutorial = lesson_shown();
+    f.kept = home_kept && !xy_forever::usb_menu::host_activity();
     return f;
 }
 // the storage check's screen (screen 5): how long it has shown (ms, from 1; 0: not shown)
@@ -245,6 +253,7 @@ void dispatch_key(uint32_t key, uint32_t pressed) {
 #else
 void dispatch(uint32_t key, uint32_t pressed) {
 #endif
+    show_home();
     // The question over the page: a turn of a knob and a held key's repeat end here (on_key took the keys).
     if (xy_forever::usb_menu::confirm_key(key, 0, true)) return end_hold();
     if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return end_hold();

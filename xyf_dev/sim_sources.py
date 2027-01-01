@@ -11,6 +11,7 @@ TARGET_SOURCES = (
     'link/file_client',
     'link/menu_link',
     'boot/file_boot',
+    'boot/hand_over',
     'boot/cold_storage',
     'platform/retained_lookup',
     'platform/cold_heap',

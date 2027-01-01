@@ -29,10 +29,10 @@ static uint32_t stream_received XYF_DATA = 0, stream_running XYF_DATA = 0; // (r
 static uint32_t stream_back XYF_DATA = 0, stream_error XYF_DATA = 0;
 static uint8_t stream_sha[32] XYF_DATA = {0};
 static uint8_t stream_back_sha[32] XYF_DATA = {0}; // the checked file's, for the reply (zero: not checked)
-static char stream_tmp[file_engine::max_path] XYF_DATA = {0}; // the file written: tmp/'s, or /fat32's fat_temp
+static char stream_tmp[file_engine::max_path] XYF_BOOT_ZERO = {0}; // the file written: tmp/'s, or /fat32's fat_temp
 static const char fat_temp[] = ".xyf-write";
 static uint32_t stream_fat XYF_DATA = 0; // the target is on /fat32
-static char stream_target[file_engine::max_path] XYF_DATA = {0};
+static char stream_target[file_engine::max_path] XYF_BOOT_ZERO = {0};
 static U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 static xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
@@ -260,7 +260,7 @@ static U32 hash_seq XYF_DATA = 0;
 static int hash_fd XYF_DATA = -1;
 static U32 hash_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 static uint32_t hash_size XYF_DATA = 0; // the bytes hashed so far
-static char hash_path[file_engine::max_path] XYF_DATA = {0};
+static char hash_path[file_engine::max_path] XYF_BOOT_ZERO = {0};
 static file_client::ReadAhead hash_reads XYF_DATA = {0, 0, 0, 0, 0};
 static U32 hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 static xyf_core::hash::Sha256& hash_sha() { return *reinterpret_cast<xyf_core::hash::Sha256*>(hash_storage); }

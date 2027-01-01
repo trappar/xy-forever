@@ -157,6 +157,45 @@ void exit_processor(int code) {
 
 }
 
+#include "boot/hand_over.hpp"
+namespace xy_forever { namespace hand_over {
+void go() { xyf_sim::hand_over_leave(); }
+}}
+namespace xyf_sim {
+uint32_t hand_over_fault() { return uint32_t(shared->hand_over_fault.load()); }
+// The stub's stand-in: the record as the stub leaves it. The loader, the caches and the predictor are not modelled.
+void hand_over_leave() {
+    namespace ho = xy_forever::hand_over;
+    if (shared->hand_over_halt.load() == role + 1) {
+        log("fault: the loader hangs after the commit");
+        exit_processor(exit_halt);
+    }
+    ho::Record& r = ho::record();
+    uint32_t low, high;
+    cycles(low, high);
+    r.stub_low = r.jump_low = low;
+    r.stub_high = r.jump_high = high;
+    r.entry = ho::entry_at;
+    r.state = ho::st_jumped;
+    if (role == 0) kept_device(false);
+    kept_clock(false);
+    uint8_t* to = shared->kept[role];
+    for (unsigned i = 0; i != sdram; ++i) {
+        memcpy(to, host(regions[i].begin), regions[i].end - regions[i].begin);
+        to += regions[i].end - regions[i].begin;
+    }
+    log("hand-over: this processor starts again with its memory as it is");
+    exit_processor(exit_hand_over);
+}
+void restore_private() {
+    const uint8_t* from = shared->kept[role];
+    for (unsigned i = 0; i != sdram; ++i) {
+        memcpy(host(regions[i].begin), from, regions[i].end - regions[i].begin);
+        from += regions[i].end - regions[i].begin;
+    }
+}
+}
+
 // ---- processors ---------------------------------------------------------------------------
 extern "C" void xy_forever_file_boot();
 extern "C" volatile uint32_t xy_forever_storage_image_loaded;
@@ -165,7 +204,7 @@ namespace xyf_sim {
 void cold_state(int role, bool power_on, bool play); // host/sim/devices.cpp
 void load_stock(bool fresh, bool fresh_sdram); // host/sim/devices.cpp
 void read_stock(); // host/sim/devices.cpp
-void processor(int which, int fd, int sdram_fd, bool fresh_sdram, bool power_on) {
+void processor(int which, int fd, int sdram_fd, bool fresh_sdram, bool power_on, bool handed) {
     role = which;
     link_fd = fd;
     if (which == 0) { // A's stock entry runs from the user area again
@@ -174,21 +213,29 @@ void processor(int which, int fd, int sdram_fd, bool fresh_sdram, bool power_on)
     signal(SIGPIPE, SIG_IGN);
     reset_private_memory();
     attach_sdram(sdram_fd);
-    load_stock(true, fresh_sdram);
-    cold_state(which, power_on, power_on && shared->play.load());
+    if (handed) {
+        restore_private();
+        kept_clock(true);
+        otp_start();
+        if (which == 0) kept_device(true);
+    } else {
+        load_stock(true, fresh_sdram);
+        cold_state(which, power_on, power_on && shared->play.load());
+    }
     host_start();
     link_start();
     // Power-on stands for the stock bootloader's normal boot (it loaded XY Forever); after a reset
     // the bootloader stand-in runs its side of the boot first (host/sim/boot.cpp; it may never return).
     if (power_on && which == 1) power_on_image();
-    if (!power_on) {
+    if (!power_on && !handed) {
         stock_bootloader();
         load_stock(false, false);
         cold_state(which, false, false); // the retained state its teardown leaves
         host_start();
     }
-    log("cold entry (%s)", power_on ? "power-on" : "reset");
+    log("cold entry (%s)", power_on ? "power-on" : handed ? "hand-over" : "reset");
     xy_forever_file_boot(); // cold.cpp: the boot decision
+    if (xy_forever::hand_over::decided()) xy_forever::hand_over::go();
     if (xy_forever_storage_image_loaded == 1) {
         log("committed: would start the OS image now (the simulator stops this processor)");
         if (which == 1) os_loaded();
@@ -243,10 +290,10 @@ int64_t reset_ms[2] = {-1, -1}; // device clock (ms) of the last resets
 // [U] bootloader start times: A's (a_boot_ms, 300) comes first after a REBOOT's 100 ms stagger (REBOOTs
 // work on the device) and outlasts B's 250 ms keepalive interval (else B loses the link).
 const int32_t b_boot_ms = 400;
-// a REBOOT's A-then-B stagger (100 ms on the device, plus host scheduling here) must fall
-// inside the window, every lone restart (B notices a lost A after 1 s or more) outside it. The device
-// boundary lies between 0.15 s and 1.4 s [U]; 400 ms sits in that range.
-const int32_t boot_a_window_ms = 400;
+// The longest A was ahead of B in a restart that worked on the OP-XY; 1.4 s froze (2026-11-14).
+const int32_t boot_a_window_ms = 150;
+// Both at once, in no order, works too: every dry run on the OP-XY (68 by 2027-01-01).
+const int32_t boot_together_ms = 10;
 uint64_t board_us() { return shared->clock_ns.load() / 1000u; } // the device clock: host/sim/clock.cpp
 int64_t board_ms() { return int64_t(shared->clock_ns.load() / 1000000u); }
 
@@ -300,7 +347,7 @@ void link_up(int which, bool power_on) {
         deliver(0, h.m, h.body.data());
     }
 }
-void start(int which, bool power_on) {
+void start(int which, bool power_on, bool handed = false) {
     Proc& p = procs[which];
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) crash("socketpair");
@@ -320,7 +367,7 @@ void start(int which, bool power_on) {
             if (procs[k].fd >= 0) close(procs[k].fd);
             munmap(sdram_view[k], sdram_bytes); // the board's views: a processor maps its own SDRAM, at its address
         }
-        processor(which, pair[1], sdram_fds[which], fresh, power_on);
+        processor(which, pair[1], sdram_fds[which], fresh, power_on, handed);
     }
     close(pair[1]);
     fcntl(pair[0], F_SETFL, O_NONBLOCK);
@@ -337,14 +384,13 @@ void resetting(int which) {
     Proc& p = procs[which];
     p.state = "resetting";
     shared->in_bootloader[which] = 0;
-    // host/sim/boot.cpp b_boot_a: a reset of A lets a B that is resetting or waits in its
-    // bootloader through; a reset of B gets through at once only if A reset at most boot_a_window_ms
-    // before it (A still in its boot ROM).
+    // host/sim/boot.cpp b_boot_a: a reset of B gets through only if A reset at most boot_a_window_ms before it, or with it.
     if (which == 0) {
-        shared->b_gate = 1;
         shared->rw_at_reset = shared->rw_open.load();
+        if (reset_ms[1] >= 0 && board_ms() - reset_ms[1] <= boot_together_ms) shared->b_gate = 1;
     } else {
         shared->b_waits_a = 0;
+        for (auto& o : shared->outstanding) o.tag = 0; // the master that sent them is gone
         shared->b_gate = reset_ms[0] >= 0 && board_ms() - reset_ms[0] <= boot_a_window_ms ? 1 : 0;
         log("board: B resets %lld ms after A's last reset: its bootloader %s",
             (long long)(reset_ms[0] >= 0 ? board_ms() - reset_ms[0] : -1),
@@ -500,6 +546,7 @@ void reap() {
             const int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
             if (k == 1) shared->b_listening = 0;
             if (code == exit_reset) resetting(k);
+            else if (code == exit_hand_over) start(k, false, true);
             else if (code == exit_halt) p.state = "halted";
             else if (code == exit_os) p.state = "os";
             else {
@@ -572,6 +619,8 @@ int main(int argc, char** argv) {
     void* block = mmap(0, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
     shared = new (block) Shared();
     shared->space = -1;
+    for (uint8_t*& kept : shared->kept)
+        kept = static_cast<uint8_t*>(mmap(0, private_bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0));
     shared->capacity = 0x400000u;
     shared->port = 7341;
     shared->a_boot_ms = 300;

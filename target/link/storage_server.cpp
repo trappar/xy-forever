@@ -359,9 +359,9 @@ volatile U32 engine_refused XYF_DATA = 0;    // the stock code check failed
 // 0x8803f6e0), so a later request could change it between the check and the executor. a decides
 // on this copy and points the request at it: both executors read the path only through +0x18
 // (889f6fea, 889f72e4), and the next request's stage 1 sets +0x18 afresh.
-char path_copy[max_path] XYF_DATA = {0};
+char path_copy[max_path] XYF_BOOT_ZERO = {0};
 // file.rename's source (a's copy, from its rename_from request), armed for the next request only.
-char rename_source[max_path] XYF_DATA = {0};
+char rename_source[max_path] XYF_BOOT_ZERO = {0};
 volatile U32 rename_armed XYF_DATA = 0;
 volatile U32 window_open XYF_DATA = 0;
 volatile U32 window_step XYF_DATA = 0;
@@ -373,7 +373,7 @@ volatile U32 window_since XYF_DATA = 0;
 volatile U32 library_dirty XYF_DATA = 0;
 static const U32 dirent_bytes = 0x10cu;                              // stock readdir reply body
 // A's own reply bodies: a refused query's or readdir's zeroes, a page of a folder (serve_list).
-volatile U32 folder_body[file_engine::list_bytes / 4] XYF_DATA __attribute__((aligned(32))) = {};
+volatile U32 folder_body[file_engine::list_bytes / 4] XYF_BOOT_ZERO __attribute__((aligned(32))) = {};
 // An answer with a body: folder_body's first bytes.
 __attribute__((noinline)) void body_reply(U32 request, Stock121PeerSession& session, U32 bytes, U32 value, U32 error) {
     stock<0x889f4f10u, void>(XYF_ADDR(U32, folder_body), bytes);      // as stock (cache)

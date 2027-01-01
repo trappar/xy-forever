@@ -2,6 +2,7 @@
 With a healthy setup none has anything red, whatever answers late or in another order; what is wrong shows as soon as it is
 known. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
+import hashlib
 import os
 import shutil
 import struct
@@ -13,11 +14,13 @@ from unittest.mock import patch
 import pytest
 import test_simulator as S
 from sim_base import OTP, UNAVAILABLE, Driver, relabel_firmware
+from test_sim_hand_over import version
 from ui_preview import MODS, mod_package, mod_settings, mod_status
 
 from xy_forever import native_json
 from xy_forever import usb_proto as P
 from xyf_dev import sim
+from xyf_dev.host import xyf_host
 
 RED = struct.pack('<H', 0xFB0C)  # frame.hpp tone::red
 HALVES = 480 * 256  # a framebuffer's
@@ -131,6 +134,65 @@ class StartPictures(Driver, unittest.TestCase):
                 self.calm(late=late)
                 for name in faults:
                     self.sim.set(name, 0)
+
+    def switched(self, slow=0, key=False):
+        """A start without a restart, A taking each request slow ms late: what the version just installed logs until its
+        first picture, and that picture's time after its menu began."""
+        self.sim.set('a_slow_ms', 0)
+        dev, data = self.connect(startup_ready=True), version('slow %d %d' % (slow, key))
+        self.assertEqual(dev.stage(data), 0)
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
+        logged = self.sim.log.stat().st_size
+
+        def new():
+            with open(self.sim.log, errors='replace') as log:
+                log.seek(logged)
+                return log.read().splitlines()
+
+        self.sim.set('hold_clock', 1)
+        self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+        self.until(lambda: sum('cold entry (hand-over)' in x for x in new()) == 2, 'the new version', 50)
+        self.file.unlink(missing_ok=True)
+        self.sim.set('a_slow_ms', slow)
+        self.until(lambda: any('] menu (home)' in x for x in new()), 'its menu', 10)
+        if key:
+            self.sim.advance(100)
+            self.sim.control('realkey %d 1' % xyf_host.KEYS['track2'])
+        self.until(self.file.exists, 'its first picture', 50)
+        lines = new()
+        self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
+        at = [float(x.split(' d')[1].split(']')[0]) for x in lines if '] menu (home)' in x or '] frame: menu' in x]
+        return lines, round(1000 * (at[-1] - at[0]))
+
+    def test_the_picture_stays_until_the_version_just_installed_knows_its_values(self):
+        """The version before left Home on the display, its values right: they do not go and come back. But no longer
+        than 1.5 s, which storage may take, and not once a key is pressed."""
+        lines, ms = self.switched()
+        self.assertLess(ms, 200)
+        shown = len(lines)
+        self.sim.advance(3000)
+        self.sim.settle()
+        self.assertEqual(self.file.stat().st_size, BYTES)  # one picture, whole: firmware, packs, mods and the line
+        self.assertFalse([x for x in lines + self.log()[-shown:] if 'line gone' in x])
+        self.assertAlmostEqual(self.switched(slow=400)[1], 1500, delta=20)
+        self.assertLess(self.switched(slow=400, key=True)[1], 150)
+
+    def test_storage_is_said_to_be_checked_only_when_that_takes_long(self):
+        """A box that is gone again at once cannot be read: a mount answers within 0.7 s, or scans for 4.5 s and more."""
+        self.addCleanup(lambda: self.sim.set('scan_ms', 0))
+        for mount, stall, views, packs in ((700, 0, '1', 0), (4500, 0, '31', 1), (0, 700, '1', 0)):
+            with self.subTest(mount=mount, stall=stall):
+                self.sim.set('scan_ms', mount)
+                if mount:  # a power cut with a file just written: no checkpoint
+                    dev, path = self.connect(startup_ready=True), '/yaffs2/xy-forever/log/w/cut.txt'
+                    self.assertEqual(dev.stage(b'new'), 0)
+                    self.assertEqual(dev.file_write(path, hashlib.sha256(b'new').digest(), timeout=10.0)[0], 0)
+                logged = len(self.log())
+                self.calm(late=(2, 'set a_stall_now %d' % stall) if stall else ())
+                lines = self.log()[logged:]
+                self.assertEqual(''.join(x.split('view ')[1][0] for x in lines if '] menu: storage view ' in x), views)
+                self.assertEqual(sum('] menu: packs wait 1' in x for x in lines), packs)
 
     def test_storage_that_answers_late_is_no_error(self):
         """A stands still for longer than a request waits, at each part of the reading."""

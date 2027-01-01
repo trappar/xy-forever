@@ -48,6 +48,11 @@ def main(argv=None):
         help='the crash trigger test build: diag.crash halts B (no fault, no screen)',
     )
     parser.add_argument(
+        '--hand-over-faults',
+        action='store_true',
+        help='the failure test build of the start without a restart: diag.hand_over_fault',
+    )
+    parser.add_argument(
         '--uninstall-rehearsal',
         action='store_true',
         help='the uninstall rehearsal build: the uninstall skips the stock boot write, then opens the menu',
@@ -86,6 +91,8 @@ def main(argv=None):
         version=args.version,
         mode='xyf-crash-trigger'
         if args.crash_trigger
+        else 'xyf-hand-over-faults'
+        if args.hand_over_faults
         else 'xyf-uninstall-rehearsal'
         if args.uninstall_rehearsal
         else 'xyf-product',

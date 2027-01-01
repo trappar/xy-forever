@@ -13,6 +13,10 @@ extern bool uninstall_last; // the last write was an uninstall's: which of the t
 // An install (1) or uninstall (2) failed and the version before is intact: until the menu took its line (install_note),
 // or the restart that follows carries it (home_reboot).
 extern volatile U32 install_failed;
+// A, storage unmounted (boot/hand_over.cpp): the image the bootloader starts next into `to`, read and opened as its reader
+// 88a07240 does, with read_boot's limit on every read. A hand_over::Reason. Leaves a boot partition selected.
+U32 next_image(uint8_t* to, U32 most, uint32_t& size, uint32_t& crc);
+bool user_area(); // partition 0 selected, and the chip says so
 void install_commit(); // the stock writer is about to write sector 0: returns for a good image, or when no whole version is left
 void install_mismatch(); // its own read-back found a wrong byte: returns for sector 0's, or when no whole version is left
 void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall);

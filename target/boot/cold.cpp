@@ -5,6 +5,7 @@
 #include "platform/smmr.hpp"
 #include "../../native/ldr.hpp"
 #include "boot/file_boot.hpp"
+#include "boot/hand_over.hpp"
 // Set by file boot: 1 when an admitted, CRC-checked storage image (bytes below) sits
 // in the boot buffer. cold.cpp re-admits it before use.
 extern "C" volatile uint32_t xy_forever_storage_image_loaded;
@@ -120,7 +121,13 @@ __attribute__((noreturn)) void stop() {
 #include "cold_policy.inc"
 }
 
+// Linker bounds checked against the zero initializers in the ELF. A warm start still has the old
+// module's bytes here. Clear on every entry, before either processor starts a service.
+extern "C" uint32_t boot_zero_start[] __asm__("__boot_zero_start");
+extern "C" uint32_t boot_zero_end[] __asm__("__boot_zero_end");
 void xy_forever_cold_run() {
+    for (uintptr_t p = uintptr_t(boot_zero_start); p < uintptr_t(boot_zero_end); p += sizeof(uint32_t))
+        *reinterpret_cast<volatile uint32_t*>(p) = 0;
     using namespace xy_forever::cold;
     const Descriptor& descriptor = xy_forever_cold_descriptor;
     // No embedded OS: the descriptor carries only the stock helper CRCs.
@@ -138,6 +145,10 @@ void xy_forever_cold_run() {
     // file and serves it to b; each boots it only after a commit. Always
     // returns.
     xy_forever_file_boot();
+    if (xy_forever::hand_over::decided()) { // both agreed: the version just installed, over this one
+        xy_forever::hand_over::go();
+        stop();
+    }
 
     // The outer stream initially occupied 0x8a000000. It is now fully consumed.
     // re-admit file boot's storage image by structure (same policy

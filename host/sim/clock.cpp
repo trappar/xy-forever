@@ -198,6 +198,15 @@ uint64_t device_cycles() {
     }
     return (ns - start_ns) * 2 / 5 + 400000000u; // 400 MHz; one second in, as after boot
 }
+void kept_clock(bool set) { // a hand-over does not stop the counter
+    if (!set) {
+        device_cycles();
+        shared->kept_clock[role] = start_ns;
+        return;
+    }
+    start_ns = shared->kept_clock[role].load();
+    started = true;
+}
 void cycles(uint32_t& low, uint32_t& high) {
     host_poll(); // host/sim/boot.cpp
     if (shared && (role == 0 || role == 1)) ++shared->clock_reads[role];

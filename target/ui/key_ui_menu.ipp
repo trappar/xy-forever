@@ -14,6 +14,9 @@ enum Pass { pass_on = 0, pass_next, pass_leave };
 // The first picture, before the key link opens: Home as it is while storage answers, and why the menu opened, if there is
 // something to say. The simulator's too.
 void first_picture() {
+    static uint32_t first XYF_DATA = 1; // (a choice that could not boot comes here again)
+    home_kept = first && xy_forever::hand_over::arrived() ? 1u : 0u;
+    first = 0;
     app.storage = xy_forever::xyf_boot::storage_view();
     show(0, " ");
 }
@@ -138,6 +141,11 @@ bool home_step(Result& r) {
     if (const uint32_t leave = xy_forever::usb_menu::home_pump()) {
         // 1: CONTINUE (the startup firmware); 2 + i: library.boot of catalog entry i.
         set_leaving(true); // nothing drawn but the starting screen
+        if (leave == xy_forever::usb_menu::leave_hand_over) { // not even that: this picture, until the new version's
+            xy_forever::xyf_boot::choose_hand_over();
+            r.exit_reason = exit_hand_over;
+            return true;
+        }
         if (leave == 1) xy_forever::xyf_boot::choose_default();
         else {
             XYF_SIM_LOG("menu: library.boot: catalog entry %u once", leave - 2);
@@ -150,15 +158,15 @@ bool home_step(Result& r) {
 }
 
 // Storage serves and home does not know the packs yet: its wait goes on, at once after one that showed (was: the
-// view before), else once it lasts 400 ms, as a mount's. Only the message: the firmware can be started meanwhile.
+// view before), else once it lasts as long as a mount has to. Only the message: the firmware can be started meanwhile.
 void packs_wait_step(uint32_t was) {
     using namespace xyf::menu;
     const uint32_t t = xyf::clock::ms();
     if (app.screen != Screen::main || app.storage != storage_ready || !xy_forever::usb_menu::content_reading() ||
         xy_forever::mods_io::converging())
         packs_from = 0;
-    else if (!packs_from) packs_from = (storage_waits(was) ? t - 401u : t) | 1u;
-    const bool wait = packs_from && int32_t(t - packs_from) >= 400;
+    else if (!packs_from) packs_from = (storage_waits(was) ? t - storage_long_ms - 1u : t) | 1u;
+    const bool wait = packs_from && int32_t(t - packs_from) >= int32_t(storage_long_ms);
     if (wait == app.packs_wait) return;
     app.packs_wait = wait;
     XYF_SIM_LOG("menu: packs wait %u", wait ? 1u : 0u);
@@ -177,6 +185,17 @@ void storage_step() {
         }
     }
     packs_wait_step(was);
+}
+
+// Home as the version before left it (home_kept) goes once the values are known or there is something to say, and after
+// kept_ms at the latest: it does not say what storage does. Any other screen's picture ends it too (draw_screen).
+const uint32_t kept_ms = 1500;
+void kept_step(const Menu& m) {
+    if (!home_kept) return;
+    const bool known = app.catalog && app.mods && !xy_forever::usb_menu::content_reading(),
+               said = app.storage > xyf::menu::storage_waiting || (app.passing != m.status && *m.status != ' ') ||
+                      *xy_forever::xyf_boot::status();
+    if (known || said || ms_since(result.start_cycles) >= kept_ms) show_home();
 }
 
 // The boot plan's and the content switch's work: the progress screen, pending, the first row, the status line.
@@ -431,7 +450,7 @@ bool saver_step() {
 
 // home's passing line (pass_line) goes passing_ms after it is first drawn, drawn once more.
 void passing_step(Result& r, Menu& m) {
-    if (xy_forever::mods_io::page_waits() || lesson_shown()) return; // home does not show yet
+    if (xy_forever::mods_io::page_waits() || lesson_shown() || home_kept) return; // home does not show yet
     if (app.passing && app.passing != m.status) xyf::menu::pass_line(app, 0); // replaced or gone
     const uint32_t now = ms_since(r.start_cycles);
     if (const char* gone = xyf::menu::passing_step(app, now)) {
@@ -498,6 +517,7 @@ bool menu_pass(Result& r, Menu& m) {
     if (usb_view_changed()) dirty = 1; // the USB mark, the activity line or the About page's image changed
     const bool saves = saver_step();
     XYF_LAP(lap_saver);
+    kept_step(m);
     passing_step(r, m);
 #if defined(XYF_SIGNAL_PROBE)
     if (signal_pass()) return true;
@@ -551,6 +571,7 @@ void job_frame(bool waits) {
         if (xyf::key_repeat::due(held, ms_since(result.start_cycles)) && !lesson_shown()) dispatch(held.key, 1);
         lesson_time();
     }
+    if (menu_screen && ms_since(result.start_cycles) >= kept_ms) show_home();
     const bool marks = menu_screen && marks_changed();
     const bool moving = moving_frame_due(waits);
     const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)

@@ -393,17 +393,14 @@ void stock_log(const char* text) {
             function<void(int, const char*)>(sink)(3, line);
         }
 }
-// The writer's key from the OTP (88a06a0c), its header and IV where the 1.2.1 image keeps them, the boot_fault hook.
+// The writer's key from the OTP (88a06a0c), its header where the 1.2.1 image keeps them, the boot_fault hook.
 bool boot_key(uint8_t* key) {
     if (!role || shared->otp_length[3] != 16 || shared->otp_length[4] != 16) return false;
     memcpy(key, shared->otp_field[3], 16);
     memcpy(key + 16, shared->otp_field[4], 16);
     return true;
 }
-void boot_header(const uint8_t* header) {
-    memcpy(host(0x11802920u), header, 512);
-    memcpy(host(0x11802908u), boot_iv, 16);
-}
+void boot_header(const uint8_t* header) { memcpy(host(0x11802920u), header, 512); }
 bool boot_fault(int32_t kind) { return shared->boot_fault == kind; }
 #include "stock_boot.ipp"
 
@@ -643,5 +640,10 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x04000048u: return rom_otp_read(u(0), static_cast<uint8_t*>(p(1)));
     }
     crash("stock function %08x is not simulated", address);
+}
+uint32_t kept_device(bool set) {
+    if (set) yaffs_device = shared->kept_device.load();
+    else shared->kept_device = yaffs_device;
+    return yaffs_device;
 }
 }
