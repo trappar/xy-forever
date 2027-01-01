@@ -17,6 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ui/key_ui.hpp"
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+#include "ui/emmc_question.hpp"
+#endif
 #include "ui/frame.hpp"
 #include "ui/emmc_page.hpp"
 #include "ui/menu.hpp"
@@ -485,6 +488,23 @@ void emmc_snapshot(const xyf::emmc_probe::Report& r) {
         }
     }
 }
+void emmc_result(uint32_t stage, const xyf::emmc_status::Report* r) {
+    if (r)
+        xyf_sim::log("CMD13 result %08x %08x %08x %08x %08x %08x", r->flags, r->command, r->raw, r->mask, r->irq,
+                     r->response);
+    else xyf_sim::log("CMD13 page %u", stage);
+    if (const char* path = getenv("XYF_SIM_PICTURES")) {
+        static uint16_t fb[xyf::gfx::framebuffer_halfwords];
+        xyf::emmc_status::draw(fb, stage, r);
+        if (FILE* file = fopen(path, "ab")) {
+            const uint32_t stamp[2] = {device_ms(), 0};
+            fwrite(stamp, sizeof(stamp), 1, file);
+            fwrite(fb, sizeof(fb), 1, file);
+            fclose(file);
+        }
+    }
+}
+#include "../../target/ui/key_ui_emmc.ipp"
 bool fault_screen(const char* line) {
     xyf_sim::log("screen: %s | %s | %s", fault_title, line, xy_forever::usb_menu::power_cycle_text());
     return true;

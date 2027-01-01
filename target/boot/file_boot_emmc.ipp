@@ -1,5 +1,6 @@
 // Dedicated observation, never a menu action. B asks before home_start. A answers only the first
 // command of a fresh held session and both take cold.cpp's no-image stop, even on a bad reply.
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
 namespace emmc = xyf::emmc_probe;
 constexpr U32 emmc_item = 0x16, emmc_magic = 0x314d4d45; // EMM1
 struct Observation {
@@ -9,6 +10,7 @@ struct Observation {
 static_assert(sizeof(Observation) == 32, "eMMC response");
 U32 emmc_screen XYF_DATA = 0; // B only: 1 requested, 2 received
 
+#endif
 bool emmc_mode() {
 #if defined(XYF_SIM)
     return xyf_sim::emmc_mode();
@@ -27,6 +29,7 @@ bool emmc_chord(U32 frame) {
         if (byte(frame + 4 + i) != (i == 6 ? 0x18u : 0u)) return false;
     return true;
 }
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
 void a_emmc(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool mounted) {
     const bool safe = mounted && storage.direct_ready() && a_attempts == 1 && !a_repair &&
                       result.menu.scan_error == 0 && !result.storage.handles && !result.storage.denied_writes &&
@@ -59,3 +62,4 @@ void b_emmc(Stock121PeerSession& session) {
     }
     session.end();
 }
+#endif

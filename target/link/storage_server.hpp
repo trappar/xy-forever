@@ -160,7 +160,7 @@ void close_files(cold_storage::Stock121ReadOnlySession& storage);
 // selected. held_files(): files and folders B holds open.
 bool ensure_mounted(cold_storage::Stock121ReadOnlySession& storage);
 uint32_t held_files();
-#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+#if defined(XYF_EMMC_PROBE) || defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
 bool emmc_idle();
 #endif
 // Role 0, a's loop between polls: tick closes the write window after window_idle_ms without

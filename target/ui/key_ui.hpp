@@ -2,6 +2,9 @@
 #define XYF_KEY_UI_HPP
 #include <stdint.h>
 #include "diag/where.hpp"
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+#include "link/emmc_status.hpp"
+#endif
 #if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
 #include "link/emmc_probe.hpp"
 #endif
@@ -173,6 +176,10 @@ static const char fault_title[] = "can't start";
 // a fault no menu follows: what happened, and what to do (usb_menu power_cycle_text) (b); false when the display code
 // check failed.
 bool fault_screen(const char* line);
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+bool emmc_confirm();
+void emmc_result(uint32_t stage, const xyf::emmc_status::Report* report);
+#endif
 #if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
 void emmc_snapshot(const xyf::emmc_probe::Report& report);
 #endif

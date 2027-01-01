@@ -22,6 +22,7 @@ USB_MODES = (
     'xyf-ble-probe',
     'xyf-ble-rehearsal',
     'xyf-emmc-probe',
+    'xyf-emmc-status',
 )
 
 

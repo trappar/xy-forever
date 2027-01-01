@@ -3,6 +3,10 @@
 #if defined(XYF_EMMC_PROBE)
 const xyf::emmc_probe::Report* emmc_report XYF_DATA = nullptr;
 #endif
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+uint32_t status_page XYF_DATA = 0;
+const xyf::emmc_status::Report* status_report XYF_DATA = nullptr;
+#endif
 const char* volatile fault_line XYF_DATA = ""; // screen 4 (fault_screen)
 // the line a frame shows (a notice, an error, the main menu's status), to the menu log (at most once per text
 // and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; what the USB
@@ -56,6 +60,12 @@ xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Dr
 #if defined(XYF_EMMC_PROBE)
     if (emmc_report) {
         xyf::emmc_probe::draw(fb, *emmc_report);
+        return xyf::gfx::whole;
+    }
+#endif
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+    if (status_page) {
+        xyf::emmc_status::draw(fb, status_page - 1, status_report);
         return xyf::gfx::whole;
     }
 #endif

@@ -15,6 +15,7 @@ device-tested), **planned**.
 - [Simulator control](architecture/simulator-control.md): the simulator's control port: faults, power, device time, status
 - [Bluetooth storage rehearsal](architecture/bluetooth-rehearsal.md) covers package staging and confirming an update without a physical chip write.
 - [Bluetooth journal durability](architecture/bluetooth-durability.md) covers cached writes, interrupted publication and independent authorization.
+- [Terminal eMMC status](architecture/emmc-status.md) covers the isolated one-request diagnostic and physical confirmation.
 - [Supervised eMMC snapshot](architecture/emmc-probe.md) covers passive controller observation, preflight and return to the menu.
 - [Simulated eMMC flush](architecture/bluetooth-flush.md) explains how the journal checks card responses and why the stock call is unsuitable.
 - [Supervised Bluetooth mode check](architecture/bluetooth-probe.md) covers the diagnostic build, cache observation and test procedure.

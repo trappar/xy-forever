@@ -64,6 +64,7 @@ MODES = (
     'xyf-ble-probe',
     'xyf-ble-rehearsal',
     'xyf-emmc-probe',
+    'xyf-emmc-status',
 )
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
 
@@ -312,6 +313,7 @@ def check_mtp_usb(boot, targets):
 # by the 1.2.1 bootloader: unknown, the likeliest place of an OTP program entry). Writing OTP is
 # a brick path (SAFETY.md).
 EMMC_PROBE_MODE = 'xyf-emmc-probe'
+EMMC_STATUS_MODE = 'xyf-emmc-status'
 BLE_PROBE_MODE = 'xyf-ble-probe'
 BLE_REHEARSAL_MODE = 'xyf-ble-rehearsal'
 BLE_UART_CALLS = {'11a049aa', '11a04b42', '11a04b88', '11a04c80'}
@@ -900,11 +902,13 @@ def verify(out, boot):
     rom = {t for t in targets if re.fullmatch(r'[0-9a-f]{8}', t) and BOOT_ROM[0] <= int(t, 16) < BOOT_ROM[1]}
     rom |= raw.rom_references()
     check_hand_over(raw, symbols)
+    status = mode == EMMC_STATUS_MODE
+    require(has('emmc_status5query') == status and has('emmc_confirm') == status, 'Wrong CMD13 linkage')
     emmc = mode == EMMC_PROBE_MODE
     require(has('emmc_probe7observe') == emmc and has('emmc_snapshot') == emmc, 'Wrong eMMC observation linkage')
     require(not has('ble_flush') and not has('emmc_transport_mock'), 'Unqualified eMMC command transport linked')
     require('XYF_EMMC_OFFLINE_TEST' not in ' '.join(manifest.get('compiler_flags', ())), 'Offline eMMC mock enabled')
-    check_emmc(raw, symbols, module, MODULE, emmc)
+    check_emmc(raw, symbols, module, MODULE, emmc, status)
     probe = mode == BLE_PROBE_MODE
     require(has('ble_uart') == probe, 'Wrong Bluetooth diagnostic linkage')
     rehearsal = mode == BLE_REHEARSAL_MODE
@@ -1145,6 +1149,8 @@ def build(out, boot, mode):
     jobs.assembly('entry', SOURCE / 'target/boot/storage_probe_entry.s')
     if mode == EMMC_PROBE_MODE:
         jobs.cpp('emmc_probe', SOURCE / 'target/link/emmc_probe.cpp')
+    if mode == EMMC_STATUS_MODE:
+        jobs.cpp('emmc_status', SOURCE / 'target/link/emmc_status.cpp')
     if mode == BLE_PROBE_MODE:
         jobs.cpp('ble_uart', SOURCE / 'target/ui/ble_uart.cpp')
         jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
@@ -1179,6 +1185,8 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, '-DXYF_BLE_REHEARSAL=1']
     if mode == EMMC_PROBE_MODE:
         flags = [*flags, '-DXYF_EMMC_PROBE=1']
+    if mode == EMMC_STATUS_MODE:
+        flags = [*flags, '-DXYF_EMMC_STATUS=1']
     if mode == BLE_PROBE_MODE:
         flags = [*flags, '-DXYF_BLE_PROBE=1']
     if mode == HAND_OVER_FAULTS_MODE:
@@ -1334,6 +1342,8 @@ MODULE_OBJECTS = (
 def module_objects(mode):
     if mode == EMMC_PROBE_MODE:
         return (*MODULE_OBJECTS, 'emmc_probe')
+    if mode == EMMC_STATUS_MODE:
+        return (*MODULE_OBJECTS, 'emmc_status')
     if mode == BLE_REHEARSAL_MODE:
         return (*MODULE_OBJECTS, 'ble_image')
     return MODULE_OBJECTS + (BLE_PROBE_OBJECTS if mode == BLE_PROBE_MODE else ())
@@ -1466,6 +1476,13 @@ def main():
         action='store_const',
         const=EMMC_PROBE_MODE,
         help='Passive eMMC snapshot on PLAY + STOP at startup, no card commands or Bluetooth interface',
+    )
+    modes.add_argument(
+        '--xyf-emmc-status',
+        dest='mode',
+        action='store_const',
+        const=EMMC_STATUS_MODE,
+        help='Isolated diagnostic: physical startup chord and confirmation for one CMD13, no flush or Bluetooth',
     )
     args = parser.parse_args()
     require(args.verify or args.mode, 'Choose a build mode (normally --xyf-product)')

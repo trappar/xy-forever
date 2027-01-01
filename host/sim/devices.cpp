@@ -63,7 +63,8 @@ void load_stock(bool fresh, bool fresh_sdram) {
 }
 // The retained state at cold entry that the hosted code checks (cold_storage capture_state,
 // peer_services capture_state, cold_heap inspect, retained_lookup), as the device's cold-entry reports showed it.
-bool emmc_mode() { return shared->emmc_probe && !ble_adapter() && !ble_observe(); }
+#include "emmc_status.ipp"
+bool emmc_mode() { return (shared->emmc_probe || shared->emmc_status) && !ble_adapter() && !ble_observe(); }
 void cold_state(int which, bool power_on, bool play) {
     otp_start();                                      // stock may have initialized B's OTP before XY Forever
     if (!which && ble_observe()) {
@@ -89,6 +90,10 @@ void cold_state(int which, bool power_on, bool play) {
         w32(0x20076044u, fault == 2 ? 0x10025 : 0x10021);
         w32(0x2007602cu, fault == 3 ? 0xa000204d : fault == 8 ? 0x20002251 : 0x2000204d);
         w32(0x20076030u, fault == 4 ? 0xe00 : 0x900);
+        if (emmc_status_mode()) {
+            w32(0x2007602cu, 0x2000204cu);
+            w32(0x20076044u, shared->emmc_status == 9 ? 5 : 1);
+        }
         w32(0x20076080u, 0x600);
         w32(0x11b002a4u, 0);
         w32(0x11b002a8u, 0);

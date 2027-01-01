@@ -9,6 +9,9 @@
 #include <type_traits>
 namespace xyf_sim {
 bool emmc_mode();
+bool emmc_status_mode();
+void emmc_write(uint32_t address, uint32_t value);
+uint32_t emmc_read(uint32_t address);
 void ble_startup();
 bool ble_adapter();
 bool ble_rehearsal();

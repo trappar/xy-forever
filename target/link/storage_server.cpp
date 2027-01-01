@@ -548,7 +548,7 @@ void close_files(cold_storage::Stock121ReadOnlySession& storage) {
     mounted = 0;
 }
 bool ensure_mounted(cold_storage::Stock121ReadOnlySession& storage) { return !boot_selected() && mount(storage); }
-#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+#if defined(XYF_EMMC_PROBE) || defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
 bool emmc_idle() {
     return !boot_selected() && !install_enabled && engine == entry_none && !mounted && !window_open && !held_files() &&
            !managed_blob_active() && !result.requests;

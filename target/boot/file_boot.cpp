@@ -497,8 +497,11 @@ static_assert(xyf_boot::role0_cap_ms == peer_services::no_cap && xyf_boot::role1
 U32 b_check(Stock121PeerSession& session, U32 item);
 void a_unmount(cold_storage::Stock121ReadOnlySession& storage, bool& mounted);
 #include "file_boot_hand_over.ipp" // the new version after an install, without a restart
-#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+#if defined(XYF_EMMC_PROBE) || defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
 #include "file_boot_emmc.ipp"
+#endif
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+#include "file_boot_status.ipp"
 #endif
 #include "file_boot_a_menu.ipp" // A: storage session, command dispatch, image ownership
 
@@ -560,6 +563,14 @@ extern "C" void xy_forever_file_boot() {
 extern "C" void xy_forever_no_image() {
     using namespace xy_forever::file_boot;
     if (result.role != 1) return;
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+    if (status_screen) {
+        xy_forever::key_ui::emmc_result(
+            status_screen,
+            status_screen == 3 ? &XYF_PTR(const StatusReply*, xyf_boot::b_status_buffer)->report : nullptr);
+        return;
+    }
+#endif
 #if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
     if (emmc_screen == 2) {
         xy_forever::key_ui::emmc_snapshot(XYF_PTR(const Observation*, xyf_boot::b_status_buffer)->report);

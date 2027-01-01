@@ -199,7 +199,7 @@ bool b_fetch_step(Stock121PeerSession& session) {
 bool role1_menu_boot(U32& bytes) {
     Result& r = result;
     const U32 frame = 0x8807ce7eu; // stock key status reply
-#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+#if defined(XYF_EMMC_PROBE) || defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
     const bool observe = emmc_chord(frame);
 #endif
     r.menu.play = byte(frame + 2) == 0x42 && byte(frame + 3) == 0x0a && (byte(frame + 4 + 51 / 8) >> (51 % 8) & 1u);
@@ -239,6 +239,13 @@ bool role1_menu_boot(U32& bytes) {
         } // bounded by handshake_ms
     }
     if (!b_lost) r.link_ms = now();
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+    if (observe && status_mode()) {
+        b_status_once(session);
+        session.end();
+        return false;
+    }
+#endif
 #if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
     if (observe) {
         b_emmc(session);

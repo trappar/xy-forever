@@ -52,6 +52,13 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         const U32 command = session.last_command();
         r.menu.commands_seen = handled;
         r.menu.last_command = command;
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+        if (handled == 1 && command == peer_services::command_value(status_wait, 1) && status_mode()) {
+            a_status_once(session, storage, mounted);
+            session.end();
+            return false;
+        }
+#endif
 #if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
         if (handled == 1 && command == peer_services::command_value(emmc_item, 1) && emmc_mode()) {
             a_emmc(session, storage, mounted);

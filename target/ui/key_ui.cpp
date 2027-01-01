@@ -9,6 +9,9 @@
 #include "platform/packet_engine.hpp"
 #include "boot/cold_layout.hpp"
 #include "ui/key_ui.hpp"
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+#include "ui/emmc_question.hpp"
+#endif
 #if defined(XYF_EMMC_PROBE)
 #include "ui/emmc_page.hpp"
 #endif
@@ -323,6 +326,15 @@ void emmc_snapshot(const xyf::emmc_probe::Report& report) {
     emmc_report = &report;
     show(4, "");
 }
+#endif
+#if defined(XYF_EMMC_STATUS)
+void emmc_result(uint32_t stage, const xyf::emmc_status::Report* report) {
+    if (!display_checked()) return;
+    status_page = stage + 1;
+    status_report = report;
+    show(4, "");
+}
+#include "key_ui_emmc.ipp"
 #endif
 bool fault_screen(const char* line) {
     if (!display_checked()) return false;

@@ -205,7 +205,14 @@ void end_hold() {
     dirty = 1;
     XYF_SIM_LOG("menu: hold ended");
 }
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+xyf::emmc_status::Question emmc_question XYF_DATA = {};
+#endif
 void on_key(uint32_t key, uint32_t pressed) {
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+    if (emmc_question.phase != xyf::emmc_status::idle)
+        return emmc_question.key(key, pressed, key_injected != 0, xyf::clock::ms());
+#endif
 #if defined(XYF_FRAME_LOG)
     if (key_injected && key < measure_keys) return pressed ? measure_key(key) : void();
 #endif
