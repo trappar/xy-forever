@@ -59,25 +59,29 @@ template<class Io> static void record_step(Job& j, Io& io) {
     note(j, j.state.kind == official ? "official" : "saved official list");
 }
 
-// st_live: the official state: the live catalog's SHA-256.
-template<class Io> static void live_step(Job& j, Io& io) {
-    char* const p = j.path;
-    if (!join(p, root, bytes(catalog), length(catalog))) {
+// One step of a live catalog read, both for the initial check and before putting it back.
+template<class Io> static bool read_live_catalog(Job& j, Io& io) {
+    if (!join(j.path, root, bytes(catalog), length(catalog))) {
         fail(j, e_path, 0, catalog);
-        return;
+        return false;
     }
-    const uint32_t r = load(j, io, p, j.file, j.file.capacity);
-    if (r == x_more || r == x_failed) return;
-    if (r == x_missing) {
-        fail(j, e_content, r_not_official, "no op1_factory.json");
-        return;
-    }
+    const uint32_t r = load(j, io, j.path, j.file, j.file.capacity);
+    if (r == x_missing) fail(j, e_content, r_not_official, "no op1_factory.json");
+    return r == x_done;
+}
+// Try each stock entry's list against the current catalog (live, saved or put back).
+static inline void start_candidates(Job& j) {
     for (uint32_t i = 0; i != 32; ++i) j.live[i] = j.digest.bytes[i];
     j.candidate = 0;
     j.stage = st_candidate;
 }
 
-// st_candidate: ... is the catalog line of a stock entry's list.
+// st_live: the official state: the live catalog's SHA-256.
+template<class Io> static void live_step(Job& j, Io& io) {
+    if (read_live_catalog(j, io)) start_candidates(j);
+}
+
+// st_candidate: does the catalog match the line in this stock entry's list?
 template<class Io> static void candidate_step(Job& j, Io& io) {
     char* const p = j.path;
     if (j.candidate == j.candidate_count) {
@@ -107,7 +111,6 @@ template<class Io> static void candidate_step(Job& j, Io& io) {
 
 // st_source: the saved official copy, else the live catalog put back: its bytes and SHA-256.
 template<class Io> static void source_step(Job& j, Io& io) {
-    char* const p = j.path;
     if (j.source == 2) {
         fail(j, e_content, r_catalog, "op1_factory.json changed");
         return;
@@ -116,24 +119,11 @@ template<class Io> static void source_step(Job& j, Io& io) {
         const uint32_t r = load(j, io, saved_catalog, j.file, j.file.capacity);
         if (r == x_more || r == x_failed) return;
         j.source = 1; // the saved copy matched next; none saved: the live one put back
-        if (r == x_missing) return;
-        for (uint32_t i = 0; i != 32; ++i) j.live[i] = j.digest.bytes[i];
-        j.candidate = 0;
-        j.stage = st_candidate;
+        if (r == x_done) start_candidates(j);
         return;
     }
     if (j.leg == 0) { // the live catalog again (the saved copy took its place)
-        if (!join(p, root, bytes(catalog), length(catalog))) {
-            fail(j, e_path, 0, catalog);
-            return;
-        }
-        const uint32_t r = load(j, io, p, j.file, j.file.capacity);
-        if (r == x_more || r == x_failed) return;
-        if (r == x_missing) {
-            fail(j, e_content, r_not_official, "no op1_factory.json");
-            return;
-        }
-        j.leg = 1;
+        if (read_live_catalog(j, io)) j.leg = 1;
         return;
     }
     j.leg = 0;
@@ -143,9 +133,7 @@ template<class Io> static void source_step(Job& j, Io& io) {
     j.sha.reset();
     j.sha.update(j.file.data, j.file.length);
     j.sha.finish(j.digest);
-    for (uint32_t i = 0; i != 32; ++i) j.live[i] = j.digest.bytes[i];
-    j.candidate = 0;
-    j.stage = st_candidate;
+    start_candidates(j);
 }
 
 // st_saved_list: the same copies saved already? (then nothing to write)
