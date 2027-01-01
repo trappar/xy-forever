@@ -106,6 +106,7 @@ class ModsPage(I.PackSetup):
 
     def apply(self):
         """SHIFT + m4 on Home, until the menu is back with nothing left to do."""
+        self.until(lambda: (self.lines('] menu: changes ') or ['No'])[-1][:2] != 'No', 'a change', 100)  # offered then
         ended = len(self.lines('menu: plan ended, the menu stays'))
         self.key(SHIFT, 1)
         self.press(M4)
@@ -692,7 +693,7 @@ class ModsPage(I.PackSetup):
         self.page(10, 3)
         self.assertEqual(self.shown()[2], 'glass')  # the selection stays on its mod
         self.press(FLIP, M1)
-        self.changes('Changes: 1: Glass Bell=on')  # SHIFT + m4 is offered once this is known, past the writes above
+        self.changes('Changes: 1: Glass Bell=on')
         self.apply()
         self.mods_saved([*STARTED, 'glass'])
         self.assertEqual(json.loads(self.settings.read_bytes())['theirs'], 1)
