@@ -134,8 +134,10 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+function joinRead(parts: readonly Uint8Array[], bytes: number): Uint8Array {
+  // The reply decoder and unmask both return independent copies.
+  if (parts.length === 1) return parts[0]!;
+  const out = new Uint8Array(bytes);
   let at = 0;
   for (const p of parts) {
     out.set(p, at);
@@ -523,7 +525,7 @@ export class Client {
     let stalled = false;
     const accept = (reply: Uint8Array): boolean => {
       const data = masked ? unmask(reply) : reply;
-      parts.push(data);
+      if (data.length) parts.push(data);
       done += data.length;
       options.onProgress?.(done, null);
       return data.length === step;
@@ -562,7 +564,7 @@ export class Client {
         step = Math.min(step, v1.MAX_READ);
       }
     }
-    return concat(parts);
+    return joinRead(parts, done);
   }
 
   /**

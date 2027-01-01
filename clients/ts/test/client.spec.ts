@@ -554,6 +554,23 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
   }
   const STREAM = v1.TYPE['file.read_stream'];
 
+  test('small file reads own their bytes and still report the empty final reply', async () => {
+    for (const hello of [PRODUCT_HELLO, PRODUCT_HELLO.replace('proto=' + v1.VERSION, 'proto=1.52')]) {
+      const dev = new FileDevice(hello);
+      const client = await connected(dev);
+      for (const size of [0, 39, v1.MAX_DATA, v1.MAX_DATA + 1]) {
+        dev.file = FILE.slice(0, size);
+        const progress: number[] = [];
+        const data = await client.readFile('/yaffs2/a', { onProgress: (n) => progress.push(n) });
+        expect(progress).toEqual(size < v1.MAX_DATA ? [size] : [v1.MAX_DATA, size]);
+        expect(data).toEqual(dev.file);
+        expect(data.buffer.byteLength).toBe(size);
+        data.fill(0);
+        expect(await client.readFile('/yaffs2/a')).toEqual(FILE.slice(0, size));
+      }
+    }
+  });
+
   test('a read stream: MAX_DATA pieces, pipe of them in flight, the whole file in order', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);
