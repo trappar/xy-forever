@@ -35,7 +35,7 @@ function device(packs: string, base = 'opxy-121', saving = 0) {
     return { record: 1, count: 0, flags: 0, saving, base, generation: '', mods: '', packs: `packs=${packs}\n` };
   });
   const listDir = vi.fn(async (path: string) => (folders[path] ?? []).map((name) => ({ name })));
-  const client = { call, listDir, connected: true };
+  const client = { call, listDir, connected: true, info: { hello: { proto: '1.60' } } };
   useConnection.setState({ client: client as unknown as Client });
   queryClient.setQueryData<Packs>(['packs'], { packs: [snaps, tes], held: 2, saved: saved(['snaps', 'tes']) });
   queryClient.setQueryData<Library>(['firmware'], { entries: [], saved: saved(['snaps', 'tes']) });

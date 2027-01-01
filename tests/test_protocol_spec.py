@@ -495,8 +495,6 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertLess(k['max_firmware'], header_value(text('target/boot/file_boot.hpp'), 'staging_bytes') - 512)
         self.assertLessEqual(header_value(usb, 'image') + k['max_firmware'] + 512, header_value(usb, 'reboot_marker'))
         self.assertEqual(header_value(text('target/boot/library.hpp'), 'max_entries'), k['max_library'])
-        self.assertEqual(header_value(text('target/content/pack_plan.hpp'), 'max_packs'), k['max_packs'])
-        self.assertEqual(header_value(text('target/ui/menu.hpp'), 'max_packs'), k['max_packs'])
         self.assertEqual(
             header_value(text('target/records/store.hpp'), 'max_id') + 1,
             command(s, 'config.startup')['request']['fields'][2]['max_bytes'],

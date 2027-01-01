@@ -31,6 +31,7 @@ it('a read waiting when an uninstall starts says nothing, stops, and runs again 
     return { record: 1, count: 0, flags: 0, saving: 0, base: '', generation: '', mods: '', packs: 'packs=\n' };
   });
   const client = {
+    info: { hello: { proto: '1.60' } },
     call,
     connected: true,
     listDir: async () => [],

@@ -15,7 +15,7 @@ INBOX = store.ROOT + '/inbox'
 RETAINED = store.ROOT + '/packs'  # imported packs kept read-only while not active
 RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.json), outside the folder the OS reads
 PACK_RECORD = b'xyf-pack.json'
-# Turning a pack on or off, or marking it for deletion, saves the pack inputs (config.set version 2, as the web
+# Turning a pack on or off, or marking it for deletion, saves the pack inputs (config.set version 3, as the web
 # app and the Content page do); the next boot from the menu applies them: one list for every base.
 SAVE_ACTIONS = ('enable', 'disable', 'delete', 'keep')
 SAVING = ('saved', 'waiting for a quiet moment to be written', 'the last write failed: set it again')  # config.get
@@ -176,7 +176,21 @@ def saved(dev):
     if code or f is None:
         return code or P.ids.S_BAD_REQUEST, None
     f['mods'] = f['mods'].split(',') if f['mods'] else []
-    f['on'], f['deleted'], f['off'] = config_records.pack_inputs(f['packs'])
+    text, edition, f['pieces'] = '', None, True
+    while True:  # version 2 has no room for long lists: version 3, in pieces
+        body = struct.pack('<II', 3, len(text))
+        code, body = dev.call(P.ids.CONFIG_GET, body, timeout=P.ids.COMMANDS[P.ids.CONFIG_GET]['timeout_ms'] / 1000.0)
+        if code == P.ids.S_UNSUPPORTED:  # before 1.61
+            code, text, f['pieces'] = 0, f['packs'], False
+            break
+        _, piece = P.decode_reply(P.ids.CONFIG_GET, struct.pack('<I', code) + body, version=3)
+        if code or piece is None:
+            return code or P.ids.S_BAD_REQUEST, None
+        text = text + piece['packs'] if edition in (None, piece['edition']) else ''
+        edition = piece['edition'] if text else None
+        if len(text) >= piece['total'] and (text or not piece['total']):
+            break
+    f['on'], f['deleted'], f['off'] = config_records.pack_inputs(text)
     return code, f
 
 
@@ -190,15 +204,38 @@ def save_request(f, on, deleted, off=None):
     return body + hashlib.sha256(body).digest()
 
 
+def edit_requests(f, on, deleted, off=None):
+    """config.set version 3's requests from config.get's fields f to the pack inputs on, deleted and off (None: kept)."""
+    lines = {'packs': []} if f['on'] is None and on is not None else {}
+    texts, used = [], 0
+    for key, was, now in (('packs', f['on'], on), ('deleted', f['deleted'], deleted), ('off', f['off'], off)):
+        was, now = dict.fromkeys(was or ()), dict.fromkeys((was if key == 'off' and now is None else now) or ())
+        for name in ['-' + n for n in was if n not in now] + ['+' + n for n in now if n not in was]:
+            if used + len(name) + 12 > 2900:
+                texts.append(lines)
+                lines, used = {}, 0
+            used += len(name) + (1 if key in lines else 10)
+            lines.setdefault(key, []).append(name)
+    requests = []
+    for request in texts + [lines] * bool(lines):
+        text = ''.join('%s=%s\n' % (key, ','.join(names)) for key, names in request.items())
+        body = struct.pack('<I', 3) + text.encode('ascii') + b'\0'
+        requests.append(body + hashlib.sha256(body).digest())
+    return requests
+
+
 def save(dev, on, deleted, timeout=transport.BUSY_S, off=None):
-    """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ([names]) and deleted
+    """Destructive: (status, reason) of config.set, the pack inputs replaced by on ([names]) and deleted
     ([names]) (and off, when given); the rest sent back as config.get version 2 has it. Sent again while the device
     answers busy. The next boot applies it."""
     code, f = saved(dev)
     if code:
         return code, ''
-    payload, answer_s = save_request(f, on, deleted, off), P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0
-    code, body = store.unless_busy(dev, lambda: dev.call(P.ids.CONFIG_SET, payload, timeout=answer_s), timeout)
+    answer_s, body = P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0, b''
+    for payload in edit_requests(f, on, deleted, off) if f['pieces'] else [save_request(f, on, deleted, off)]:
+        code, body = store.unless_busy(dev, lambda p=payload: dev.call(P.ids.CONFIG_SET, p, timeout=answer_s), timeout)
+        if code:
+            break
     return code, body[4:].decode('ascii', 'replace')
 
 

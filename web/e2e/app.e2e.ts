@@ -1686,7 +1686,7 @@ test('a change on the Files page shows on the others, and one made there on the 
   }
 });
 
-test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no more, one past it says what to do', async () => {
+test('Content: an OP-XY from before protocol 1.61 holds 24 packs, the inbox counted; a full one takes no more, one past it says what to do', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const inbox = join(simRoot, 'xy-forever/inbox');
   const tfw = (n: number): Buffer => {
@@ -1700,6 +1700,7 @@ test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no 
   mkdirSync(inbox, { recursive: true });
   for (let n = 1; n < v1.MAX_PACKS - 1; n++) writeFileSync(join(inbox, `p${n}.tfw`), tfw(n));
   const page = await newPage();
+  await relayHello(page, (info) => info.replace(/proto=[\d.]+/, 'proto=1.60'));
   try {
     await page.goto(appUrl(`manage/content/?sim=${simPort}`));
     await expect(page.getByTestId('drop-zone')).toBeVisible({ timeout: 20_000 });

@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.60",
+    "version": "1.61",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -47,7 +47,7 @@
     {"name": "max_stage", "value": 7340032, "doc": "largest staged image (7 MiB)"},
     {"name": "max_firmware", "value": 7340032, "doc": "largest `os.ldr` a tool adds to the firmware library (7 MiB, as `max_stage`): below what the device's file boot reads (target/boot/file_boot.cpp `read_image`, under 0x7e0000 bytes less one sector), so it also stays clear of B's reboot-marker page at the top of that staging; images this large are not tested on the device"},
     {"name": "max_library", "value": 16, "doc": "most entries in the device's firmware library: adding one is refused at this many"},
-    {"name": "max_packs", "value": 24, "doc": "most sound packs on the device, on, off or in the inbox (since 1.49 firmware `.tfw` files have their own library limit): past it the boot plan refuses every pack change and starts no firmware, so adding one is refused at this many"},
+    {"name": "max_packs", "value": 24, "doc": "most sound packs on the device, on, off or in the inbox, before 1.61 (`config.get` version 3 says it since; before 1.49 firmware `.tfw` files counted too): past it the boot plan refuses every pack change and starts no firmware, so adding one is refused at this many"},
     {"name": "max_log_text", "value": 200, "doc": "largest text of a `log` event"},
     {"name": "max_pipe", "value": 4, "doc": "most `file.read_stream`, `file.write_data` and `stage.data` requests a tool keeps in flight when `hello` says `pipe` is above 1 (1.33)"},
     {"name": "idle_reset_ms", "value": 250, "doc": "the device drops a partial frame once its receive buffer has been empty for this long"},
@@ -955,14 +955,14 @@
       "class": "product",
       "since": "1.24",
       "switch": null,
-      "summary": "read the saved inputs: the startup base (version 2: content packs too)",
+      "summary": "read the saved inputs: the startup base (version 2: content packs too; version 3: the packs, however many)",
       "timeout_ms": 30000,
       "destructive": false,
       "while_busy": "busy",
       "request": {
         "size": [4, 4],
         "fields": [
-          {"name": "version", "type": "u32", "doc": "API version: 1, or 2 (since 1.36: the layout under version 2); newer is unsupported"}
+          {"name": "version", "type": "u32", "doc": "API version: 1, 2 (since 1.36) or 3 (since 1.61), each with its own layout below; newer is unsupported"}
         ]
       },
       "reply": {
@@ -998,6 +998,22 @@
             {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "since 1.58 Open-XY's mods the next boot turns on (`+id`) or off (`-id`) in its `settings.json`, comma-separated: `+halo,-dust` (empty: none; before 1.58 always). Since 1.60 a mod whose file it deletes is `-id` and `!+id` or `!-id` (on or off once it is kept)"},
             {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved: a line `packs=<names>` (the packs turned on, the same for every base since 1.39, which replaced a `packs:<base>=` line per base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none) when a choice is saved, then `deleted=<names>`, the packs marked for deletion (the next boot deletes them), and `off=<names>`, packs in `content/dlc` without our records turned off (the next boot takes them over first), each line ending in LF (no `packs=` line: nothing saved, the packs in `content/dlc` stay on)"}
           ]}
+        },
+        {
+          "version": 3, "since": "1.61",
+          "doc": "Version 3 reads the saved pack lists alone, in pieces: version 2's `packs` is empty once they are longer than it holds (1023 bytes). Ask from byte 0, then from the bytes read so far until `total`; another `edition` than the first piece's: the lists changed meanwhile, start again.",
+          "request": {"size": [8, 8], "fields": [
+            {"name": "version", "type": "u32", "doc": "API version: 3"},
+            {"name": "from", "type": "u32", "doc": "the first byte of the lists to answer"}
+          ]},
+          "reply": {"size": [20, 4020], "extensible": false, "on_error": "status", "fields": [
+            {"name": "version", "type": "u32", "doc": "reply format: 3"},
+            {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what the next start uses", "1": "a change waits for its quiet moment or is being written (a failed write is tried again: three writes in all)", "2": "its writes failed: the next change writes it again"}, "doc": "the write of the latest change"},
+            {"name": "edition", "type": "u32", "doc": "differs once the lists do"},
+            {"name": "limit", "type": "u32", "doc": "most sound packs the device lists, on, off or in the inbox: those past it stay as they are"},
+            {"name": "total", "type": "u32", "doc": "the lists' bytes, whole"},
+            {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 4000, "doc": "the lists from byte `from`, in version 2's form"}
+          ]}
         }
       ],
       "errors": ["bad_request", "unsupported", "busy", "link", "storage"],
@@ -1017,7 +1033,7 @@
       "request": {
         "size": [41, 2088],
         "fields": [
-          {"name": "version", "type": "u32", "doc": "API version: 1, or 2 (since 1.36: the layout under version 2); newer is unsupported"},
+          {"name": "version", "type": "u32", "doc": "API version: 1, 2 (since 1.36) or 3 (since 1.61), each with its own layout below; newer is unsupported"},
           {"name": "flags", "type": "u32", "range": [0, 7], "doc": "bits 0 and 1 set: `refused` (until 1.45 the 4 MiB Mod memory layout and safe mode); bit 2 is ignored"},
           {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "empty; a selection is `refused` (until 1.45 the mod selection)"},
           {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
@@ -1046,6 +1062,19 @@
           ]},
           "reply": {"size": [4, 84], "extensible": false, "on_error": "full", "fields": [
             {"name": "version", "type": "u32", "doc": "reply format: 2"},
+            {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with `refused`: why the change cannot be saved; else empty"}
+          ]}
+        },
+        {
+          "version": 3, "since": "1.61",
+          "doc": "Version 3 changes the saved pack lists by name and leaves the rest as saved, so a request is as long as its changes, whatever the lists hold. Saved as version 2's packs; names are not looked up. Nothing is changed when the lists have no room for a name (`refused`). Version 2 with `packs` is `refused` while the saved lists are longer than it can read.",
+          "request": {"size": [37, 3036], "fields": [
+            {"name": "version", "type": "u32", "doc": "API version: 3"},
+            {"name": "packs", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 3000, "doc": "`config.get` version 2's lines, each at most once and in its order, with `+` (put it in the list) or `-` (take it out) before every name: `packs=+snaps,-dc`. A `packs=` line, also one without names, saves a choice: the packs in `content/dlc` it does not name are off"},
+            {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
+          ]},
+          "reply": {"size": [4, 84], "extensible": false, "on_error": "full", "fields": [
+            {"name": "version", "type": "u32", "doc": "reply format: 3"},
             {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with `refused`: why the change cannot be saved; else empty"}
           ]}
         }
@@ -1224,7 +1253,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.60;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=00000020000c6eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e36303b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030306336656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30440727d0"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.61;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=00000020000c6eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e36313b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030306336656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30bf08b661"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
      "fields": {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024}, "hex": "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6"},
     {"name": "file.read, file not found", "message": "file.read", "direction": "reply", "seq": 2, "status": "not_found",

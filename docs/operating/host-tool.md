@@ -35,8 +35,8 @@ signature), turns it on and deletes the `.tfw`; from then on its folder is its n
 frees the blobs no other pack or firmware uses. Packs are one choice for every base: a base switch never turns
 one on or off. A pack marked for deletion keeps its on or off (taking the mark away puts it back as it was); on the
 device, m2 on the Sound packs page marks one the same way, or takes the mark away. `packs keep ID --yes` takes it away
-here. `packs saved` shows the packs turned on and the delete marks (`config.get` version 2); each change above is a
-`config.set` version 2 save, as that page and the web app make (`pack_change.save` sets them all at once).
+here. `packs saved` shows the packs turned on and the delete marks (`config.get`); each change above is a
+`config.set` save, as that page and the web app make (`pack_change.save` sets them all at once).
 
 `uv run xyf-host packs list` lists the sound packs in `/yaffs2/content/dlc/` (state `active`) and the retained
 imported packs in `/yaffs2/xy-forever/packs/` (state `retained`); an enabled one is `active`. An imported pack's

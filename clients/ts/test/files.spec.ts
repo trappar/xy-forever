@@ -9,7 +9,6 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
 import {
   Client,
-  MAX_PACKS,
   XyfError,
   addFirmware,
   addFirmwareTfw,
@@ -540,7 +539,9 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const saved = (): string =>
       (JSON.parse(readFileSync(host('/yaffs2/xy-forever/config.json'), 'utf8')) as { desired: { base: string } })
         .desired.base;
-    await savePackChange(client, { id, source: '', where: 'retained' }, 'keep', []); // a record saved
+    for (const change of ['delete', 'keep'] as const)
+      // a record saved
+      await savePackChange(client, { id, source: '', where: 'retained' }, change, []);
     const before = (await configGet(client)).base;
     expect(saved()).toBe(before);
     const pick = async (next: string) => {
@@ -921,7 +922,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       data.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
       data[0x44] = kind;
       data[0x80 + 0x9c] = kind;
-      data[0x80 + 0x9c + 1] = n; // its own identity: no copy of another
+      data.set([n, n >> 8], 0x80 + 0x9c + 1); // its own identity: no copy of another
       return data;
     };
     const record = (source: string) =>
@@ -934,28 +935,29 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     seed('/yaffs2/xy-forever/packs/bare/manifest.json', '{}'); // retained without records: not a pack
     seed('/yaffs2/xy-forever/inbox/os.tfw', tfw(1, 0)); // firmware has its own limit
     seed('/yaffs2/xy-forever/inbox/notes.txt', 'x'); // not a .tfw: not counted
-    for (let i = 1; i <= MAX_PACKS - 4; i++) seed(`/yaffs2/xy-forever/inbox/p${i}.tfw`, tfw(6, i));
+    const limit = (await configGet(client)).packLimit;
+    for (let i = 1; i <= limit - 4; i++) seed(`/yaffs2/xy-forever/inbox/p${i}.tfw`, tfw(6, i));
     try {
       let list = await readPacks(client);
-      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 1, MAX_PACKS - 1]);
-      await sendPack(client, tfw(6, 100), 'last.tfw', list.packs, { untilWritten: false });
+      expect([list.packs.length, list.held]).toEqual([limit - 1, limit - 1]);
+      await sendPack(client, tfw(6, 1000), 'last.tfw', list.packs, { untilWritten: false });
       list = await readPacks(client);
-      expect([list.packs.length, list.held]).toEqual([MAX_PACKS, MAX_PACKS]);
+      expect([list.packs.length, list.held]).toEqual([limit, limit]);
       const saved = await configGet(client);
-      const error = await failure(sendPack(client, tfw(6, 101), 'more.tfw', list.packs));
-      expect(error.message).toBe(packsFullText);
-      expect(packsFullText).toMatch(/^24 sound packs are on your OP-XY: the most it holds\./);
+      const error = await failure(sendPack(client, tfw(6, 1001), 'more.tfw', list.packs));
+      expect(error.message).toBe(packsFullText(limit));
+      expect(error.message).toMatch(/^256 sound packs are on your OP-XY: the most it holds\./);
       expect(existsSync(host('/yaffs2/xy-forever/inbox/more.tfw'))).toBe(false);
       expect((await configGet(client)).packs).toEqual(saved.packs); // nothing saved
       // more copied in by hand: held tells, past the limit
-      seed('/yaffs2/xy-forever/inbox/hand.tfw', tfw(6, 102));
-      expect((await readPacks(client)).held).toBe(MAX_PACKS + 1);
+      seed('/yaffs2/xy-forever/inbox/hand.tfw', tfw(6, 1002));
+      expect((await readPacks(client)).held).toBe(limit + 1);
       // one removed: room for one again
       rmSync(host('/yaffs2/xy-forever/inbox/hand.tfw'));
       rmSync(host('/yaffs2/xy-forever/inbox/p1.tfw'));
       list = await readPacks(client);
-      expect(list.held).toBe(MAX_PACKS - 1);
-      await sendPack(client, tfw(6, 101), 'more.tfw', list.packs, { untilWritten: false });
+      expect(list.held).toBe(limit - 1);
+      await sendPack(client, tfw(6, 1001), 'more.tfw', list.packs, { untilWritten: false });
       expect(existsSync(host('/yaffs2/xy-forever/inbox/more.tfw'))).toBe(true);
     } finally {
       for (const path of ['content/dlc', 'xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])

@@ -36,7 +36,9 @@ function device(booted = false) {
     packs = request.packs!;
     return { reason: '' };
   });
-  useConnection.setState({ client: { call, connected: true, pause: async () => {} } as unknown as Client });
+  useConnection.setState({
+    client: { call, connected: true, pause: async () => {}, info: { hello: { proto: '1.60' } } } as unknown as Client,
+  });
   const saved = { base: 'opxy-121', packs: packInputs(packs) } as unknown as SavedInputs;
   queryClient.setQueryData<Packs>(['packs'], { packs: [snaps, tes], held: 2, saved });
   return { sets, release: () => hold!() };

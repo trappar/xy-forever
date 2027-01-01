@@ -80,7 +80,6 @@ export { installedMods, letModsLoad, modProblems } from './open-xy-installed.ts'
 export type { InstalledMods, ModFile, ModsHeld } from './open-xy-installed.ts';
 export { startFirmware } from './start.ts';
 export {
-  MAX_PACKS,
   TFW_HEAD,
   changedInputs,
   CONTENT_DLC,
@@ -103,6 +102,7 @@ export {
   configGet,
   configSend,
   configSet,
+  longPackLists,
   modSwitchesSupported,
   sequenceReport,
   setStartup,

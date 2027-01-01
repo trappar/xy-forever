@@ -14,8 +14,8 @@ from xy_forever import native_json
 from xyf_dev.host import pack_change as packs
 from xyf_dev.host.xyf_host import KEYS
 
-M1, M3, M4 = KEYS['m1'], KEYS['m3'], KEYS['m4']
-CANT_SAVE = "Can't save the pack change."
+M1, M2, M3, M4 = KEYS['m1'], KEYS['m2'], KEYS['m3'], KEYS['m4']
+CANT_SAVE = 'Too many packs to save.'
 
 
 @pytest.mark.sim
@@ -73,12 +73,34 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
         self.assertFalse((self.root / 'content/dlc' / first).exists())
 
     def test_a_save_that_fails_says_so_and_starts_nothing(self):
-        self.page()
-        self.sim.set('fail_dlc_list', 1)  # the first save reads the packs again
+        full = ','.join('gone-%d' % i for i in range(320))  # no room for another name
+        self.start(saved=native_json.config_document(dict(base='opxy-121', off=full)))
+        self.page(start=False)
         self.at_once(M3, M4)
         self.until(lambda: any(CANT_SAVE in x for x in self.log()), 'the line', 100)
         self.sim.advance(2000)
         self.assertEqual(self.lines('menu: boots '), [])
+
+    def test_more_packs_than_it_lists(self):
+        """260 packs: 256 listed. A host's lists longer than one request turn one off, m2 marks one for deletion, and the
+        next start does both; the packs not listed stay."""
+        names = ['%03d-pack' % i for i in range(260)]
+        self.start(names)
+        self.known('256 on')
+        self.dev = self.connect(startup_ready=True)
+        self.press(*row(1))
+        page = lambda: self.lines('] pack page: ')[-1:]
+        self.until(lambda: page() and page()[0].startswith('256 rows'), 'rows', 100)
+        deleted, off = self.rows()[0][0], self.rows()[1][0]
+        long = ['%03d-%s' % (i, 'gone' * 14) for i in range(150)]  # (names of no pack: kept until the next start)
+        self.assertEqual(packs.save(self.dev, None, [], off=long + [off])[0], 0)
+        self.press(M2)
+        self.until(lambda: packs.saved(self.dev)[1]['deleted'] == [deleted], 'the mark', 100)
+        self.assertEqual(sorted(packs.saved(self.dev)[1]['off']), sorted(long + [off]))
+        self.press(M4)
+        self.os_runs()
+        self.assertEqual({p.name for p in (self.root / 'content/dlc').iterdir()}, set(names) - {deleted, off})
+        self.assertEqual([p.name for p in (self.root / 'xy-forever/packs').iterdir()], [off])
 
     def test_the_selection_and_a_press_stay_on_their_pack(self):
         """The pack above the selected one goes, and the packs are read again: the selection stays on its pack, and m3

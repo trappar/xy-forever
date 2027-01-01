@@ -1,7 +1,7 @@
 import type { CallOptions, Client } from './client.ts';
 import { orMissing } from './errors.ts';
 import { XYF_ROOT } from './paths.ts';
-import { DOCUMENT_BYTES, nativeConfigText } from './native-json.ts';
+import { CONFIG_BYTES, nativeConfigText } from './native-json.ts';
 
 const root = XYF_ROOT;
 const names = ['config.json', 'config.json.old'] as const;
@@ -12,7 +12,7 @@ export async function readModsConfig(client: Client, options: CallOptions = {}):
   if (!entries) return null;
   const entry = names.find((name) => entries.some((item) => item.name === name));
   if (entry === undefined) return null;
-  const limit = DOCUMENT_BYTES;
+  const limit = CONFIG_BYTES;
   const buffer = new Uint8Array(limit + 1);
   let offset = 0;
   try {
@@ -63,4 +63,38 @@ export function packText(inputs: PackInputs): string {
   if (inputs.deleted.length) lines.push(`deleted=${inputs.deleted.join(',')}`);
   if (inputs.off?.length) lines.push(`off=${inputs.off.join(',')}`);
   return lines.map((line) => line + '\n').join('');
+}
+
+/** The bytes of one config.set version 3's `packs`, at most (the protocol takes 2999). */
+const EDIT_BYTES = 2900;
+/** The changes from the saved lists was to now as config.set version 3's texts, each short enough for one request. */
+export function packEdits(was: PackInputs, now: PackInputs): string[] {
+  const texts: string[] = [];
+  let lines = new Map<string, string[]>(),
+    bytes = 0;
+  const done = () => {
+    if (lines.size) texts.push([...lines].map(([key, names]) => `${key}=${names.join(',')}\n`).join(''));
+    lines = new Map();
+    bytes = 0;
+  };
+  // a first choice of packs is saved even when it names none
+  if (was.on === null && now.on !== null) lines.set('packs', []);
+  for (const [key, old, list] of [
+    ['packs', was.on ?? [], now.on ?? []],
+    ['deleted', was.deleted, now.deleted],
+    ['off', was.off ?? [], now.off ?? []],
+  ] as const) {
+    const before = new Set(old),
+      after = new Set(list);
+    for (const edit of [
+      ...[...before].filter((name) => !after.has(name)).map((name) => `-${name}`),
+      ...[...after].filter((name) => !before.has(name)).map((name) => `+${name}`),
+    ]) {
+      if (bytes + edit.length + 12 > EDIT_BYTES) done();
+      bytes += edit.length + 1 + (lines.has(key) ? 0 : 9);
+      lines.set(key, [...(lines.get(key) ?? []), edit]);
+    }
+  }
+  done();
+  return texts;
 }

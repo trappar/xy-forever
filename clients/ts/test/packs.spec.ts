@@ -3,6 +3,8 @@
 // simulator: files.spec.ts.
 import { expect, test } from 'vitest';
 import type { Client } from '../src/client.ts';
+import { configGet, configSend } from '../src/config.ts';
+import { packEdits } from '../src/mods-config.ts';
 import { TFW_HEAD, changedInputs, packOn, packRefusal, sentPack, tfwIdentity } from '../src/packs.ts';
 import type { ContentPack } from '../src/packs.ts';
 
@@ -127,4 +129,35 @@ test("a pack sent: the OP-XY's check read in turn, a copy of a pack it has (gone
   expect(await sent([both, { files: ['copy.tfw'], facts: [fact('miike'), other] }])).toEqual([{ outcome: 'new' }, 2]);
   // never read: unknown, after a bounded number of reads
   expect(await sent([unread])).toEqual([{ outcome: 'unknown' }, 40]);
+});
+
+test('the saved pack lists: read in pieces and changed by name from protocol 1.61 on, whole before it', async () => {
+  const names = Array.from({ length: 200 }, (_, i) => `pack ${i} ${'x'.repeat(40)}`);
+  const text = `packs=${names.join(',')}\ndeleted=gone\n`;
+  const sent: string[] = [];
+  let edition = 1;
+  const client = (proto: string) =>
+    ({
+      info: { hello: { proto } },
+      call: async (command: string, { from = 0, packs = '' }: { from?: number; packs?: string }) => {
+        if (command === 'config.get_v2')
+          return { record: 1, flags: 0, saving: 0, base: 'b', generation: '', mods: '', packs: 'packs=a\n' };
+        if (command === 'config.get_v3') {
+          if (from && edition === 1) edition = 2; // the lists changed after the first piece: read from the start again
+          return { saving: 0, edition, limit: 256, total: text.length, packs: text.slice(from, from + 4000) };
+        }
+        sent.push(`${command} ${packs}`);
+        return {};
+      },
+    }) as unknown as Client;
+  expect(await configGet(client('1.60'))).toMatchObject({ packs: { on: ['a'], deleted: [] }, packLimit: 24 });
+  expect(await configGet(client('1.61'))).toMatchObject({ packs: { on: names, deleted: ['gone'] }, packLimit: 256 });
+  await configSend(client('1.60'), { packs: { on: ['a', 'b'], deleted: [] } });
+  await configSend(client('1.61'), { packs: { on: [...names.slice(1), 'b'], deleted: [], off: ['tes'] } });
+  expect(sent).toEqual(['config.set_v2 packs=a,b\n', `config.set_v3 packs=-${names[0]},+b\ndeleted=-gone\noff=+tes\n`]);
+  sent.length = 0;
+  await configSend(client('1.61'), { packs: { on: [], deleted: ['gone'] } });
+  expect(sent.length).toBe(4);
+  expect(Math.max(...sent.map((s) => s.length))).toBeLessThan(3000);
+  expect(packEdits({ on: null, deleted: [] }, { on: [], deleted: [] })).toEqual(['packs=\n']);
 });

@@ -78,7 +78,7 @@ export const useBattery = (enabled: boolean) =>
 
 export interface Packs {
   readonly packs: readonly ContentPack[];
-  /** How many packs the OP-XY counts against MAX_PACKS (readPacks): at least packs.length. */
+  /** How many packs the OP-XY counts against its limit (readPacks): at least packs.length. */
   readonly held: number;
   /** The saved inputs (config.get). */
   readonly saved: SavedInputs;

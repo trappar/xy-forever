@@ -1,11 +1,14 @@
 /** Native record schemas. JSON.parse owns syntax; this adapter checks native semantics and bounds. */
 const PACKAGE_SCHEMA = 'xy-forever.package';
 const CONFIG_SCHEMA = 'xy-forever.config';
-export const DOCUMENT_BYTES = 8448;
+const DOCUMENT_BYTES = 8448;
 const PROPERTY_COUNT = 128,
   FIELD_COUNT = 32,
   LIST_COUNT = 96,
   MAX_DEPTH = 4;
+/** config.json names every pack turned on, off or marked. */
+export const CONFIG_BYTES = 0x9800;
+const CONFIG_COUNT = 640;
 const numbers = new Set(
   'bytes machines module_base module_bytes stock_bytes edits objects extensions code data state runtime_code runtime_data runtime_state catalog_engine_at catalog_fx_at catalog_seq_at stock_records reserved_bytes heap_fill_base heap_fill_bytes expanded_module_base order link presets'.split(
     ' ',
@@ -88,7 +91,8 @@ function duplicates(source: string, schema: string): void {
   }
 }
 function parseNative(data: Uint8Array, schema: string): ObjectValue {
-  need(data.length > 0 && data.length <= DOCUMENT_BYTES, 'JSON document size');
+  const config = schema === CONFIG_SCHEMA;
+  need(data.length > 0 && data.length <= (config ? CONFIG_BYTES : DOCUMENT_BYTES), 'JSON document size');
   const source = new TextDecoder('utf-8', { fatal: true }).decode(data);
   let escaped = false;
   for (const c of source) {
@@ -102,12 +106,15 @@ function parseNative(data: Uint8Array, schema: string): ObjectValue {
   const pending: [unknown, number][] = [[root, 0]];
   while (pending.length) {
     const [value, depth] = pending.pop()!;
-    need(++count <= PROPERTY_COUNT, 'JSON property limit');
+    need(++count <= (config ? CONFIG_COUNT : PROPERTY_COUNT), 'JSON property limit');
     if (typeof value === 'string') text(value);
     if (value !== null && typeof value === 'object') {
       need(depth < MAX_DEPTH, 'JSON nesting limit');
       const values = Object.values(value);
-      need(values.length <= (Array.isArray(value) ? LIST_COUNT : FIELD_COUNT + 2), 'JSON capacity');
+      need(
+        values.length <= (Array.isArray(value) ? (config ? CONFIG_COUNT : LIST_COUNT) : FIELD_COUNT + 2),
+        'JSON capacity',
+      );
       if (!Array.isArray(value))
         need(
           Object.keys(value).every((key) => key.length <= 31),
@@ -175,9 +182,9 @@ export function nativePackageDocument(fields: ObjectValue): Uint8Array {
   return data;
 }
 /** Pack names (a pack folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
- * ending in . or a space; no duplicates. */
+ * ending in . or a space. */
 function packNames(names: unknown): string[] {
-  need(Array.isArray(names) && names.length <= LIST_COUNT, 'JSON pack list');
+  need(Array.isArray(names), 'JSON pack list');
   for (const name of names as unknown[])
     need(
       typeof name === 'string' &&
@@ -188,7 +195,6 @@ function packNames(names: unknown): string[] {
         !/[. ]$/.test(name),
       'JSON pack name',
     );
-  need(new Set(names as string[]).size === (names as string[]).length, 'duplicate JSON pack');
   return names as string[];
 }
 /** desired.packs (the packs turned on; one list for every base) and desired.deleted (delete marks) as the
@@ -253,11 +259,9 @@ export function nativeConfigText(data: Uint8Array): Uint8Array {
       'JSON mod identifier',
     );
   need(new Set(mods as string[]).size === (mods as string[]).length, 'duplicate JSON selection');
-  lines.push(...packLines(desired));
-  lines.push(`mods=${(mods as string[]).join(',')}\n`);
-  const result = new TextEncoder().encode(lines.join(''));
-  need(result.length <= 2048, 'JSON capacity');
-  return result;
+  const last = `mods=${(mods as string[]).join(',')}\n`;
+  need(lines.join('').length + last.length <= 2048, 'JSON capacity'); // (the packs are not in the fields' budget)
+  return new TextEncoder().encode([...lines, ...packLines(desired), last].join(''));
 }
 export function nativeConfigDocument(fields: Record<string, string>): Uint8Array {
   const desired = {
