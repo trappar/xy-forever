@@ -82,33 +82,32 @@ void drop(Parser& p, uint32_t n) {                      // remove n bytes from t
     for (uint32_t i = n; i != p.have; ++i) p.buffer[i - n] = p.buffer[i];
     p.have -= n;
 }
-// Iterative (no recursion: bounded stack). Drops one byte per failed check,
-// so a frame hidden inside rejected bytes is still found. True when a
-// complete, CRC-valid frame starts at buffer[0].
+// Skip the rejected byte and scan for the next XF before moving anything. Keep a trailing X.
+// A bad CRC accounts for the first byte in bad_crc. Only the extra bytes count as dropped.
+void resync(Parser& p, bool bad_crc) {
+    uint32_t n = 1;
+    for (; n < p.have; ++n)
+        if (p.buffer[n] == 'X' && (n + 1 == p.have || p.buffer[n + 1] == 'F')) break;
+    p.dropped += n - uint32_t(bad_crc);
+    if (bad_crc) ++p.bad_crc;
+    drop(p, n);
+}
 bool settle(Parser& p) {
     for (;;) {
-        if (p.have >= 1 && p.buffer[0] != 'X') {
-            drop(p, 1);
-            ++p.dropped;
-            continue;
-        }
-        if (p.have >= 2 && p.buffer[1] != 'F') {
-            drop(p, 1);
-            ++p.dropped;
+        if ((p.have && p.buffer[0] != 'X') || (p.have > 1 && p.buffer[1] != 'F')) {
+            resync(p, false);
             continue;
         }
         if (p.have < header_bytes) return false;
         const uint32_t length = get32(p.buffer + 4);
         if (length > max_payload) {
-            drop(p, 1);
-            ++p.dropped;
+            resync(p, false);
             continue;
         }
         const uint32_t total = header_bytes + length + trailer_bytes;
         if (p.have < total) return false;
         if (get32(p.buffer + total - trailer_bytes) == crc::update(0, p.buffer, total - trailer_bytes)) return true;
-        ++p.bad_crc;
-        drop(p, 1);
+        resync(p, true);
     }
 }
 }

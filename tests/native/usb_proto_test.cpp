@@ -5,6 +5,24 @@
 
 namespace usbp = xyf::usbp;
 
+TEST_CASE("only the final X of a run of noise can begin the next frame") {
+    uint8_t buffer[usbp::max_frame], frame[usbp::header_bytes + usbp::trailer_bytes];
+    usbp::Parser p;
+    usbp::reset(p, buffer);
+    REQUIRE(usbp::encode(42, 1, nullptr, 0, frame, sizeof frame) == sizeof frame);
+    for (uint32_t i = 0; i != usbp::header_bytes; ++i) buffer[i] = 'X';
+    CHECK_FALSE(usbp::filled(p, usbp::header_bytes));
+    REQUIRE(p.have == 1);
+    CHECK(p.dropped == usbp::header_bytes - 1);
+    for (uint32_t i = 1; i != usbp::header_bytes; ++i) buffer[i] = frame[i];
+    CHECK_FALSE(usbp::filled(p, usbp::header_bytes - 1));
+    for (uint32_t i = usbp::header_bytes; i != sizeof frame; ++i) buffer[i] = frame[i];
+    REQUIRE(usbp::filled(p, usbp::trailer_bytes));
+    CHECK(usbp::frame_seq(p) == 1);
+    CHECK(p.dropped == usbp::header_bytes - 1);
+    CHECK(p.bad_crc == 0);
+}
+
 TEST_CASE("a header with a length above the largest payload never asks for bytes past the frame buffer") {
     // The bad header first in the buffer: received there, or left there by next(), which does not look at what is
     // behind the frame it removes (a damaged frame's bytes are already in the buffer: here a valid frame, then the

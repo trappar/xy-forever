@@ -43,6 +43,16 @@ test('CRC of unaligned slices, continued with every possible tail', () => {
   }
 });
 
+test('only the final X of a run of noise can begin the next frame', () => {
+  const parser = new v1.FrameParser();
+  const frame = v1.encodeFrame(42, 1);
+  assert.deepEqual(parser.feed(new Uint8Array(1024).fill(0x58)), []);
+  assert.equal(parser.dropped, 1023);
+  assert.deepEqual(parser.feed(frame.subarray(1)), [{ type: 42, seq: 1, payload: new Uint8Array() }]);
+  assert.equal(parser.dropped, 1023);
+  assert.equal(parser.badCrc, 0);
+});
+
 test('a split maximum frame, a corrupt one and another valid frame in the same read', () => {
   const parser = new v1.FrameParser();
   const payload = new Uint8Array(v1.MAX_PAYLOAD).fill(7);

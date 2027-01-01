@@ -1730,14 +1730,28 @@ export class FrameParser {
     this.have -= n;
   }
 
+  // Scan for the next XF after the rejected byte and keep a trailing X for the next read.
+  private resync(badCrc: boolean): void {
+    let n = 1;
+    for (; n < this.have; n++) {
+      if (this.buffer[n] === 0x58 && (n + 1 === this.have || this.buffer[n + 1] === 0x46)) break;
+    }
+    // A CRC failure already accounts for the first byte.
+    this.dropped += badCrc ? n - 1 : n;
+    if (badCrc) this.badCrc++;
+    this.drop(n);
+  }
+
   private settle(): Frame | null {
     const b = this.buffer;
     for (;;) {
-      if (this.have >= 1 && b[0] !== 0x58) { this.drop(1); this.dropped++; continue; }
-      if (this.have >= 2 && b[1] !== 0x46) { this.drop(1); this.dropped++; continue; }
+      if ((this.have && b[0] !== 0x58) || (this.have > 1 && b[1] !== 0x46)) {
+        this.resync(false);
+        continue;
+      }
       if (this.have < HEADER_BYTES) return null;
       const length = u32(b, 4);
-      if (length > MAX_PAYLOAD) { this.drop(1); this.dropped++; continue; }
+      if (length > MAX_PAYLOAD) { this.resync(false); continue; }
       const total = HEADER_BYTES + length + TRAILER_BYTES;
       if (this.have < total) return null;
       if (u32(b, total - TRAILER_BYTES) === crc32(b.subarray(0, total - TRAILER_BYTES))) {
@@ -1745,8 +1759,7 @@ export class FrameParser {
         this.drop(total);
         return frame;
       }
-      this.badCrc++;
-      this.drop(1);
+      this.resync(true);
     }
   }
 }
