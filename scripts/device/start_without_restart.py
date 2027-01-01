@@ -5,7 +5,7 @@ gets it: `install`, then the host's `reboot`. RISKY STEP (device:risky; the deve
   updates   --build and --other installed over each other --runs times (10) in one power-on. Each time the other version
             has to answer, its menu log has to say "started without a restart", the serial number has to be the same and MTP
             has to list as many entries as before. Say beforehand: watch the screen, its picture has to stay until the next.
-  os        one such start, then OP-XY 1.2.1 by its name (never the saved default) and the menu again over USB MIDI.
+  os        one such start, then OP-XY 1.2.1 by its name and version (never the saved default) and the menu again over USB MIDI.
   failures  --build is the failure test build (`uv run -m xyf_dev.build.container run xyf-build --xyf-hand-over-faults --out
             build/hand-over-faults`): each step made to fail once (hand_over.hpp Fault), and each time the version installed
             has to come up through the normal restart, its log naming the reason. Then one start with nothing failing.
@@ -43,15 +43,22 @@ from xyf_dev.host import xyf_host as host
 
 T_FAULT = 0x66  # diag.hand_over_fault (usb_menu_entry.hpp)
 FAULTS_MODE = xyf_build.HAND_OVER_FAULTS_MODE
-OS_NAME = 'OP-XY 1.2.1'
+OS = ('OP-XY', '1.2.1')  # its library entry's name and version
+OS_NAME = ' '.join(OS)
 STARTED, RESTARTED = 'started without a restart', 'restarted after the install, reason %02d'  # the menu log
 LIMIT = 10.0  # each wait for USB
 T_IDLE = 40.0  # until the menu has finished its start-up work and takes the command
 T_ITSELF = 30.0  # the menu after a failure
 T_OS = 60.0  # the OS's start, its MIDI port, and the way back
 RESERVE = 60.0  # kept for putting the found build back
-# hand_over.hpp: (Fault, Reason, what fails)
+# hand_over.hpp: (Fault, Reason, what fails). First those where USB has stopped and both processors have to restart, A first.
 FAULTS = (
+    (8, 13, 'A refuses the image, USB already stopped'),
+    (11, 13, 'B: the image it received'),
+    (12, 13, 'B: its copy of the image'),
+    (9, 13, 'A is silent, USB already stopped'),
+    (13, 14, "the new version: USB's timer"),
+    (14, 16, 'the new version: storage'),
     (1, 3, "A: storage's unmount"),
     (2, 2, 'A: the stock heap'),
     (3, 5, 'A: no active boot partition'),
@@ -60,12 +67,6 @@ FAULTS = (
     (6, 10, "A: the image's shape or level"),
     (7, 11, 'A: back to the user area'),
     (10, 2, 'B: the stock heap'),
-    (8, 13, 'A refuses the image, USB already stopped'),
-    (9, 13, 'A is silent, USB already stopped'),
-    (11, 13, 'B: the image it received'),
-    (12, 13, 'B: its copy of the image'),
-    (13, 14, "the new version: USB's timer"),
-    (14, 16, 'the new version: storage'),
 )
 
 
@@ -227,7 +228,8 @@ class Test:
         self.install(self.opts.build, STARTED, 'the update')
         dev, _ = self.connect(LIMIT, 'before the OS')
         try:
-            named = [i for i, fields in open_xy_zip.library_entries(dev) if fields.get('name') == OS_NAME]
+            entries = open_xy_zip.library_entries(dev)
+            named = [i for i, fields in entries if (fields.get('name'), fields.get('version')) == OS]
             if len(named) != 1:
                 raise Failed('%d entries are named %s: no OS was started' % (len(named), OS_NAME))
             code = dev.library_boot(named[0])

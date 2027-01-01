@@ -53,12 +53,12 @@ class FullLibrary(I.PackSetup):
 
     def fill(self, firmware):
         image, manifest = firmware / 'opxy-121/os.ldr', (firmware / 'opxy-121/manifest.json').read_bytes()
-        self.assertEqual(manifest.count(b'"OP-XY 1.2.1"'), 1)
+        self.assertEqual(manifest.count(b'"OP-XY"'), 1)
         for n in range(LIBRARY - 2):
             folder = firmware / ('row-%02d' % n)
             folder.mkdir()
             os.link(image, folder / 'os.ldr')
-            (folder / 'manifest.json').write_bytes(manifest.replace(b'"OP-XY 1.2.1"', b'"Row %02d"' % n))
+            (folder / 'manifest.json').write_bytes(manifest.replace(b'"OP-XY"', b'"Row %02d"' % n))
 
     press = F.FirmwareDelete.press
     logged = F.FirmwareDelete.logged

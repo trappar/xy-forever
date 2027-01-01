@@ -213,7 +213,7 @@ _seeds = {}  # seed()'s, by kind
 
 def _write_seed(root, image, listed):
     base = root / 'xy-forever'
-    for entry, name in (('opxy-121', 'OP-XY 1.2.1'), ('opxy-121-stock', 'OP-XY 1.2.1 (stock copy)')):
+    for entry, name in (('opxy-121', 'OP-XY'), ('opxy-121-stock', 'OP-XY (stock copy)')):
         folder = base / 'firmware' / entry
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'os.ldr').write_bytes(image)
