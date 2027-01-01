@@ -60,25 +60,13 @@ class BatteryTest(T.Driver, unittest.TestCase):
         self.assertIn('menu: battery: 1 of 6 low', self.log())
         self.told('none')  # no answer: the last reading stands for 3 minutes, then nothing is said
         self.assertEqual(self.battery(dev)[:2], (1, 61))
+        dev.t.close()
         self.sim.advance(180000)
+        dev = self.connect()
         self.assertEqual(self.battery(dev), (0, 0, 0, 0, 0))
         self.assertIn('menu: battery: not known', self.log())
         self.assertEqual(dev.call(P.ids.BATTERY_GET, b'')[0], P.ids.S_BAD_REQUEST)
         self.assertEqual(dev.call(P.ids.BATTERY_GET, struct.pack('<I', 2))[0], P.ids.S_UNSUPPORTED)
-
-    @pytest.mark.sim
-    def test_battery_get_leaves_the_screen_saver_on(self):
-        """Asked for under the saver, the battery's answer comes and the saver stays; read once a minute meanwhile."""
-        dev = self.connect(startup_ready=True)
-        self.sim.advance(65000)
-        self.assertEqual(self.log().count('saver: on at '), 1)
-        for _ in range(3):
-            self.assertEqual(self.battery(dev)[0], 1)
-            self.sim.advance(30000)
-        self.assertNotIn('busy after', self.log().split('saver: on at ')[1])
-        self.assertEqual(self.log().count('saver: on at '), 1)
-        self.assertEqual(dev.call(P.STATUS)[0], 0)  # another request ends it
-        self.sim.until(lambda: 'busy after' in self.log().split('saver: on at ')[1], 'the saver ended', 1000)
 
     def sent(self):
         """The 0x96 the PSoC got, by how each ended."""
@@ -95,25 +83,37 @@ class BatteryTest(T.Driver, unittest.TestCase):
 
     @pytest.mark.sim
     def test_the_direction_is_corrected(self):
-        """At the first and the third try; never: 3 tries, the warning stays, and a replug gives 3 more."""
+        """At the first and the third try; never: 3 tries, the warning stays, and a replug gives 3 more. Once it stays:
+        asked for under the screen saver, the battery's answer comes and the saver stays; read once a minute meanwhile."""
         self.supplying(1)
         self.assertEqual(self.shown(), '4 of 6')
         self.sim.advance(2600)
         self.assertEqual(self.shown(), '4 of 6: ' + WARNING)
-        self.sim.advance(60000)
+        self.sim.advance(20000)
         self.assertEqual(self.sent(), ['takes power'])
         self.assertEqual(self.shown(), '4 of 6 charging')
         self.supplying(3)
-        self.sim.advance(60000)
+        self.sim.advance(45000)
         self.assertEqual(self.sent()[1:], ['supplies', 'supplies', 'takes power'])
         self.assertEqual(self.shown(), '4 of 6 charging')
         self.supplying(0)
-        self.sim.advance(300000)
+        self.sim.advance(45000)
+        dev = self.connect()
+        self.sim.advance(65000)
+        saver = lambda: self.log().split('saver: on at ')
+        savers = len(saver())
+        for _ in range(3):
+            self.assertEqual(self.battery(dev), (1, 61, -300, 1, 0))
+            self.sim.advance(25000)
+        self.assertEqual(len(saver()), savers)
+        self.assertNotIn('busy after', saver()[-1])
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # another request ends it
+        self.sim.until(lambda: 'busy after' in saver()[-1], 'the saver ended', 1000)
         self.assertEqual(self.sent()[4:], ['supplies'] * 3)
         self.assertEqual(self.shown(), '4 of 6: ' + WARNING)
         self.assertEqual(self.sim.status()['led'], GREEN)
         self.assertTrue(self.sim.control('unplug').get('ok'))
-        self.sim.advance(300000)
+        self.sim.advance(45000)
         self.assertEqual(self.sent()[7:], ['supplies'] * 3)
 
     @pytest.mark.sim

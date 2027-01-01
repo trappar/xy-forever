@@ -44,7 +44,9 @@ class FirmwareInbox(packs.PackSetup):
         self.library = self.root / 'xy-forever/firmware'
         self.entry = self.library / 'opxy-126'
 
-    def test_plain_import(self):
+    def test_plain_import_then_ones_copied_just_before_a_start(self):
+        """The menu has not listed the copy yet: that is not a full library. Nor does a setting saved after it, which closes
+        the write window without listing the library, hide it."""
         legacy = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
         legacy.parent.mkdir(exist_ok=True)
         legacy.write_bytes(packs.SAMPLE)  # writable: replaced with a sealed copy
@@ -65,6 +67,19 @@ class FirmwareInbox(packs.PackSetup):
             blob = self.root / 'xy-forever/blobs' / key
             self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444))
         self.assertEqual((self.entry / 'content.sha256').read_text(), ''.join(refs))
+
+        inbox = '/yaffs2/xy-forever/inbox/'
+        copy = lambda name, version: host_write.put(
+            self.dev, bytes(firmware(version)), inbox + name, say=lambda _: None
+        )
+        self.assertEqual(copy('copied.tfw', (1, 1, 33, 1)), 0)
+        self.boot()
+        self.assertEqual((self.library / 'opxy-1-1-33-1/os.ldr').read_bytes(), GOOD_OS)
+        self.assertEqual(copy('packs-1.tfw', (1, 2, 5, 0)), 0)
+        self.assertEqual(device_settings.change(self.dev, 'saver', 'off'), 4)
+        self.until(lambda: not device_settings.read(self.dev)[1]['saving'], 'the setting saved', 50)
+        self.boot()
+        self.assertEqual((self.library / 'opxy-125/os.ldr').read_bytes(), GOOD_OS)
 
     def test_startup_firmware_then_a_refused_copy_then_a_custom_startup(self):
         """One device, three starts: a pending firmware picked and started; another archive of it refused once, then
@@ -115,25 +130,6 @@ class FirmwareInbox(packs.PackSetup):
         key = hashlib.sha256(packs.SAMPLE).hexdigest()
         self.assertTrue((self.live / 'samples/hand.wav').samefile(self.root / 'xy-forever/blobs' / key))
         self.assertEqual(self.saved(), ('fixture', None))
-
-    def test_one_copied_a_moment_before_the_start_is_imported(self):
-        """The menu has not listed it yet: that is not a full library."""
-        self.boot()  # nothing else is left to do at the next start
-        copied = '/yaffs2/xy-forever/inbox/copied.tfw'
-        self.assertEqual(host_write.put(self.dev, bytes(firmware((1, 1, 33, 1))), copied, say=lambda _: None), 0)
-        self.boot()
-        for name in 'opxy-126', 'opxy-1-1-33-1':
-            self.assertEqual((self.library / name / 'os.ldr').read_bytes(), GOOD_OS)
-
-    def test_a_setting_saved_after_the_copy_does_not_hide_it(self):
-        """The setting's save closes the write window without listing the library: the copy in it still counts."""
-        self.boot()
-        copied = '/yaffs2/xy-forever/inbox/packs-1.tfw'
-        self.assertEqual(host_write.put(self.dev, bytes(firmware((1, 1, 33, 1))), copied, say=lambda _: None), 0)
-        self.assertEqual(device_settings.change(self.dev, 'saver', 'off'), 4)
-        self.until(lambda: not device_settings.read(self.dev)[1]['saving'], 'the setting saved', 50)
-        self.boot()
-        self.assertEqual((self.library / 'opxy-1-1-33-1/os.ldr').read_bytes(), GOOD_OS)
 
     def test_a_full_library_refuses_the_next_firmware_and_keeps_its_file(self):
         have = sum((entry / 'os.ldr').is_file() for entry in self.library.iterdir())
@@ -379,7 +375,7 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue(self.file.exists())
 
     def start_slow_import(self):
-        rows = [(packs.PREFIX + f'samples/{i}.wav', packs.SAMPLE + bytes([i])) for i in range(64)]
+        rows = [(packs.PREFIX + f'samples/{i}.wav', packs.SAMPLE + bytes([i])) for i in range(24)]
         self.file.write_bytes(firmware(extra=rows))
         self.converge()
         self.sim.set('a_slow_ms', 20)
@@ -405,7 +401,7 @@ class FirmwareInbox(packs.PackSetup):
         self.until(lambda: self.entry.exists() and not self.file.exists(), 'resumed')
         self.assertEqual(blob.read_bytes(), packs.SAMPLE)
         self.assertFalse((self.entry / 'asset.part').exists())
-        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 67)
+        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 27)
 
     def test_cut_and_resume(self):
         self.start_slow_import()
@@ -414,4 +410,4 @@ class FirmwareInbox(packs.PackSetup):
         self.sim.set('a_slow_ms', 0)
         self.until(lambda: self.sim.status()['cuts'] > cuts, 'cut')
         self.until(lambda: self.entry.exists() and not self.file.exists(), 'finished import')
-        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 67)
+        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 27)

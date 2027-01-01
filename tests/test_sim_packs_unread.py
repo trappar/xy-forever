@@ -72,17 +72,6 @@ class PacksUnread(Driver, unittest.TestCase):
         self.until(lambda: self.lines('menu log: written'), 'the write', 100)
         self.order('home packs: 3 on', 'menu log: written')
 
-    def test_storage_that_answers_late_is_no_count_of_none(self):
-        """A stands still for longer than a request waits, in the middle of the reading: the packs are read again."""
-        for at in (0, 100, 200, 300, 400, 500, 600):
-            with self.subTest(at=at):
-                self.start(a_slow_ms=10)
-                self.sim.advance(at)
-                self.sim.set('a_stall_now', 6500)
-                self.known()
-                self.assertEqual(self.content(), ['-', '3 on'])
-                self.sim.stop()
-
     def test_packs_that_cannot_be_read_are_not_none(self):
         """The reading fails for good: home and the Content page say so, no message stays, and opening the page tries again."""
         self.start(fail_dlc_list=1)

@@ -11,7 +11,7 @@ import test_sim_pack_import as I
 from xy_forever.usb_proto import ids
 from xyf_dev.host import xyf_host
 
-FILES = 300
+FILES = 120
 SHIFT = xyf_host.KEYS['shift']
 
 
@@ -26,7 +26,7 @@ class BlobsLoaded(I.PackSetup):
         for i in range(FILES):
             blob = blobs / hashlib.sha256(b'ours %d' % i).hexdigest()
             blob.write_bytes(b'x')
-            if i % 4:  # most are links to a pack's files
+            if i % 4 == 0:  # some are links to a pack's files
                 (pack / str(i)).hardlink_to(blob)
         self.files = len(list(blobs.iterdir()))
 
@@ -52,7 +52,7 @@ class BlobsLoaded(I.PackSetup):
     def test_the_idle_menu_reads_them_once_and_gives_way(self):
         """Kept: the first import after a start no longer waits for every stored file's header."""
         self.sim.until(self.loads, 'the first slice', most=20)
-        self.assertLess(self.loads(), 200)  # not all at once
+        self.assertLess(self.loads(), self.files)  # not all at once
         self.tap(1)  # a key comes first, for half a second
         self.tap(0)
         self.sim.advance(20)

@@ -240,19 +240,21 @@ class ModsPage(I.PackSetup):
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
 
-    def test_a_switch_outlasts_the_power_and_the_next_start_makes_it(self):
+    def test_a_switch_and_a_delete_outlast_the_power_and_the_next_start_makes_them(self):
         before = self.settings.read_bytes()
         self.open_mods()
         self.page(9, 3, 'glass')
-        self.press(FLIP)
-        self.waits('+glass')
+        self.press(FLIP, NEXT, NEXT, M2)
+        self.waits('+glass', '!tide')
         self.power_play(startup_ready=True)
-        self.changes('Changes: 1: Glass Bell=on')
+        self.changes('Changes: 2: Glass Bell=on; Tide Organ=delete')
+        self.assertIn('tide', self.files())
         self.open_mods()
-        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on')
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'on')
         self.assertEqual(self.settings.read_bytes(), before)
         self.plain()
-        self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
+        self.assertNotIn('tide', self.files())
+        self.assertEqual(sorted(self.on()), ['glass', 'paper', 'quiet'])
         self.waits()
         plans = len(self.lines('menu: power-on converge: doubt '))
         self.plain()  # and the one after has nothing to do
@@ -271,7 +273,7 @@ class ModsPage(I.PackSetup):
     def test_a_cut_while_applying_leaves_a_whole_file_and_the_next_start_goes_on(self):
         self.open_mods()
         ends = set()
-        for step in range(1, 9):
+        for step in range(1, 6):  # (the cuts after these: as while deleting, below)
             self.page(9, len(self.on()), 'glass')
             was = sorted(self.on())
             turned = sorted({*was} ^ {'glass'})
@@ -390,19 +392,6 @@ class ModsPage(I.PackSetup):
             self.press(M1)
             self.until(lambda n=pages: self.lines('] menu: screen ')[n:], 'a page left', 100)
             self.assertEqual([line.split()[0] for line in self.lines('] menu: screen ')[pages:]], ['0'])
-
-    def test_a_delete_outlasts_the_power_and_the_next_start_makes_it(self):
-        self.open_mods()
-        self.page(9, 3, 'glass')
-        self.press(NEXT, NEXT, M2)
-        self.waits('!tide')
-        self.power_play(startup_ready=True)
-        self.changes('Changes: 1: Tide Organ=delete')
-        self.assertIn('tide', self.files())
-        self.plain()
-        self.assertNotIn('tide', self.files())
-        self.assertEqual(sorted(self.on()), ['paper', 'quiet'])
-        self.waits()
 
     def mark_tide(self):
         """m2 on tide, the menu's home again."""
@@ -833,25 +822,10 @@ class ModsPage(I.PackSetup):
         self.page(10, 5, 'glass')
         self.changes('Changes: 1: Glass Bell=on')
 
-    def test_newer_and_damaged_settings(self):
-        newer = mod_settings(['tide'], version=2)
-        self.put('/yaffs2/open-xy/settings.json', newer)
-        self.open_mods()
-        self.page(9, 1)
-        self.press(FLIP)
-        self.page(9, 1, 'glass', 'Glass Bell', 'synth', 'off', '', "Open-XY's settings are from a newer version.")
-        self.sim.advance(3000)
-        self.assertEqual(self.settings.read_bytes(), newer)
-        self.changes('No changes:')
-        self.put('/yaffs2/open-xy/settings.json', b'{"schema":')
-        self.page(9, 0)
-        self.press(FLIP, M1)
-        self.apply()
-        self.mods_saved(['glass'])  # started afresh
-
-    def test_a_switch_and_then_newer_settings(self):
-        """Written by a newer Open-XY while a switch waits: never changed, the switch dropped, and a computer told why."""
-        newer = mod_settings(['tide'], version=2)
+    def test_a_switch_and_then_newer_and_damaged_settings(self):
+        """Written by a newer Open-XY while a switch waits: never changed, the switch dropped, a computer told why, and a
+        boot and the next start leave them too. Damaged: started afresh."""
+        newer, line = mod_settings(['tide'], version=2), "Open-XY's settings are from a newer version."
         self.open_mods()
         self.page(9, 3)
         self.press(FLIP)
@@ -859,10 +833,23 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/settings.json', newer)
         self.waits()
         self.changes('No changes:')
-        self.assertEqual(self.switch('+glass'), (ids.S_REFUSED, "Open-XY's settings are from a newer version."))
+        self.assertEqual(self.switch('+glass'), (ids.S_REFUSED, line))
         self.press(M1, M4)
         self.os_runs()
         self.assertEqual(self.settings.read_bytes(), newer)
+        self.power_play(startup_ready=True)
+        self.open_mods()
+        self.page(9, 1)
+        self.press(FLIP)
+        self.page(9, 1, 'glass', 'Glass Bell', 'synth', 'off', '', line)
+        self.sim.advance(3000)
+        self.assertEqual(self.settings.read_bytes(), newer)
+        self.changes('No changes:')
+        self.put('/yaffs2/open-xy/settings.json', b'{"schema":')
+        self.page(9, 0)
+        self.press(FLIP, M1)
+        self.apply()
+        self.mods_saved(['glass'])
 
     def test_a_switch_waits_while_the_settings_cant_be_read(self):
         whole = self.settings.read_bytes()

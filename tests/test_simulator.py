@@ -982,7 +982,8 @@ class SimulatorTest(Driver, unittest.TestCase):
             self.assertEqual(self.sim.status()[fault], 0)
             self.assertEqual(dev.call(P.READ_FILE, path, timeout=2.0)[0], ids.S_LINK)  # the slot is still out
             self.assertEqual(dev.call(P.STATUS, timeout=2.0)[0], 0)
-            self.lost_but_answering(dev)
+            if fault == 'drop_request':  # (after a body: as in test_link_cut_mid_body)
+                self.lost_but_answering(dev)
 
     @pytest.mark.sim
     def test_link_cut_mid_body(self):

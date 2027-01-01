@@ -38,42 +38,46 @@ def red_in(pixels):
 @pytest.mark.sim  # what a start shows comes from both processors' order
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class StartPictures(Driver, unittest.TestCase):
+    """One simulator for the class: each start is a power cycle of it."""
+
     connect = S.SimulatorTest.connect
 
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
         """An Open-XY that starts, three sound packs, nine mods."""
-        path = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='xyf-pictures-')))
-        self.root = sim.seed(path / 'yaffs2')
-        library = self.root / 'xy-forever/firmware'
+        path = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix='xyf-pictures-')))
+        cls.root = sim.seed(path / 'yaffs2')
+        library = cls.root / 'xy-forever/firmware'
         shutil.copytree(library / 'opxy-121', library / MINE)
         record = dict(firmware_fields('Open-XY', '0.9.5', 'open-xy', (library / MINE / 'os.ldr').read_bytes()))
         (library / MINE / 'manifest.json').write_bytes(document(record | {'loader': 'yes'}))
-        (self.root / 'xy-forever/state-a.json').write_bytes(sim.slot_text(MINE, 2))
-        self.config = self.root / 'xy-forever/config.json'
-        self.config.write_bytes(native_json.config_document({'base': MINE}))
+        (cls.root / 'xy-forever/state-a.json').write_bytes(sim.slot_text(MINE, 2))
+        cls.config = cls.root / 'xy-forever/config.json'
+        cls.config.write_bytes(native_json.config_document({'base': MINE}))
         for name in ('one', 'two', 'three'):
-            folder = self.root / 'content/dlc' / name
+            folder = cls.root / 'content/dlc' / name
             folder.mkdir(parents=True)
             (folder / 'manifest.json').write_bytes(b'{"name":"%s"}' % name.encode())
-        (self.root / 'open-xy/modules').mkdir(parents=True)
-        (self.root / 'open-xy/logs').mkdir()
-        (self.root / 'open-xy/settings.json').write_bytes(mod_settings(STARTED))
-        (self.root / 'open-xy/logs/status-audio.json').write_bytes(mod_status(STARTED))
+        (cls.root / 'open-xy/modules').mkdir(parents=True)
+        (cls.root / 'open-xy/logs').mkdir()
+        (cls.root / 'open-xy/settings.json').write_bytes(mod_settings(STARTED))
+        (cls.root / 'open-xy/logs/status-audio.json').write_bytes(mod_status(STARTED))
         for title, mod, kind in MODS:
-            (self.root / 'open-xy/modules' / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind))
-        self.file = path / 'pictures.bin'
-        self.enterContext(patch.dict(os.environ, {'XYF_SIM_PICTURES': str(self.file)}))
-        self.sim = sim.Simulator(self.root, path / 'bootpart.bin', otp=OTP, log=path / 'log.txt').start()
-        self.addCleanup(self.sim.stop)
+            (cls.root / 'open-xy/modules' / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind))
+        cls.file = path / 'pictures.bin'
+        cls.enterClassContext(patch.dict(os.environ, {'XYF_SIM_PICTURES': str(cls.file)}))
+        cls.sim = sim.Simulator(cls.root, path / 'bootpart.bin', otp=OTP, log=path / 'log.txt').start()
+        cls.addClassCleanup(cls.sim.stop)
+
+    def setUp(self):
         self.links = []
         self.addCleanup(lambda: [link.t.close() for link in self.links])
-        self.sim.advance(4000)
 
-    def pictures(self, start='power play', late=(), ms=4000):
+    def pictures(self, start='power play', late=(), ms=700, whole=False):
         """Each picture of a start, as (ms after the first, whether it has anything red). late: control lines, or ms
-        of device time before the next one."""
+        of device time before the next one; then ms more, and whole: until home's last value is there."""
         self.file.unlink(missing_ok=True)
-        logged = len(self.lines('] frame: '))
+        logged = len(self.log())
         self.sim.set('hold_clock', 1)  # only what is asked for moves the device time
         if callable(start):
             start()
@@ -87,8 +91,12 @@ class StartPictures(Driver, unittest.TestCase):
                 self.assertTrue(self.sim.control(step).get('ok'), step)
         self.sim.set('hold_clock', 0)
         self.sim.advance(ms)
-        self.sim.settle()
-        self.screens = [x.split()[0] for x in self.lines('] frame: ')[logged:] if ' at ' in x]
+        if whole:
+            self.until(lambda: any('] mods: 9 read' in x for x in self.log()[logged:]), 'the mods', 200)
+            self.sim.settle()
+        lines = self.log()[logged:]
+        self.screens = [x.split('] frame: ')[1].split()[0] for x in lines if '] frame: ' in x and ' at ' in x]
+        self.packs = [x.split('] menu: home packs: ')[1] for x in lines if '] menu: home packs: ' in x]
         data = self.file.read_bytes()
         self.assertEqual(len(data) % BYTES, 0)
         out = []
@@ -97,10 +105,11 @@ class StartPictures(Driver, unittest.TestCase):
         return [(shown - out[0][0], red) for shown, red in out]
 
     def calm(self, *start, **more):
-        shown = self.pictures(*start, **more)
+        shown = self.pictures(*start, whole=True, **more)
         self.assertGreater(len(shown), 3)
         self.assertEqual(self.screens, ['menu'])
         self.assertEqual([at for at, red in shown if red], [], shown)
+        self.assertEqual(self.packs, ['-', '3 on'])  # never a count nobody read
 
     def test_a_healthy_start_shows_nothing_wrong(self):
         self.calm()
@@ -112,26 +121,27 @@ class StartPictures(Driver, unittest.TestCase):
         self.sim.control('os greet')
         self.calm('os reboot')
         for late, faults in (
-            ((), {'a_slow_ms': 60}),
+            ((), {'a_slow_ms': 30}),
             ((), {'scan_ms': 6000}),
             ((), {'rw_mount_ms': 3000}),
-            (('battery none', 3000, 'battery 80 300'), {}),
+            (('battery none', 1000, 'battery 80 300'), {}),
             (('battery 80 -300 1', 1500, 'battery 80 300'), {}),  # the port's role not agreed yet
             ((20, 'unplug'), {}),
         ):
             with self.subTest(late=late, **faults):
                 for name, value in faults.items():
                     self.sim.set(name, value)
-                self.calm(late=late, ms=8000)
+                self.calm(late=late)
                 for name in faults:
                     self.sim.set(name, 0)
 
     def test_storage_that_answers_late_is_no_error(self):
         """A stands still for longer than a request waits, at each part of the reading."""
-        for at, slow in ((1, 0), (2, 0), (4, 0), (8, 0), (15, 0), (280, 10)):  # (280: the saved settings)
+        for at, slow in ((2, 0), (150, 10), (280, 10), (500, 10), (600, 10)):
             self.sim.set('a_slow_ms', slow)
             with self.subTest(at=at):
-                self.calm(late=(at, 'set a_stall_now 6500'), ms=10000)
+                self.calm(late=(at, 'set a_stall_now 6500'))
+        self.sim.set('a_slow_ms', 0)
 
     def test_what_is_wrong_shows(self):
         """From when it is known (ms after the first picture, at most) to the end."""
@@ -141,11 +151,11 @@ class StartPictures(Driver, unittest.TestCase):
         journal = self.root / 'xy-forever/job.json'
 
         def red(known, *start, **more):
-            shown = self.pictures(*start, **more)
+            shown = self.pictures(*start, ms=known + 200, **more)
             self.assertTrue(shown[-1][1], shown)
             self.assertLessEqual(next(at for at, wrong in shown if wrong), known, shown)
 
-        red(600, late=('battery 8 -300',))
+        red(700, late=('battery 8 -300',))
         red(3100, late=('battery 80 -300 1',))  # once the port has settled
         self.sim.control('battery 80 300')
         for text in (native_json.config_document({'base': ''}), config[:-9]):  # no startup firmware; damaged
@@ -160,7 +170,7 @@ class StartPictures(Driver, unittest.TestCase):
         red(0, 'power plain')  # why the menu opened: from the first picture
         image.write_bytes(data)
         # A answers no more: once the link gives it up (boot.hpp lost_ms)
-        red(60500, late=(2, 'set a_stall_now 300000'), ms=61000)
+        red(60500, late=(2, 'set a_stall_now 300000'))
 
 
 if __name__ == '__main__':

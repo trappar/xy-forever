@@ -24,9 +24,10 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
     connect = U.PacksUnread.connect
     start, content, known = U.PacksUnread.start, U.PacksUnread.content, U.PacksUnread.known
 
-    def page(self):
+    def page(self, start=True):
         """The Sound packs page open, its first pack selected."""
-        self.start()
+        if start:
+            self.start()
         self.known()
         self.dev = self.connect(startup_ready=True)
         self.press(*row(1))
@@ -82,9 +83,10 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
     def test_the_selection_and_a_press_stay_on_their_pack(self):
         """The pack above the selected one goes, and the packs are read again: the selection stays on its pack, and m3
         found at any moment of that reading turns that one off."""
+        self.start()
         for at in (0, 40, 80, 120, 160, 200, 240, 280):
             with self.subTest(at=at):
-                self.page()
+                self.page(start=False)
                 first, (name, *_), last = self.rows()
                 self.press(KEYS['knob1+'])
                 self.until(lambda name=name: (name, 1, True) in self.rows(), 'the selection', 100)
@@ -99,4 +101,11 @@ class PacksPageKeys(U.Driver, unittest.TestCase):
                 self.until(lambda name=name, last=last: sorted(self.off()) == sorted([name, last[0]]), 'saved', 100)
                 self.until(lambda: len(self.rows()) == 2, 'read again', 100)
                 self.assertEqual([r[0] for r in self.rows() if r[2]], [name])
-                self.sim.stop()
+                # the next: three packs again, nothing saved
+                self.sim.control('power off')
+                (self.root / CONFIG).unlink()
+                folder = self.root / 'content/dlc' / first[0]
+                folder.mkdir()
+                (folder / 'manifest.json').write_bytes(b'{"name":"%s"}' % first[0].encode())
+                self.sim.control('power play')
+                self.until(lambda: self.content()[-1:] == ['-'], 'the menu', 1)
