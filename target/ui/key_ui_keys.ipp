@@ -135,7 +135,7 @@ void set_leaving(bool on) {
     xy_forever::usb_menu::boot_claim(on);
 }
 // A start without a restart finds Home on the display, its values right. It stays until this version knows them too, so that
-// they do not go and come back: kept_step (key_ui_menu.ipp), or a key.
+// they do not go and come back: kept_step (key_ui_menu.ipp), or a key, or something a computer does.
 volatile uint32_t home_kept XYF_DATA = 0;
 void show_home() {
     if (home_kept) dirty = 1;
@@ -154,7 +154,7 @@ xyf::screen::Facts screen_facts() {
     f.converging = plan_covers();
     f.progress = xy_forever::mods_io::progress_shown();
     f.tutorial = lesson_shown();
-    f.kept = home_kept != 0;
+    f.kept = home_kept && !xy_forever::usb_menu::host_activity();
     return f;
 }
 // the storage check's screen (screen 5): how long it has shown (ms, from 1; 0: not shown)

@@ -1,6 +1,7 @@
 // target/ui/menu.hpp: the XY Forever menu state machine.
 #include "doctest.h"
 #include "ui/menu.hpp"
+#include "ui/menu_view.hpp"
 #include "records/settings.hpp"
 #include <initializer_list>
 #include <utility>
@@ -581,6 +582,19 @@ TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; 
     menu::pass_line(s, note);
     menu::pass_line(s, 0); // replaced (a failure, a new line): nothing passes
     REQUIRE((!menu::passing_step(s, 1000) && !menu::passing_step(s, 9000) && !menu::passing_due(s)));
+    // What a computer does now shows instead of it, until its time is over; what is wrong stays above that.
+    static const char failed[] = "Can't set the startup firmware.", installs[] = "USB: installing XY Forever";
+    ui::Chrome chrome = {};
+    char room[open_xy::problem_bytes];
+    const auto says = [&](const char* line) { return menu::status_line(s, line, &chrome, room); };
+    menu::pass_line(s, note);
+    REQUIRE((says(note) == note && !menu::passing_step(s, 1000)));
+    chrome.activity = installs;
+    REQUIRE((says(note) == installs && says(failed) == failed));
+    chrome.activity = 0;
+    REQUIRE(says(note) == note);
+    chrome.activity = installs;
+    REQUIRE((menu::passing_step(s, 1000 + menu::passing_ms) == note && says(" ") == installs));
     // A page's failure stays however long, until the next key press (its own line, if it fails again, after it).
     s.screen = Screen::changes;
     s.changes_note = "Busy: try again.";
