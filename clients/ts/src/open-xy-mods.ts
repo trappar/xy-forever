@@ -79,9 +79,10 @@ export function readXymod(data: Uint8Array): { id: string } | { why: string } {
   if (format !== FORMAT)
     return { why: `it was made for another version of Open-XY (package format ${format}, not ${FORMAT})` };
   if (view.getUint32(8, true) !== data.length) return { why: 'it is damaged (wrong size)' };
-  const zeroed = data.slice();
-  zeroed.fill(0, 12, 16); // the checksum's own word reads as zero
-  if (crc32(zeroed) >>> 0 !== view.getUint32(12, true)) return { why: 'it is damaged (wrong checksum)' };
+  // The checksum's own word reads as zero. Buffer.slice() would share the caller's bytes.
+  const prefixCrc = crc32(new Uint8Array(4), crc32(data.subarray(0, 12)));
+  if (crc32(data.subarray(16), prefixCrc) !== view.getUint32(12, true))
+    return { why: 'it is damaged (wrong checksum)' };
   const at = view.getUint32(20, true);
   const size = view.getUint32(24, true);
   const sections = view.getUint16(16, true);
