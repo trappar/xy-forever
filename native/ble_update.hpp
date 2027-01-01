@@ -46,6 +46,7 @@ bool decode(const Wire& wire, Frame& frame);
 U32 crc16(const Byte* data, U32 size);
 bool approved(const Byte* image, const hash::Digest& pin);
 extern const hash::Digest official_102;
+extern const char candidate[]; // untrusted until checked against official_102 on every use
 
 // One exclusive transport per boot. No independent greeting handler.
 struct Platform {

@@ -37,6 +37,15 @@ public:
         xyf_core::U32 last = 0;
         return !parts_.count || xyf::tfw_parts::find(parts_, offset, last);
     }
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    // tfw.plan sends one contiguous range per requested member, from its local header to the next.
+    bool sent_member(uint32_t offset, uint32_t bytes) const {
+        if (!parts_.count) return true;
+        xyf_core::U32 last = 0;
+        const auto* part = xyf::tfw_parts::find(parts_, offset, last);
+        return part && bytes <= part->bytes - (offset - part->at);
+    }
+#endif
     // the owner's request that was left out (file_client::write_start's kind), collected here so the source
     // could leave its own read out; the owner takes its answer here instead of from left_poll.
     bool owner_kept() const { return owner_kept_; }

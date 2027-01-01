@@ -61,6 +61,7 @@ MODES = (
     # The failure test of the start without a restart (HAND_OVER_FAULTS_MODE).
     'xyf-hand-over-faults',
     'xyf-ble-probe',
+    'xyf-ble-rehearsal',
 )
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
 
@@ -309,6 +310,7 @@ def check_mtp_usb(boot, targets):
 # by the 1.2.1 bootloader: unknown, the likeliest place of an OTP program entry). Writing OTP is
 # a brick path (SAFETY.md).
 BLE_PROBE_MODE = 'xyf-ble-probe'
+BLE_REHEARSAL_MODE = 'xyf-ble-rehearsal'
 BLE_UART_CALLS = {'11a049aa', '11a04b42', '11a04b88', '11a04c80'}
 BLE_PROBE_OBJECTS = ('ble_uart', 'ble_wire')
 FORBIDDEN_TARGETS = {
@@ -888,7 +890,10 @@ def verify(out, boot):
     check_hand_over(raw, symbols)
     probe = mode == BLE_PROBE_MODE
     require(has('ble_uart') == probe, 'Wrong Bluetooth diagnostic linkage')
-    require(not has('xyf_core3ble3run') and not has('official_102'), 'Bluetooth writer linked')
+    rehearsal = mode == BLE_REHEARSAL_MODE
+    require(not has('xyf_core3ble3run') and not has('ble_journal'), 'Bluetooth writer linked')
+    require(has('official_102') == rehearsal, 'Wrong Bluetooth staging linkage')
+    require(has('xyf_core3ble6encode') == probe, 'Wrong Bluetooth wire linkage')
     if probe:
         check_spans(boot, parse_spans(target_source('ble_uart.cpp'), 7, 'Bluetooth UART'), 'Bluetooth UART')
         require(BLE_UART_CALLS <= targets, 'Incomplete Bluetooth serial binding')
@@ -1124,6 +1129,8 @@ def build(out, boot, mode):
     if mode == BLE_PROBE_MODE:
         jobs.cpp('ble_uart', SOURCE / 'target/ui/ble_uart.cpp')
         jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
+    if mode == BLE_REHEARSAL_MODE:
+        jobs.cpp('ble_image', SOURCE / 'native/ble_image.cpp')
     jobs.link('module', MODULE, WIDE_STACK, 'xy_forever_cold_entry', module_objects(mode))
     module, _ = verify_elf(out)
     build_stage2(jobs)
@@ -1149,6 +1156,8 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, *(SIGNAL_DEFINES if mode == SIGNAL_MODE else FRAMES_DEFINES)]
     if mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
+    if mode == BLE_REHEARSAL_MODE:
+        flags = [*flags, '-DXYF_BLE_REHEARSAL=1']
     if mode == BLE_PROBE_MODE:
         flags = [*flags, '-DXYF_BLE_PROBE=1']
     if mode == HAND_OVER_FAULTS_MODE:
@@ -1302,6 +1311,8 @@ MODULE_OBJECTS = (
 
 
 def module_objects(mode):
+    if mode == BLE_REHEARSAL_MODE:
+        return (*MODULE_OBJECTS, 'ble_image')
     return MODULE_OBJECTS + (BLE_PROBE_OBJECTS if mode == BLE_PROBE_MODE else ())
 
 
@@ -1418,6 +1429,13 @@ def main():
         action='store_const',
         const=BLE_PROBE_MODE,
         help='Supervised Bluetooth mode check on PLAY + SHIFT at power-on, no writer',
+    )
+    modes.add_argument(
+        '--xyf-ble-rehearsal',
+        dest='mode',
+        action='store_const',
+        const=BLE_REHEARSAL_MODE,
+        help='Bluetooth storage and menu rehearsal only, no UART1 or programming',
     )
     args = parser.parse_args()
     require(args.verify or args.mode, 'Choose a build mode (normally --xyf-product)')

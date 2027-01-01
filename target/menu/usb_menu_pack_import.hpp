@@ -49,6 +49,9 @@ bool pack_import_checkpoint(void*);
 struct PackImportJob {
     tf::Source source;
     xyf::firmware_inbox::Preview firmware{};
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+    U32 ble_index = ~0u;
+#endif
     U32 os_index = 0, buffered = 0;
     bool stock = false, repair = false; // verified 1.2.1 image; keep the existing library entry intact
     bool replace = false;               // that entry is damaged or changed: the import takes its place

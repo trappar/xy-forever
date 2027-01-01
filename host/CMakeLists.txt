@@ -190,7 +190,7 @@ set(FREESTANDING -ffreestanding -fno-builtin)
 
 # Offline Bluetooth updater and power-cut driver. No serial port or device libraries.
 xyf_program(ble_cuts OPTIONS -O2 ${STRICT} INCLUDES ${ROOT}/host/sim ${ROOT}/native
-  SOURCES host/test/ble_cuts.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/ble_update.cpp native/hash.cpp)
+  SOURCES host/test/ble_cuts.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/ble_image.cpp native/ble_update.cpp native/hash.cpp)
 
 # tfw_import_source on the device's path (__bfin__).
 xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__bfin__=1

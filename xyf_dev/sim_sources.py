@@ -49,6 +49,7 @@ TARGET_SOURCES = (
 )
 NATIVE_SOURCES = (
     'ble_wire',
+    'ble_image',
     'ble_update',
     'ldr',
     'hash',

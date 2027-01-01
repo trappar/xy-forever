@@ -12,6 +12,9 @@
 #include "menu/usb_menu_recovery.hpp"
 #include "content/stock_recovery.hpp"
 #include "ui/pages.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#include "../../native/ble_update.hpp"
+#endif
 namespace usb_service {
 static U32 pack_import_member(PackImportJob& j) {
     const auto& member = j.entries[j.member++];
@@ -390,7 +393,11 @@ static void pack_import_step(PackImportJob& j) {
     }
     case ps_blob_begin:
         if (j.firmware.id[0]) {
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+            code = bluetooth_stage(j);
+#else
             code = j.source.close();
+#endif
             j.step = ps_record;
             break;
         }

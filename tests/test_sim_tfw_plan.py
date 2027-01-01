@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import pytest
+import test_ble_staging as bluetooth
 import test_sim_firmware_held as held
 import test_sim_firmware_import as imports
 import test_sim_pack_import as packs
@@ -56,6 +57,21 @@ class Parts(held.Held):
     def start(self):
         self.menu_again(startup_ready=True)
         self.boot()
+
+    @unittest.skipUnless(bluetooth.IMAGE.is_file(), 'private Bluetooth application absent')
+    def test_partial_upload_includes_the_pinned_bluetooth_member_only_when_needed(self):
+        image = bluetooth.IMAGE.read_bytes()
+        self.package = held.archive(self.wanted, others=[(bluetooth.MEMBER, image)])
+        self.assertIn('queued', self.queue())
+        self.assertGreater(self.queued.stat().st_size, 100_000)
+        self.start()
+        target = self.root / bluetooth.CANDIDATE
+        self.assertEqual(target.read_bytes(), image)
+        self.assertIn('already installed', self.send())
+        target.unlink()
+        self.assertIn('missing or damaged', self.send())
+        self.start()
+        self.assertEqual(target.read_bytes(), image)
 
     def test_only_the_parts_it_needs_are_sent(self):
         self.assertIn('queued', self.queue())

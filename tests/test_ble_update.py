@@ -25,6 +25,7 @@ def test_only_the_diagnostic_build_links_the_raw_port_and_none_link_the_writer()
     assert builder.BLE_PROBE_MODE in builder.MODES
     for mode in builder.MODES:
         objects = set(builder.module_objects(mode))
+        assert ('ble_image' in objects) == (mode == builder.BLE_REHEARSAL_MODE)
         assert not objects.intersection({'ble_update', 'ble_journal'})
         assert objects.intersection({'ble_wire', 'ble_uart'}) == (
             {'ble_wire', 'ble_uart'} if mode == builder.BLE_PROBE_MODE else set()
