@@ -591,6 +591,7 @@ SECOND_FRAME = (0x8AC40000, 0x8AC7C000)  # B's second framebuffer (cold_layout.h
 SERIAL_RING = (0x8AC80000, 0x8AC82000)  # the serial's receive ring on B (cold_layout.hpp)
 TUTORIAL = (0x8AC90000, 0x8AC92000)  # B's practice tables (cold_layout.hpp)
 PACKS = (0x8ACA0000, 0x8ACC0000)  # B's Sound packs page (cold_layout.hpp)
+MTP_TABLE = (0x8ACC0000, 0x8AD80000)  # B's MTP objects (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -629,7 +630,7 @@ def check_memory_map():
         'Wide module + stack not protected from the OS',
     )
     # B's job region, A's table of blobs, B's read-ahead buffer, its Mods page's memory, its
-    # second framebuffer, its serial's ring and its tutorial's tables, as the firmware's layout header states them, claimed by nothing else.
+    # second framebuffer, its serial's ring, its tutorial's tables and its MTP objects, as the firmware's layout header states them, claimed by nothing else.
     header = target_source('cold_layout.hpp')
 
     def declared(name):
@@ -653,6 +654,7 @@ def check_memory_map():
         SERIAL_RING,
         TUTORIAL,
         PACKS,
+        MTP_TABLE,
     )
     for name, own in (
         ('BLOB_TABLE', BLOB_TABLE),
@@ -662,6 +664,7 @@ def check_memory_map():
         ('SERIAL_RING', SERIAL_RING),
         ('TUTORIAL', TUTORIAL),
         ('PACKS', PACKS),
+        ('MTP_TABLE', MTP_TABLE),
     ):
         require(
             declared(name) == own
@@ -692,6 +695,7 @@ def check_boot_reservations(boot):
             SERIAL_RING,
             TUTORIAL,
             PACKS,
+            MTP_TABLE,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
         ):

@@ -245,6 +245,28 @@ class MtpSessionTests(Driver, unittest.TestCase):
         listed()
 
     @pytest.mark.sim
+    def test_a_folder_of_1100_files_opens(self):
+        """Through both processors: every entry once, each object with its name and size; the answer, more than the
+        responder stages at once, goes out in parts. Deleted, the folder takes them all."""
+        many = self.root / 'user/many'
+        many.mkdir()
+        names = {'%04d' % i + 'x' * 60 for i in range(1100)}
+        for name in names:
+            (many / name).write_bytes(b'abc')
+        self.enter()
+        self.opened()
+        folder = self.c.named(self.folder('user'))['many']
+        handles = self.c.handles(folder)
+        self.assertEqual(len(set(handles)), 1100)
+        for handle in handles[::99]:
+            info = self.c.info(handle)
+            self.assertIn(info['name'], names)
+            self.assertEqual(info['size'], 3)
+        self.assertEqual(self.c.transaction(0x100B, folder)[0], R.OK)
+        self.assertFalse(many.exists())
+        self.leave()
+
+    @pytest.mark.sim
     def test_user_storage_fat32(self):
         """The user storage is /fat32, served by A's FatFs provider over the simulated eMMC (a FAT32 image made
         as the device's: an MBR, /projects/workspace.xy): browse, download, upload in place, rename, delete."""

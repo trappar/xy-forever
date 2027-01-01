@@ -4,8 +4,10 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <dirent.h>
 #include <fcntl.h>
+#include <map>
 #include <memory>
 #include <string>
 #include <sys/stat.h>
@@ -16,6 +18,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
+#include <nanobind/stl/vector.h>
 #include "native/mtp_responder.hpp"
 
 namespace nb = nanobind;
@@ -33,7 +36,9 @@ struct Bridge {
     U32 upload_bytes = 0;
     U32 left = 0;                                 // take_packets: of the container at the head
     std::string serial;                           // set_serial's text
+    std::map<std::string, std::deque<std::string>> made;   // folders of files that are only names (make())
     unsigned holds = 0;                           // prepare answers r_hold this many times (hold())
+    std::unique_ptr<m::Table> table{new m::Table};
     std::unique_ptr<m::Responder> responder{new m::Responder};
 
     std::string host(const char* path) const {
@@ -70,6 +75,17 @@ int stat_entry(const std::string& p, m::Entry& e, bool link = false) {   // link
 int list(void* c, const char* folder, U32 skip, m::Entry* out, U32 room, U32& count, U32& more) {
     Bridge& b = of(c);
     ++b.calls;
+    const auto made = b.made.find(folder);
+    if (made != b.made.end()) {
+        const std::deque<std::string>& names = made->second;
+        for (count = 0; count != room && skip + count < names.size(); ++count) {
+            out[count].kind = 0;
+            out[count].size = 1;
+            std::snprintf(out[count].name, sizeof(out[count].name), "%s", names[skip + count].c_str());
+        }
+        more = skip + count < names.size();
+        return 0;
+    }
     DIR* d = opendir(b.host(folder).c_str());
     if (!d) return fail();
     std::vector<std::string> names;
@@ -132,6 +148,14 @@ int mkdir_call(void* c, const char* p) {
 }
 int unlink_call(void* c, const char* p) {
     ++of(c).calls;
+    const char* const name = std::strrchr(p, '/');
+    const auto made = of(c).made.find(std::string(p, name));
+    if (made != of(c).made.end()) {
+        const auto at = std::find(made->second.begin(), made->second.end(), name + 1);
+        if (at == made->second.end()) return m::f_not_found;
+        made->second.erase(at);
+        return 0;
+    }
     return ::unlink(of(c).host(p).c_str()) ? fail() : 0;
 }
 int rmdir_call(void* c, const char* p) {
@@ -191,7 +215,29 @@ void bind_mtp_responder(nb::module_ mod) {
                  const m::FileOps ops = {b,           list,         stat_call,  space,       open_call,   read_call,
                                          write_call,  seek_call,    close_call, mkdir_call,  unlink_call, rmdir_call,
                                          rename_call, prepare_call, nullptr,    upload_call, commit_call, nullptr};
-                 b->responder->init(ops);
+                 b->responder->init(ops, *b->table);
+             })
+        // make(folder, names): the (empty) folder holds these files, none of them on the computer's disk.
+        .def("make", [](Bridge& b, const std::string& folder,
+                        const std::vector<std::string>& names) { b.made[folder].assign(names.begin(), names.end()); })
+        .def("made", [](Bridge& b, const std::string& folder) { return b.made[folder].size(); })
+        // infos(handles) -> each one's name from GetObjectInfo, or its response code as text.
+        .def("infos",
+             [](Bridge& b, const std::vector<U32>& handles) {
+                 std::vector<std::string> names;
+                 Byte data[m::buffer_bytes + 64];
+                 for (const U32 h : handles) {
+                     const U32 command[4] = {16, 1u | U32(m::op_get_object_info) << 16, 0, h};
+                     b.responder->receive(reinterpret_cast<const Byte*>(command), sizeof(command));
+                     while (!b.responder->pending() && b.step()) {}
+                     const U32 n = b.responder->take(data, sizeof(data));
+                     std::string name;
+                     if (n > 65 && data[4] == m::t_data)
+                         for (U32 i = 0; i + 1 < data[64]; ++i) name += char(data[65 + 2 * i]);   // (ASCII names)
+                     else name = std::to_string(data[6] | data[7] << 8);
+                     names.push_back(name);
+                 }
+                 return names;
              })
         // receive(transfer) -> taken: hands one bulk-OUT transfer, step()ing until it is taken.
         .def("receive",

@@ -16,17 +16,23 @@
 // creating answers Access_Denied, deleting Object_WriteProtected; and anywhere below /fat32/. The engine's policy (B, then A, which also follows
 // links) refuses the same. A rename stays in its storage (the name changes, never the folder).
 //
-// Object handles are assigned when a folder is listed (or an object created), from a bounded table
-// (max_handles, names in a name_pool); the same path keeps its handle while it stays in the table. OpenSession
-// and CloseSession clear the table. A full table (or name pool) lets the least recently used object go to make room:
-// a file first, else a folder with what is below it, and of each one the client asked about (an operation named it)
-// before one only listed, so a depth-first walk keeps the handles it has not reached yet; never one the operation in
-// progress uses (its stamp is the operation's clock). A handle is its slot and the slot's generation (slot | generation << 16), bumped whenever the
-// slot is let go: a handle whose object went answers Invalid_ObjectHandle and never reaches another object. A client
-// that walks the whole tree (libmtp) or browses many folders keeps working; one folder's listing must still fit the
-// table (max_handles entries, name_pool bytes of names: 256 names of 64 bytes).
+// Object handles are assigned when a folder is listed (or an object created), from a bounded table (Table: max_handles
+// objects); the same path keeps its handle while it stays in the table. OpenSession and CloseSession clear the table.
+// A full table lets the least recently used object go to make room: a file first, else a folder with what is below it,
+// and of each one the client asked about (an operation named it) before one only listed, so a depth-first walk keeps
+// the handles it has not reached yet; never one the operation in progress uses (its stamp is the operation's clock). A
+// handle is its slot and the slot's generation (slot | generation << 16), new each time the slot is taken: a handle
+// whose object went answers Invalid_ObjectHandle and never reaches another object. A client that walks the whole tree
+// (libmtp) or browses many folders keeps working. A folder with more entries than the table holds lists as many as fit
+// (MTP has no answer for "and more"); deleting it still removes everything.
+// An object is found by its folder and name through a hash index, and the least recently used one is the end of a
+// list, so no operation's work per entry grows with the table. Names are not all kept: they share a ring (name_pool
+// bytes: 5,532 names of 64 bytes) where a new one takes the oldest one's place, and the object keeps two 32-bit hashes
+// and the length. An operation on an object whose name went first reads its folder again (names_step) and takes the
+// name that matches, with those after it, which a client asks about next. A listing keeps its first names, for the same
+// reason.
 // DeleteObject of a folder removes everything inside it too, links never followed (PTP; OpenMTP relies on it): one
-// file call per step, the first failure answers Partial_Deletion. The client waits for the response (go-mtpx: 15 s).
+// file call per step, the first failure answers Partial_Deletion. The client waits for the response (go-mtpx: 15 s; a file takes about 5 ms).
 // Limits: GetObjectHandles with parent 0 lists the root only (no recursive "all objects"); file sizes are 32-bit.
 //
 // MTP object properties (go-mtpfs / go-mtpx read ObjectSize through GetObjectPropValue; renames are
@@ -95,7 +101,8 @@ static const U32 chunk = 1024;                           // bytes per read or wr
 // IN staging has room for, at least chunk at a time.
 static const U32 buffer_bytes = 4096;                    // largest OUT transfer; IN staging
 static const U32 default_piece = buffer_bytes;
-static const U32 max_handles = 512, name_pool = 16384, page = 16;   // page: entries per list call
+static const U32 max_handles = 13312, name_buckets = 8192, name_pool = 370688;   // Table: 768 KiB
+static const U32 page = 16;                              // entries per list call
 static const U32 max_path = 240;                         // with the NUL (file_engine::max_path)
 static const U32 system_storage = 0x00010001u, user_storage = 0x00020001u;
 static const U32 storages = 2;                           // 0 system (/yaffs2), 1 user (/fat32)
@@ -180,9 +187,33 @@ inline bool within_depth(const char* path, bool folder) {
     return names <= 6u + (folder ? 0u : 1u);
 }
 
+// The object table, outside the Responder for its size. Objects are numbered from 1 (0: a storage's root, or none).
+struct Object {
+    U16 parent;
+    U16 chain;                 // the next one of its hash bucket (a free slot: the next free one)
+    U16 older, newer;          // its neighbours in its list (Responder::oldest)
+    U16 gen, stamp; // the slot's generation (the handle's high half); the clock of the last operation that used it
+    U16 inside; // objects whose parent it is
+    Byte name_len;
+    Byte kind : 1, used : 2; // used: 1 listed, 2 asked about (an operation named it), 0 a free slot
+    Byte fresh : 1; // kind, size known
+    Byte store : 1; // its storage (0 system, 1 user), the same as its parent's
+    Byte held : 1; // its name is in the ring
+    Byte list : 2;
+    U32 size;
+    U32 hash, name_at; // of its name; the name's place in names (not held: the name's second hash)
+};
+struct Table {
+    Object objects[max_handles];
+    U16 buckets[name_buckets];
+    U16 listed[max_handles]; // the listing in progress, in the folder's order
+    Byte names[name_pool]; // the ring: {U16 object, U8 length, the name} each, never across the end
+};
+static_assert(sizeof(Table) == 0xc0000, "the object table's room (target/boot/cold_layout.hpp)");
+
 class Responder {
 public:
-    void init(const FileOps& ops);                       // also a device reset: no session
+    void init(const FileOps& ops, Table& table); // also a device reset: no session
     // One bulk-OUT transfer, or a part (<= buffer_bytes) -> bytes taken; the transport offers the rest again. 0: not
     // now (it calls step() first; this is the USB backpressure: the urb stays held). An upload takes only what fills
     // its piece, so file offsets stay multiples of it however the transfers are cut (the container's header shifts
@@ -202,7 +233,7 @@ public:
     U32 staged_length() const; // the length of the container at the IN head (0: < 4 bytes)
     bool session_open() const { return session != 0; }
     U16 device_status() const { return cancelling || phase == p_close ? r_device_busy : r_ok; }
-    U32 handles_used() const;
+    U32 handles_used() const { return live; }
     // GetObjectInfo of an object whose kind and size came from the last listing of its folder
     // (or from our own change) is answered from the handle table at once: no file call, no prepare. invalidate()
     // forgets every such fact (the next GetObjectInfo stats); the session calls it on every change made outside
@@ -219,15 +250,9 @@ public:
     void set_serial(const char* text) { serial = text; }
 
 private:
-    enum Phase : U32 { p_idle, p_data, p_work, p_close, p_held }; // p_held: prepare said r_hold
-    struct Object {
-        U16 parent;
-        U16 name_at;
-        Byte name_len, kind, used, fresh; // used: 1 listed, 2 asked about (an operation named it)
-        Byte store; // its storage (0 system, 1 user), the same as its parent's
-        U32 size;
-        U16 gen, stamp; // the slot's generation (the handle's high half); the clock of the last operation that used it
-    }; // fresh: kind, size known
+    // p_held: prepare said r_hold; p_names: names of the objects the operation uses are read again first
+    enum Phase : U32 { p_idle, p_data, p_work, p_close, p_held, p_names };
+    enum { lists = 4 };
     FileOps ops;
     volatile U32 cancelling, resetting;
     U32 data_flag;
@@ -242,13 +267,18 @@ private:
     // the operation in progress
     int fd;
     U32 left, failed, result, target, skip, more, count, offset, opened;
-    U16 listed[max_handles];
     Entry entries[page];
     char path[max_path];
     U32 pending_handle, pending_size, pending_new; // SendObjectInfo -> SendObject (new: no such name before)
-    Object objects[max_handles];
-    char names[name_pool];
-    U32 names_used, names_live; // the pool's end; the bytes of live names (the rest: gaps that compact() closes)
+    Table* table;
+    Object* objects; // table->objects
+    U32 top, free_slot, live; // slots ever taken; the first free one below; objects in use
+    // By use, each from the oldest: files asked about, files listed, folders asked about, folders listed (evict's order).
+    U16 oldest[lists], newest[lists];
+    U32 facts; // an object may be fresh
+    U32 subject; // the object the operation names (0: none)
+    // The ring of names: [names_head, names_tail), or wrapped: [names_head, names_end) then [0, names_tail).
+    U32 names_head, names_tail, names_end, names_wrapped;
     U16 clock; // counts operations (stamps: which objects are recently used)
     U32 hits;
     U32 piece; // set_piece (init: default_piece)
@@ -265,24 +295,40 @@ private:
     U32 store; // the storage of the operation's root (a storage id parameter; an object's own otherwise)
     bool path_of(U32 handle, char* out) const; // handle 0: store's root
     U32 find(U32 parent, const char* name) const;
-    U32 add(U32 parent, const char* name, U32 kind, U32 size);
+    U32 add(U32 parent, const char* name, U32 kind, U32 size, bool listing = false);
+    U32 take_slot(); // (0: full of objects in use)
+    void index(U32 handle); // into its hash bucket
+    void unindex(U32 handle);
+    void unlist(U32 handle); // out of its list
+    void enlist(U32 handle); // the newest of the list for its kind and use, used by this operation
+    void use(U32 handle);
+    void known(U32 handle); // its kind and size (fresh)
     void forget(U32 handle); // a deleted object (and what was below it)
-    void let_go(U32 slot); // slot (0-based) free: its generation bumped, its name bytes no longer live
+    void forget_inside(U32 handle); // what is below it
+    void let_go(U32 handle); // its slot free, its name's bytes no longer live
     bool evict(); // the least recently used object not in use let go, as above (false: none can go)
-    void compact(); // the live names moved to the pool's start, in order
+    void hash_name(U32 handle, const char* name);
+    bool hold_name(U32 handle, const char* name, bool listing); // into the ring (listing: not over its own names)
+    bool drop_oldest_name(bool listing);
+    bool needed(U32 handle) const; // the operation's object, the pending one or a folder of theirs: its name stays
+    bool names_held(U32 handle) const; // its name and its folders'
+    bool names_step(); // p_names: one page of a folder whose names are needed again
+    void deny(U32 response); // the operation ends with response, after its data phase
     void touch(U32 handle); // handle and its folders used by this operation
     U32 inside(U32 handle) const; // a client's handle as the table's (0 and 0xffffffff as they are; stale: invalid)
     U32 outside(U32 handle) const; // the table's handle as the client sees it
-    bool valid(U32 handle) const { return handle && handle <= max_handles && objects[handle - 1].used; }
+    bool valid(U32 handle) const;
     bool parent_of(U32 param, U32& parent); // the root: store stays as the storage parameter set it
     bool store_of(U32 id); // a storage id (0xffffffff: system) into store; false: none of ours
     Byte* begin_data(U32 payload); // reserves header + payload in out
     void end_data(U32 payload);
+    void shift_out(); // the staged IN bytes to out's start
+    bool send_handles(); // GetObjectHandles' array, as the host takes it
     bool stream(); // GetObject / GetPartialObject reads
     bool send_object(); // SendObject (mtp_responder_send.ipp)
     bool delete_object(); // DeleteObject: a file, or a folder and everything inside it
     U32 prop_value(Byte* p, U32 handle, U32 prop); // one property's value at p: bytes (0: unknown)
-    bool rename_object(U32 handle, const char* name); // the table after a rename (false: forgotten)
+    void rename_object(U32 handle, const char* name); // the table after a rename
     U32 error_code(int error) const;
 };
 }}

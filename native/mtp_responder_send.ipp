@@ -55,7 +55,7 @@ bool Responder::send_object() {
         return true;
     }
     objects[pending_handle - 1].size = data_total;
-    objects[pending_handle - 1].fresh = 1;
+    known(pending_handle);
     pending_handle = 0;
     opened = 0;
     respond(r_ok);

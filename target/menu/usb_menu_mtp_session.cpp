@@ -21,6 +21,7 @@ namespace usb_service {
 // by the menu loop's settle window_settle_ms after the last one (as after serial writes).
 
 namespace mr = xyf_core::mtp;
+static_assert(sizeof(mr::Table) <= XYF_MTP_TABLE_END - XYF_MTP_TABLE_BEGIN, "the object table's room");
 static_assert(sizeof(ms::Session) <= mtp_slot_bytes,
               "the session fits its slot"); // diag.mtp (dev, test only): the test transport
 const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000, mtp_hold_ms = 5000;
@@ -132,7 +133,7 @@ U32 session_enter() {
     mr::FileOps ops = ms::file_ops(m.files);
     ops.prepare = mtp_prepare;
     ops.log = mtp_log;
-    m.responder.init(ops);
+    m.responder.init(ops, *XYF_PTR(mr::Table*, XYF_MTP_TABLE_BEGIN));
     m.responder.set_serial(unit_serial());
     m.in.length = m.in.sent = 0;
     m.stage = ms::st_running;

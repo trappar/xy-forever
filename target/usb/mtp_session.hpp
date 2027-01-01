@@ -9,7 +9,8 @@
 // an operation in flight (Responder::busy) holds the
 // file client (serial file commands, jobs, menu actions answer busy meanwhile; an MTP operation that needs the
 // files while a job, a window close or a serial upload runs answers Device_Busy). Its state (Session, about
-// 35 KB, mostly the responder) lives in the last 64 KiB of the job region (the jobs' work regions end below).
+// 20 KB, mostly the responder) lives in the last 64 KiB of the job region (the jobs' work regions end below), the
+// responder's objects in an area of their own (cold_layout.hpp XYF_MTP_TABLE_BEGIN).
 //
 // Transport: what the session needs from a USB bulk pair. The real driver (branch fan-mtpusb) implements it;
 // the simulator's test transport is the dev command diag.mtp (0x61, usb_menu), which tunnels containers.

@@ -551,63 +551,117 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual(c.transaction(0x100D, data=b'new')[0], OK)
         self.assertEqual((self.folder / 'xy-forever/note.txt').read_bytes(), b'new')
 
-    def test_a_whole_tree_walk_and_a_large_folder_past_the_table(self):
-        """More objects (and name bytes) in a session than the table holds: the least recently used ones make room, a
-        let-go handle answers Invalid_ObjectHandle (never another object's), the folder listed last, a 250-name folder
-        and an upload after the walk all work."""
-        names = ['%064x' % (i * 7919) for i in range(250)]
-        for f in range(8):
-            folder = self.folder / ('content/f%d' % f)
-            folder.mkdir()
-            for name in names[f * 25 : f * 25 + 40]:
-                (folder / name).write_bytes(b'')
-        big = self.folder / 'content/big'
-        big.mkdir()
-        for name in names:
-            (big / name).write_bytes(b'b')
+    def many(self, path, count, length=64):
+        """A folder of count files (names only, not on the disk); their names, in the folder's order."""
+        (self.folder / path).mkdir(parents=True)
+        names = [('%08x' % (i * 2654435761 & 0xFFFFFFFF)).ljust(length, 'n') for i in range(count)]
+        self.client.native.make('/yaffs2/' + path, names)
+        return names
+
+    def test_a_large_folder_opens_complete(self):
+        """12,000 entries, their names as long as a path allows: far more than the names' room. Every object answers
+        with its own name, asked first to last, backwards or here and there, and a name read again brings the
+        ones around it: a pass over all of them reads the folder a few times, not once for each."""
+        names = self.many('long', 12000, 226)
+        self.open()
+        c = self.client
+        handles = c.handles(c.named()['long'])
+        self.assertEqual(len(set(handles)), 12000)
+        for asked in (slice(None), slice(None, 9000, -1)):
+            calls = c.status()[5]
+            self.assertEqual(c.native.infos(handles[asked]), names[asked])
+            self.assertLess(c.status()[5] - calls, 6 * 12000 // 16)
+        self.assertEqual(c.native.infos(handles[5::3001]), names[5::3001])
+
+    def test_names_read_again_for_every_operation(self):
+        """A large folder's names take the place of every other one: the objects listed before it work as before,
+        their folders' names read again first, and what went meanwhile answers Invalid_ObjectHandle."""
+        (self.folder / 'content/kits/a').mkdir(parents=True)
+        for name in ('one.txt', 'two.txt', 'gone.txt'):
+            (self.folder / 'content/kits/a' / name).write_bytes(name.encode())
+        self.many('long', 4000, 226)
         self.open()
         c = self.client
         root = c.named()
-        content = c.named(root['content'])
-        first = c.handles(content['f0'])[0]
-        for f in range(8):  # 320 files, 20 KiB of names: past the name pool
-            self.assertEqual(len(c.handles(content['f%d' % f])), 40)
-        self.assertEqual(c.info(first), INVALID_HANDLE)
-        last = c.handles(content['f7'])
-        self.assertEqual(c.info(last[0])['parent'], content['f7'])
-        store = c.named(content['big'])
-        self.assertEqual(sorted(store), names)
-        self.assertEqual(c.info(store[names[3]])['size'], 1)
+        long = c.handles(root['long'])
+        kits = c.named(root['content'])['kits']
+        a = c.named(kits)['a']
+        files = c.named(a)
+
+        def lost():
+            c.native.infos([long[0], long[2500]])  # names from two places: together all there is room for
+
+        lost()
+        self.assertEqual(c.transaction(0x1009, files['one.txt'])[2], b'one.txt')
+        lost()
+        self.assertEqual(c.transaction(0x9803, files['two.txt'], 0xDC07)[2], ptp_string('two.txt'))
+        lost()
+        self.assertEqual(c.transaction(0x9804, files['two.txt'], 0xDC07, data=ptp_string('three.txt'))[0], OK)
+        self.assertEqual((self.folder / 'content/kits/a/three.txt').read_bytes(), b'two.txt')
+        lost()
+        self.assertEqual(self.upload(a, 'up.txt', b'up')[0], OK)
+        self.assertEqual((self.folder / 'content/kits/a/up.txt').read_bytes(), b'up')
+        lost()
+        (self.folder / 'content/kits/a/gone.txt').unlink()
+        self.assertEqual(c.info(files['gone.txt']), INVALID_HANDLE)
+        self.assertEqual(c.transaction(0x9804, files['gone.txt'], 0xDC07, data=ptp_string('x'))[0], INVALID_HANDLE)
+        self.assertEqual(set(c.named(a)), {'one.txt', 'three.txt', 'up.txt'})
+        lost()
+        self.assertEqual(c.transaction(0x100B, kits)[0], OK)
+        self.assertFalse((self.folder / 'content/kits').exists())
+        self.assertEqual([c.info(h) for h in (kits, a, files['one.txt'])], [INVALID_HANDLE] * 3)
+
+    def test_a_folder_past_the_table_lists_what_fits(self):
+        """More entries than the table holds: the first ones, each right; the session goes on, and deleting the folder
+        removes them all."""
+        names = self.many('big', 14000)
+        self.open()
+        c = self.client
+        root = c.named()
+        handles = c.handles(root['big'])
+        self.assertGreater(len(handles), 13000)
+        self.assertEqual(c.native.infos(handles[::1000]), names[: len(handles)][::1000])
+        inside = c.named(c.named()['xy-forever'])
+        self.assertEqual(c.transaction(0x1009, inside['note.txt'])[2], b'hello')
         self.assertEqual(self.upload(c.named()['xy-forever'], 'pack.tfw', b'tfw')[0], OK)
-        self.assertEqual((self.folder / 'xy-forever/pack.tfw').read_bytes(), b'tfw')
+        self.assertEqual(c.transaction(0x100B, c.named()['big'])[0], OK)
+        self.assertEqual(c.native.made('/yaffs2/big'), 0)
+        self.assertFalse((self.folder / 'big').exists())
 
     def test_a_depth_first_walk_past_the_table_keeps_the_handles_it_has_not_asked_about(self):
         """libmtp walks the tree depth first: a folder's listing, then each handle's ObjectInfo, into each folder in
-        turn. The handles listed but not asked about yet (the root's later folders) stay valid while a large subtree
-        is walked; the objects already asked about go first."""
-        for f in range(30):
-            folder = self.folder / ('content/f%02d' % f)
-            folder.mkdir()
-            for i in range(35):
-                (folder / ('sample_%03d_with_a_longer_name.wav' % i)).write_bytes(b'')
+        turn. The handles listed but not asked about yet (the root's later folders) stay valid while a subtree larger
+        than the table is walked; the objects already asked about go first, and a handle that went never reaches
+        another object."""
+        want = {'f%02d' % f: self.many('content/f%02d' % f, 1000) for f in range(18)}
         for name in ('xy-forever/inbox', 'user', 'upgrade/x'):
             (self.folder / name).mkdir(parents=True, exist_ok=True)
         self.open()
-        c, bad, folders = self.client, [], []
+        c, folders, files = self.client, [], {}
 
         def walk(parent, path):
-            for handle in c.handles(parent):
+            handles = c.handles(parent)
+            if path.startswith('/content/'):
+                names = c.native.infos(handles)
+                self.assertEqual(names, want[path[9:]])
+                files.update(zip(handles, names))
+                return
+            for handle in handles:
                 info = c.info(handle)
-                if not isinstance(info, dict):
-                    bad.append(path)
-                elif info['format'] == FOLDER:
+                self.assertIsInstance(info, dict, path)
+                if info['format'] == FOLDER:
                     folders.append(path + '/' + info['name'])
                     walk(handle, path + '/' + info['name'])
 
         walk(ROOT_PARENT, '')
-        self.assertEqual(bad, [])
         self.assertIn('/xy-forever/inbox', folders)
         self.assertIn('/upgrade/x', folders)
+        self.assertEqual(len(files), 18000)  # no handle given twice
+        some = list(files)[::600]
+        answers = c.native.infos(some)
+        self.assertEqual(answers[0], str(INVALID_HANDLE))
+        for handle, answer in zip(some, answers):
+            self.assertIn(answer, (str(INVALID_HANDLE), files[handle]))
 
     def test_the_blob_store_is_not_listed(self):
         """xy-forever/blobs (every imported pack's files, by hash: thousands) is left out of the listing: nothing to

@@ -798,6 +798,7 @@ using stack::mtp_urbs;
 using stack::mtp_zlps;
 using xyf_core::U32;
 M::Responder responder;
+M::Table table;
 std::vector<uint8_t> big, up;
 bool up_exists;
 uint32_t prepared, logged;
@@ -1077,7 +1078,7 @@ void run() {
     for (size_t i = 0; i != big.size(); ++i) big[i] = uint8_t(i * 13 + (i >> 8));
     const M::FileOps ops = {0,      list,   stat,   space,  open,    read, write,  seek,   close,
                             refuse, unlink, refuse, rename, prepare, log,  upload, commit, 0};
-    responder.init(ops);
+    responder.init(ops, table);
     stack::boot();
     after_pump = steps;
     check_containers = true;
