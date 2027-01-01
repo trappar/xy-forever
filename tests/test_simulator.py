@@ -486,9 +486,9 @@ class SimulatorTest(Driver, unittest.TestCase):
                     lambda s: s['listening'] and s['a'] == 'running' and s['b'] == 'running',
                     what='menu with USB after the power cycle',
                 )
-                self.sim.settle()  # finish the startup file operations before injecting raw requests
                 dev = self.connect()
                 self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
+                self.sim.settle()  # B's own requests (the start's, that read's close) before the next raw ones
         self.assertFalse(any(bootpart.read_bytes()) if bootpart.exists() else False)
         self.assertIsNone(before)
 
