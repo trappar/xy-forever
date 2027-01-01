@@ -23,6 +23,7 @@ FOUND_SCHEMA = 'xy-forever.found'  # what the first start found
 CONTENT_STATE_SCHEMA = 'xy-forever.content-state'
 WORKSPACE_STATE_SCHEMA = 'xy-forever.workspace-state'  # per-firmware workspace swapping
 DOCUMENT_BYTES, PROPERTY_COUNT, FIELD_COUNT, LIST_COUNT, MAX_DEPTH = 8448, 128, 32, 96, 4
+CONFIG_BYTES, CONFIG_COUNT = 0x9800, 640  # config.json names every pack turned on, off or marked
 VALUE_BYTES, KEY_BYTES = 127, 31
 NUMBERS = frozenset(
     'bytes machines module_base module_bytes stock_bytes edits objects extensions code data '
@@ -68,7 +69,11 @@ def parse(data, schema):
     """Parse bounded JSON without modifying raw bytes needed by source/hash checks."""
     if isinstance(data, str):
         data = data.encode()
-    _need(0 < len(data) <= DOCUMENT_BYTES, 'JSON document size')
+    config = schema == CONFIG_SCHEMA
+    size, properties, names = (
+        (CONFIG_BYTES, CONFIG_COUNT, CONFIG_COUNT) if config else (DOCUMENT_BYTES, PROPERTY_COUNT, LIST_COUNT)
+    )
+    _need(0 < len(data) <= size, 'JSON document size')
     escaped = False
     for c in data:
         _need(c != 0, 'JSON syntax')
@@ -88,12 +93,12 @@ def parse(data, schema):
     while pending:
         value, depth = pending.pop()
         count += 1
-        _need(count <= PROPERTY_COUNT, 'JSON property limit')
+        _need(count <= properties, 'JSON property limit')
         if isinstance(value, str):
             _text(value)
         if isinstance(value, (dict, list)):
             _need(depth < MAX_DEPTH, 'JSON nesting limit')
-            _need(len(value) <= (FIELD_COUNT + 2 if isinstance(value, dict) else LIST_COUNT), 'JSON capacity')
+            _need(len(value) <= (FIELD_COUNT + 2 if isinstance(value, dict) else names), 'JSON capacity')
             if isinstance(value, dict):
                 _need(all(len(key) <= KEY_BYTES for key in value), 'JSON field name limit')
             pending.extend((v, depth + 1) for v in (value.values() if isinstance(value, dict) else value))
@@ -166,7 +171,7 @@ def package_document(fields):
 
 def config_read(data):
     """config.json -> its root ({desired, built}), every field checked and the record's field budget (each field a
-    name=value line, LF, plus format=1: at most 2048 bytes) kept, as the firmware's json::config_read reads it."""
+    name=value line, LF, plus format=1, but not the packs: at most 2048 bytes) kept, as the firmware's json::config_read reads it."""
     root = parse(data, CONFIG_SCHEMA)
     desired, built = root.get('desired'), root.get('built')
     _need(isinstance(desired, dict), 'JSON desired object')
@@ -213,15 +218,17 @@ def config_read(data):
             'JSON mod identifier',
         )
     _need(len(set(mods)) == len(mods), 'duplicate JSON selection')
-    budget += _pack_budget(desired) + len('mods=%s\n' % ','.join(mods))
+    budget += len('mods=%s\n' % ','.join(mods))
     _need(budget <= 2048, 'JSON capacity')
+    for key in ('packs', 'deleted', 'off'):
+        _pack_names(desired.get(key, []))
     return root
 
 
 def _pack_names(names):
     """A list of pack names (a pack folder or the .tfw it is in): printable ASCII without / \\ : , \", at most 63
-    bytes, not ending in . or a space; no duplicates."""
-    _need(isinstance(names, list) and len(names) <= LIST_COUNT, 'JSON pack list')
+    bytes, not ending in . or a space."""
+    _need(isinstance(names, list), 'JSON pack list')
     for name in names:
         _need(
             isinstance(name, str)
@@ -231,23 +238,7 @@ def _pack_names(names):
             and name[-1] not in '. ',
             'JSON pack name',
         )
-    _need(len(set(names)) == len(names), 'duplicate JSON pack')
     return names
-
-
-def _pack_budget(desired):
-    """desired.packs (the packs turned on: one list for every base), desired.deleted (delete marks) and
-    desired.off (the packs without our records turned off), each checked; their share of the field budget
-    (packs when present, the others when they name any)."""
-    budget = 0
-    packs = desired.get('packs')
-    if packs is not None:
-        budget += len('packs=%s\n' % ','.join(_pack_names(packs)))
-    for key in ('deleted', 'off'):  # off, the packs without our records turned off
-        names = _pack_names(desired.get(key, []))
-        if names:
-            budget += len('%s=%s\n' % (key, ','.join(names)))
-    return budget
 
 
 def config_document(fields):

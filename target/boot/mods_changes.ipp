@@ -1,32 +1,16 @@
 // Part of mods_save.ipp (in mods_io.cpp's anonymous namespace): the changes list (changes.hpp).
 namespace xch = xyf::changes;
-xpk::Plan ch_plan XYF_DATA = {};
 char undo_line[64] XYF_DATA = {};
 uint32_t changes_sum XYF_DATA = 0; // the list the menu last showed (menu_state)
 // The Changes list and the boot plan use the same saved packs. The boot plan also passes the firmware
 // deletions and resumes interrupted deletes. True if the record has marks or an off list to clear afterwards.
 bool saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan, uint32_t firmware = 0, bool resume = false) {
-    auto& pack_next = buffers().pack_next;
-    plan.count = 0;
-    if (a.overflow) return false;
-    uint32_t on_n = 0, marks_n = 0;
-    const char* on = pack_on_list(on_n);
-    if (!on) { // nothing saved yet: the packs stay as they are
-        xg::Out o = {pack_next, pack_next + pack_view_bytes - 1, true};
-        for (uint32_t k = 0; k != a.count; ++k)
-            if (a.packs[k].kind == xpk::k_enabled) {
-                if (o.at != pack_next) xg::put(o, ",");
-                xg::put(o, a.packs[k].id);
-            }
-        *o.at = 0;
-        on = pack_next;
-        on_n = o.ok ? uint32_t(o.at - pack_next) : 0u;
-    }
-    const char* marks = pack_value("deleted", marks_n);
-    uint32_t off_n = 0;
-    const char* off = pack_value("off", off_n);
-    xpk::plan(on, on_n, marks, marks_n, a, plan, off, off_n, firmware, marks_n && resume);
-    return marks_n || off_n;
+    const xpk::Choice& choice = buffers().choice;
+    xpk::Index& by_name = buffers().by_name;
+    const bool marks = xpk::any(choice, xpk::in_deleted);
+    xpk::index_packs(by_name, a);
+    xpk::plan(choice, by_name, a, plan, firmware, marks && resume);
+    return marks || xpk::any(choice, xpk::in_off);
 }
 // The base the last boot started (Review shows it; its undo picks it again): the
 // library default when it is a base. 0: not known.
@@ -64,13 +48,12 @@ uint32_t pick_planned(const xc::Inputs& in, const xc::Actual& act, bool read, ui
 // stands for.
 void changes_compute(const char* base, uint32_t ops) {
     xch::List& l = buffers().changes_list;
-    xch::clear(l);
+    xpk::Plan& ch_plan = buffers().ch_plan;
+    xch::use(l, buffers().changes_rows, xch::max_rows);
     const char* const* names = 0;
     const xpk::Actual* a = usb_menu::content_packs(names);
     if (a) saved_pack_plan(*a, ch_plan);
     else ch_plan.count = 0;
-    uint32_t marks_n = 0;
-    const char* marks = pack_value("deleted", marks_n);
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t b = base ? index_of(base) : ~0u;
     const char* was = last_startup();
@@ -96,8 +79,8 @@ void changes_compute(const char* base, uint32_t ops) {
             char name[xch::name_bytes];
             xch::add(l, xch::k_base_import, true, i, xyf::menu::firmware_name(name, sizeof(name), c->items[i]));
         }
-    if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
-    if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);
+    if (a) xch::add_packs(l, ch_plan, *a, names, true);
+    if (a) xch::add_packs(l, ch_plan, *a, names, false);
     const xyf::open_xy::Table* const mods = usb_menu::open_xy_mods();
     if (!mods || !xyf::menu::loads_mods(c && b < c->count && !base_doomed(b) ? &c->items[b] : 0, mods))
         return; // (their changes wait for an Open-XY that loads them)

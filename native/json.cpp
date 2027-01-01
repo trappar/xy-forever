@@ -69,7 +69,8 @@ Document parse(const char* source, uint32_t bytes, Workspace& work, const char* 
 }
 Document parse_in_place(char* text, uint32_t bytes, json_t* pool, uint32_t count, const char* expected) {
     Document d = {0, size};
-    if (!text || !bytes || bytes > document_bytes) return d;
+    if (!text || !bytes) return d;
+    const uint32_t list = count > property_count ? count : list_count;
     // This is a representation restriction, not another JSON syntax validator:
     // tiny-json's Unicode decoder is lossy. Do not silently turn identifiers into '?'.
     bool escaped = false;
@@ -118,7 +119,7 @@ Document parse_in_place(char* text, uint32_t bytes, json_t* pool, uint32_t count
             }
             uint32_t children = 0;
             for (const json_t* a = p->u.c.child; a; a = a->sibling) {
-                if (++children > (p->type == JSON_OBJ ? field_count + 2 : list_count)) {
+                if (++children > (p->type == JSON_OBJ ? field_count + 2 : list)) {
                     d.status = capacity;
                     return d;
                 }
@@ -356,38 +357,13 @@ uint32_t length(const char* s) {
     while (s[n]) ++n;
     return n;
 }
-// a list of pack names (no duplicates); bytes: theirs and their commas'.
-Status pack_list(const json_t* list, uint32_t& bytes) {
-    bytes = 0;
+// a list of pack names.
+Status pack_list(const json_t* list) {
     if (list->type != JSON_ARRAY) return type;
-    uint32_t count = 0;
-    for (const json_t* p = list->u.c.child; p; p = p->sibling) {
-        if (++count > list_count || p->type != JSON_TEXT) return value;
-        const uint32_t n = length(p->u.value);
-        if (!pack_name(p->u.value, n)) return value;
-        for (const json_t* prior = list->u.c.child; prior != p; prior = prior->sibling)
-            if (same(prior->u.value, p->u.value)) return duplicate;
-        bytes += n + (count != 1);
-    }
+    for (const json_t* p = list->u.c.child; p; p = p->sibling)
+        if (p->type != JSON_TEXT || !pack_name(p->u.value, length(p->u.value))) return value;
     return ok;
 }
-}
-// "a,b" as a JSON array of pack names ("": []).
-Status pack_array(Out& o, const char* p, uint32_t n) {
-    o.byte('[');
-    for (uint32_t at = 0, count = 0; at < n;) {
-        uint32_t end = at;
-        while (end < n && p[end] != ',') ++end;
-        if (++count > list_count || !pack_name(p + at, end - at)) return value;
-        if (count != 1) o.byte(',');
-        o.byte('"');
-        for (uint32_t i = at; i != end; ++i) o.byte(p[i]);
-        o.byte('"');
-        at = end + 1;
-        if (end + 1 == n) return value; // a trailing comma
-    }
-    o.byte(']');
-    return ok;
 }
 Status config_read(const Document& doc, ConfigRecord& out) {
     if (doc.status != ok) return doc.status;
@@ -433,19 +409,14 @@ Status config_read(const Document& doc, ConfigRecord& out) {
                  (count > 9 ? 2 : 1) + (same(get(built, "memory")->u.value, "expanded") ? 9 : 0) + 6 + 6 + 7 + 64 + 1;
     }
     // desired.packs (the packs turned on; the same for every base), desired.deleted (delete marks) and
-    // desired.off (the packs without our records turned off), each optional; deleted and off count when not
-    // empty.
+    // desired.off (the packs without our records turned off), each optional.
     const char* const lists[] = {"packs", "deleted", "off"};
     const json_t* found[3] = {0, 0, 0};
     for (uint32_t i = 0; i != 3; ++i)
         if (const json_t* list = get(desired, lists[i])) {
-            uint32_t n = 0;
-            const Status status = pack_list(list, n);
+            const Status status = pack_list(list);
             if (status != ok) return status;
-            if (!i || list->u.c.child) {
-                found[i] = list;
-                bytes += length(lists[i]) + n + 2;
-            }
+            if (!i || list->u.c.child) found[i] = list;
         }
     const json_t* mods = get(desired, "mods");
     if (!mods || mods->type != JSON_ARRAY) return type;
@@ -504,28 +475,23 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
         }
     }
     o.text("]");
-    // the pack line of a text view (packs=a,b), then the delete marks
-    for (const char* line = c.packs; line && *line;) {
-        const char* end = line;
-        while (*end && *end != '\n') ++end;
-        if (end - line >= 6 && line[0] == 'p' && line[1] == 'a' && line[2] == 'c' && line[3] == 'k' && line[4] == 's' &&
-            line[5] == '=') {
-            o.text(",\"packs\":");
-            const Status status = pack_array(o, line + 6, uint32_t(end - line - 6));
-            if (status != ok) return status;
-            break;
+    const char* const lists[3] = {",\"packs\":[", ",\"deleted\":[", ",\"off\":["};
+    for (uint32_t i = 0; c.names && i != 3; ++i) { // packs also when it names none (a choice is saved)
+        bool open = !i && c.names->saved;
+        if (open) o.text(lists[i]);
+        uint32_t n = 0;
+        for (uint32_t r = 0; r != c.names->count; ++r) {
+            const names::Row& row = c.names->rows[r];
+            if (!(row.lists >> i & 1u)) continue;
+            if (!pack_name(row.name, length(row.name))) return value;
+            if (!open) o.text(lists[i]);
+            open = true;
+            o.text(n++ ? ",\"" : "\"");
+            o.text(row.name);
+            o.byte('"');
         }
-        line = *end ? end + 1 : end;
+        if (open) o.byte(']');
     }
-    const char* const lists[2] = {c.deleted, c.off};
-    for (uint32_t i = 0; i != 2; ++i)
-        if (lists[i] && *lists[i]) {
-            uint32_t n = 0;
-            while (lists[i][n] && lists[i][n] != '\n') ++n;
-            o.text(i ? ",\"off\":" : ",\"deleted\":");
-            const Status status = pack_array(o, lists[i], n);
-            if (status != ok) return status;
-        }
     if (const char* s = c.mod_switches && *c.mod_switches ? c.mod_switches : 0) {
         o.text(",\"mod_switches\":[");
         while (*s) { // whole switches, as many as fit in a value

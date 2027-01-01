@@ -96,8 +96,6 @@ void pack_peek_take(PackImportJob& j) {
         for (; j.layout.folder[n] && n + 1 < sizeof(pack_peek.name); ++n) pack_peek.name[n] = j.layout.folder[n];
         pack_peek.name[n] = 0;
     }
-    pk::manifest_text(text, j.manifest.bytes, "version", pack_peek.version, sizeof(pack_peek.version));
-    pk::manifest_text(text, j.manifest.bytes, "author", pack_peek.author, sizeof(pack_peek.author));
     pack_peek.bytes = j.layout.bytes;
 }
 void pack_import_begun() {

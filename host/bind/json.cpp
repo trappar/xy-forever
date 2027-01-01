@@ -23,13 +23,15 @@ nb::object names(const json_t* list) {
 }  // namespace
 
 void bind_json(nb::module_ m) {
-    // config(source) -> (status, {base, packs, deleted, off} or None, the source buffer after the parse); a list
-    // is None when config_read leaves it out.
+    // config(source) -> (status, {base, packs, deleted, off} or None); a list is None when config_read leaves it out.
     m.def("config", [](nb::bytes source) {
-        std::vector<char> raw(source.size() + 1, 0);          // NUL-terminated, as a C caller's buffer
-        std::memcpy(raw.data(), source.c_str(), source.size());
-        std::unique_ptr<j::Workspace> workspace(new j::Workspace);
-        const j::Document d = j::parse(raw.data(), static_cast<uint32_t>(source.size()), *workspace, j::config_schema);
+        std::vector<char> text(source.size() + 1, 0);
+        std::memcpy(text.data(), source.c_str(), source.size());
+        std::vector<json_t> pool(j::config_count);
+        const uint32_t n = static_cast<uint32_t>(source.size());
+        const j::Document d = n > j::config_bytes ?
+                                  j::Document{nullptr, j::size} :
+                                  j::parse_in_place(text.data(), n, pool.data(), j::config_count, j::config_schema);
         j::ConfigRecord record = {};
         const j::Status status = j::config_read(d, record);
         std::optional<nb::dict> fields;
@@ -41,6 +43,6 @@ void bind_json(nb::module_ m) {
             f["off"] = names(record.off);
             fields = f;
         }
-        return std::make_tuple(static_cast<int>(status), fields, nb::bytes(raw.data(), source.size()));
+        return std::make_tuple(static_cast<int>(status), fields);
     });
 }

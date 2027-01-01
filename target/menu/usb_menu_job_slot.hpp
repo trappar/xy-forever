@@ -74,7 +74,7 @@ struct GarbageIo : ContentIo {
 // at a time; while it runs, a request the busy rule refuses answers busy (busy_refuses, storage_held).
 // Every file call is one bounded file-client request. The boot sweep removes tmp/'s leftovers (sweep_step) and then
 // collects unreferenced blobs (the idle collector, boot_sweep_turn).
-const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
+const U32 job_slot_bytes = 0x40000u, job_slice_ms = 20, job_say_ms = 1000;
 // the menu log's slot (usb_menu_menu_log.cpp) above the work, then the MTP session's slot at the top.
 const U32 job_work_end = menu_log_area;
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;

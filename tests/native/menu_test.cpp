@@ -32,8 +32,9 @@ static Action shift(menu::State& s, uint32_t k) {
 static Action shift_m4(menu::State& s) { return shift(s, m4); }
 // A changes list of these rows (changes::Kind, the name), as mods_io leaves it.
 static changes::List list;
+static changes::Row list_rows[40];
 static void listed(menu::State& s, std::initializer_list<std::pair<uint8_t, const char*>> rows) {
-    changes::clear(list);
+    changes::use(list, list_rows, 40);
     uint32_t ref = 0;
     for (const auto& r : rows) changes::add(list, r.first, true, ref++, r.second);
     s.changes = &list;
@@ -408,8 +409,8 @@ TEST_CASE("Firmware and Review: the selection stays on its item when the list ch
     REQUIRE((s.base_selected == 0 && press(s, m2) == Action::none));
     // Review: by kind and name, a pack's index moves with each reading
     static changes::List l;
-    changes::Row was;
-    changes::clear(l);
+    changes::Row was, rows[4];
+    changes::use(l, rows, 4);
     changes::add(l, changes::k_pack, true, 0, "x");
     changes::add(l, changes::k_pack, true, 4, "y");
     changes::hold(was, l, 1);

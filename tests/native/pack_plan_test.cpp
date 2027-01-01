@@ -23,10 +23,27 @@ std::string text(const xp::Plan& p, const xp::Actual& a) {
     }
     return out;
 }
+// The saved lists as text, a choice of packs saved.
+xp::Choice choice;
+xp::Index by_name;
+const xp::Choice& saved(const std::string& on, const std::string& deleted, const std::string& off = "") {
+    const std::string t = "packs=" + on + "\ndeleted=" + deleted + "\noff=" + off + "\n";
+    REQUIRE(xp::inputs_ok(t.c_str(), uint32_t(t.size())));
+    REQUIRE(xp::take_inputs(choice, t.c_str(), uint32_t(t.size()), false));
+    return choice;
+}
+void plan(const xp::Choice& c, const xp::Actual& a, xp::Plan& p, uint32_t firmware = 0) {
+    xp::index_packs(by_name, a);
+    xp::plan(c, by_name, a, p, firmware);
+}
 std::string planned(const char* on, const char* deleted, const xp::Actual& a, const char* off = "") {
     xp::Plan p;
-    xp::plan(on, uint32_t(strlen(on)), deleted, uint32_t(strlen(deleted)), a, p, off, uint32_t(strlen(off)));
+    plan(saved(on, deleted, off), a, p);
     return text(p, a);
+}
+std::string lists(const xp::Choice& c) {
+    char out[4096];
+    return std::string(out, xp::inputs_text(c, out, sizeof(out)));
 }
 // The device as the steps change it.
 void run(const xp::Plan& p, xp::Actual& a) {
@@ -109,12 +126,15 @@ TEST_CASE("pack plan: one pack, one row: a .tfw of a pack on the device is a dup
     put(a, xp::k_enabled, "kick", "kick.tfw");
     const char* folders[] = {"dc", "snaps", "fresh", "fresh", "", "", "snaps", "dc", "kick"};
     const bool expected[] = {true, true, false, true, false, true, false, false, false};
-    for (uint32_t i = 0; i != a.count; ++i) CHECK_MESSAGE(xp::duplicate(a, i, folders) == expected[i], a.packs[i].id);
+    uint16_t same[9];
+    xp::duplicates(a, folders, 0, by_name, same);
+    for (uint32_t i = 0; i != a.count; ++i) CHECK_MESSAGE((same[i] != a.count) == expected[i], a.packs[i].id);
     // a pack marked for deletion does not count: a new copy of it stays (and the pack's own .tfw too)
     bool gone[9] = {false, false, false, false, false, false, true, false, true};
-    CHECK(!xp::duplicate(a, 1, folders, gone));
-    CHECK(!xp::duplicate(a, 5, folders, gone));
-    CHECK(xp::duplicate(a, 0, folders, gone));
+    xp::duplicates(a, folders, gone, by_name, same);
+    CHECK(same[1] == a.count);
+    CHECK(same[5] == a.count);
+    CHECK(same[0] == 7); // content/dlc's dc
 }
 
 TEST_CASE("pack plan: a .tfw's identity is the ciphertext SHA-256 its header declares") {
@@ -140,8 +160,7 @@ TEST_CASE("pack plan: a label fits the progress screen") {
     xp::Actual a = {};
     put(a, xp::k_archive, "opxy_content_snaps_1_0_0_with_a_long_name.tfw");
     xp::Plan p;
-    const char* on = "opxy_content_snaps_1_0_0_with_a_long_name.tfw";
-    xp::plan(on, uint32_t(strlen(on)), "", 0, a, p);
+    plan(saved("opxy_content_snaps_1_0_0_with_a_long_name.tfw", ""), a, p);
     REQUIRE(p.count == 1);
     char label[xp::label_bytes];
     xp::label(p.steps[0], a, label);
@@ -176,11 +195,9 @@ TEST_CASE("pack plan: running the plan leaves nothing to do") {
                         if (off >> i & 1) off_list += (off_list.empty() ? "" : ",") + std::string(names[i]);
                     }
                     xp::Plan p;
-                    xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a,
-                             p, off_list.c_str(), uint32_t(off_list.size()));
+                    plan(saved(on_list, del_list, off_list), a, p);
                     run(p, a);
-                    xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a,
-                             p, off_list.c_str(), uint32_t(off_list.size()));
+                    plan(saved(on_list, del_list, off_list), a, p);
                     CHECK_MESSAGE(p.count == 0, "layout ", layout, " on ", on, " deleted ", del, " off ", off, ": ",
                                   text(p, a));
                 }
@@ -282,7 +299,7 @@ TEST_CASE("pack plan: a firmware marked for deletion is deleted, then its space 
     xp::Actual a = {};
     put(a, xp::k_enabled, "kick", "kick.tfw");
     xp::Plan p;
-    xp::plan("kick", 4, "", 0, a, p, "", 0, 1u << 3); // library row 3: no pack, no step of the pack list's
+    plan(saved("kick", ""), a, p, 1u << 3); // library row 3: no pack, no step of the pack list's
     REQUIRE(p.count == 2);
     CHECK(xp::is_firmware(p.steps[0]));
     CHECK(p.steps[0].pack == xp::max_packs + 3);
@@ -294,4 +311,52 @@ TEST_CASE("pack plan: a firmware marked for deletion is deleted, then its space 
     CHECK(std::string(label) == "Deleting a firmware");
     xp::label(p.steps[0], a, label);
     CHECK(std::string(label) == "Deleting a firmware");
+}
+
+TEST_CASE("pack plan: nothing saved yet: the packs stay as they are, and a full device plans every one") {
+    static xp::Actual a = {};
+    for (uint32_t i = 0; i != xp::max_packs; ++i)
+        put(a, i % 2 ? xp::k_enabled : xp::k_retained, ("pack " + std::to_string(i)).c_str());
+    xp::Plan p;
+    xp::clear(choice);
+    plan(choice, a, p);
+    CHECK(p.count == 0);
+    choice.list.saved = true; // those turned off on, those on off: a step each
+    for (uint32_t i = 0; i < xp::max_packs; i += 2) REQUIRE(xp::edit(choice, a.packs[i].id, xp::in_packs, 0));
+    plan(choice, a, p);
+    CHECK(p.count == xp::max_packs);
+    CHECK(p.steps[xp::max_packs - 1].pack == xp::max_packs - 2);
+    for (uint32_t i = 0; i != xp::max_packs; ++i) REQUIRE(xp::edit(choice, a.packs[i].id, xp::in_deleted, 0));
+    plan(choice, a, p);
+    CHECK(p.count == xp::max_packs + 1); // and freeing their space
+}
+
+TEST_CASE("the saved pack lists: changes, the whole text in pieces, and no room for a name") {
+    const auto take = [](const char* t) { return xp::take_inputs(choice, t, uint32_t(strlen(t)), true); };
+    const auto ok = [](const char* t) { return xp::inputs_ok(t, uint32_t(strlen(t)), true); };
+    CHECK(ok("packs=+a,-b\ndeleted=-c\noff=+d\n"));
+    CHECK(!ok("packs=a\n")); // no sign
+    CHECK(!ok("packs=+\n"));
+    saved("a,b", "c", "d");
+    REQUIRE(take("packs=+e,-a\ndeleted=+b\noff=-d\n"));
+    CHECK(lists(choice) == "packs=b,e\ndeleted=b,c\n");
+    char piece[5];
+    CHECK(xp::inputs_text(choice, piece, 5, 6) == 22);
+    CHECK(std::string(piece, 5) == "b,e\nd");
+    xp::clear(choice);
+    CHECK(lists(choice) == ""); // none saved
+    REQUIRE(take("packs=-x\n"));
+    CHECK(lists(choice) == "packs=\n"); // a choice: none
+    char name[16];
+    for (uint32_t i = 0; i != xp::max_names; ++i) {
+        snprintf(name, sizeof(name), "%u", i);
+        REQUIRE(xp::edit(choice, name, xp::in_deleted, 0));
+    }
+    CHECK(!take("packs=+one more\n"));
+    CHECK(xp::row_of(choice, "one more") == xp::no_tag);
+    REQUIRE(xp::edit(choice, "7", 0, xp::in_deleted)); // a free row again
+    CHECK(take("packs=+one more,+8\n"));
+    CHECK(xp::lists_of(choice, "one more") == xp::in_packs);
+    CHECK(xp::lists_of(choice, "8") == (xp::in_packs | xp::in_deleted));
+    CHECK(!xp::lists_of(choice, "7"));
 }

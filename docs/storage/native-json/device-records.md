@@ -18,7 +18,7 @@ A record that does not parse, names another schema or a newer `schema_version` i
 | `converged.json` | `xy-forever.converged` | `inputs` (64 hex), `default`, `os_version`; or `plan`: `running`/`failed`/`once` | no match: converge |
 | `onboarding.json` | `xy-forever.onboarding` | `state`: `running`/`done` | not running |
 | `found.json` | `xy-forever.found` | `differs` (boolean) | nothing shown |
-| `inbox-packs.json` | `xy-forever.inbox-packs` | `packs`: one object per `.tfw` in `inbox/`: `id` (the first 16 hex of the ciphertext SHA-256 its header declares), `size` (the `.tfw`'s bytes), `folder`, `name`, `version`, `author` (its manifest's), `bytes` (unpacked; 0: it cannot be read) | none kept: each `.tfw` is read again |
+| `inbox-packs.json` | `xy-forever.inbox-packs` | `packs`: one object per `.tfw` in `inbox/`: `id` (the first 16 hex of the ciphertext SHA-256 its header declares), `size` (the `.tfw`'s bytes), `folder`, `name` (its manifest's), `bytes` (unpacked; 0: it cannot be read) | none kept: each `.tfw` is read again |
 | `pack-records/<id>/xyf-pack.json` | `xy-forever.pack` | `sha256` (64 hex), `source` (the `.tfw`; none for a pack taken over), `runs_on`: `official`, `bytes` (integer), `files` (integer) | the pack is not usable |
 | `workspace-state.json` | `xy-forever.workspace-state` | `state` (`active`/`parking`/`restoring`), `entry` (active) or `from` and `to` (parking/restoring) | adopted in place; a newer version is never rewritten |
 

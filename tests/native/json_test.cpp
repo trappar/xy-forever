@@ -84,10 +84,10 @@ TEST_CASE("json: truncated and mutated fixtures stay in bounds and leave the sou
 TEST_CASE("json: config_document writes the packs and the delete marks; config_read reads them back") {
     static char out[1024];
     static j::Workspace workspace;
-    const char lines[] = "format=1\nbase=opxy-121\npacks:opxy-125=old\npacks=snaps,opxy_content_dc_1_0_0.tfw\n"
-                         "deleted=old pack\nmods=\n"; // a packs:<base>= line of before: skipped
-    const j::Config c = {"opxy-121",          "",         "", false, false, false, "", nullptr, lines,
-                         "old pack\nmods=\n", "theirs\n", ""};
+    const xyf_core::names::Row rows[] = {
+        {1, "snaps"}, {0, "gone"}, {2, "old pack"}, {1, "opxy_content_dc_1_0_0.tfw"}, {4, "theirs"}};
+    const xyf_core::names::List lists = {rows, 5, true};
+    const j::Config c = {"opxy-121", "", "", false, false, false, "", nullptr, &lists, ""};
     uint32_t bytes = 0;
     REQUIRE(j::config_document(c, out, sizeof out, bytes) == j::ok);
     CHECK(std::string(out, bytes) ==
@@ -107,9 +107,11 @@ TEST_CASE("json: config_document writes the packs and the delete marks; config_r
     CHECK(names(record.packs) == "snaps,opxy_content_dc_1_0_0.tfw");
     CHECK(names(record.deleted) == "old pack");
     CHECK(names(record.off) == "theirs");
-    const j::Config bad = {"opxy-121", "", "", false, false, false, "", nullptr, "packs=a/b\n", "", "", ""};
+    const xyf_core::names::Row slash[] = {{1, "a/b"}};
+    const xyf_core::names::List wrong = {slash, 1, true};
+    const j::Config bad = {"opxy-121", "", "", false, false, false, "", nullptr, &wrong, ""};
     CHECK(j::config_document(bad, out, sizeof out, bytes) == j::value);
-    const j::Config none = {"opxy-121", "", "", false, false, false, "", nullptr, nullptr, nullptr, nullptr, nullptr};
+    const j::Config none = {"opxy-121", "", "", false, false, false, "", nullptr, nullptr, nullptr};
     REQUIRE(j::config_document(none, out, sizeof out, bytes) == j::ok);
     CHECK(std::string(out, bytes).find("packs") == std::string::npos);
     REQUIRE(j::config_read(j::parse(out, bytes, workspace, j::config_schema), record) == j::ok);
@@ -121,8 +123,7 @@ TEST_CASE("json: config_document writes the mods to switch in pieces every reade
     static char out[j::document_bytes];
     static j::Workspace workspace;
     const auto round = [&](const std::string& switches) {
-        const j::Config c = {"opxy-121", "",      "",         false, false, false,
-                             "",         nullptr, "packs=\n", "",    "",    switches.c_str()};
+        const j::Config c = {"opxy-121", "", "", false, false, false, "", nullptr, nullptr, switches.c_str()};
         uint32_t bytes = 0;
         if (j::config_document(c, out, sizeof out, bytes) != j::ok) return std::string("refused");
         j::ConfigRecord record = {};

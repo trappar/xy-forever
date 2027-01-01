@@ -38,8 +38,8 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
         xg::clear(rec, xg::failed);
         return code;
     } else {
-        const json::Document doc =
-            json::parse(reinterpret_cast<const char*>(work.raw), bytes, work.json, json::config_schema);
+        const json::Document doc = json::parse_in_place(reinterpret_cast<char*>(work.raw), bytes, work.pool,
+                                                        json::config_count, json::config_schema);
         json::ConfigRecord saved;
         const json::Status status = json::config_read(doc, saved);
         if (status != json::ok) {
@@ -60,15 +60,17 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
 // Encode the saved inputs into the document buffer. Return zero if the record does not fit.
 uint32_t encode_config(const xg::Record& record) {
     auto& b = buffers();
-    const json::Config fields = {record.base, "",      "",          false,          false,           false,
-                                 "",          nullptr, b.pack_view, pack_deleted(), pack_off_list(), b.switches_view};
+    const json::Config fields = {record.base, "", "",      false,          false,
+                                 false,       "", nullptr, &b.choice.list, b.switches_view};
     auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
     char* const raw = reinterpret_cast<char*>(work.raw);
     uint32_t n = 0;
     json::ConfigRecord check;
-    if (json::config_document(fields, raw, sizeof(work.raw), n) != json::ok) return 0;
-    if (json::config_read(json::parse(raw, n, work.json, json::config_schema), check) != json::ok) return 0;
-    // Convergence keeps the prepared record here while the content job owns the shared workspace.
-    for (uint32_t i = 0; i != n; ++i) b.document[i] = work.raw[i];
+    // Convergence keeps the prepared record in document while the content job owns the shared workspace.
+    if (json::config_document(fields, reinterpret_cast<char*>(b.document), sizeof(b.document), n) != json::ok) return 0;
+    for (uint32_t i = 0; i != n; ++i) raw[i] = char(b.document[i]);
+    if (json::config_read(json::parse_in_place(raw, n, work.pool, json::config_count, json::config_schema), check) !=
+        json::ok)
+        return 0;
     return n;
 }

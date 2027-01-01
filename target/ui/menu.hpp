@@ -143,6 +143,7 @@ struct State {
     const uint8_t* pack_flags;
     const uint32_t* pack_kib;
     const char* pack_note;
+    bool pack_more; // more than max_packs: the rest are not listed
     const char* pack_result;
     const char* disk_text;
     uint32_t pack_count, pack_selected, pack_op;
@@ -213,7 +214,7 @@ enum PackFlag : uint8_t { pf_on = 1, pf_unavailable = 4, pf_changes = 8, pf_mark
 // pack_op: m3 on a pack (its on/off), SHIFT + m3 (every pack on, or off when all are on), m2 (the delete mark
 // set, or taken away again: keep).
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete, pack_op_keep };
-static const uint32_t max_packs = 24; // pack_plan.hpp's
+static const uint32_t max_packs = 256; // pack_plan.hpp's
 static const char pack_unusable[] = "Can't read this pack: delete it, then add it again."; // pf_unavailable
 // holding m2 uninstalls: hold_ms in all.
 static const uint32_t hold_ms = 1200;

@@ -14,12 +14,15 @@ namespace xy_forever { namespace mods_io {
 static const uint32_t redraw_ms = 150, quiet_ms = 1000;
 #if defined(__bfin__) || defined(XYF_SIM)
 // These must survive the jobs that apply the changes. B keeps them in the persistent job slot.
-static const uint32_t pack_view_bytes = 1024;
 struct Buffers {
-    uint8_t document[xyf_core::json::document_bytes];
+    uint8_t document[xyf_core::json::config_bytes];
     xyf::packs::Actual pk_actual;
     xyf::changes::List changes_list;
-    char pack_view[pack_view_bytes], pack_next[pack_view_bytes], pack_marks[pack_view_bytes];
+    xyf::changes::Row changes_rows[xyf::changes::max_rows];
+    xyf::packs::Choice choice;         // the saved pack lists
+    xyf::packs::Index by_name;         // the packs a plan is made for, by name
+    xyf::packs::Plan pk_plan, ch_plan; // the boot plan's steps, and the changes list's
+    uint32_t pk_ms[xyf::packs::max_steps]; // each pack step's expected time (step_times.hpp)
     char switches_view[xyf::open_xy::switches_bytes];
 };
 // One slice of the work, every menu-loop pass: the converge sequence's step, the record's read, a pack change's write.
@@ -139,20 +142,26 @@ uint32_t import_request(const char* id);
 void converge_report(ConvergeView& v);
 // usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
 // s_busy while the sequence runs or a job holds the storage; else the read's status): record (1: saved), base, and
-// mods, mod_switches; packs, the saved pack inputs as the record's text view has them (packs=, then deleted=, off=;
-// pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written, 2: its
+// mods, mod_switches; and packs_saving (1: a pack change waits for its quiet moment or is written, 2: its
 // writes failed, mods_packs.ipp pack_tries). Since
 // count, flags and saving are 0, generation "" (XY Forever builds no mods). config_set: s_ok for an empty
 // selection with neither Mod memory nor safe mode (flags bits 0 and 1), else s_refused with the reason; it changes
 // nothing. config_set_packs: config_set, then (s_ok only) packs replace the choice and the delete marks, written at a
 // quiet moment as pack_save's; base must be config_view's (s_refused: another base is saved now), packs inputs_ok
-// (s_bad_request), under pack_view's size (s_refused).
+// (s_bad_request); s_refused while the saved ones are more than version 2 can have read (view2_bytes).
+// config_packs: the saved pack inputs as text (pack_plan.hpp inputs_text) from byte from on, at most room bytes of it in
+// out. config_edit_packs: changes to them (inputs_ok with signs), saved as a pack_save is.
+static const uint32_t view2_bytes = 1023;
+struct PacksView {
+    uint32_t bytes, total, edition, saving; // in out; of the whole text; differs when the lists did; as packs_saving
+};
+uint32_t config_packs(uint32_t from, char* out, uint32_t room, PacksView& v);
+uint32_t config_edit_packs(const char* edits, const char*& reason);
 struct ConfigView {
     uint32_t record, count, flags, saving, mods_bytes, packs_saving;
     const char* base;
     const char* generation;
     const char* mods;
-    const char* packs;
 };
 uint32_t config_view(ConfigView& v);
 // config_set_mods: mods, switches as mod_switches has them, saved over the ones there; the packs stay as saved.
@@ -216,13 +225,14 @@ bool pack_found_off(const char* id);
 // the changes list (changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
 // back as applied and saved (the firmware the last boot started, a pack on or off again, a delete mark taken away):
 // done, and what stays ("Acid Rain stays off.", for the menu log: the row going is what
-// the user sees); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_menu
-// content_packs) has a row (its mark).
+// the user sees); else why not (the line); 0 while a sequence runs. packs_changing: which of usb_menu content_packs'
+// count packs have a row (their marks).
 // all: undo_all's, which also puts back a switch that waited beside a delete mark.
 const char* undo_change(uint32_t row, bool& done, bool all = false);
 // Every one of them that can be (menu Action::undo_all): why one could not (0: none), done: any was.
 const char* undo_all(bool& done);
-bool pack_changing(uint32_t index);
+void packs_changing(bool* changes, uint32_t count);
+uint32_t packs_edition(); // differs after anything above may answer otherwise
 #endif
 }}
 #endif

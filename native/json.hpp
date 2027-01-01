@@ -1,6 +1,7 @@
 #ifndef XYF_NATIVE_JSON_HPP
 #define XYF_NATIVE_JSON_HPP
 #include <stdint.h>
+#include "pack_names.hpp"
 #include "shared_const.hpp"
 #define XYF_TINY_JSON_FREESTANDING
 #include "../third_party/tiny-json/tiny-json.h"
@@ -10,6 +11,8 @@
 namespace xyf_core { namespace json {
 static const uint32_t document_bytes = 8448, property_count = 128, field_count = 32, list_count = 96, max_depth = 4,
                       key_bytes = 31, value_bytes = 127;
+// config.json names every pack turned on, marked for deletion or turned off: its own bounds (its text and its pool).
+static const uint32_t config_bytes = 0x9800, config_count = 640;
 XYF_SHARED_CONST char package_schema[] = "xy-forever.package";
 XYF_SHARED_CONST char config_schema[] = "xy-forever.config";
 // The device's own small records (docs/storage/native-json/schemas.md "Device records"): one schema each, version 1.
@@ -36,7 +39,8 @@ struct Document {
 };
 Document parse(const char* source, uint32_t bytes, Workspace& work, const char* expected_schema);
 // The same bounds and checks on text the caller owns: parsing writes into it, and text[bytes] must be writable (it
-// becomes the NUL). For the small device records, whose raw bytes nobody hashes afterwards; pool: count properties.
+// becomes the NUL), however long it is. For the device records, whose raw bytes nobody hashes afterwards; pool: count
+// properties. A list holds at most list_count values, or what a pool larger than property_count has room for.
 Document parse_in_place(char* text, uint32_t bytes, json_t* pool, uint32_t count, const char* expected_schema);
 // A text field's value (printable ASCII, at most maximum bytes), or 0 when absent or another type.
 const char* text_field(const json_t* object, const char* name, uint32_t maximum = value_bytes);
@@ -65,7 +69,7 @@ bool text_value(const json_t* property, uint32_t maximum = value_bytes);
 Status package_field_size(const json_t* field, uint32_t& bytes);
 // config.json's fields the firmware reads, straight from the parsed record (pointers into it, valid while its
 // workspace is). packs: desired.packs, 0 when absent (none ever saved: the enabled packs stay on); deleted (the
-// delete marks) and off (the packs without our records turned off): 0 when absent or empty.
+// delete marks) and off (the packs without our records turned off): 0 when absent or empty. A name may be in a list twice.
 struct ConfigRecord {
     const char* base;
     const json_t* packs;
@@ -73,7 +77,8 @@ struct ConfigRecord {
     const json_t* off;
     const json_t* mod_switches; // the mods to turn on or off (Config's, in pieces)
 };
-// The record's fields budget: every field as a name=value line, LF, plus format=1, at most this many bytes.
+// The record's fields budget: every field as a name=value line, LF, plus format=1, at most this many bytes. The pack
+// lists and mod_switches are not in it.
 static const uint32_t config_budget = 2048;
 // Every field checked as the schema says (docs/storage/native-json/schemas.md), then the budget; out set only on ok.
 Status config_read(const Document& doc, ConfigRecord& out);
@@ -91,13 +96,9 @@ struct Config {
     bool expanded, unverified, safe;
     const char* mods; // comma-separated folder names
     const ConfigBuild* built; // null before the first build
-    // the packs turned on, as lines (packs=a,b, one for every base; other lines are skipped), the delete
-    // marks and the packs without our records turned off ("a,b"; a line end ends each). 0 or "": none.
-    const char* packs;
-    const char* deleted;
-    const char* off;
+    const names::List* names; // the pack lists; 0: none
     // Open-XY's mods to turn on or off at the next boot, "+halo,-dust" (content/open_xy_mods.hpp switches): an array of
-    // pieces of it, each a value's bytes at most. Not in the fields budget. 0 or "": none.
+    // pieces of it, each a value's bytes at most. 0 or "": none.
     const char* mod_switches;
 };
 Status config_document(const Config& config, char* out, uint32_t capacity, uint32_t& bytes);

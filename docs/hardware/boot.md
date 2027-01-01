@@ -63,12 +63,12 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   marker. STATUS `usb_service.boot_marker` says what this start found (`reason`, `greet`: none, unset, set, refused).
 - **WDOG0** at `0x20046000`: the stock reset `11a03518` arms it with a short count. XY Forever
   does not use it ([no guard](../SAFETY.md#current-rules-from-device-failures)).
-- **Timing:** read the current boot's timing fields, not old stopwatch estimates. A full yaffs scan
-  can take tens of seconds; a checkpoint mount is much faster. The processors have different time origins.
+- **Timing:** read the current boot's timing fields. A full yaffs scan can take tens of seconds, a checkpoint
+  mount less. The processors have different time origins.
 
 ## Memory map (product)
 
-Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [architecture/boot.md](../architecture/boot/memory.md).
+Same on A and B (separate SDRAM). Free gap and hand-off: [evidence](../architecture/boot/memory.md).
 
 | Range | Owner, use | Evidence |
 |---|---|---|
@@ -84,8 +84,9 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md); unused on A | the same |
 | `0x8ac80000..0x8ac82000` | serial receive ring (B) | the same |
 | `0x8ac90000..0x8ac92000` | B's tutorial: its practice tables (`ui/tutorial.hpp`); unused on A | the same |
+| `0x8aca0000..0x8acc0000` | B's Sound packs page (`usb_menu_pack_list.hpp`) | the same |
 | the rest from `0x8ac08000` to `0x8b000000` | unused | |
-| `0x8b000000..0x8b800000` | B's job region: 64 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
+| `0x8b000000..0x8b800000` | B's job region: 256 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
 | `0x8bfff800`, `0x800c1000` | not ours: Open-XY's crash record (standard, full memory), kept over a reset for its next start; cleared after [a test](../architecture/boot/dev-mods.md) | `content/open_xy_crash.hpp` |
 | `0x8c000000..0x8c03c000` | B's stock framebuffer | |

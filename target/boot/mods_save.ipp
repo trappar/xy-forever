@@ -82,8 +82,6 @@ Save sv XYF_DATA = {};
 m::Progress run XYF_DATA = {}; // the progress screen
 char label[48] XYF_DATA = {};
 #include "mods_packs.ipp" // the saved pack inputs
-xpk::Plan pk_plan XYF_DATA = {};
-uint32_t pk_ms[xpk::max_steps] XYF_DATA = {}; // each pack step's expected time (step_times.hpp)
 uint32_t plan_ms XYF_DATA = 0; // and the whole plan's
 char pk_label[xpk::label_bytes] XYF_DATA = {};
 const char* pk_title XYF_DATA = 0; // the sequence's own title, back after the pack steps
@@ -488,6 +486,8 @@ const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
 // The deleted packs' cleanup (usb_menu cleanup_pending), in the foreground: then the packs are read again (freed 1), or
 // the sequence ends (why_free).
 uint32_t free_first() {
+    auto& pk_plan = buffers().pk_plan;
+    auto& pk_ms = buffers().pk_ms;
     sv.freed = 1;
     pk_plan.count = 1;
     pk_plan.steps[0] = {xpk::op_collect, 1, 0};
@@ -500,6 +500,8 @@ uint32_t free_first() {
 }
 // why_import: a plan of one step, the target's upload; the second after factory_save's.
 uint32_t import_scan() {
+    auto& pk_plan = buffers().pk_plan;
+    auto& pk_ms = buffers().pk_ms;
     auto& pk_actual = buffers().pk_actual;
     pk_plan.count = 0;
     for (uint32_t i = 0; i != pk_actual.firmware_count && !pk_plan.count; ++i)
@@ -521,6 +523,8 @@ uint32_t import_scan() {
     return 1;
 }
 uint32_t pack_scan_step() {
+    auto& pk_plan = buffers().pk_plan;
+    auto& pk_ms = buffers().pk_ms;
     auto& pk_actual = buffers().pk_actual;
     if (run.cancel) return stopped();
     if (usb_menu::page_claim()) return moved(false);
@@ -537,7 +541,6 @@ uint32_t pack_scan_step() {
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) return fail_code(code, "Can't read the sound packs.");
     if (sv.why == why_import) return import_scan();
-    if (pk_actual.overflow) return fail("Too many sound packs: remove one on the website.");
     const uint32_t boots = index_of(sv.target); // the mods' switches: only for a firmware that loads mods
     if (boots != ~0u && xyf::menu::loads_mods(&xyf_boot::catalog()->items[boots], 0, true)) {
         const uint32_t read = usb_menu::mods_plan(sv.mods, sv.mod_deletes);
@@ -548,50 +551,49 @@ uint32_t pack_scan_step() {
         // Packs are shared across all bases. Never acknowledge a pending change without applying it.
         saved_pack_plan(pk_actual, pk_plan);
         if (sv.mods) return fail("Boot first: mod changes are waiting.");
-        if (pack_dirty || *pack_deleted() || pk_plan.count) return fail("Boot first: pack changes are waiting.");
+        if (pack_dirty || pack_any(xpk::in_deleted) || pk_plan.count)
+            return fail("Boot first: pack changes are waiting.");
         sv.stage = sv.next;
         return 1;
     }
-    uint32_t on_n = 0, marks_n = 0;
+    xpk::Index& by_name = buffers().by_name;
+    xpk::index_packs(by_name, pk_actual);
     // a name saved by its .tfw that is imported already (a plan stopped or cut after its import, before the
     // record): its folder from now on, as the import's own step does (pack_running: one identity). Not for a pack
     // marked for deletion by its folder: its .tfw's name is then a new copy's (put in the inbox again), imported anew.
     for (uint32_t k = 0; k != pk_actual.count; ++k) {
         const xpk::Pack& p = pk_actual.packs[k];
         if ((p.kind != xpk::k_retained && p.kind != xpk::k_enabled) || !p.source[0]) continue;
-        const char* listed = pack_on_list(on_n);
-        const char* marks = pack_value("deleted", marks_n);
-        if (xpk::listed(marks, marks_n, p.id)) {
+        const uint32_t source = pack_lists(p.source);
+        if (pack_lists(p.id) & xpk::in_deleted) {
             // a cut plan, its .tfw turned on and used up: this is the new copy, the marked one is deleted already
-            bool waits = false;
-            for (uint32_t i = 0; i != pk_actual.count; ++i)
-                waits =
-                    waits || (pk_actual.packs[i].kind == xpk::k_archive && xg::same(pk_actual.packs[i].id, p.source));
-            if (waits || !xpk::listed(listed, listed ? on_n : 0, p.source) || !usb_menu::plan_running()) continue;
-            pack_edit(pe_unmark_only, p.id);
-            pack_edit(pe_rename, p.id, p.source);
+            const bool waits = xpk::pack_named(by_name, pk_actual, p.source, xpk::by_id, [](const xpk::Pack& k) {
+                                   return k.kind == xpk::k_archive;
+                               }) != pk_actual.count;
+            if (waits || !(source & xpk::in_packs) || !usb_menu::plan_running()) continue;
+            pack_rename(p.id, p.source);
             continue;
         }
-        if (xpk::listed(listed, listed ? on_n : 0, p.source) || xpk::listed(marks, marks_n, p.source))
-            pack_edit(pe_rename, p.id, p.source);
+        if (source & (xpk::in_packs | xpk::in_deleted)) pack_rename(p.id, p.source);
     }
     // a delete ended between its two renames: the folder is gone, the records still keep its blobs
-    each_name("deleted", [&pk_actual](const char* id) {
-        if (index_of(id) != ~0u || xpk::names_one(pk_actual, id)) return;
+    each_name(xpk::in_deleted, [&pk_actual, &by_name](const char* id) {
+        if (index_of(id) != ~0u || xpk::names_one(by_name, pk_actual, id)) return;
         if (pk_actual.count == xpk::max_packs || !usb_menu::pack_records_left(id)) return;
         xpk::Pack& p = pk_actual.packs[pk_actual.count++];
         p.kind = xpk::k_retained;
         p.runs_official = 0;
         p.source[0] = 0;
         copy(p.id, id, sizeof(p.id));
+        xpk::add_pack(by_name, pk_actual, pk_actual.count - 1);
     });
     // a name turned on or off that names no pack on the device (a .tfw removed as a duplicate before its name
-    // became its pack's, a folder deleted by hand) is forgotten: the record then names only packs.
-    const auto forget = [&pk_actual](const char* name) {
-        if (!xpk::names_one(pk_actual, name)) pack_edit(pe_forget, name);
-    };
-    each_name("packs", forget);
-    each_name("off", forget);
+    // became its pack's, a folder deleted by hand) is forgotten: the record then names only packs. Not while there
+    // are packs the list has no room for: it may be one of them.
+    if (!pk_actual.overflow)
+        each_name(xpk::in_packs | xpk::in_off, [&pk_actual, &by_name](const char* name) {
+            if (!xpk::names_one(by_name, pk_actual, name)) pack_edit(pe_forget, name);
+        });
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     static_assert(xyf::catalog::max_entries <= xpk::max_firmware, "a delete mark for every firmware fits");
     uint32_t firmware = 0; // the firmwares marked for deletion (library rows): steps of the same plan, no packs
@@ -600,7 +602,7 @@ uint32_t pack_scan_step() {
     for (uint32_t i = 0; c && i != c->count; ++i)
         if (base_doomed(i)) {
             // Config has one delete list. A name shared by a pack and firmware is ambiguous.
-            if (xpk::names_one(pk_actual, c->items[i].id))
+            if (xpk::names_one(by_name, pk_actual, c->items[i].id))
                 return fail("Pack and firmware share a name: undo the delete.");
             if (c->items[i].flags & xyf::catalog::flag_pending) continue;
             if (i == c->default_index && !moving && sv.target[0]) { // boot once keeps the default
@@ -649,7 +651,7 @@ uint32_t pack_scan_step() {
                 break;
             }
         pk_plan.count = n;
-        const xpk::Step gone = {xpk::op_delete, 0, uint8_t(row)}, collect = {xpk::op_collect, 0, 0};
+        const xpk::Step gone = {xpk::op_delete, 0, uint16_t(row)}, collect = {xpk::op_collect, 0, 0};
         pk_plan.steps[n] = gone;
         pk_plan.steps[n + 1] = collect;
         copy(sv.late_id, c->items[late].id, sizeof(sv.late_id)); // its row then (the library is read again between)
@@ -756,6 +758,8 @@ bool in_inbox(const xpk::Step& s) {
     return xpk::is_inbox(s) || (!xpk::is_firmware(s) && buffers().pk_actual.packs[s.pack].kind == xpk::k_archive);
 }
 uint32_t pack_step() {
+    auto& pk_plan = buffers().pk_plan;
+    auto& pk_ms = buffers().pk_ms;
     if (sv.pack_at == pk_plan.count) {
         // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim)
         if (pk_plan.count && usb_menu::page_claim()) return moved(false);
@@ -772,15 +776,14 @@ uint32_t pack_step() {
             sv.stage = sv_pack_scan;
             return 1;
         }
-        uint32_t marks = 0;
-        pack_value("deleted", marks);
-        if (marks) pack_clear_marks(); // every marked pack (and firmware) is gone now
+        const bool marks = pack_any(xpk::in_deleted);
+        pack_clear(xpk::in_deleted); // every marked pack (and firmware) is gone now
         if (const char* kept = sv.held ? last_startup() : 0) pack_edit(pe_mark, kept); // but the default (no switch)
         // and the firmware that ran: marked in the record until its late delete is done (a STOP, a cut or a failure
         // before it leaves the mark: a later plan deletes it); once done, its mark's clearing is written (sv_mark)
         if (sv.late == 2) pack_edit(pe_mark, sv.late_id);
         else if (sv.late == 1 && marks) ++ppick.flips;
-        pack_clear_off(); // every pack turned off is ours and off now
+        pack_clear(xpk::in_off); // every pack turned off is ours and off now
         if (pk_plan.count) { // the sequence's screen again (the plan's dots as they are: never back)
             run.title = pk_title;
             run.steps = run.step_now = run.counted = 0;
@@ -896,6 +899,8 @@ uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     return 1;
 }
 uint32_t pack_running() {
+    auto& pk_plan = buffers().pk_plan;
+    auto& pk_ms = buffers().pk_ms;
     usb_menu::PackJobView v;
     usb_menu::pack_job_view(v);
     if (v.state == 1 && run.cancel == 1 && usb_menu::pack_job_stop() != xyf::usbp::s_state) run.cancel = 2;
@@ -936,7 +941,7 @@ uint32_t pack_running() {
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
     xpk::Pack own;
     const xpk::Pack& pack = step_pack(step, own);
-    if (step.op == xpk::op_import && v.folder[0]) pack_edit(pe_rename, v.folder, pack.id); // one identity
+    if (step.op == xpk::op_import && v.folder[0]) pack_rename(v.folder, pack.id); // one identity
     char removed[12] = "";
     if (step.op == xpk::op_collect) m::decimal(removed, v.status); // the blobs it removed
     if (step.op == xpk::op_import) m::decimal(removed, v.members); // the members it extracted this run
@@ -1139,7 +1144,7 @@ uint32_t compose() {
     if (!(sv.length = encode_config(r))) return fail("The saved settings don't fit.");
     return 1;
 }
-// a pack_save's (or a base pick's) write at a quiet moment: the record as saved with pack_view, by the config job
+// a pack_save's (or a base pick's) write at a quiet moment: the record as saved with choice, by the config job
 // (the default unchanged). 0: nothing to write; 1: waiting or writing; 2: it failed (pack_write_failed: pack_dirty
 // stays, tried again at the next quiet moment until pack_tries; now: at once).
 uint32_t packs_pick(bool now) {
@@ -1150,7 +1155,7 @@ uint32_t packs_pick(bool now) {
         ppick.stage = 0;
         if (job != job_done) return pack_write_failed();
         ppick.failed = 0;
-        rec.state = xg::unread; // read back (pump): pack_view follows the file once nothing else is pending
+        rec.state = xg::unread; // read back (pump): choice follows the file once nothing else is pending
         if (ppick.written == ppick.flips) pack_dirty = 0;
     }
     if (ppick.written == ppick.flips) return 0;
@@ -1263,6 +1268,7 @@ bool boot_ready(uint32_t& draw) {
 // plan's operations in order (switch, record with the default), each a job that already skips what is done, on the
 // progress screen. Nonzero: draw again (as pump).
 uint32_t converge_follow() {
+    auto& pk_plan = buffers().pk_plan;
     switch (sv.stage) {
     case sv_check: { // a job ends first
         if (run.cancel) return stopped();
@@ -1449,7 +1455,7 @@ uint32_t converge_follow() {
             if (!sv.late) m::plan_complete(run); // the plan done: every dot lit before the boot
             sv.stage = sv_mark;
             rec.state = xg::unread; // as written: read again
-            pack_dirty = 0; // the record carried pack_view
+            pack_dirty = 0; // the record carried choice
             return 1;
         }
         return fail("Can't save the settings: the earlier setup stays.");
@@ -1488,7 +1494,7 @@ uint32_t converge_follow() {
         if (!boot_ready(draw)) return draw;
         if (sv.late == 2 && !run.cancel && index_of(sv.late_id) != ~0u) { // the firmware that ran, deleted now that
             pk_plan.steps[pk_plan.count].pack =
-                uint8_t(xpk::max_packs + index_of(sv.late_id)); // another is the default
+                uint16_t(xpk::max_packs + index_of(sv.late_id)); // another is the default
             pk_plan.count += sv.late;
             sv.late = 1; // its steps run
             sv.next = sv_mark;

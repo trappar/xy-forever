@@ -13,8 +13,25 @@ namespace usb_service {
 // version. Reply: u32 status, version, record, count, flags, saving, base NUL, generation NUL, the mods= line. CONFIG_SET: u32 version, u32 flags, mods NUL, SHA-256 of every byte before it.
 // Reply: u32 status, u32 version, the reason (refused). Version 2: CONFIG_GET's mods line ends
 // in NUL (Open-XY's mods to switch at the next boot: mods_io mod_switches) and the pack inputs follow (the record's
-// packs= and deleted= lines); CONFIG_SET has base NUL before mods and packs NUL after it (config_set_packs), or mods alone, packs empty (config_set_mods).
+// packs= and deleted= lines; none when they are too long for it); CONFIG_SET has base NUL before mods and packs NUL after it (config_set_packs), or mods alone, packs empty (config_set_mods).
+// Version 3 has the packs alone: CONFIG_GET u32 from: a piece of their text (config_packs); CONFIG_SET packs NUL: changes
+// to them (config_edit_packs).
+static const U32 packs_piece = 4000;
+static void config_get_packs(uint8_t seq, U32 from) {
+    uint8_t* const p = files;
+    xy_forever::mods_io::PacksView v;
+    const U32 code = xy_forever::mods_io::config_packs(from, reinterpret_cast<char*>(p) + 24, packs_piece, v);
+    result.last_status = code;
+    if (code != P::s_ok) {
+        status_only(P::t_config_get, seq, code);
+        return;
+    }
+    const U32 words[6] = {code, 3, v.saving, v.edition, xpk::max_packs, v.total};
+    for (U32 i = 0; i != 6; ++i) P::put32(p + 4 * i, words[i]);
+    send(P::t_config_get, seq, p, 24 + v.bytes);
+}
 void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
+    if (length == 8 && P::get32(payload) == 3) return config_get_packs(seq, P::get32(payload + 4));
     const U32 version = length == 4 ? P::get32(payload) : 0;
     U32 code = length != 4 ? P::s_bad_request : version != 1 && version != 2 ? P::s_unsupported : P::s_ok;
     xy_forever::mods_io::ConfigView v;
@@ -37,7 +54,10 @@ void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
     if (version == 2) { // (version 1 had the mods XY Forever built)
         at += xyf::open_xy::wire(v.mods, v.mods_bytes, reinterpret_cast<char*>(p) + at);
         p[at++] = 0;
-        for (U32 i = 0; v.packs[i] && i != 1023; ++i) p[at++] = uint8_t(v.packs[i]);
+        xy_forever::mods_io::PacksView packs;
+        const U32 room = xy_forever::mods_io::view2_bytes;
+        if (!xy_forever::mods_io::config_packs(0, reinterpret_cast<char*>(p) + at, room, packs) && packs.total <= room)
+            at += packs.bytes;
     }
     send(P::t_config_get, seq, p, at);
 }
@@ -50,13 +70,15 @@ static U32 config_text_end(const uint8_t* payload, U32 at, U32 length, U32 max) 
 }
 void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 version = length >= 4 ? P::get32(payload) : 0;
-    U32 code = length < 41 || length > 3144                                     ? P::s_bad_request :
+    U32 code = length < (version == 3 ? 37u : 41u) || length > 3144             ? P::s_bad_request :
+               version == 3                                                     ? P::s_ok :
                version != 1 && version != 2                                     ? P::s_unsupported :
                (version == 1 && length > 2088) || (version == 2 && length < 43) ? P::s_bad_request :
                P::get32(payload + 4) > 7                                        ? P::s_bad_request :
                                                                                   P::s_ok;
     // version 1: mods NUL; version 2: base NUL, mods NUL, packs NUL; then the SHA-256 of every byte before it
     U32 base = 8, mods = 8, packs = 8, end = length;
+    if (code == P::s_ok && version == 3) end = config_text_end(payload, 4, length, 2999);
     if (code == P::s_ok && version == 1) end = config_text_end(payload, mods, length, 2047);
     if (code == P::s_ok && version == 2) {
         const U32 b = config_text_end(payload, base, length, 31);
@@ -71,6 +93,7 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     const char* const text = reinterpret_cast<const char*>(payload);
     if (code == P::s_ok && version == 1)
         code = xy_forever::mods_io::config_set(P::get32(payload + 4), text + mods, reason);
+    else if (code == P::s_ok && version == 3) code = xy_forever::mods_io::config_edit_packs(text + 4, reason);
     else if (code == P::s_ok && text[mods]) // Open-XY's mods switched: the packs stay as saved
         code = text[packs] ? U32(P::s_bad_request) :
                              xy_forever::mods_io::config_set_mods(P::get32(payload + 4), text + mods, reason);
@@ -84,7 +107,7 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     } // as any command's busy
     uint8_t* const p = files;
     P::put32(p, code);
-    P::put32(p + 4, version == 2 ? 2u : 1u);
+    P::put32(p + 4, version == 2 || version == 3 ? version : 1u);
     U32 at = 8;
     for (U32 i = 0; reason[i] && i != 80; ++i) p[at++] = uint8_t(reason[i]);
     send(P::t_config_set, seq, p, at);

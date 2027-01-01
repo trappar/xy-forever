@@ -90,7 +90,7 @@ Copy a kind-1 [firmware archive](../hardware/tfw.md) to `inbox/`, whole or as th
 parts ([`tfw.plan`](../protocol/cmd-library.md)). The catalog reads the version at offset 8. A
 pending entry is selectable.
 IDs: `opxy-121`; with a multi-digit part or build, `opxy-1-1-33-1`. Inbox filenames follow the pack rules (63 bytes).
-16 can wait besides 24 packs. The library holds 16.
+16 can wait besides the sound packs. The library holds 16.
 
 The tools then import it at once ([`menu.converge`](../protocol/cmd-boot.md) mode 4). A boot
 imports every pending one. The import compares the version

@@ -52,7 +52,7 @@ U32 pack_record_read(const char* id, PackRecord& r);
 // an op 8 or 9 ends them; it starts again then); a call for another a starts again too, the open folder closed.
 struct PackScan {
     xpk::Actual* into; // the scan's (0: none running)
-    U32 root, epoch; // root: the folder being read (0 the inbox, 1 retained, 2 enabled packs)
+    U32 root, epoch; // root: the folder being read (0 enabled packs, 1 retained, 2 the inbox)
     uint32_t dir; // its open folder (0: not open yet)
 };
 extern PackScan pack_scanning;

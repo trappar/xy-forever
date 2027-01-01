@@ -29,7 +29,7 @@ reports their report slot. The journal source hashes the exact selected metadata
 
 `config.json` is read by `json::config_read` (`native/json.hpp`) in the menu's configuration scratch: the base and
 the pack lists come straight from the parsed record. The menu holds the prepared record through the content
-switch; the configuration job keeps up to 8448 bytes in its own region and uses the existing transaction. The
+switch; the configuration job keeps the document in its own region and uses the existing transaction. The
 encoder reads the serialized record back with the same reader before publishing it.
 
 No caller borrows MTP/GC storage or puts a JSON workspace on a stack. Sizes are measured by the build

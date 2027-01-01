@@ -45,8 +45,8 @@ names turned on, one choice for every base (a pack folder, or an inbox
 `desired.deleted` an array of names marked for deletion (hidden; the next boot
 deletes them and clears the marks): packs, and library entry ids marked on the Firmware page (any firmware, including OP-XY 1.2.1).
 With a replacement selected, the previous default is deleted after the switch. No firmware is
-deleted unless one that stays has an intact image (its `manifest.json`'s CRC-32). Names are package folder names without `/`;
-no duplicates. `desired.off` (optional) names the packs in `content/dlc` without our records (put there
+deleted unless one that stays has an intact image (its `manifest.json`'s CRC-32). Names are package folder names without `/`.
+`desired.off` (optional) names the packs in `content/dlc` without our records (put there
 some other way) that were turned off: the next boot takes each over before turning it off, then drops the list.
 
 Open-XY's mods to switch or delete, optional: `desired.mod_switches`, an array of strings of at most 127 bytes that join with
@@ -56,8 +56,7 @@ digits that say which file was marked: the CRC-32 of its inode, its size and its
 `settings.json`, deletes the files and drops them; for any other they stay. The host readers ignore the field. It doesn't count towards the
 field budget.
 
-The menu keeps the pack lists as `packs=a,b`, `deleted=a,b` and `off=a,b` lines, the form config.get and
-config.set version 2 carry. An object
+config.get and config.set carry the pack lists as `packs=a,b`, `deleted=a,b` and `off=a,b` lines. An object
 of base id to names (an older form) is ignored: nothing saved, the packs stay as they are.
 The next boot from the menu plans the pack steps from them (`target/content/pack_plan.hpp`).
 
@@ -72,13 +71,13 @@ source identity. There is no extra strict JSON syntax validator.
 
 | Bound | Limit |
 |---|---|
-| serialized document | 8448 bytes |
-| properties (root/containers/values included) | 128 |
+| serialized document | 8448 bytes; `config.json` 38,912 |
+| properties (root/containers/values included) | 128; `config.json` 640 |
 | package payload fields | 32 (schema identity excluded) |
-| object children / array items | 34 / 96 |
+| object children / array items | 34 / 96 (the pack lists: as many as the properties allow) |
 | container nesting | 4 (root counts as the first) |
 | field name / text value | 31 / 127 printable ASCII bytes |
-| package / configuration fields, each a `name=value` line | 4096 / 2048 bytes |
+| package / configuration fields, each a `name=value` line | 4096 / 2048 bytes (the pack lists not counted) |
 | configuration identifier | 31 bytes, or `ext-` plus up to 32 bytes for a selected extension |
 
 The 8448-byte input bound allows JSON escaping overhead within the fields' budget:

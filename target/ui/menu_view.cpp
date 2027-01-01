@@ -75,7 +75,10 @@ Said page_says(const State& s, char* room) {
         if (!s.pack_ready) return {"Reading the sound packs, one moment.", ui::says_busy};
         if (s.pack_note) return {s.pack_note, ui::says_wrong};
         const uint8_t f = s.pack_selected < s.pack_count ? s.pack_flags[s.pack_selected] : uint8_t(0);
-        return {(f & pf_unavailable) && !(f & pf_marked) ? pack_unusable : 0, ui::says_wrong};
+        return {(f & pf_unavailable) && !(f & pf_marked) ? pack_unusable :
+                s.pack_more                              ? "Too many packs: delete some to see the rest." :
+                                                           0,
+                ui::says_wrong};
     }
     if (s.screen == Screen::uninstall) {
         const uint32_t at = s.uninstall_os;
@@ -239,6 +242,9 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             if (value && selected) ui::round(fb, 171, y, font::width(value, body) + 14, 26, tone::fill);
         } else if (row == item_content && s.pack_failed) {
             value = "can't read";
+            c = tone::red;
+        } else if (row == item_content && s.pack_more) {
+            value = "too many";
             c = tone::red;
         } else if (row == item_content && s.pack_ready && s.pack_flags) {
             for (uint32_t p = 0; p != s.pack_count; ++p) {

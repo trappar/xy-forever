@@ -87,7 +87,7 @@ PackScan pack_scanning XYF_DATA = {};
 const U32 pack_scan_ms = 8;
 // One entry of folder root: the inbox's .tfw (its header read), or a pack folder (with our record, or live without).
 static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) {
-    if (!root) {
+    if (root == 2) {
         char path[file_engine::max_path];
         if (kind != 0 || !pack_import_name(name) || xt::length(name) >= xpk::name_bytes) return;
         uint8_t head[0x48];
@@ -96,8 +96,7 @@ static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t
         if (file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) got = 0;
         xyf::firmware_inbox::Preview preview;
         if (xyf::firmware_inbox::preview(head, got, preview)) {
-            if (a.firmware_count == xpk::max_firmware) a.overflow = 1;
-            else {
+            if (a.firmware_count != xpk::max_firmware) { // (more: the next boot's)
                 xpk::Pack& p = a.firmware[a.firmware_count++];
                 p.kind = xpk::k_firmware;
                 p.runs_official = 0;
@@ -109,8 +108,8 @@ static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t
     }
     PackRecord r;
     if (kind != 1 || xt::length(name) >= xpk::name_bytes) return;
-    if (!pack_record_read(name, r)) pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, r.source, r.runs);
-    else if (root == 2) pack_add(a, xpk::k_foreign, name, "", 1);
+    if (!pack_record_read(name, r)) pack_add(a, !root ? xpk::k_enabled : xpk::k_retained, name, r.source, r.runs);
+    else if (!root) pack_add(a, xpk::k_foreign, name, "", 1);
 }
 // A scan left between calls ended, its open folder closed (its next call starts again from the top).
 void pack_scan_end() {
@@ -135,7 +134,8 @@ U32 pack_scan(xpk::Actual& a) {
         s.dir = 0;
         s.epoch = file_client::mount_epoch();
     }
-    const char* const roots[3] = {inbox_packs, kept_packs, live_packs};
+    // The packs turned on first and the inbox last: what a full list leaves out.
+    const char* const roots[3] = {live_packs, kept_packs, inbox_packs};
     char name[file_client::max_name + 1];
     const U32 start = now();
     U32 code = P::s_busy;

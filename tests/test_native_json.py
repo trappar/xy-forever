@@ -28,8 +28,7 @@ class NativeJson(unittest.TestCase):
 
     def config(self, source):
         """The device's read of a configuration record: {base, packs, deleted, off} (names as text), None refused."""
-        status, fields, raw = self.lib.config(source)
-        self.assertEqual(raw, source)
+        status, fields = self.lib.config(source)
         self.assertEqual(status == 0, fields is not None)
         return fields and {
             k: v if v is None else (v.decode() if isinstance(v, bytes) else [n.decode() for n in v])
@@ -146,7 +145,6 @@ class NativeJson(unittest.TestCase):
                 J.package_fields(source)
         for data in (b'x' * (J.DOCUMENT_BYTES + 1), b'{}\0{}'):
             self.assertFalse(self.package(data))
-            self.assertIsNone(self.config(data))
             with self.assertRaises(J.RecordError):
                 J.package_fields(data)
 
@@ -180,8 +178,9 @@ class NativeJson(unittest.TestCase):
                 J.package_fields(source)
 
     def test_configuration_field_budget(self):
-        """2048 bytes as name=value lines: 79 for these fields, the rest the mods (61 of 31 bytes, one of 17, commas)
-        and the packs; one byte more is refused by both readers."""
+        """2048 bytes as name=value lines: 79 for these fields, the rest the mods (61 of 31 bytes, one of 17,
+        commas); one byte more is refused by both readers. The packs have their own room: every one the OP-XY lists, with
+        the longest name, on and marked; then no more than the record's bytes."""
         mods = ['%02d' % i + 'm' * 29 for i in range(61)] + ['z' * 17]
         root = dict(
             schema=J.CONFIG_SCHEMA,
@@ -196,12 +195,15 @@ class NativeJson(unittest.TestCase):
         self.assertIsNone(self.config(over))
         with self.assertRaises(J.RecordError):
             J.config_read(over)
-        root['desired'].update(mods=mods[:-1], packs=['p' * 15])  # packs=<15>, LF: 22 bytes, 4 past
-        self.assertIsNone(self.config(json.dumps(root).encode()))
-        root['desired']['packs'] = ['p' * 11]
-        source = json.dumps(root).encode()
-        self.assertEqual(self.config(source)['packs'], ['p' * 11])
-        self.assertEqual(self.twin(J.config_read(source))['packs'], ['p' * 11])
+        packs = ['%03d' % i + 'p' * 60 for i in range(256)]
+        root['desired'].update(mods=[], packs=packs, deleted=packs)
+        source = json.dumps(root, separators=(',', ':')).encode()
+        self.assertEqual(self.config(source), self.twin(J.config_read(source)))
+        self.assertEqual(self.config(source)['deleted'], packs)
+        source += b' ' * (J.CONFIG_BYTES + 1 - len(source))
+        self.assertIsNone(self.config(source))
+        with self.assertRaises(J.RecordError):
+            J.config_read(source)
 
     @pytest.mark.toolchain
     def test_blackfin_code_stack_and_workspace(self):

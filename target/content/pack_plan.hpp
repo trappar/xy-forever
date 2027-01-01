@@ -1,6 +1,7 @@
 #ifndef XYF_PACK_PLAN_HPP
 #define XYF_PACK_PLAN_HPP
 #include <stdint.h>
+#include "../../native/pack_names.hpp"
 #include "../../native/text.hpp"
 // Content packs at boot. Turning a pack on or off, or deleting it, only saves an input (config.json, desired
 // packs and the delete marks: config.hpp's text view, `packs=` and `deleted=`; one choice for every base);
@@ -34,8 +35,10 @@
 namespace xyf { namespace packs {
 // a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
 // steps name a row as pack = max_packs + row (is_firmware).
-static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64,
-                      max_steps = 2 * max_packs + 2 + 2 * max_firmware, label_bytes = 32,
+// max_packs: what the tables hold (menu/usb_menu_pack_list.hpp, boot/mods_io.hpp). Packs past it are not listed and stay
+// as they are (Actual::overflow): everything works on with those listed, which are the installed ones first.
+static const uint32_t max_packs = 256, max_firmware = 16, name_bytes = 64,
+                      max_steps = 2 * max_packs + 4 + 2 * max_firmware, label_bytes = 32,
                       heading_chars = 26; // about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
@@ -44,7 +47,7 @@ struct Pack {
     char source[name_bytes];            // the .tfw it was imported from (its record's source=); "": not known
 };
 struct Actual {
-    uint32_t count, overflow;           // overflow: more packs than max_packs (the plan refuses then)
+    uint32_t count, overflow;           // overflow: there are more packs than max_packs
     Pack packs[max_packs];
     // Inbox firmware has a separate quota. Its id is the file name, source the prospective library id.
     uint32_t firmware_count;
@@ -52,7 +55,8 @@ struct Actual {
 };
 enum Op : uint8_t { op_delete = 1, op_collect, op_unlink, op_link, op_import, op_take };
 struct Step {
-    uint8_t op, link, pack;             // pack: its index in Actual (op_collect: none); link: an import then links it
+    uint8_t op, link;                   // link: an import then links it
+    uint16_t pack;                      // its index in Actual (op_collect: none)
 };
 static inline bool is_firmware(const Step& s) { return s.op != op_collect && s.pack >= max_packs; }
 static const uint32_t inbox_first = max_packs + max_firmware;
@@ -62,71 +66,164 @@ struct Plan {
     Step steps[max_steps];
 };
 using xyf_core::text::same;
-// Is name one of list's comma-separated names (list: a config text view value, n bytes; 0: none)?
-static inline bool listed(const char* list, uint32_t n, const char* name) {
-    if (!name[0]) return false;
-    for (uint32_t at = 0; list && at < n;) {
-        uint32_t end = at, k = 0;
-        while (end < n && list[end] != ',') ++end;
-        while (at + k < end && name[k] && list[at + k] == name[k]) ++k;
-        if (at + k == end && !name[k]) return true;
-        at = end + 1;
+static inline bool installed(const Pack& k) { return k.kind == k_retained || k.kind == k_enabled; }
+
+// ---- names to packs, in the same time however many there are ----
+// Open addressing over the caller's names: a slot is a tag + 1 (0: free). At most half of the slots are used.
+static const uint32_t index_slots = 1024;
+struct Index {
+    uint16_t at[index_slots];
+};
+static inline void clear(Index& x) {
+    for (uint32_t i = 0; i != index_slots; ++i) x.at[i] = 0;
+}
+static inline uint32_t hash(const char* name) {
+    uint32_t h = 5381;
+    while (*name) h = (h << 5) + h + uint8_t(*name++);
+    return h ^ h >> 10;
+}
+static inline void put(Index& x, const char* name, uint32_t tag) {
+    uint32_t h = hash(name) & (index_slots - 1);
+    while (x.at[h]) h = (h + 1) & (index_slots - 1);
+    x.at[h] = uint16_t(tag + 1);
+}
+static const uint32_t no_tag = ~0u;
+// The first tag put under name that is(tag) takes.
+template<class Is> static inline uint32_t find(const Index& x, const char* name, Is is) {
+    for (uint32_t h = hash(name) & (index_slots - 1); x.at[h]; h = (h + 1) & (index_slots - 1))
+        if (is(x.at[h] - 1u)) return x.at[h] - 1u;
+    return no_tag;
+}
+
+// ---- the saved pack inputs (config.json desired.packs, deleted, off) ----
+// A row per name, whatever lists name it: a pack's folder, a .tfw in the inbox, or a firmware's library id. saved: a
+// choice of packs turned on is saved (false: the enabled packs stay on).
+using xyf_core::names::in_deleted;
+using xyf_core::names::in_off;
+using xyf_core::names::in_packs;
+static const uint32_t max_names = max_packs + max_firmware + 48; // (a few names of packs not listed, or gone)
+struct Choice {
+    xyf_core::names::List list;
+    xyf_core::names::Row rows[max_names];
+    uint32_t used; // names with a list (the rest of count: free again)
+    Index index;
+};
+static inline uint32_t row_of(const Choice& c, const char* name) {
+    return find(c.index, name, [&](uint32_t r) { return c.rows[r].lists && same(c.rows[r].name, name); });
+}
+static inline uint32_t lists_of(const Choice& c, const char* name) {
+    const uint32_t r = name[0] ? row_of(c, name) : no_tag;
+    return r == no_tag ? 0u : c.rows[r].lists;
+}
+// The lists that name pack k: by its id, or by the .tfw it was imported from.
+static inline uint32_t lists_of(const Choice& c, const Pack& k) { return lists_of(c, k.id) | lists_of(c, k.source); }
+static inline void clear(Choice& c) {
+    c.list.rows = c.rows;
+    c.list.count = c.used = 0;
+    c.list.saved = false;
+    clear(c.index);
+}
+// name put in the lists add and taken out of drop. False: no room for one more name (nothing changed).
+static inline bool edit(Choice& c, const char* name, uint32_t add, uint32_t drop) {
+    uint32_t r = row_of(c, name);
+    if (r == no_tag) {
+        if (!add) return true;
+        if (c.list.count == max_names) { // the rows free again go
+            if (c.used == max_names) return false;
+            clear(c.index);
+            uint32_t n = 0;
+            for (uint32_t i = 0; i != max_names; ++i) {
+                if (!c.rows[i].lists) continue;
+                if (n != i) c.rows[n] = c.rows[i];
+                put(c.index, c.rows[n].name, n);
+                ++n;
+            }
+            c.list.count = n;
+        }
+        r = c.list.count++;
+        ++c.used;
+        uint32_t n = 0;
+        for (; name[n] && n + 1 < name_bytes; ++n) c.rows[r].name[n] = name[n];
+        c.rows[r].name[n] = 0;
+        c.rows[r].lists = 0;
+        put(c.index, c.rows[r].name, r);
     }
+    c.rows[r].lists = uint8_t((c.rows[r].lists & ~drop) | add);
+    if (!c.rows[r].lists) --c.used;
+    return true;
+}
+// Whether any name is in one of lists.
+static inline bool any(const Choice& c, uint32_t lists) {
+    for (uint32_t i = 0; i != c.list.count; ++i)
+        if (c.rows[i].lists & lists) return true;
     return false;
 }
-// A pack is named by its id, or by the .tfw it was imported from.
-static inline bool named(const char* list, uint32_t n, const Pack& p) {
-    return listed(list, n, p.id) || (p.source[0] && listed(list, n, p.source));
+
+// ---- the packs by name ----
+enum By : uint32_t { by_id = 1, by_source = 2, by_folder = 4 }; // a tag: the pack's index * 4 + 0, 1, 2
+static inline void add_pack(Index& x, const Actual& a, uint32_t i) {
+    put(x, a.packs[i].id, 4 * i);
+    if (a.packs[i].source[0]) put(x, a.packs[i].source, 4 * i + 1);
 }
-// The .tfw an archive is, already imported: a retained or enabled pack whose source is its name. deleted, deleted_n:
-// the delete marks; a pack marked for deletion does not count (a new copy of a pack being deleted is imported).
-static inline bool imported(const Actual& a, const char* tfw, const char* deleted = 0, uint32_t deleted_n = 0) {
-    for (uint32_t i = 0; i != a.count; ++i)
-        if ((a.packs[i].kind == k_retained || a.packs[i].kind == k_enabled) && same(a.packs[i].source, tfw) &&
-            !named(deleted, deleted_n, a.packs[i]))
-            return true;
-    return false;
+static inline void index_packs(Index& x, const Actual& a) {
+    clear(x);
+    for (uint32_t i = 0; i != a.count; ++i) add_pack(x, a, i);
 }
-// archive i is a pack on the device already: imported from it (a record's source=), or its folder (folders[j]:
-// archive j's, from its peek; "" not read yet) is a retained, enabled or unrecorded pack, or an earlier archive's.
-// gone[j]: pack j is marked for deletion (0: none is): it does not count (a new copy of a pack being deleted stays).
-// duplicate_of: the pack it is (its index), or a.count: none.
-static inline uint32_t duplicate_of(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
-    const Pack& k = a.packs[i];
-    if (k.kind != k_archive || (gone && gone[i])) return a.count;
-    const char* folder = folders[i];
-    for (uint32_t j = 0; j != a.count; ++j) {
-        const Pack& o = a.packs[j];
-        if (gone && gone[j]) continue;
-        const bool installed = o.kind == k_retained || o.kind == k_enabled || o.kind == k_foreign;
-        if (installed && o.kind != k_foreign && same(o.source, k.id)) return j; // imported from it
-        if (!folder[0]) continue;
-        if (installed && same(o.id, folder)) return j;
-        if (j < i && o.kind == k_archive && same(folders[j], folder)) return j;
-    }
-    return a.count;
-}
-static inline bool duplicate(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
-    return duplicate_of(a, i, folders, gone) != a.count;
+// The pack named name (by: its id, the .tfw it was imported from) that is(pack) takes, or a.count.
+template<class Is>
+static inline uint32_t pack_named(const Index& x, const Actual& a, const char* name, uint32_t by, Is is) {
+    const uint32_t tag = find(x, name, [&](uint32_t t) {
+        const Pack& k = a.packs[t >> 2];
+        return (by >> (t & 3u) & 1u) && same(t & 1u ? k.source : k.id, name) && is(k);
+    });
+    return tag == no_tag ? a.count : tag >> 2;
 }
 // A pack named by name (its id, or the .tfw it came from), or not.
-static inline bool names_one(const Actual& a, const char* name) {
-    for (uint32_t i = 0; i != a.count; ++i)
-        if (same(a.packs[i].id, name) || (a.packs[i].source[0] && same(a.packs[i].source, name))) return true;
-    return false;
+static inline bool names_one(const Index& x, const Actual& a, const char* name) {
+    return pack_named(x, a, name, by_id | by_source, [](const Pack&) { return true; }) != a.count;
+}
+// The .tfw an archive is, already imported: a retained or enabled pack whose source is its name. c: a pack marked for
+// deletion does not count (a new copy of a pack being deleted is imported); 0: none is marked.
+static inline bool imported(const Index& x, const Actual& a, const char* tfw, const Choice* c = 0) {
+    return pack_named(x, a, tfw, by_source,
+                      [&](const Pack& k) { return installed(k) && !(c && lists_of(*c, k) & in_deleted); }) != a.count;
+}
+// Which archives are a pack on the device already: imported from it (a record's source=), or its folder (folders[i]:
+// archive i's, from its peek; "" not read yet) is a retained, enabled or unrecorded pack, or an earlier archive's.
+// gone[i]: pack i is marked for deletion (0: none is): it does not count (a new copy of a pack being deleted stays).
+// of[i]: the pack it is (its index), or a.count: none. x: room to work in.
+static inline void duplicates(const Actual& a, const char* const* folders, const bool* gone, Index& x, uint16_t* of) {
+    clear(x);
+    for (uint32_t i = 0; i != a.count; ++i) {
+        const Pack& k = a.packs[i];
+        if (!(gone && gone[i]) && (installed(k) || k.kind == k_foreign)) add_pack(x, a, i);
+    }
+    for (uint32_t i = 0; i != a.count; ++i) {
+        const Pack& k = a.packs[i];
+        of[i] = uint16_t(a.count);
+        if (k.kind != k_archive || (gone && gone[i])) continue;
+        uint32_t j = pack_named(x, a, k.id, by_source, [](const Pack& o) { return o.kind != k_foreign; });
+        if (j == a.count && folders[i][0]) {
+            const uint32_t tag = find(x, folders[i], [&](uint32_t t) {
+                const uint32_t o = t >> 2;
+                return (t & 3u) == 2 ? same(folders[o], folders[i]) : !(t & 3u) && same(a.packs[o].id, folders[i]);
+            });
+            if (tag != no_tag) j = tag >> 2;
+        }
+        of[i] = uint16_t(j);
+        if (folders[i][0]) put(x, folders[i], 4 * i + 2);
+    }
 }
 static inline bool runs(const Pack& k) { return k.kind == k_archive || k.runs_official; } // a .tfw: a TE sound pack
 static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
     if (p.count == max_steps) return;
     p.steps[p.count].op = op;
-    p.steps[p.count].pack = uint8_t(pack);
+    p.steps[p.count].pack = uint16_t(pack);
     p.steps[p.count].link = link;
     ++p.count;
 }
-// on, on_n: the packs turned on; deleted, deleted_n: the delete marks; off, off_n: the packs without our
-// records turned off (by their folder).
-static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
-                        Plan& p, const char* off = 0, uint32_t off_n = 0, uint32_t firmware = 0,
+// c: the saved inputs; x: the packs by name (index_packs).
+static inline void plan(const Choice& c, const Index& x, const Actual& a, Plan& p, uint32_t firmware = 0,
                         bool retry_delete = false) {
     p.count = 0;
     // A cut after moving a package out of its library hides it from the new scan.
@@ -134,8 +231,7 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
     bool freed = retry_delete;
     for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (a .tfw already imported: the menu's)
         const Pack& k = a.packs[i];
-        if (k.kind == k_firmware) continue;
-        if (named(deleted, deleted_n, k)) {
+        if (k.kind != k_firmware && lists_of(c, k) & in_deleted) {
             add(p, op_delete, i);
             freed = freed || k.kind != k_archive;
         }
@@ -151,16 +247,21 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
     for (uint32_t pass = 0; pass != 3; ++pass)
         for (uint32_t i = 0; i != a.count; ++i) {
             const Pack& k = a.packs[i];
-            if (k.kind == k_firmware || k.kind == k_library || named(deleted, deleted_n, k)) continue;
+            const uint32_t turn = k.kind == k_foreign || k.kind == k_enabled ? 0u :
+                                  k.kind == k_retained                       ? 1u :
+                                  k.kind == k_archive                        ? 2u :
+                                                                               3u;
+            if (turn != pass) continue;
+            const uint32_t in = lists_of(c, k);
+            if (in & in_deleted) continue;
             if (k.kind == k_foreign) { // on until turned off; then taken over, and turned off as ours
-                if (pass == 0 && listed(off, off_n, k.id)) add(p, op_take, i), add(p, op_unlink, i);
+                if (lists_of(c, k.id) & in_off) add(p, op_take, i), add(p, op_unlink, i);
                 continue;
             }
-            const bool want = named(on, on_n, k);
-            if (pass == 0 && k.kind == k_enabled && !want) add(p, op_unlink, i);
-            if (pass == 1 && k.kind == k_retained && want && runs(k)) add(p, op_link, i);
-            if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id, deleted, deleted_n))
-                add(p, op_import, i, 1);
+            const bool want = c.list.saved ? (in & in_packs) != 0 : k.kind == k_enabled; // (none saved: as they are)
+            if (k.kind == k_enabled && !want) add(p, op_unlink, i);
+            if (k.kind == k_retained && want && runs(k)) add(p, op_link, i);
+            if (k.kind == k_archive && want && !imported(x, a, k.id, &c)) add(p, op_import, i, 1);
         }
 }
 // The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. Name, the
@@ -197,32 +298,32 @@ static inline bool name_ok(const char* s, uint32_t n) {
             return false;
     return true;
 }
-// The saved pack inputs as config.set version 2 sends them (n bytes, the record's text view lines): at most one
-// `packs=` line (the packs turned on, the same for every base), then at most one `deleted=` line and at
-// most one `off=` line, in either order; each line ends in LF and lists names (name_ok) comma-separated, none twice; a
-// list may be empty.
-static inline bool inputs_ok(const char* t, uint32_t n) {
-    uint32_t lines = 0; // 1: packs= seen; 2: deleted= seen; 4: off= seen (8: any line)
+// The pack lists as text, config.get's and config.set's: a `packs=` line (the packs turned on, the same for every base;
+// none: no choice saved), then `deleted=` and `off=`, in either order, each at most once. A line lists names (name_ok),
+// comma-separated, and ends in LF; a list may be empty. signs (config.set version 3): each name has + (put in the list)
+// or - (taken out) before it; else the lists are whole (version 2), and a name is in one only once.
+static const char* const list_keys[3] = {"packs", "deleted", "off"}; // (1 << i: its bit in names::Row)
+// each(list, sign, name, bytes): every name, in order. False: not such a text, or each said so.
+template<class Each> static inline bool each_input(const char* t, uint32_t n, bool signs, Each each) {
+    uint32_t lines = 0;
     for (uint32_t at = 0; at < n;) {
-        uint32_t end = at;
+        uint32_t end = at, i = 0;
         while (end < n && t[end] != '\n') ++end;
         if (end == n) return false;                            // a line without its LF
-        uint32_t eq = at;
-        while (eq < end && t[eq] != '=') ++eq;
-        if (eq == end) return false;
-        const bool packs = eq - at == 5 && t[at] == 'p' && t[at + 1] == 'a' && t[at + 2] == 'c' && t[at + 3] == 'k' &&
-                           t[at + 4] == 's';
-        const bool marks = eq - at == 7 && t[at] == 'd' && t[at + 1] == 'e' && t[at + 2] == 'l' && t[at + 3] == 'e' &&
-                           t[at + 4] == 't' && t[at + 5] == 'e' && t[at + 6] == 'd';
-        const bool offs = eq - at == 3 && t[at] == 'o' && t[at + 1] == 'f' && t[at + 2] == 'f';
-        const uint32_t bit = packs ? 1u : marks ? 2u : offs ? 4u : 0u;
-        if (!bit || (lines & bit) || (packs && lines)) return false; // packs= first, each line once
-        lines |= bit | 8u;
-        for (uint32_t s = eq + 1; s < end;) {
+        uint32_t s = at;
+        for (; i != 3; ++i) {
+            const uint32_t k = xyf_core::text::length(list_keys[i]);
+            s = at + k + 1;
+            if (s <= end && t[at + k] == '=' && same(t + at, k, list_keys[i])) break;
+        }
+        if (i == 3 || lines >> i & 1u || (!i && lines)) return false; // packs= first, each line once
+        lines |= 1u << i;
+        for (const uint32_t first = s; s < end;) {
             uint32_t e = s;
             while (e < end && t[e] != ',') ++e;
-            if (!name_ok(t + s, e - s)) return false;
-            for (uint32_t o = eq + 1; o < s;) {                    // none twice
+            const char sign = signs ? t[s++] : '+';
+            if ((sign != '+' && sign != '-') || !name_ok(t + s, e - s)) return false;
+            for (uint32_t o = first; !signs && o < s;) {       // none twice
                 uint32_t f = o;
                 while (t[f] != ',') ++f;
                 uint32_t k = 0;
@@ -230,12 +331,67 @@ static inline bool inputs_ok(const char* t, uint32_t n) {
                 if (f - o == e - s && k == e - s) return false;
                 o = f + 1;
             }
+            if (!each(1u << i, sign == '+', t + s, e - s)) return false;
             s = e + 1;
-            if (e != end && s == end) return false;                // a trailing comma
+            if (e != end && s == end) return false;            // a trailing comma
         }
+        if (s < end || !each(1u << i, true, t, 0)) return false; // (the line itself: no name)
         at = end + 1;
     }
     return true;
+}
+static inline bool inputs_ok(const char* t, uint32_t n, bool signs = false) {
+    return each_input(t, n, signs, [](uint32_t, bool, const char*, uint32_t) { return true; });
+}
+// The text (inputs_ok) saved in c: its changes (signs), or in place of what c had. False: no room for its names (nothing
+// changed).
+static inline bool take_inputs(Choice& c, const char* t, uint32_t n, bool signs) {
+    uint32_t names = signs ? c.used : 0u;
+    char own[name_bytes];
+    for (uint32_t pass = 0; pass != 2; ++pass) { // counted, then taken
+        each_input(t, n, signs, [&](uint32_t list, bool add, const char* name, uint32_t bytes) {
+            if (!bytes) {
+                if (pass && list == in_packs) c.list.saved = true;
+                return true;
+            }
+            for (uint32_t i = 0; i != bytes; ++i) own[i] = name[i];
+            own[bytes] = 0;
+            if (pass) edit(c, own, add ? list : 0u, add ? 0u : list);
+            else if (add && (!signs || row_of(c, own) == no_tag)) ++names;
+            return true;
+        });
+        if (names > max_names) return false;
+        if (!pass && !signs) clear(c);
+    }
+    return true;
+}
+// The lists' text (the whole lists): its bytes, and into out those from byte from on, at most room of them.
+static inline uint32_t inputs_text(const Choice& c, char* out, uint32_t room, uint32_t from = 0) {
+    uint32_t n = 0;
+    auto byte = [&](char v) {
+        if (n >= from && n - from < room) out[n - from] = v;
+        ++n;
+    };
+    auto text = [&](const char* s) {
+        while (*s) byte(*s++);
+    };
+    for (uint32_t i = 0; i != 3; ++i) {
+        bool first = true;
+        auto head = [&] {
+            text(list_keys[i]);
+            byte('=');
+            first = false;
+        };
+        if (!i && c.list.saved) head();
+        for (uint32_t r = 0, names = 0; r != c.list.count; ++r) {
+            if (!(c.rows[r].lists >> i & 1u)) continue;
+            if (first) head();
+            if (names++) byte(',');
+            text(c.rows[r].name);
+        }
+        if (!first) byte('\n');
+    }
+    return n;
 }
 // An inbox file's first bytes (n of them): k_firmware for an official firmware .tfw (babecafe, beefcafe at 0x40, then
 // byte 0x44 = 1), else k_archive (a content pack's is 6; the import itself checks the rest).

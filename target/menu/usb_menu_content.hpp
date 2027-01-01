@@ -88,8 +88,9 @@ struct ConfigSlot {
     U32 id, step, length, error, code, started_ms, ended_ms, hash, cleaning;
     const uint8_t* bytes; // text, or the caller's own
     const char* path; // config.json's, or another record's (settings.json, ...)
-    char text[xyf_core::json::document_bytes];
+    char text[0xc000]; // the longest: config.json and inbox-packs.json, with every pack
 };
+static_assert(sizeof(ConfigSlot) <= 0x10000u, "below the save log's text");
 // In the content switch's work region (one job at a time; the switch has ended when this starts).
 static inline ConfigSlot& gslot() {
     return *XYF_PTR(ConfigSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);

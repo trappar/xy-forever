@@ -94,6 +94,7 @@ using peer_services::Stock121PeerSession;
 const U32 keepalive_ms = 250, answer_ms = 500, keepalive_tag = 0x4b41u; // as the held link
 const U32 handshake_ms = 2000; // b: the handshake took 540 ms on the device
 static_assert(xyf_boot::scan_capacity >= xyf::library::scratch_needed, "scan scratch");
+static_assert(xyf_boot::scan_capacity >= xyf_core::json::config_bytes + 2 * xyf::converge::mark_max, "config.json");
 static_assert(sizeof(xyf::library::Library) <= xyf_boot::scan_buffer - xyf_boot::library_buffer, "library");
 static_assert(sizeof(xyf::catalog::Catalog) <= xyf_boot::scan_buffer - xyf_boot::library_buffer, "catalog");
 static_assert(xyf::catalog::max_bytes <= xyf_boot::catalog_capacity, "catalog buffer");
@@ -246,7 +247,7 @@ bool a_config(cold_storage::Stock121ReadOnlySession& storage, Byte* text, uint32
     }
     if (storage.direct_closedir(dir) || !done) return false;
     if (index == xg::path_count) return true;
-    return a_read(storage, xg::paths[index], text, xyf_core::json::document_bytes, length);
+    return a_read(storage, xg::paths[index], text, xyf_core::json::config_bytes, length);
 }
 // the first start's setup is due (converge.hpp doubt_onboard): the setup's record (setup_path, else its
 // .old) says it is running, or there is no record and no firmware that boots alone (not a mod set) in the
@@ -371,8 +372,8 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     if (!a_config(storage, text, length)) return doubt | xc::doubt_mark;
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
-    char* want = reinterpret_cast<char*>(text + xyf_core::json::document_bytes);
-    Byte* stored = text + xyf_core::json::document_bytes + xc::mark_max;
+    char* want = reinterpret_cast<char*>(text + xyf_core::json::config_bytes);
+    Byte* stored = text + xyf_core::json::config_bytes + xc::mark_max;
     uint32_t n = 0, got = 0;
     char version[xc::os_version_max];
     xc::os_version(version, def < 0 ? 0u : U32(lib.entries[def].info.kind),

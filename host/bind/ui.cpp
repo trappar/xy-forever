@@ -383,6 +383,7 @@ void bind_flow(nb::module_ m) {
         flow_state.pack_reload = false;
         flow_state.disk_short = false;
     });
+    m.def("flow_packs_more", [](bool more) { flow_state.pack_more = more; }); // packs past the last row
     m.def("flow_pack_state", [] {
         return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op), bool(flow_state.hold),
                               text_or_empty(flow_state.pack_result));
@@ -465,7 +466,8 @@ void bind_flow(nb::module_ m) {
     // index, or -1); then the selection, the last undo_change's entry and the hold.
     m.def("flow_changes", [](nb::list rows, int was) {
         static changes::List list;
-        changes::clear(list);
+        static changes::Row own[changes::max_rows];
+        changes::use(list, own, changes::max_rows);
         unsigned i = 0;
         for (nb::handle h : rows) {
             nb::tuple row = nb::cast<nb::tuple>(h);

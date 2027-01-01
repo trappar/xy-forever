@@ -590,6 +590,7 @@ MODS_LIST = (0x8AC20000, 0x8AC40000)  # B's Mods page (cold_layout.hpp)
 SECOND_FRAME = (0x8AC40000, 0x8AC7C000)  # B's second framebuffer (cold_layout.hpp)
 SERIAL_RING = (0x8AC80000, 0x8AC82000)  # the serial's receive ring on B (cold_layout.hpp)
 TUTORIAL = (0x8AC90000, 0x8AC92000)  # B's practice tables (cold_layout.hpp)
+PACKS = (0x8ACA0000, 0x8ACC0000)  # B's Sound packs page (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -651,6 +652,7 @@ def check_memory_map():
         SECOND_FRAME,
         SERIAL_RING,
         TUTORIAL,
+        PACKS,
     )
     for name, own in (
         ('BLOB_TABLE', BLOB_TABLE),
@@ -659,6 +661,7 @@ def check_memory_map():
         ('SECOND_FRAME', SECOND_FRAME),
         ('SERIAL_RING', SERIAL_RING),
         ('TUTORIAL', TUTORIAL),
+        ('PACKS', PACKS),
     ):
         require(
             declared(name) == own
@@ -688,6 +691,7 @@ def check_boot_reservations(boot):
             SECOND_FRAME,
             SERIAL_RING,
             TUTORIAL,
+            PACKS,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
         ):

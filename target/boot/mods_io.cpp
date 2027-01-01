@@ -111,11 +111,7 @@ const char* base_entry() {
 #include "mods_usb.ipp"               // config.get, config.set
 }
 
-bool marks_wait() {
-    uint32_t n = 0;
-    pack_value("deleted", n);
-    return n != 0;
-}
+bool marks_wait() { return pack_any(xpk::in_deleted); }
 const char* mod_switches() { return buffers().switches_view; }
 bool mod_switches_known() { return switches_known; }
 bool mod_switches_save(const char* text) {
@@ -576,28 +572,25 @@ const char* base_mark(uint32_t index) {
 }
 
 uint32_t pack_save(uint32_t what, const char* name, bool found) {
-    auto& pk_actual = buffers().pk_actual;
-    uint32_t n = 0;
-    while (name[n] && n != 64) ++n;
-    bool valid = n && n < 64 && name[n - 1] != '.' && name[n - 1] != ' ';
-    for (uint32_t i = 0; valid && i != n; ++i) {
-        const char c = name[i];
-        valid = c >= 0x20 && c <= 0x7e && c != '/' && c != '\\' && c != ':' && c != ',' && c != '"';
-    }
-    if (!valid || what < pack_on || what > pack_keep) return xyf::usbp::s_bad_request;
+    if (!xpk::name_ok(name, xyf_core::text::length(name)) || what < pack_on || what > pack_keep)
+        return xyf::usbp::s_bad_request;
     if (sv.stage != sv_idle) return xyf::usbp::s_busy;
     if (rec.state != xg::present && rec.state != xg::none) {
         if (rec.state == xg::failed) rec.state = xg::unread; // pump reads it again
         return xyf::usbp::s_busy;
     }
-    uint32_t had = 0;
-    if (!pack_on_list(had)) { // the first save: the enabled packs stay on
-        if (usb_menu::page_claim()) return xyf::usbp::s_busy;
-        const uint32_t code = usb_menu::pack_scan_now(pk_actual);
-        if (code) return code;
-        for (uint32_t k = 0; k != pk_actual.count; ++k)
-            if (pk_actual.packs[k].kind == xpk::k_enabled && !pack_edit(pe_on, pk_actual.packs[k].id))
-                return xyf::usbp::s_too_large;
+    if (!buffers().choice.list.saved) { // the first save: the enabled packs stay on
+        const char* const* names = 0;
+        const xpk::Actual* a = usb_menu::content_unread() ? 0 : usb_menu::content_packs(names);
+        if (!a) { // the Sound packs page has not read them
+            if (usb_menu::page_claim()) return xyf::usbp::s_busy;
+            auto& pk_actual = buffers().pk_actual;
+            const uint32_t code = usb_menu::pack_scan_now(pk_actual);
+            if (code) return code;
+            a = &pk_actual;
+        }
+        for (uint32_t k = 0; k != a->count; ++k)
+            if (a->packs[k].kind == xpk::k_enabled && !pack_edit(pe_on, a->packs[k].id)) return xyf::usbp::s_too_large;
     }
     if (!pack_edit(what == pack_on   ? pe_on :
                    what == pack_off  ? (found ? pe_off_found : pe_off) :
@@ -674,10 +667,14 @@ const char* undo_change(uint32_t row, bool& done, bool all) {
     return undo_say(r);
 }
 
-bool pack_changing(uint32_t index) {
-    auto& changes_list = buffers().changes_list;
-    return xch::find(changes_list, xch::k_pack, index) || xch::find(changes_list, xch::k_delete, index);
+void packs_changing(bool* changes, uint32_t count) {
+    const xch::List& l = buffers().changes_list;
+    for (uint32_t i = 0; i != count; ++i) changes[i] = false;
+    for (uint32_t i = 0; i != l.count; ++i)
+        if ((l.rows[i].kind == xch::k_pack || l.rows[i].kind == xch::k_delete) && l.rows[i].ref < count)
+            changes[l.rows[i].ref] = true;
 }
+uint32_t packs_edition() { return (changes_sum ^ ppick.flips) * 2u + (sv.stage == sv_idle ? 1u : 0u); }
 
 bool pack_marked(const char* name) {
     // A mark written by an older build cannot remove the protected entry or unset startup.
@@ -685,9 +682,7 @@ bool pack_marked(const char* name) {
         const uint32_t stock = index_of(adopt_id);
         if (stock != ~0u && base_kept(stock)) return false;
     }
-    uint32_t n = 0;
-    const char* marks = pack_value("deleted", n);
-    return n && xpk::listed(marks, n, name);
+    return pack_lists(name) & xpk::in_deleted;
 }
 
 void pack_unmark(const char* name) {
@@ -697,32 +692,28 @@ void pack_unmark(const char* name) {
 }
 
 void pack_found_as(const char* tfw, const char* id) {
-    uint32_t n = 0;
     if (sv.stage != sv_idle || (rec.state != xg::present && rec.state != xg::none)) return;
-    const char* on = pack_on_list(n);
-    if (!on || !xpk::listed(on, n, tfw) || !pack_edit(pe_rename, id, tfw)) return;
+    if (!(pack_lists(tfw) & xpk::in_packs)) return;
+    pack_rename(id, tfw);
     pack_changed();
 }
 
 void pack_marks_tidy(const xpk::Actual& a) {
     if (a.overflow || !xyf_boot::catalog()) return; // (a firmware's mark: its library read first)
-    each_name("deleted", [&a](const char* name) {
-        const bool there = index_of(name) != ~0u || xpk::names_one(a, name); // a firmware's mark (the Firmware page's)
+    const xpk::Index& by_name = buffers().by_name;
+    if (pack_any(xpk::in_deleted)) xpk::index_packs(buffers().by_name, a);
+    each_name(xpk::in_deleted, [&a, &by_name](const char* name) {
+        const bool there =
+            index_of(name) != ~0u || xpk::names_one(by_name, a, name); // a firmware's mark (the Firmware page's)
         if (!there && !usb_menu::pack_records_left(name)) pack_unmark(name); // (its delete is not over)
     });
 }
 
-bool pack_found_off(const char* id) {
-    uint32_t n = 0;
-    const char* off = pack_value("off", n);
-    return n && xpk::listed(off, n, id);
-}
+bool pack_found_off(const char* id) { return pack_lists(id) & xpk::in_off; }
 
 bool pack_wanted(const char* id, const char* source, bool enabled) {
-    uint32_t n = 0;
-    const char* on = pack_on_list(n);
-    if (!on) return enabled;
-    return xpk::listed(on, n, id) || (source[0] && xpk::listed(on, n, source));
+    if (!buffers().choice.list.saved) return enabled;
+    return (pack_lists(id) | pack_lists(source)) & xpk::in_packs;
 }
 
 uint32_t config_set(uint32_t flags, const char* mods, const char*& reason) { return remote_set(flags, mods, reason); }
@@ -730,6 +721,10 @@ uint32_t config_set_mods(uint32_t flags, const char* mods, const char*& reason) 
     const uint32_t code = remote_set(flags, "", reason);
     return code == xyf::usbp::s_ok ? usb_menu::mods_switch(mods, reason) : code;
 }
+uint32_t config_packs(uint32_t from, char* out, uint32_t room, PacksView& v) {
+    return remote_packs(from, out, room, v);
+}
+uint32_t config_edit_packs(const char* edits, const char*& reason) { return remote_edit_packs(edits, reason); }
 uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, const char*& reason) {
     return remote_set_packs(flags, base, mods, packs, reason);
 }

@@ -13,7 +13,7 @@ def record_name(names):
 
 
 def limit(name):
-    return native_json.DOCUMENT_BYTES
+    return native_json.CONFIG_BYTES
 
 
 def fields(data, name):

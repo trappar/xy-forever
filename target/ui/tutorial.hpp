@@ -21,6 +21,7 @@ struct Practice {
     menu::State menu;
     catalog::Catalog firmware; // My Custom Firmware, OP-XY 1.2.1
     changes::List changes;
+    changes::Row change_rows[1 + packs]; // the startup firmware and the packs
     const char* pack_names[packs];
     uint32_t pack_kib[packs];
     uint8_t pack_flags[packs], pack_was; // pack_was: a bit for each that is on now

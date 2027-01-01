@@ -395,8 +395,8 @@ static U32 record_begin(const uint8_t* bytes, U32 length, const char* id, const 
     return P::s_ok;
 }
 U32 config_begin(const char* text, U32 length, const char* id, const char* path) {
-    if (!length || length > xyf_core::json::document_bytes) return P::s_bad_request;
     ConfigSlot& g = gslot();
+    if (!length || length > sizeof(g.text)) return P::s_bad_request;
     const U32 code = record_begin(reinterpret_cast<const uint8_t*>(g.text), length, id, path);
     if (code == P::s_ok) // (the slot is this job's from here on)
         for (U32 i = 0; i != length; ++i) g.text[i] = text[i];

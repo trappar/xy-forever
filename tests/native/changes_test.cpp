@@ -24,7 +24,8 @@ std::string text(const xch::List& l) {
 
 TEST_CASE("changes: every kind's row and value, in the list's order") {
     xch::List l;
-    xch::clear(l);
+    xch::Row rows[5];
+    xch::use(l, rows, 5);
     xch::add(l, xch::k_startup, true, 0, "OP-XY 1.2.5");
     xch::add(l, xch::k_delete, false, 3, "Snaps");
     xch::add(l, xch::k_pack, true, 2, "DC");
@@ -38,14 +39,10 @@ TEST_CASE("changes: every kind's row and value, in the list's order") {
         CHECK(((!k && !keeps[i]) || (k && keeps[i] && std::string(k) == keeps[i])));
     }
     CHECK(xch::total(l) == 4);
-    CHECK(xch::find(l, xch::k_pack, 2)->on == 1);
-    CHECK(!xch::find(l, xch::k_pack, 9));
-    CHECK(xch::find(l, xch::k_setup, 0));
-    // Past max_rows: counted, not listed. Names are cut to fit.
+    // Past its room: counted, not listed. Names are cut to fit.
     xch::clear(l);
-    for (uint32_t i = 0; i != xch::max_rows + 3; ++i)
-        xch::add(l, xch::k_pack, true, i, "a very long pack name that is cut");
-    CHECK((l.count == xch::max_rows && xch::total(l) == xch::max_rows + 3));
+    for (uint32_t i = 0; i != 8; ++i) xch::add(l, xch::k_pack, true, i, "a very long pack name that is cut");
+    CHECK((l.count == 5 && xch::total(l) == 8));
     CHECK(strlen(l.rows[0].name) == xch::name_bytes - 1);
 }
 
@@ -57,27 +54,31 @@ TEST_CASE("changes: the pack rows are the boot plan's pack steps (a step done is
     put(a, xp::k_retained, "old");                 // marked: delete
     put(a, xp::k_archive, "dup.tfw");              // imported already (as "kept"): tidied, not a change
     put(a, xp::k_enabled, "kept", "dup.tfw");      // on and saved on by its .tfw: nothing
-    const char* on = "snaps,new.tfw,dup.tfw";
-    const char* marks = "old";
+    static xp::Choice saved;
+    static xp::Index by_name;
+    const auto plan = [](const char* lists, const xp::Actual& now, xp::Plan& out) {
+        REQUIRE(xp::take_inputs(saved, lists, uint32_t(strlen(lists)), false));
+        xp::index_packs(by_name, now);
+        xp::plan(saved, by_name, now, out);
+    };
     xp::Plan p;
-    xp::plan(on, uint32_t(strlen(on)), marks, uint32_t(strlen(marks)), a, p);
+    plan("packs=snaps,new.tfw,dup.tfw\ndeleted=old\n", a, p);
     const char* names[xp::max_packs] = {"DC", "", 0, "Old pack"};
     xch::List l;
-    xch::clear(l);
-    xch::add_packs(l, p, a, marks, uint32_t(strlen(marks)), names, true);
-    xch::add_packs(l, p, a, marks, uint32_t(strlen(marks)), names, false);
+    xch::Row rows[5];
+    xch::use(l, rows, 5);
+    xch::add_packs(l, p, a, names, true);
+    xch::add_packs(l, p, a, names, false);
     CHECK(text(l) == "Old pack=delete; DC=off; snaps=on; new.tfw=on");
-    CHECK(xch::find(l, xch::k_pack, 0));
-    CHECK(!xch::find(l, xch::k_pack, 5));
     // The steps done (the device as the plan leaves it): nothing left.
     xp::Actual done = {};
     put(done, xp::k_retained, "dc");
     put(done, xp::k_enabled, "snaps");
     put(done, xp::k_enabled, "new", "new.tfw");
     put(done, xp::k_enabled, "kept", "dup.tfw");
-    xp::plan(on, uint32_t(strlen(on)), "", 0, done, p);
+    plan("packs=snaps,new.tfw,dup.tfw\n", done, p);
     xch::clear(l);
-    xch::add_packs(l, p, done, "", 0, 0, true);
-    xch::add_packs(l, p, done, "", 0, 0, false);
+    xch::add_packs(l, p, done, 0, true);
+    xch::add_packs(l, p, done, 0, false);
     CHECK(xch::total(l) == 0);
 }

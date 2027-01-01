@@ -104,7 +104,7 @@ bool solved(const State& t) {
 void settle(Practice& p) {
     menu::State& m = p.menu;
     const catalog::Item* const next = menu::next_startup(m);
-    changes::clear(p.changes);
+    changes::use(p.changes, p.change_rows, 1 + packs);
     m.home_marks = 0;
     char name[changes::name_bytes];
     if (next != now_runs(p)) {

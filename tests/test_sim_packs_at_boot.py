@@ -235,7 +235,7 @@ class PacksAtBoot(I.PackSetup):
         self.assertTrue(self.live.exists())
         home_packs('1 on')
         self.press(*self.home_row('sound packs'))
-        self.until(lambda: page()[-1].startswith('page: 1 rows'), 'the pack listed', 100)
+        self.until(lambda: page() and page()[-1].startswith('page: 1 rows'), 'the pack listed', 100)
         self.press(M2, M1)
         changes('Changes: 1: fixture=delete')
         apply()

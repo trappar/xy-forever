@@ -74,7 +74,7 @@ static uint32_t read(Scan& scan, uint8_t* raw, uint32_t& bytes, volatile uint32_
     }
     scan.skip = scan.choice = 0;
     if (r.value || (P::get32(stat + 8) & 0xf000u) != 0x8000u) return P::s_storage;
-    const uint32_t status = fc::read_file(path, 0, false, raw, json::document_bytes, bytes, mount);
+    const uint32_t status = fc::read_file(path, 0, false, raw, json::config_bytes, bytes, mount);
     return status == P::s_not_found ? P::s_storage : status;
 }
 

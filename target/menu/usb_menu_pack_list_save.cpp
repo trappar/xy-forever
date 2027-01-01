@@ -26,12 +26,12 @@ static bool content_save(xmenu::State& s) {
             const uint8_t f = s.pack_flags[r];
             if (f & xmenu::pf_marked) continue; // deleted at the next boot
             if (all ? !(f & xmenu::pf_on) : (f & (xmenu::pf_on | xmenu::pf_unavailable)) != 0) continue;
-            const xpk::Pack& p = shown_packs().packs[c.shown[r]];
+            const xpk::Pack& p = shown_packs().packs[tables().shown[r]];
             code = mi::pack_save(all ? mi::pack_off : mi::pack_on, p.id, p.kind == xpk::k_foreign);
         }
     } else if (s.pack_selected < s.pack_count) {
         const uint8_t f = s.pack_flags[s.pack_selected];
-        const xpk::Pack& p = shown_packs().packs[c.shown[s.pack_selected]];
+        const xpk::Pack& p = shown_packs().packs[tables().shown[s.pack_selected]];
         const U32 what = op == xmenu::pack_op_delete ? U32(mi::pack_delete) :
                          op == xmenu::pack_op_keep   ? U32(mi::pack_keep) :
                          (f & xmenu::pf_on)          ? U32(mi::pack_off) :
@@ -56,7 +56,7 @@ static bool content_save(xmenu::State& s) {
                                              pack_not_saved;
     return true;
 }
-// a .tfw whose pack is on the device already (xpk::duplicate) removed, one per call, as the reading's requests
+// a .tfw whose pack is on the device already (xpk::duplicates) removed, one per call, as the reading's requests
 // (the page or the background list, never while a plan, a job, USB traffic or a transfer runs): no step, no message,
 // only the menu log's line. True when one was. A removal that fails is tried again at most drop_tries times a boot.
 static const U32 drop_tries = 4;
@@ -67,7 +67,7 @@ static U32 content_duplicate() {
     if (c.drops >= drop_tries || job_running() || pack_job_running() || uploading() || file_client::left_out())
         return a.count;
     U32 i = 0;
-    while (i != a.count && !xpk::duplicate(a, i, c.folders, c.gone)) ++i;
+    while (i != a.count && tables().same[i] == a.count) ++i;
     return i;
 }
 // A's write window entered for the facts' write or a removal (writes_due: closed after it).
@@ -81,7 +81,7 @@ static void content_dropped(const file_client::Reply& r) {
     const bool failed = r.outcome || r.value < 0;
     if (failed) ++c.drops;
     const xpk::Actual& a = shown_packs();
-    const U32 same = failed ? a.count : xpk::duplicate_of(a, c.dropping, c.folders, c.gone);
+    const U32 same = failed ? a.count : tables().same[c.dropping];
     if (same != a.count)
         xy_forever::mods_io::pack_found_as(a.packs[c.dropping].id, a.packs[same].id); // the upload asked it on
     menu_log_event("content: removed", shown_packs().packs[c.dropping].id, failed ? "failed" : "");
@@ -135,6 +135,8 @@ static void content_window() {
         settle_begin();
     }
 }
+// Facts come in many a second, and each showing looks at every row: they wait this long for each other (ms).
+static const U32 facts_wait = 100;
 // One pass (settings_view's): the page's reading and saves while it is on screen; a peek's end at any time. True when
 // anything shown changed.
 bool content_step(xmenu::State& s) {
@@ -149,12 +151,13 @@ bool content_step(xmenu::State& s) {
     // A key's change first, on the rows it was made on and whatever page shows now (it holds a boot: key_ui
     // action_step). Not while A owes an answer (waiting): the first save asks A for the packs.
     if (s.pack_op && c.scanned && !c.waiting && !xy_forever::mods_io::converging() && content_save(s)) {
+        c.rows_due = true;
         content_rows(s);
         changed = true;
     }
     if (c.peeking && !pack_import_active) { // a .tfw's facts came in (also once the page was left)
         content_peeked();
-        changed = true;
+        c.rows_due = changed = true;
     }
     if (c.waiting) {
         content_window();
@@ -179,7 +182,7 @@ bool content_step(xmenu::State& s) {
         s.pack_reload = false;
         if (s.pack_ready && c.scanned) c.stale = true; // a rescan: its rows stay until they are read again
         else { // the page opened: it says "reading"
-            c.scanned = s.pack_ready = s.pack_failed = false;
+            c.scanned = s.pack_ready = s.pack_failed = s.pack_more = false;
             c.tries = 0;
             s.pack_note = 0;
             changed = true;
@@ -198,7 +201,7 @@ bool content_step(xmenu::State& s) {
         }
         if (content_scan(s)) {
             c.stale = false;
-            changed = true;
+            c.rows_due = changed = true;
         } else if (!c.scanned) return changed; // reading (the last reading, when there is one, stays and takes keys)
     } else {
         // One pack's facts per pass. a_serving() asks A back with a command item: only when a row is left to read,
@@ -206,7 +209,8 @@ bool content_step(xmenu::State& s) {
         // inbox-packs.json read first (once a boot); once every row is read, a new fact written, then a
         // duplicate .tfw removed.
         U32 i = 0;
-        while (i != shown_packs().count && c.rows[i].read) ++i;
+        while (i != shown_packs().count && shown_rows()[i].read) ++i;
+        if (c.facts_due && (i == shown_packs().count || now() - c.rows_ms >= facts_wait)) c.rows_due = changed = true;
         if (c.inbox == 3) { // the write's end (failed: the facts stay in RAM; the next boot peeks again)
             JobView v;
             job_view(v);
@@ -222,8 +226,8 @@ bool content_step(xmenu::State& s) {
             } else if (i != count) {
                 if (shown_packs().packs[i].kind != xpk::k_archive) {
                     content_read_pack(i);
-                    changed = true;
-                } else if (content_read_tfw(i)) changed = true;
+                    c.facts_due = true;
+                } else if (content_read_tfw(i)) c.rows_due = changed = true;
             } else if (c.inbox == 2) {
                 content_open();
                 c.peek_ms = now();
@@ -238,7 +242,7 @@ bool content_step(xmenu::State& s) {
 }
 bool content_reading() { return !content.scanned; }
 const xpk::Actual* content_packs(const char* const*& names) {
-    names = content.by_pack;
+    names = tables().by_pack;
     return content.scanned && !content.failed ? &shown_packs() : nullptr;
 }
 const char* disk_refusal(bool now) {
@@ -253,6 +257,7 @@ bool disk_short() {
         c.free_kib = kib;
         c.short_kib = c.short_kib > more ? c.short_kib - more : 0u;
         c.refusal[0] = 0;
+        c.rows_due = true;
         if (c.short_kib) short_text(c.short_kib);
     }
     return c.short_kib != 0;

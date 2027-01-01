@@ -189,10 +189,10 @@
     "canonical": true
   },
   {
-    "name": "a pack named twice is refused",
+    "name": "a pack named twice counts once",
     "kind": "config",
     "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":[\"snaps\",\"snaps\"]},\"built\":null}",
-    "text": null
+    "text": "format=1\nbase=stock\nprofile=\ngeneration=\nmemory=standard\nunverified=0\npacks=snaps,snaps\nmods=\n"
   },
   {
     "name": "a pack name with a slash is refused",

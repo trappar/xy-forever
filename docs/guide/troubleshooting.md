@@ -17,8 +17,8 @@ and says why.
   finish. **"The last content change isn't finished"** means the same. If it says "Files are missing: m2 goes back
   to …", m2 returns to that firmware.
 - **"Not enough space"**: turn a pack off, or delete one, then boot.
-- **"Too many sound packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
-  some `.tfw` files from there (the website's Files page, or file transfer), then boot.
+- **"Too many packs"**: the Sound packs page lists 256, those turned on first. The rest stay as they are: delete some
+  (m2), then boot, and they show.
 - **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
   added is renamed to end in `.tfw.failed`. Delete it and add the original file again. A file still named `.tfw` is
   tried again at the next start: free some space if the OP-XY is full.

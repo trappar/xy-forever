@@ -11,9 +11,8 @@ namespace xpk = xyf::packs;
 namespace xt = xyf_core::text;
 typedef uint32_t U32;
 #include "content_row.inc"
-struct ContentPage {
-    ContentRow rows[xpk::max_packs];
-} content;
+ContentRow old[xpk::max_packs], rows[xpk::max_packs];
+xpk::Index by_name;
 #include "content_carry.inc"
 void put(xpk::Actual& a, uint8_t kind, const char* id) {
     xpk::Pack& p = a.packs[a.count++];
@@ -22,9 +21,8 @@ void put(xpk::Actual& a, uint8_t kind, const char* id) {
     snprintf(p.id, sizeof(p.id), "%s", id);
 }
 void named(U32 i, const char* name, U32 bytes) {
-    ContentRow& r = content.rows[i];
+    ContentRow& r = old[i];
     snprintf(r.name, sizeof(r.name), "%s", name);
-    snprintf(r.version, sizeof(r.version), "1.0.0");
     r.bytes = bytes;
     r.read = 1;
     r.keyed = 1;
@@ -32,26 +30,27 @@ void named(U32 i, const char* name, U32 bytes) {
 } // namespace
 
 TEST_CASE("A rescan keeps each listed pack's name at its new place") {
-    memset(&content, 0, sizeof(content));
-    xpk::Actual was = {}, now = {};
+    memset(old, 0, sizeof(old));
+    static xpk::Actual was, now;
+    was.count = now.count = 0;
     put(was, xpk::k_retained, "dc");
     put(was, xpk::k_archive, "opxy_content_snaps_1_0_0.tfw");
     put(was, xpk::k_archive, "opxy_content_odd_1_0_0.tfw");
     named(0, "Douglas Carr", 900);
     named(1, "Snaps", 500);
-    content.rows[2].read = 2; // could not be read: read again, by its file's name
-    snprintf(content.rows[2].name, sizeof(content.rows[2].name), "opxy_content_odd_1_0_0.tfw");
+    old[2].read = 2; // could not be read: read again, by its file's name
+    snprintf(old[2].name, sizeof(old[2].name), "opxy_content_odd_1_0_0.tfw");
     // A .tfw arrived over MTP and lists first; the rest moved down one.
     put(now, xpk::k_archive, "opxy_content_mk_1_0_0.tfw");
     put(now, xpk::k_retained, "dc");
     put(now, xpk::k_archive, "opxy_content_snaps_1_0_0.tfw");
     put(now, xpk::k_archive, "opxy_content_odd_1_0_0.tfw");
-    content_carry(was, now);
-    const ContentRow* r = content.rows;
+    content_carry(was, old, now, rows, by_name);
+    const ContentRow* r = rows;
     CHECK(!strcmp(r[0].name, "opxy_content_mk_1_0_0.tfw"));
-    CHECK((r[0].read == 0 && r[0].bytes == 0 && !r[0].version[0]));
+    CHECK((r[0].read == 0 && r[0].bytes == 0));
     CHECK(!strcmp(r[1].name, "Douglas Carr"));
-    CHECK((r[1].bytes == 900 && !strcmp(r[1].version, "1.0.0")));
+    CHECK(r[1].bytes == 900);
     CHECK(!strcmp(r[2].name, "Snaps"));
     CHECK(r[2].bytes == 500);
     CHECK(!strcmp(r[3].name, "opxy_content_odd_1_0_0.tfw"));
@@ -59,15 +58,16 @@ TEST_CASE("A rescan keeps each listed pack's name at its new place") {
 }
 
 TEST_CASE("A pack turned on keeps its name; a .tfw never takes a folder's") {
-    memset(&content, 0, sizeof(content));
-    xpk::Actual was = {}, now = {};
+    memset(old, 0, sizeof(old));
+    static xpk::Actual was, now;
+    was.count = now.count = 0;
     put(was, xpk::k_retained, "snaps");
     put(was, xpk::k_archive, "dc");
     named(0, "Snaps", 500);
     named(1, "Douglas Carr", 900);
     put(now, xpk::k_enabled, "snaps"); // the plan moved it into content/dlc: the same pack
     put(now, xpk::k_retained, "dc");   // a folder named as the .tfw was: its own facts
-    content_carry(was, now);
-    CHECK((!strcmp(content.rows[0].name, "Snaps") && content.rows[0].bytes == 500));
-    CHECK((!strcmp(content.rows[1].name, "dc") && content.rows[1].bytes == 0));
+    content_carry(was, old, now, rows, by_name);
+    CHECK((!strcmp(rows[0].name, "Snaps") && rows[0].bytes == 500));
+    CHECK((!strcmp(rows[1].name, "dc") && rows[1].bytes == 0));
 }

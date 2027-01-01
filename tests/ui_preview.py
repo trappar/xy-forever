@@ -433,10 +433,12 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_pack_result(b"Can't save the pack change.")
     save('packs-not-saved.png')
     lib.flow_pack_result(b'')
-    lib.flow_packs([(b'Pack %d' % i, PF_ON * (i % 3 != 2), i << 10) for i in range(1, 25)], b'94.5 MiB free', b'')
-    save('packs-24.png')
-    lib.flow_turn(1, 30)
-    save('packs-24-end.png')
+    lib.flow_packs([(b'Pack %d' % i, PF_ON * (i % 3 != 2), i << 10) for i in range(1, 257)], b'94.5 MiB free', b'')
+    lib.flow_packs_more(True)
+    save('packs-many.png')
+    lib.flow_turn(1, 300)
+    save('packs-many-end.png')
+    lib.flow_packs_more(False)
     # Mods: being read, none, the list, each filter's kind of list, what is wrong with one or with all, many.
     open_xy = b'Open-XY 0.0.9'
     start(open_xy)
