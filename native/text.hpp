@@ -9,6 +9,14 @@ static inline uint32_t length(const char* s) {
     while (s[n]) ++n;
     return n;
 }
+// Copy at most room - 1 bytes and keep the NUL. Leave any space after it alone.
+static inline void copy(char* out, const char* in, uint32_t room) {
+    if (!room) return;
+    uint32_t i = 0;
+    for (; i + 1 < room && in[i]; ++i) out[i] = in[i];
+    out[i] = 0;
+}
+template<uint32_t n> static inline void copy(char (&out)[n], const char* in) { copy(out, in, n); }
 static inline char lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c; }
 static inline bool same(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;

@@ -143,9 +143,7 @@ static inline bool edit(Choice& c, const char* name, uint32_t add, uint32_t drop
         }
         r = c.list.count++;
         ++c.used;
-        uint32_t n = 0;
-        for (; name[n] && n + 1 < name_bytes; ++n) c.rows[r].name[n] = name[n];
-        c.rows[r].name[n] = 0;
+        xyf_core::text::copy(c.rows[r].name, name);
         c.rows[r].lists = 0;
         put(c.index, c.rows[r].name, r);
     }

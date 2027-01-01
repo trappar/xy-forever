@@ -151,8 +151,7 @@ def content_carry():
     )
     start = source.index('struct ContentRow {')
     row = source[start : source.index('};\n', start) + 3]
-    copy, carry = (function(source, 'static void content_%s(' % name) for name in ('copy', 'carry'))
-    return row, copy + line(source, 'static bool in_a_file(') + carry
+    return row, line(source, 'static bool in_a_file(') + function(source, 'static void content_carry(')
 
 
 OUT.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,5 @@
 #include "ui/tutorial.hpp"
+#include "../../native/text.hpp"
 #include "records/store.hpp"
 namespace xyf { namespace tutorial {
 namespace {
@@ -21,11 +22,7 @@ const uint32_t pack_kib[packs] = {20071, 33383, 42496}; // 19.6, 32.6 and 41.5 M
 const uint8_t packs_on = 6;
 const uint32_t night_drive = 0; // the pack the steps are about: off at first
 
-template<uint32_t n> void copy(char (&to)[n], const char* from) {
-    uint32_t i = 0;
-    for (; from[i] && i + 1 < n; ++i) to[i] = from[i];
-    to[i] = 0;
-}
+using xyf_core::text::copy;
 uint32_t home_row(const menu::State& m) {
     uint32_t rows[menu::main_items];
     const uint32_t n = menu::home_rows(m, rows);
