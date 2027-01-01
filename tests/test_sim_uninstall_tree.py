@@ -124,7 +124,8 @@ class Untouched(Tree):
         code, text = self.command('uninstall')
         self.assertEqual(code, 0, text)
         self.assertIn('DRY RUN', text)
-        changed = {p for p in before if tree(self.root).get(p) != before[p]}
+        after = tree(self.root)
+        changed = {p for p in before if after.get(p) != before[p]}
         self.assertEqual({p for p in changed if not p.startswith('xy-forever/')}, set())
         code, text = self.command('uninstall', '--yes-uninstall')
         self.assertEqual(code, 0, text)
