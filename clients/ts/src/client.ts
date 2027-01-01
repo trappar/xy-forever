@@ -961,8 +961,7 @@ function parseEntries(data: Uint8Array): DirEntry[] {
 
 /** The SHA-256 input of file.rename and file.copy: source, a NUL, target. */
 function pathPair(source: string, target: string): Uint8Array {
-  const e = new TextEncoder();
-  return new Uint8Array([...e.encode(source), 0, ...e.encode(target)]);
+  return new TextEncoder().encode(source + '\0' + target);
 }
 
 /** Before anything is sent: a change outside the write area is `refused` here (status null), as the device would answer. */

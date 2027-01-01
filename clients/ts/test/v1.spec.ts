@@ -43,6 +43,16 @@ test('CRC of unaligned slices, continued with every possible tail', () => {
   }
 });
 
+test('C string limits count the terminator and use encoded bytes', () => {
+  const layout = v1.COMMANDS['file.list'].request;
+  const path = '/yaffs2/' + 'é'.repeat(115) + 'x';
+  const bytes = v1.pack(layout, { path, skip: 7 });
+  assert.equal(bytes.length, 244);
+  assert.deepEqual([...bytes.subarray(239)], [0, 7, 0, 0, 0]);
+  assert.throws(() => v1.pack(layout, { path: path + 'x', skip: 7 }), /path: above 240 bytes/);
+  assert.throws(() => v1.pack(layout, { path: path + '\0', skip: 7 }), /path: NUL in text/);
+});
+
 test('a split maximum frame, a corrupt one and another valid frame in the same read', () => {
   const parser = new v1.FrameParser();
   const payload = new Uint8Array(v1.MAX_PAYLOAD).fill(7);

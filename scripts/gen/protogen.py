@@ -1495,6 +1495,7 @@ export type Reply<Ok, Err> =
 type Values = { readonly [name: string]: Value | undefined };
 
 const textEncoder = new TextEncoder();
+const terminator = new Uint8Array(1);
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 export function u32(bytes: Uint8Array, at: number): number {
@@ -1560,15 +1561,16 @@ export function pack(layout: Layout, values: Values): Uint8Array {
       putUint(part, 0, value, size);
     } else if (f.type === 'cstr' || f.type === 'text') {
       if (typeof value !== 'string') throw new TypeError(`${f.name}: not a string`);
-      const text = encodeText(f, value);
-      part = f.type === 'cstr' ? concat([text, new Uint8Array(1)]) : text;
+      part = encodeText(f, value);
     } else {
       if (!(value instanceof Uint8Array)) throw new TypeError(`${f.name}: not a Uint8Array`);
       if (f.type === 'bytes' && value.length !== f.bytes) throw new RangeError(`${f.name}: ${value.length} bytes, not ${f.bytes}`);
       part = value;
     }
-    if (f.maxBytes !== null && part.length > f.maxBytes) throw new RangeError(`${f.name}: above ${f.maxBytes} bytes`);
+    const terminated = f.type === 'cstr';
+    if (f.maxBytes !== null && part.length + (terminated ? 1 : 0) > f.maxBytes) throw new RangeError(`${f.name}: above ${f.maxBytes} bytes`);
     parts.push(part);
+    if (terminated) parts.push(terminator);
   }
   const out = concat(parts);
   if (out.length > MAX_PAYLOAD) throw new RangeError('payload above max_payload');
