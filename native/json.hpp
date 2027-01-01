@@ -53,6 +53,7 @@ struct Writer {
     uint32_t bytes, capacity;
     bool fits;
     void begin(char* out, uint32_t room, const char* schema);
+    void byte(char c);
     void raw(const char* s);
     void text(const char* name, const char* value);
     void number(const char* name, uint32_t value);
