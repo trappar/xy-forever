@@ -280,6 +280,11 @@ async function turn(sim: SimInfo, knob: number, lines = 1): Promise<void> {
     await control(sim.control, 'advance 300');
   }
 }
+/** The tutorial the OP-XY offers after its setup, ended before a page comes: open, it would bring its page. */
+async function noTutorial(sim: SimInfo): Promise<void> {
+  await key(sim, M4); // skip connecting
+  await key(sim, STOP);
+}
 const lessonIs = (page: Page, n: number): Promise<void> =>
   expect(page.getByTestId('lesson')).toHaveAttribute('data-lesson', String(n));
 
@@ -334,8 +339,7 @@ test('a verified 1.2.1 OS and complete factory set need no additional file', asy
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await stockWithCatalog();
   await setupDone(sim);
-  await key(sim, M4); // skip connecting
-  await key(sim, STOP); // the tutorial: open, it would bring its page
+  await noTutorial(sim);
   const requests: number[] = [];
   running!.relay.tap = () => {
     const parser = new wire.FrameParser();
@@ -803,6 +807,7 @@ test('from Open-XY with XY Forever there already: straight to the way back, also
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await setupDone(sim);
+  await noTutorial(sim);
   const page = await open(running!.relay.url, true, { arrive: '/install/?from=open-xy' });
   const dialog = page.getByTestId('ready');
   await expect(dialog).toContainText('XY Forever is already installed');
@@ -819,6 +824,7 @@ test('the OP-XY open in another tab: Install and the connect dialog say so, and 
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await setupDone(sim);
+  await noTutorial(sim);
   const page = await open(running!.relay.url, false, { arrive: '/install/' });
   await fakes(page, (f) => (f.serial.takenElsewhere = true));
   await press(page, 'Connect device');
@@ -845,6 +851,7 @@ test('Connect device selected while the next page still loads: the connect dialo
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await setupDone(sim);
+  await noTutorial(sim);
   const page = await open(running!.relay.url, false, { arrive: '/install/' });
   let load = (): void => {};
   const held = new Promise<void>((done) => (load = done));
@@ -871,6 +878,7 @@ test('the chooser closed with nothing picked: the connect dialog stays, with no 
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await setupDone(sim);
+  await noTutorial(sim);
   const page = await open(running!.relay.url, false, { arrive: '/install/' });
   await fakes(page, (f) => {
     f.serial.requestPort = () => Promise.reject(new DOMException('No port selected by the user.', 'NotFoundError'));
@@ -1306,21 +1314,9 @@ test('a release without a tutorial: OP-XY 1.2.6 chosen after the setup, stopped 
 async function emptyDevice() {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('missing');
-  await until('the menu', () => listening(sim));
+  await setupDone(sim);
+  await noTutorial(sim);
   const page = await open(running!.relay.url, true);
-  await untilPage(
-    page,
-    'connected',
-    async () =>
-      (await page.getByRole('button', { name: SKIP_NEWER }).isVisible()) ||
-      (await page.locator('[data-fact=boots]').isVisible()),
-  );
-  if (await step(page, 5).isVisible()) {
-    await press(page, SKIP_NEWER);
-    await untilPage(page, 'the tutorial', () => page.getByTestId('lesson').isVisible());
-    await press(page, 'Skip the tutorial');
-    await press(page, 'Manage device');
-  }
   await foundInstalled(page);
   await expect(page.locator('[data-fact=boots]')).toHaveText('XY Forever menu');
   await expect(page.getByTestId('recovery')).toHaveCount(0);
