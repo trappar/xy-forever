@@ -38,7 +38,7 @@ def six(v):
     return 0x40 | v
 
 
-def face_table(font, data):
+def face_glyphs(font):
     glyphs = []
     ascent, descent = font.getmetrics()
     for ch in CHARS:
@@ -49,7 +49,7 @@ def face_table(font, data):
         rows = [[(mask.getpixel((i, j)) * (LEVELS - 1) + 127) // 255 for i in range(w)] for j in range(h)]
         lit = [(i, j) for j in range(h) for i in range(w) if rows[j][i]]
         if not lit or ch == ' ':
-            glyphs.append((0, 0, 16, 32, advance, 0))
+            glyphs.append((0, 0, 16, 32, advance, b''))
             continue
         x0, x1 = min(i for i, _ in lit), max(i for i, _ in lit)
         y0, y1 = min(j for _, j in lit), max(j for _, j in lit)
@@ -57,15 +57,33 @@ def face_table(font, data):
         if len(pixels) % 2:
             pixels.append(0)  # every glyph starts on a byte
         packed = bytes(0x40 | pixels[k] << 3 | pixels[k + 1] for k in range(0, len(pixels), 2))
-        off = data.find(packed)  # another glyph may already contain these pixels
-        if off < 0:
-            off = len(data)
-            data.extend(packed)
-        glyphs.append((x1 - x0 + 1, y1 - y0 + 1, ox + x0 + 16, -(oy + y0) + 32, advance, off))
+        glyphs.append((x1 - x0 + 1, y1 - y0 + 1, ox + x0 + 16, -(oy + y0) + 32, advance, packed))
+    return glyphs, ascent, descent
+
+
+def pixel_pool(bitmaps):
+    """Share whole glyphs and matching ends. Keep face and character order to break ties consistently."""
+    blocks = list(dict.fromkeys(bitmaps))
+    blocks = [b for b in blocks if not any(b != other and b in other for other in blocks)]
+    # Longest overlaps first. Each join keeps both bitmaps intact, so the renderer only needs their offsets.
+    for size in range(max(map(len, blocks), default=0) - 1, 0, -1):
+        for i, left in enumerate(blocks):
+            if len(left) <= size:
+                continue
+            for j, right in enumerate(blocks):
+                if i != j and len(right) > size and left.endswith(right[:size]):
+                    blocks[i] += right[size:]
+                    blocks[j] = b''
+                    break
+    return b''.join(blocks)
+
+
+def face_table(glyphs, pixels):
     table = []
-    for w, h, x, top, adv, off in glyphs:
+    for w, h, x, top, adv, bitmap in glyphs:
+        off = pixels.index(bitmap)
         table += [six(w), six(h), six(x), six(top), six(adv), six(off & 63), six(off >> 6 & 63), six(off >> 12)]
-    return table, ascent, descent
+    return table
 
 
 def array(name, values):
@@ -82,9 +100,10 @@ def source(fonts):
         '// edit. Each face has 96 glyphs of 8 bytes (ASCII 32..126 and the ellipsis as 127). All faces share the',
         '// pixels, 3 bits each, two a byte; every byte 0x40 | six bits.',
     ]
-    pixels = bytearray()
-    for name, font in fonts.items():
-        table, ascent, descent = face_table(font, pixels)
+    faces = {name: face_glyphs(font) for name, font in fonts.items()}
+    pixels = pixel_pool(g[-1] for glyphs, _, _ in faces.values() for g in glyphs)
+    for name, (glyphs, ascent, descent) in faces.items():
+        table = face_table(glyphs, pixels)
         parts.append('// %s: %d px, ascent %d, descent %d' % (name, FACES[name][1], ascent, descent))
         parts.append(array('font_%s_glyphs' % name, table))
     parts.append(array('font_pixels', pixels))
