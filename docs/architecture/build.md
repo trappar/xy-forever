@@ -47,10 +47,11 @@ linked into the product. Never linked, run on the host only: `native/tfw_os` and
 ### Empty buffers
 
 The stock writer erases whole blocks and writes 128 sectors at a time. Keeping the image plus its header within
-512 KiB saves an erase and a write on the OP-XY. Large empty buffers marked `XYF_BOOT_ZERO` stay in the ELF's
-`.boot_zero` section after `.data`, inside the module reservation and below the stack. The flat image omits just that
-section. The verifier checks every initializer is zero and both linker symbols match its bounds. On both processors,
-`xy_forever_cold_run` clears those words before use on every start, including a hand-over. Implicit BSS is still forbidden.
+512 KiB saves an erase and a write on the OP-XY. Empty globals marked `XYF_BOOT_ZERO` stay in the ELF's
+`.boot_zero` section at `0x8ad80000..0x8ad90000` (`BOOT_ZERO_REGION`), outside the 544 KiB module window. The flat image
+omits just that section. The verifier checks every initializer is zero and both linker symbols match its bounds. On both
+processors, `xy_forever_cold_run` clears those words before use on every start, including a hand-over. Implicit BSS is
+still forbidden.
 
 ### Stage-2 image audit
 

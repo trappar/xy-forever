@@ -24,20 +24,24 @@ class ProductLayoutTest(unittest.TestCase):
         self.assertEqual(builder.STAGE2_WINDOW, (0x8AB90000, 0x8AC00000))
         self.assertLessEqual(end, builder.STAGE2_WINDOW[0])  # below the (dormant) window, no overlap
 
-    def test_only_zero_words_after_the_image_and_below_the_stack_can_be_omitted(self):
-        at = builder.WIDE_STACK - 16
+    def test_only_zero_words_in_the_boot_zero_region_can_be_omitted(self):
+        at = builder.BOOT_ZERO_REGION[0]
         section = dict(address=at, size=16, flags=3, type=1, data=bytes(16))
         symbols = dict(__boot_zero_start=dict(value=at), __boot_zero_end=dict(value=at + 16))
-        builder.check_boot_zero(section, symbols, at)
-        for patch in (dict(data=bytes(15) + b'X'), dict(type=8), dict(flags=7), dict(size=12, data=bytes(12))):
+        builder.check_boot_zero(section, symbols)
+        for patch in (
+            dict(data=bytes(15) + b'X'),
+            dict(type=8),
+            dict(flags=7),
+            dict(size=12, data=bytes(12)),
+            dict(size=0, data=b''),
+        ):
             with self.assertRaises(ValueError):
-                builder.check_boot_zero(section | patch, symbols, at)
-        with self.assertRaises(ValueError):
-            builder.check_boot_zero(section, symbols, at + 1)
-        for offset in (4, -1):
-            bounds = {name: dict(value=s['value'] + offset) for name, s in symbols.items()}
+                builder.check_boot_zero(section | patch, symbols)
+        for bad_at in (at - 4, at + 1, builder.BOOT_ZERO_REGION[1] - 12):
+            bounds = dict(__boot_zero_start=dict(value=bad_at), __boot_zero_end=dict(value=bad_at + 16))
             with self.assertRaises(ValueError):
-                builder.check_boot_zero(section | dict(address=at + offset), bounds, at - 4)
+                builder.check_boot_zero(section | dict(address=bad_at), bounds)
 
     def test_memory_map_audit(self):
         builder.check_memory_map()  # the real layout passes
@@ -50,6 +54,7 @@ class ProductLayoutTest(unittest.TestCase):
             {'MODULE': 0x8AA00000},  # into the stock arena
             {'WIDE_STACK_END': 0x8AB90000},  # not a 16 KiB stack
             {'WIDE_STACK': 0x8AB90000, 'WIDE_STACK_END': 0x8AB94000},  # a larger module: into the stage-2 window
+            {'BOOT_ZERO_REGION': (0x8AD70000, 0x8AD90000)},  # into MTP_TABLE
             {'FILE_STAGING': (0x8B800000, 0x8CC00000)},
         ):  # boot copy reaches the module
             saved = {k: getattr(builder, k) for k in patch}

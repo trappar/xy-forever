@@ -79,15 +79,16 @@ Same on A and B (separate SDRAM). Free gap and hand-off: [evidence](../architect
 | `0x8ab88000..0x8ab8c000` | XY Forever stack (16 KiB; entry sets SP `0x8ab8c000`) | entry audit (P0.H/P0.L) |
 | `0x8ab90000..0x8ac00000` | stage-2 window (dormant loader, B only) | `check_stage2_image` |
 | `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`) | `cold_layout.hpp`, `check_memory_map` |
-| `0x8ac08000..0x8ac10000` | the [start after an install](../architecture/boot/hand-over.md) | the same |
-| `0x8ac10000..0x8ac20000` | B's read-ahead buffer. A and B each use 16 KiB for stock copies | the same |
-| `0x8ac20000..0x8ac40000` | B's Mods page (`menu/usb_menu_open_xy.cpp`) | the same |
-| `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md) | the same |
-| `0x8ac80000..0x8ac82000` | serial ring (B) | the same |
-| `0x8ac90000..0x8aca0000` | B's practice tables (`ui/tutorial.hpp`) | the same |
+| `0x8ac08000..0x8ac10000` | the [start after an install](../architecture/boot/hand-over.md) | same |
+| `0x8ac10000..0x8ac20000` | B's read-ahead buffer. A and B each use 16 KiB for stock copies | same |
+| `0x8ac20000..0x8ac40000` | B's Mods page (`menu/usb_menu_open_xy.cpp`) | same |
+| `0x8ac40000..0x8ac7c000` | B's second [framebuffer](display.md) | same |
+| `0x8ac80000..0x8ac82000` | serial ring (B) | same |
+| `0x8ac90000..0x8aca0000` | B's practice tables (`ui/tutorial.hpp`) | same |
 | `0x8aca0000..0x8acc0000` | B's Sound packs page (`usb_menu_pack_list.hpp`) | same |
-| `0x8acc0000..0x8ad80000` | B: MTP objects | the same |
-| the rest from `0x8ac10000` to `0x8b000000` | unused | |
+| `0x8acc0000..0x8ad80000` | B: MTP objects | same |
+| `0x8ad80000..0x8ad90000` | `.boot_zero` (A, B) | same |
+| other gaps | unused | |
 | `0x8b000000..0x8b800000` | B's job region: 256 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
 | `0x8bfff800`, `0x800c1000` | not ours: Open-XY's crash record (standard, full memory), kept over a reset for its next start; cleared after [a test](../architecture/boot/dev-mods.md) | `content/open_xy_crash.hpp` |

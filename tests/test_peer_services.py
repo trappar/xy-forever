@@ -112,8 +112,8 @@ class PeerServicesTests(unittest.TestCase):
     def check(self, s, which=0):
         return self.lib.check(which, s.pack())
 
-    def test_dma_ranges_reject_live_heap_and_both_module_stacks(self):
-        valid = ((0x8AA65C00, 32), (0x8AB8C000, 65536), (0x8FFFFFE0, 32))
+    def test_dma_ranges_reject_live_heap_module_stack_and_boot_zero(self):
+        valid = ((0x8AA65C00, 32), (0x8AB8C000, 65536), (0x8AD90000, 32), (0x8FFFFFE0, 32))
         for address, count in valid:
             self.assertTrue(self.lib.dma_range(address, count), (hex(address), count))
         invalid = (
@@ -127,6 +127,9 @@ class PeerServicesTests(unittest.TestCase):
             (0x8AB00000, 32),
             (0x8AB88000, 32),
             (0x8AB8BFE0, 64),
+            (0x8AD7FFE0, 64),
+            (0x8AD80000, 32),
+            (0x8AD8FFE0, 32),
         )
         for address, count in invalid:
             self.assertFalse(self.lib.dma_range(address, count), (hex(address), count))

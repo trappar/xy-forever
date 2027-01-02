@@ -100,15 +100,22 @@ class Jobs:
     def invoke(self, argv):
         return invoke(argv, self.commands)
 
-    def link(self, stem, base, limit, entry, names):
+    def link(self, stem, base, limit, entry, names, boot_zero=None):
         self.compiled()
         out, tools = self.out, self.tools
         script = out / (stem + '.ld')
         # Keep the zero initializers in the ELF so verify_elf can prove that clearing exactly this
         # range on entry reproduces them. Only the flat module excludes these bytes.
         zero = (
-            ' .boot_zero : ALIGN(32) { __boot_zero_start = .; *(.boot_zero) . = ALIGN(4); __boot_zero_end = .; }\n'
-            if stem == 'module'
+            ' .boot_zero '
+            + hex(boot_zero[0])
+            + ' : ALIGN(32) { __boot_zero_start = .; *(.boot_zero) . = ALIGN(4); __boot_zero_end = .; }\n'
+            if boot_zero is not None
+            else ''
+        )
+        zero_assert = (
+            'ASSERT(__boot_zero_end <= ' + hex(boot_zero[1]) + ', "Boot zero exceeds reservation")\n'
+            if boot_zero is not None
             else ''
         )
         script.write_text(
@@ -117,11 +124,10 @@ class Jobs:
             ' .text : { KEEP(*(.text.entry)) *(.text*) }\n'
             ' .rodata : ALIGN(4) { *(.rodata*) *(.data.rel.ro*) }\n'
             ' .data : ALIGN(4) { *(.data*) *(.sdata*) }\n'
-            + zero
-            + ' .bss (NOLOAD) : ALIGN(4) { *(.bss*) *(.sbss*) *(COMMON) }\n'
-            ' __end = .;\n /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) }\n}\n'
+            ' .bss (NOLOAD) : ALIGN(4) { *(.bss*) *(.sbss*) *(COMMON) }\n'
+            ' __end = .;\n' + zero + ' /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) }\n}\n'
             'ASSERT(SIZEOF(.bss) == 0, "No implicit BSS")\n'
-            'ASSERT(__end <= ' + hex(limit) + ', "Module exceeds reservation")\n'
+            'ASSERT(__end <= ' + hex(limit) + ', "Module exceeds reservation")\n' + zero_assert
         )
         gc = ['--gc-sections'] if stem in ('module', 'stage2') else []
         self.invoke(
@@ -138,7 +144,7 @@ class Jobs:
                 *[out / (n + '.o') for n in names],
             ]
         )
-        omit = ['-R', '.boot_zero'] if stem == 'module' else []
+        omit = ['-R', '.boot_zero'] if boot_zero is not None else []
         self.invoke([tools['objcopy'], *omit, '-O', 'binary', out / (stem + '.elf'), out / (stem + '.bin')])
         (out / (stem + '.asm')).write_text(self.invoke([tools['objdump'], '-d', out / (stem + '.elf')]))
 

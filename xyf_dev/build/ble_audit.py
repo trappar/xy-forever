@@ -135,9 +135,10 @@ def check_releases(module, symbols, base):
         )
 
 
-def check_sender(raw, symbols, base, end, call_targets, on):
+def check_sender(raw, symbols, base, end, call_targets, on, boot_zero=None):
     """UART1's send has one caller, with the gate right before it. With sending off the linked refusal is all that
-    programming() is. Nothing in the sender's code names another bus, chip or stock call."""
+    programming() is. Nothing in the sender's code names another bus, chip or stock call. base..end is the image,
+    boot_zero the cleared globals' bounds outside it: the sender's own state lies in either."""
     everything = function_bodies(raw.text)
     bodies = {name: lines for name, lines in everything.items() if name.startswith(SENDER)}
     require((HOST_STARTS in everything) != on, "Bluetooth sender: a host's key can start a run only with sending off")
@@ -184,6 +185,9 @@ def check_sender(raw, symbols, base, end, call_targets, on):
     for address, users in raw.loaders.items():
         if users.intersection(bodies):
             require(
-                base <= address < end or address in SENDER_NAMES or UART_STATE[0] <= address < UART_STATE[1],
+                base <= address < end
+                or (boot_zero is not None and boot_zero[0] <= address < boot_zero[1])
+                or address in SENDER_NAMES
+                or UART_STATE[0] <= address < UART_STATE[1],
                 f'Bluetooth sender address: {address:#x}',
             )
