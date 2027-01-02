@@ -1,5 +1,6 @@
 #include "ble_model.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
