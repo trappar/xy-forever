@@ -117,6 +117,8 @@ mods.
   used says why, and the others are still added. A mod you have already is replaced.
 - **All, On only, Off only, Synths, Drums, Samplers, Effects, Players, Extensions** pick what the list shows, sorted by
   name. A mod you turn off under On only, or on under Off only, stays listed until you pick another.
+- **Click a mod** to see its version, size and description, and how to use it when its file says so: beside the list, or
+  under the mod in a narrow window.
 - **On / off** waits for the next time Open-XY starts, and shows in orange until then. The OP-XY lists it on its
   [review](menu.md#review) page, where you can undo it or apply it without booting.
 - A mod that is on but didn't load the last time Open-XY started says why, for example that there wasn't enough memory
