@@ -269,8 +269,13 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const Release& w
     if (job.has_owner()) {
         if (job.original->size && job.original->size != sizeof(hash::Digest)) return Result::identity;
         if (!job.original->size && (stored == Stored::unfinished || stored == Stored::done)) return Result::degraded;
+#if defined(XYF_BLE_SENDER_PORT)
+        const bool witnessed = io.witnessed() && (stored == Stored::damaged || stored == Stored::alone);
+#else
+        constexpr bool witnessed = false;
+#endif
         if ((stored == Stored::done && !io.corroborates_receipt()) ||
-            (job.original->size && (stored == Stored::none || stored == Stored::unreadable))) {
+            (job.original->size && (stored == Stored::none || stored == Stored::unreadable)) || witnessed) {
             // An independent identity backup survives deletion of the public job. A new
             // owner decision may check a target, but no boot may infer a completed update.
             stored = Stored::private_only;

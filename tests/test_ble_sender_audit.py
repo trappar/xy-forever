@@ -52,7 +52,9 @@ def test_the_reviewed_shape_passes():
 
 
 def sending(parts):
-    parts[audit.PROGRAMMING + 'E'].insert(0, f'CALL 0x0 <{audit.EXACT}E>;')
+    check = [f'CALL 0x0 <{audit.APPROVED}>;', *TEST, f'IF CC JUMP 0x8ab00100 <{audit.PROGRAMMING}E+0x10>;']
+    parts[audit.PROGRAMMING + 'E'][:0] = [*check, f'CALL 0x0 <{audit.EXACT}E>;']
+    parts[audit.APPROVED] = ['RTS;']
     del parts[audit.HOST_STARTS]
 
 
@@ -91,3 +93,48 @@ def drop(name, first, last):
 def test_a_way_around_the_gate_is_refused(change, why):
     with pytest.raises(ValueError, match='Bluetooth sender.*' + why):
         check(change)
+
+
+@pytest.mark.parametrize(
+    'first, last, why', [(0, 4, "doesn't check the image"), (1, 2, 'not tested'), (3, 4, 'not tested')]
+)
+def test_programming_without_the_images_check_is_refused(first, last, why):
+    def change(parts):
+        sending(parts)
+        del parts[audit.PROGRAMMING + 'E'][first:last]
+
+    with pytest.raises(ValueError, match='Bluetooth sender.*' + why):
+        check(change, on=True)
+
+
+def linked(change=lambda rows: None):
+    base, texts, rows = 0x8AB00000, b'', [[0] * 6 + [bytes(32)]]
+    for i, (size, pin) in enumerate(audit.PINS, 1):
+        at = []
+        for text in f'1.0.{i}', 'OP-XY', f'/yaffs2/xy-forever/bluetooth-10{i}.bin':
+            at.append(base + len(texts))
+            texts += text.encode() + b'\0'
+        rows.append([i, i, *at, size, bytes.fromhex(pin)])
+    change(rows)
+    table = b''.join(audit.ROW.pack(*row) for row in rows)
+    audit.check_releases(texts + table, {audit.RELEASES: {'value': base + len(texts), 'size': len(table)}}, base)
+
+
+def test_only_the_two_pinned_versions_are_linked():
+    linked()
+
+    def other_bit(rows, i):
+        rows[i][6] = bytes([rows[i][6][0] ^ 1]) + rows[i][6][1:]
+
+    for i in 1, 2:
+        for change in (
+            lambda rows: rows[i].__setitem__(5, rows[i][5] + 4),
+            lambda rows: other_bit(rows, i),
+            lambda rows: rows[i].__setitem__(4, rows[3 - i][4]),
+        ):
+            with pytest.raises(ValueError, match=f'1.0.{i} is not the pinned one'):
+                linked(change)
+    with pytest.raises(ValueError, match='number of versions'):
+        linked(lambda rows: rows.append(rows[1]))
+    with pytest.raises(ValueError, match='empty version'):
+        linked(lambda rows: other_bit(rows, 0))

@@ -20,7 +20,7 @@ from xy_forever import usb_proto
 from xy_forever.common import sha256_hex
 from xyf_dev.build import release, stock_facts
 from xyf_dev.build import xyf_stage2 as S2
-from xyf_dev.build.ble_audit import BLE_SEND, check_sender
+from xyf_dev.build.ble_audit import BLE_SEND, check_releases, check_sender
 from xyf_dev.build.build_formats import Firmware, elf32, require
 from xyf_dev.build.build_modules import (
     GC_MODULES,
@@ -934,6 +934,7 @@ def verify(out, boot):
     if sender:
         on = mode == BLE_EMULATOR_MODE
         check_sender(raw, symbols, MODULE, WIDE_STACK, call_targets, on)  # (its state lies past the image)
+        check_releases(module, symbols, MODULE)
         # The digest of the emulator chip's answer (native/ble_gate.hpp): only in the build for it.
         require((hashlib.sha256(BENCH_UNIT).digest() in module) == on, "Bluetooth sender: the emulator chip's digest")
     allowed_targets |= set(HAND_OVER_TARGETS)

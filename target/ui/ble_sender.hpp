@@ -26,11 +26,13 @@ Said damaged_file(xyf_core::ble::App target);
 bool sends(); // the switch of the last gate (native/ble_gate.hpp), for the page's words
 // Before the startup decision, once A serves files: an unfinished update keeps every OS from starting.
 void startup();
+extern const char power_cycle[]; // what to do about a chip that does not answer
 const char* blocked(); // why no OS may start, null when one may
 // What is known of the chip, without asking it now.
 struct Chip {
     bool asked, answered;       // in this start
     bool unfinished;            // an install began and did not finish: no OS starts
+    bool saved;                 // the earlier application's answer is there, or can't be read: a repair needs it
     xyf_core::ble::App now;     // none: no application, or not known
     xyf_core::ble::App target;  // of the unfinished install, none when nothing tells
     bool have[3];               // by App: its file is there with the right size (its SHA-256 is checked at the hold)

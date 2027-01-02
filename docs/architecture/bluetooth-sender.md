@@ -70,7 +70,7 @@ so then nothing was erased.
 If a save fails before the erase, the chip is unchanged. While `bluetooth.job` is there and not complete, or can't be
 read, XY Forever starts no OS and refuses installs and uninstall. It is finished as the version it began with.
 Without `bluetooth.job` the saved answer still tells: the install is unfinished if the loader has no application, or the
-other version and never ran it. `examine()` decides this for the page and for the question.
+other version and never ran it. With a damaged record, a hold goes on only if the saved answer names the same chip. `examine()` decides this for the page and for the question.
 The [same gates](bluetooth-update.md#while-an-update-is-unfinished) do this. Start-up sends the chip nothing.
 
 The version question, the uninstall's rule and the page's lines: [bluetooth-sender-page.md](bluetooth-sender-page.md).

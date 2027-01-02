@@ -1,6 +1,7 @@
 """What the linked Bluetooth sender may call and name (docs/architecture/bluetooth-sender.md)."""
 
 import re
+import struct
 
 from .build_formats import require
 from .otp_audit import function_bodies
@@ -48,6 +49,15 @@ SENDER_NAMES = {
     0x11B0128C,
     0x8807CAC4,
 } | {0xAB0D, 0x3BC4F, 0x3BC50, 0x3BCB0, 0x778A0, 0x454C4258, 0xBEEFCAFE}
+# The linked table of the versions (native/ble_image.cpp), a row each: the version, its last digit, three texts, the
+# size and the SHA-256. Row 0 has nothing to install.
+RELEASES = BLE + '12_GLOBAL__N_1L8releasesE'
+APPROVED = BLE + '8approvedEPKhRKNS0_7ReleaseE'
+ROW = struct.Struct('<BBxx4I32s')
+PINS = (  # OP-XY 1.2.1's and 1.2.5's ble.bin: size, SHA-256
+    (244280, '74549ae976b6c4c334755addb93d1f73616916eabc5c0ab1e37ad9bf71d39626'),  # SHA-256
+    (244816, '5a713c93a5e5ccd1af4ceb5e21d8cfd2a1f37cf6d9b197da96f70f62234052fe'),  # SHA-256
+)
 STEP = re.compile(r'^([0-9a-f]{8}):\t[^\t]*\t(.*?)\s*(?:/\*.*)?$')
 TARGET = re.compile(r'\b(CALL|JUMP)(?:\.[SL])?\s+0x([\da-f]+)(?: <([^>+]+))?')
 TESTED = ('R0 = R0.B (Z);', 'CC = R0 == 0x0;')
@@ -98,6 +108,24 @@ def only(names, start, what):
     return found[0]
 
 
+def check_releases(module, symbols, base):
+    """The image can name only the two pinned applications, each with its own size, SHA-256, name and file."""
+    at = symbols[RELEASES]['value'] - base
+    require(symbols[RELEASES]['size'] == 3 * ROW.size, 'Bluetooth sender: another number of versions')
+    require(module[at : at + ROW.size] == bytes(ROW.size), 'Bluetooth sender: the empty version has something')
+
+    def text(address):
+        return module[address - base : module.index(b'\0', address - base)].decode()
+
+    for i, (size, pin) in enumerate(PINS, 1):
+        app, patch, name, _, file, bytes_, digest = ROW.unpack_from(module, at + i * ROW.size)
+        require(
+            (app, patch, text(name), text(file), bytes_, digest.hex())
+            == (i, i, f'1.0.{i}', f'/yaffs2/xy-forever/bluetooth-10{i}.bin', size, pin),
+            f'Bluetooth sender: version 1.0.{i} is not the pinned one',
+        )
+
+
 def check_sender(raw, symbols, base, end, call_targets, on):
     """UART1's send has one caller, with the gate right before it. With sending off the linked refusal is all that
     programming() is. Nothing in the sender's code names another bus, chip or stock call."""
@@ -114,7 +142,14 @@ def check_sender(raw, symbols, base, end, call_targets, on):
     require(raw.referencing_symbols(programming) == {send}, 'Bluetooth sender: programming gate called elsewhere')
     compares = {only(bodies, ASK, 'question'), only(bodies, ONE, 'one-byte request')} | ({programming} if on else set())
     require(raw.referencing_symbols(exact) == compares, 'Bluetooth sender: frames allowed from elsewhere')
-    if not on:
+    if on:
+        code = [m[2] for m in map(STEP.match, bodies[programming]) if m]
+        calls = [i for i, c in enumerate(code) if c.startswith('CALL') and APPROVED in c]
+        require(calls, "Bluetooth sender: the programming gate doesn't check the image")
+        for i in calls:
+            tested = tuple(code[i + 1 : i + 3]) == TESTED and re.match(r'IF !?CC JUMP', code[i + 3])
+            require(tested, "Bluetooth sender: the image's check is not tested")
+    else:
         code = [m[2] for m in map(STEP.match, bodies[programming]) if m]
         require(
             code[-2:] == ['R0 = 0x0 (X);', 'RTS;']

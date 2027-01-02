@@ -38,7 +38,7 @@ def test_the_gate_refuses_every_wrong_frame():
 
 def test_every_line_of_the_page_fits_the_screen():
     source = (paths.REPO / 'target/ui/ble_sender.cpp').read_text()
-    lines = re.findall(r'"([A-Z][^"]{11,})"', source[source.index('const char power_cycle[]') :])
+    lines = re.findall(r'"([A-Z][^"]{11,})"', source[source.index('using xyf::ble_sender::Said;') :])
     lines += re.findall(r'"([A-Z][^"]{11,})"', (paths.REPO / 'target/menu/usb_menu_bluetooth_sender.ipp').read_text())
     assert len(lines) > 25
     wide = {line for line in lines if ui_preview.build().ui_width(line.encode()) > 455}
@@ -244,6 +244,36 @@ class Sender(Page, packs.PackSetup):
         self.assertTrue(self.lines('Install Bluetooth again before you boot.'))
         self.assertEqual(self.hold(), self.done, self.log()[-12:])
         self.assertFalse(self.unfinished())
+
+    def damage(self, at):
+        job = bytearray((self.root / JOB).read_bytes())
+        job[at] ^= 1
+        (self.root / JOB).write_bytes(job)
+
+    @pytest.mark.gate
+    def test_a_damaged_record_still_lets_a_hold_finish(self):
+        self.stops(8, WRONG, POWER)
+        whole = (self.root / JOB).read_bytes()
+        for at in 0, 6, 21, 40:  # its mark, the tries, the version, its checksum
+            with self.subTest(at=at):
+                (self.root / JOB).write_bytes(whole)
+                self.damage(at)
+                self.restarts()
+                self.assertEqual(self.said(), READY)
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
+        self.assertFalse(self.unfinished())
+
+    @pytest.mark.gate
+    def test_a_damaged_record_does_not_let_another_chip_through(self):
+        self.stops(8, WRONG, POWER)
+        self.damage(6)
+        self.restarts()
+        self.assertEqual(self.hold(24), 'The installation began on a different chip |')
+        self.assertTrue(self.unfinished() and (self.root / ORIGINAL).exists())
+        self.damage(70)  # the chip's digest: no longer the saved answer's
+        self.restarts()
+        self.assertEqual(self.hold(24), 'The installation began on a different chip |')
+        self.finishes()
 
     @pytest.mark.gate
     def test_a_lost_answer_to_the_erase(self):
@@ -529,7 +559,7 @@ class BothWays(Page, packs.PackSetup):
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 @unittest.skipUnless(IMAGE.is_file() and IMAGE_101.is_file(), 'private Bluetooth applications absent')
-class Uninstall(uninstalls.UninstallBase):
+class Uninstall(Page, uninstalls.UninstallBase):
     """An uninstall goes back to OS 1.2.1, which has Bluetooth 1.0.1."""
 
     def chip(self, version, fault=0):
@@ -561,6 +591,68 @@ class Uninstall(uninstalls.UninstallBase):
         self.assertTrue(self.lines('Install Bluetooth 1.0.1 first.'), self.log()[-20:])
         self.assertTrue((self.root / 'xy-forever').exists())
         self.assertFalse(self.lines('menu: usb line: Restarting into'))
+
+    def raw(self):
+        """boot.uninstall, as xyf-host write-stock-os sends it: its status."""
+        self.assertEqual(self.dev.stage(self.image), 0)
+        codes = []
+        while not codes or codes[-1] == P.ids.S_BUSY:
+            self.assertLess(len(codes), 50)
+            codes.append(self.dev.uninstall(hashlib.sha256(self.image).digest())[0])
+            self.sim.advance(100)
+        return codes[-1]
+
+    def unfinished(self, to, fault=0):
+        """An install that reached the erase, its progress file deleted: only the saved answer tells."""
+        self.chip(3 - to)
+        name, image = ((CANDIDATE_101, IMAGE_101), (CANDIDATE, IMAGE))[to - 1]
+        (self.root / name).write_bytes(image.read_bytes())
+        self.page()
+        self.hardware_key(7, 100)
+        self.sim.set('ble_fault', 8)
+        self.sim.advance(1500)
+        seen = len(self.lines('menu: Bluetooth: '))
+        self.hardware_key(7, 1800)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=90)
+        self.assertTrue((self.root / ORIGINAL).exists(), self.log()[-12:])
+        (self.root / JOB).unlink()
+        self.menu_again()
+        self.sim.set('ble_fault', fault)
+
+    @pytest.mark.gate
+    def test_the_raw_request_follows_the_same_rule(self):
+        self.chip(2)
+        self.assertEqual(self.raw(), P.ids.S_REFUSED)
+        self.assertNotEqual(self.sim.control('partition').get('size'), len(self.image))
+
+    @pytest.mark.gate
+    def test_the_raw_request_writes_with_1_0_1(self):
+        self.chip(1)
+        self.assertEqual(self.raw(), 0)
+        self.assertEqual(self.sim.control('partition').get('size'), len(self.image))
+
+    @pytest.mark.gate
+    def test_an_erased_chip_with_the_saved_answer_alone_refuses_the_raw_request(self):
+        for to in 2, 1:
+            with self.subTest(to=to):
+                (self.root.parent / 'bootpart.bin.ble-chip').unlink(missing_ok=True)
+                self.unfinished(to)
+                self.assertEqual(self.raw(), P.ids.S_REFUSED)
+                self.assertNotEqual(self.sim.control('partition').get('size'), len(self.image))
+                (self.root / ORIGINAL).unlink()
+                self.menu_again()
+
+    @pytest.mark.gate
+    def test_a_silent_chip_with_a_saved_answer_refuses(self):
+        self.unfinished(2, fault=1)
+        self.refused(self.preview()[3])
+        self.assertEqual(self.raw(), P.ids.S_REFUSED)
+        self.uninstall_page()
+        self.hold_m2()
+        self.sim.advance(5000)
+        self.assertTrue(self.lines(POWER), self.log()[-20:])
+        self.assertTrue((self.root / ORIGINAL).exists())
+        self.assertNotEqual(self.sim.control('partition').get('size'), len(self.image))
 
     @pytest.mark.gate
     def test_refused_with_an_unfinished_install(self):

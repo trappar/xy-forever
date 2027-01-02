@@ -10,7 +10,8 @@ works, and only with an image file, an unfinished install or the saved answer th
 ## Uninstall
 
 OS 1.2.1 has Bluetooth 1.0.1. An uninstall is refused, for a host and for the page, while the chip has another version or
-an install is unfinished. If the chip doesn't answer, it goes on and logs that.
+an install is unfinished. `boot.uninstall` (`xyf-host write-stock-os`) has the same rule. If the chip doesn't answer, it
+goes on and logs that, unless `bluetooth-original.txt` is there: an uninstall would remove what a repair needs.
 
 ## The page
 

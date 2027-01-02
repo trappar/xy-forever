@@ -44,6 +44,7 @@ struct Port final {
     Original saved;
     Purpose purpose;
     bool receipt, save_failed, low, stuck;
+    bool answer; // the saved answer is there and names the same chip as saved
     App target;
     U32 drawn, percent;
     char line[40];
@@ -169,6 +170,8 @@ struct Port final {
     Original* original_identity() { return &saved; }
     bool protocol_harness() { return false; }
     bool corroborates_receipt() { return receipt; }
+    // A damaged record says nothing, its digest of the chip neither. load() compared that one with the saved answer's.
+    bool witnessed() { return answer; }
     bool backup_original(const Byte* data, U32 size) {
         if (files::keep_original(data, size)) return true;
         save_failed = true;
@@ -264,10 +267,10 @@ bool from_loader(App app) {
     return app != App::none && port.gate.answered() && !port.gate.application() && app_of(port.gate.holds()) == app;
 }
 
+using xyf::ble_sender::power_cycle;
 using xyf::ble_sender::Said;
 // One of two texts, by the version it names.
 const char* by(App app, const char* v101, const char* v102) { return app == App::v101 ? v101 : v102; }
-const char power_cycle[] = "Turn the OP-XY off and on, then open this page.";
 const char unfinished[] = "Install Bluetooth again before you boot.";
 const char more_power[] = "Connect USB power, or charge above 50%.";
 const char again[] = "Open this page again.";
@@ -304,7 +307,9 @@ void read(Story& s) {
     // the gate sees in that hold decides.
     s.rewritable = s.job == Load::present && record.bytes[5] == failed && record.bytes[25] >= 2;
     s.before = App::none;
-    if (files::original(line) == Load::present)
+    const Load answer = files::original(line);
+    known.saved = answer != Load::missing;
+    if (answer == Load::present)
         for (U32 i = 1; i != 3; ++i)
             if (identity_digest(line.bytes, line.size, App(i), s.whose)) s.before = App(i);
     s.history = s.before != App::none;
@@ -344,6 +349,7 @@ using namespace xyf_core;
 using namespace xyf_core::ble;
 using namespace xyf_core::ble::sender;
 
+const char power_cycle[] = "Turn the OP-XY off and on, then open this page.";
 bool sends() {
     XYF_SIM_ONLY(sending = xyf_sim::ble_sending());
     return sending;
@@ -379,6 +385,7 @@ namespace {
 enum class Found { silent, clean, unsaved, unknown, strange, open };
 Found examine(const Story& s, App target, Byte* work) {
     port.saved = s.whose;
+    port.answer = s.history;
     session(Purpose::query, Task::inventory, App::none, work + owner::header_bytes, nullptr, nullptr);
     const Version holds = port.gate.holds();
     const App app = app_of(holds);

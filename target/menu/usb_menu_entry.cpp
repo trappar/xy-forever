@@ -65,7 +65,7 @@ const char* menu_uninstall() {
     if (xyf_sim::ble_sender())
 #endif
         if (code == P::s_refused && xyf::ble_sender::chip().now != xyf_core::ble::App::v101)
-            return "Install Bluetooth 1.0.1 first.";
+            return xyf::ble_sender::chip().answered ? "Install Bluetooth 1.0.1 first." : xyf::ble_sender::power_cycle;
 #endif
     if (code == P::s_ok) {
         uninstall_job.page = true;

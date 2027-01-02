@@ -474,6 +474,9 @@ def write_boot(session, data, command, done, again):
     )
     if command == 'install':
         print(progress_summary(dev.progress))
+    if command == 'uninstall' and code == P.ids.S_REFUSED:
+        print('Nothing written: OS 1.2.1 needs Bluetooth 1.0.1, and no unfinished Bluetooth installation.')
+        print("The OP-XY's Bluetooth page says what to do.")
     # The whole image written, then its check failed: no other version is left. An early refusal wrote 0.
     if code == P.ids.S_INSTALL and written == len(data):
         print("Don't restart the OP-XY. Run %s again." % again)

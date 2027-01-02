@@ -70,19 +70,18 @@ bool bluetooth_ask() {
     if (!done) done = xyf::ble_sender::chip().asked || bluetooth_question(false);
     return done;
 }
-// Before an uninstall changes anything: the stock OP-XY has 1.0.1. A chip that doesn't answer holds nothing up.
+// Before an uninstall changes anything: the stock OP-XY has 1.0.1. A chip that doesn't answer holds nothing up,
+// unless a saved answer says that an install was open: the uninstall would remove what its repair needs.
 uint32_t bluetooth_uninstall(bool running) {
 #if defined(XYF_SIM)
     if (!xyf_sim::ble_sender()) return xyf::ble_sender::no_start() ? P::s_refused : P::s_ok;
 #endif
     const xyf::ble_sender::Chip& c = xyf::ble_sender::chip();
     if (!c.asked && (running || !bluetooth_question(true))) return P::s_busy;
-    if (xyf::ble_sender::no_start() || (c.answered && c.now != xyf_core::ble::App::v101)) {
-        menu_log_event("uninstall refused: Bluetooth is not 1.0.1");
-        return P::s_refused;
-    }
-    if (!c.answered) menu_log_event("uninstall: Bluetooth does not answer");
-    return P::s_ok;
+    if (!c.answered) menu_log_event("Bluetooth does not answer");
+    if (!xyf::ble_sender::no_start() && (c.answered ? c.now == xyf_core::ble::App::v101 : !c.saved)) return P::s_ok;
+    menu_log_event("uninstall refused: Bluetooth is not 1.0.1");
+    return P::s_refused;
 }
 xyf::ble_sender::Said bluetooth_sender(xyf_core::ble::App target, bool confirm, bool& verify) {
     namespace S = xyf::ble_sender;
