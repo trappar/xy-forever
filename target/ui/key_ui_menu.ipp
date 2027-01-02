@@ -12,7 +12,7 @@ struct Menu {
 enum Pass { pass_on = 0, pass_next, pass_leave };
 
 // The first picture, before the key link opens: Home as it is while storage answers, and why the menu opened, if there is
-// something to say. The simulator's too.
+// something to say. None when a plan runs first (screen_facts): the start's picture stays. The simulator's too.
 void first_picture() {
     static uint32_t first XYF_DATA = 1; // (a choice that could not boot comes here again)
     home_kept = first && xy_forever::hand_over::arrived() ? 1u : 0u;

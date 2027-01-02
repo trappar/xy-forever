@@ -161,7 +161,7 @@ xyf::screen::Facts screen_facts() {
     f.saver = saver.on != 0;
     f.waiting = xy_forever::mods_io::page_waits() || measured == 1;
     f.checking = measured == 2;
-    f.converging = plan_covers();
+    f.converging = plan_covers() || xy_forever::xyf_boot::converge_due(); // (due: menu_begin starts it)
     f.progress = xy_forever::mods_io::progress_shown();
     f.tutorial = lesson_shown();
     f.kept = home_kept && !xy_forever::usb_menu::host_activity();

@@ -132,6 +132,68 @@ class StartPictures(Driver, unittest.TestCase):
                 for name in faults:
                     self.sim.set(name, 0)
 
+    def frames(self, start='power plain', menu=None):
+        """Every screen drawn from a start on, until the OS runs (menu: until the log has that), what starts named."""
+        logged, before = len(self.log()), self.sim.status()['power_ons']
+        self.sim.control(start)
+        self.until(lambda: self.sim.status()['power_ons'] > before, 'the power-on')
+        if menu:
+            self.until(lambda: any(menu in x for x in self.log()[logged:]), menu, 100)
+        else:
+            self.os_runs()
+        self.new, shown = self.log()[logged:], []
+        for line in self.new:
+            if '] frame: ' in line and ' at ' in line:
+                shown.append(line.split('] frame: ')[1].split()[0])
+            elif '] menu: starting screen: ' in line:
+                name = line.split('] menu: starting screen: ')[1].split(' |')[0]
+                shown[-1] = ('starting ' + name) if name else 'logo'
+        return shown
+
+    def test_a_start_without_play_shows_the_logo_until_the_os(self):
+        """Never Home on the way, whatever A doubts; the firmware by the menu's name for it."""
+        plain = ['logo', 'starting Open-XY 0.9.5']
+        doubts = lambda: [x.split('converge: ')[1] for x in self.new if '] menu: power-on converge: ' in x]
+        self.assertEqual(self.frames(), plain)  # no fingerprint yet: a plan with nothing worth showing
+        self.assertEqual(len(doubts()), 1)
+        self.assertEqual(self.frames(), plain)  # nothing changed
+        self.assertEqual(doubts(), [])
+        self.assertEqual(sum("] display: the OS's" in x for x in self.new), 1)
+        self.sim.set('a_slow_ms', 30)
+        self.config.write_bytes(self.config.read_bytes().rstrip(b'\n') + b' \n')
+        self.assertEqual(self.frames(), plain)
+        self.assertEqual(len(doubts()), 1)
+        self.sim.set('a_slow_ms', 0)
+        # another firmware was picked: never the one it leaves; then real work, a pack to delete: its progress
+        self.config.write_bytes(native_json.config_document({'base': 'opxy-121'}))
+        self.assertEqual(self.frames(), ['logo', 'starting OP-XY 1.2.1'])
+        self.config.write_bytes(native_json.config_document({'base': MINE, 'deleted': 'one'}))
+        self.assertEqual(self.frames(), ['logo', 'progress', *plain[1:]])
+        # a long storage check, and then a doubt: its screen stays until the firmware starts, here one without a version
+        relabel_firmware(self.root / 'xy-forever/firmware' / MINE, 'Mine', '0123456789ab', 'custom')
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        dev = self.connect(startup_ready=True)  # a file just written as the power goes: no checkpoint
+        self.assertEqual(dev.stage(b'new'), 0)
+        written = dev.file_write('/yaffs2/xy-forever/log/w/cut.txt', hashlib.sha256(b'new').digest(), timeout=10.0)
+        self.assertEqual(written[0], 0)
+        self.sim.set('scan_ms', 6000)
+        self.assertEqual(self.frames(), ['logo', 'checking', 'starting Mine'])
+        self.assertEqual(len(doubts()), 1)
+
+    def test_a_start_that_ends_in_the_menu(self):
+        """The menu at once when its plan fails or the firmware can't start, with the reason; PLAY: no logo first."""
+        self.frames()
+        self.assertEqual(self.frames('power play', menu='] menu: home packs: 3 on'), ['menu'])
+        config = self.config.read_bytes()
+        self.config.write_bytes(config[:-9])
+        self.assertEqual(self.frames(menu='] menu: line: The saved settings are damaged.'), ['logo', 'menu'])
+        self.config.write_bytes(config)
+        (self.root / 'xy-forever/firmware' / MINE / 'os.ldr').write_bytes(b'broken')
+        self.assertEqual(self.frames(menu='] menu: home packs: 3 on'), ['logo', 'menu'])
+        why = [x.split('] menu (home): ')[1] for x in self.new if '] menu (home): ' in x]
+        self.assertEqual(why, ["user-open-xy can't start: its file is damaged"])
+
     def switched(self, slow=0, key=False):
         """A start without a restart, A taking each request slow ms late: what the version just installed logs until its
         first picture, and that picture's time after its menu began."""

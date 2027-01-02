@@ -150,6 +150,7 @@ bool menu_forced();
 // A's doubt at the power-on check of the default (converge.hpp Doubt; 0: none). The menu then converges first
 // (key_ui: the progress screen, then the default boots) and never times out. take_converge: the doubt, once per boot.
 uint32_t take_converge();
+bool converge_due(); // that doubt is there and not taken yet
 // b: the USB command plumbing on the file boot's session (menu_link delegates).
 bool link_value(uint32_t value);          // one tagged command (raw value), answered by a's loop
 bool link_up();
