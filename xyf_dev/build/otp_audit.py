@@ -2,6 +2,7 @@
 
 import re
 import struct
+import zlib
 
 from .build_formats import require
 
@@ -10,6 +11,7 @@ OTP_CALLS = {'04000048', '04000054'}
 OTP_READ, OTP_INIT, OTP_INIT_FLAG = 0x04000048, 0x04000054, 0x11B01650
 TFW_CHECK_RUN = '__ZN12_GLOBAL__N_113tfw_check_runEPKcPh'
 INSTALL_KEY = '__ZN11usb_service11install_keyERN8xyf_core6crypto6Aes256EPh'  # usb_menu_install.cpp: the image's check
+PACKED = ('font_data_deflated', 'shapes_deflated')  # target/ui/assets.ipp
 OLD_READERS = ('read_update_key', 'stock121_otp_provider', 'stock_key_provider', 'stock_otp_prepare', 'stock_otp_read')
 
 
@@ -17,24 +19,42 @@ def check_otp_data(sections, symbols):
     """Stored pointers cannot bypass the instruction/caller audit. No ROM table entry or OTP-provider
     address may occur in an aligned data word. Functions include interior addresses, not just entry points.
     The keys' legitimate callbacks are built by tfw_check_run's instructions, never stored in static data."""
+    for name in ('.rodata', '.data'):
+        if section := sections.get(name):
+            check_otp_words(section['data'], 4, symbols, name, section['address'])
+
+
+def check_packed_otp_data(sections, symbols):
+    """The same for what the image holds deflated, as it is unpacked and at any place. Every array named so is one of
+    PACKED, so a new one is added here."""
+    found = {name: s for name, s in symbols.items() if '_deflated' in name}
+    require(
+        len(found) == len(PACKED) and all(any(array in name for name in found) for array in PACKED),
+        'Deflated arrays differ: ' + ', '.join(sorted(found)),
+    )
+    section = sections['.rodata']
+    for name, symbol in found.items():
+        at = symbol['value'] - section['address']
+        inflate = zlib.decompressobj(-15)
+        data = inflate.decompress(section['data'][at : at + symbol['size']])
+        require(data and inflate.eof and not inflate.unused_data, 'Not one whole deflate stream: ' + name)
+        check_otp_words(data, 1, symbols, name, 0)
+
+
+def check_otp_words(data, step, symbols, name, address):
     protected = [
         (s['value'], s['value'] + max(1, s.get('size', 0))) for name, s in symbols.items() if '8otp_keys' in name
     ]
-    for name in ('.rodata', '.data'):
-        section = sections.get(name)
-        if not section:
-            continue
-        data = section['data']
-        for at in range(0, len(data) - 3, 4):
-            value = struct.unpack_from('<I', data, at)[0]
-            require(
-                not (0x04000000 <= value < 0x04000200),
-                'Stored boot-ROM entry in %s at %#x' % (name, section['address'] + at),
-            )
-            require(
-                not any(lo <= value < hi for lo, hi in protected),
-                'Stored otp_keys address in %s at %#x' % (name, section['address'] + at),
-            )
+    for at in range(0, len(data) - 3, step):
+        value = struct.unpack_from('<I', data, at)[0]
+        require(
+            not (0x04000000 <= value < 0x04000200),
+            'Stored boot-ROM entry in %s at %#x' % (name, address + at),
+        )
+        require(
+            not any(lo <= value < hi for lo, hi in protected),
+            'Stored otp_keys address in %s at %#x' % (name, address + at),
+        )
 
 
 def function_bodies(listing):

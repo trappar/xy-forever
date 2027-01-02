@@ -37,7 +37,7 @@ from xyf_dev.build.build_modules import own_sources as build_sources
 from xyf_dev.build.compile import SOURCE, Jobs, compile_core, toolchain
 from xyf_dev.build.emmc_audit import check_emmc
 from xyf_dev.build.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
-from xyf_dev.build.otp_audit import ModuleListing, check_otp_data, check_otp_rules
+from xyf_dev.build.otp_audit import ModuleListing, check_otp_data, check_otp_rules, check_packed_otp_data
 from xyf_dev.build.outer import package, verify_outer
 from xyf_dev.build.smmr_audit import check_smmr_reads
 from xyf_dev.build.stage2_audit import STAGE2_ENTER, STAGE2_WINDOW, check_stage2_image, stage2_enter_sites
@@ -962,7 +962,9 @@ def verify(out, boot):
         'Module uses a boot-ROM entry outside 040201c4/04000048/04000054: ' + ', '.join(sorted(rom - ROM_TARGETS)),
     )
     check_otp_rules(raw, symbols)
-    check_otp_data(elf32((out / 'module.elf').read_bytes())[0], symbols)
+    sections = elf32((out / 'module.elf').read_bytes())[0]
+    check_otp_data(sections, symbols)
+    check_packed_otp_data(sections, symbols)
     require(OTP_CALLS <= targets, 'tfw.check lacks its ROM OTP calls')
     for needed in ('tfw_check5check', 'verify_header', 'otp_keys10public_key', 'otp_keys7aes_key'):
         require(has(needed), 'tfw.check lacks ' + needed)
