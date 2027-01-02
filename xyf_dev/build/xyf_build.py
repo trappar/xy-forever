@@ -922,7 +922,7 @@ def verify(out, boot):
     rehearsal = mode == BLE_REHEARSAL_MODE
     require(not has('xyf_core3ble3run'), 'Bluetooth writer linked')
     require(has('ble_journal') == sender and has('ble_sender') == sender, 'Wrong Bluetooth sender linkage')
-    require(has('official_102') == (rehearsal or sender), 'Wrong Bluetooth staging linkage')
+    require(has('xyf_core3ble7release') == (rehearsal or sender), 'Wrong Bluetooth staging linkage')
     require(has('xyf_core3ble8rehearse') == rehearsal, 'Wrong Bluetooth rehearsal linkage')
     require(has('9rehearsal4Peer') == rehearsal, 'Wrong Bluetooth rehearsal peer')
     if rehearsal:

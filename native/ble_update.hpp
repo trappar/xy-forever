@@ -55,8 +55,17 @@ bool encode(const Frame& frame, Wire& wire);
 bool decode(const Wire& wire, Frame& frame);
 U32 crc16(const Byte* data, U32 size);
 bool approved(const Byte* image, const hash::Digest& pin);
-extern const hash::Digest official_102;
-extern const char candidate[]; // untrusted until checked against official_102 on every use
+// The two applications XY Forever can write. This table is the only place that says what they are (ble_image.cpp).
+enum class App : Byte { none, v101, v102 };
+struct Release {
+    App app;
+    Byte patch;             // the 1 or 2 of 1.0.1 and 1.0.2
+    const char *name, *os;  // "1.0.1", "OP-XY 1.2.1"
+    const char* file;       // where it is staged, untrusted until checked against pin on every use
+    U32 bytes;
+    hash::Digest pin;       // SHA-256
+};
+const Release& release(App app); // none, or a value outside the table: a row without a name, a file or bytes
 
 // One exclusive transport per boot. No independent greeting handler.
 // Only the digest of the original application's identity suffix belongs in recovery evidence.

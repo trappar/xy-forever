@@ -72,7 +72,7 @@ struct Checkpoint {
             p[25] > attempts || bool(p[25]) != (h.owner && (checking || failed)) ||
             next.size() != header + (with_image ? image_bytes : 0u))
             return false;
-        return !with_image || approved(p + header, p[24] ? official_102 : fixture);
+        return !with_image || approved(p + header, p[24] ? release(App::v102).pin : fixture);
     }
     Load load() {
         Bytes raw;

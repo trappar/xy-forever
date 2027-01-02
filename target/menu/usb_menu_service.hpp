@@ -15,7 +15,11 @@ namespace xy_forever { namespace usb_menu {
 const char* bluetooth_check(bool confirm); // the rehearsal's page
 #endif
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-xyf::ble_sender::Said bluetooth_sender(bool confirm, bool& verify); // the sender's
+// The sender's pages (ui/ble_sender.hpp). bluetooth_ask, for the first page of a start that shows the chip's version:
+// looks for the files and asks the chip once (chip()). False: something else works now, call again. True: done, also
+// when there was nothing to ask for. bluetooth_sender: a look at target, then with confirm one attempt to install it.
+bool bluetooth_ask();
+xyf::ble_sender::Said bluetooth_sender(xyf_core::ble::App target, bool confirm, bool& verify);
 void bluetooth_ran(); // it ended: what the host asked meanwhile is refused
 #endif
 uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOOT

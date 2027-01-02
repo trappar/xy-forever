@@ -128,7 +128,7 @@ class Gate {
             static const Byte only[] = {2, 0, 1, 0, 0, 0, 2, 0, 0, 0xb0, 0, 8, 0x40, 0};
             if (!in_session) return stop(Stop::frame);
             if (!powered) return stop(Stop::power);
-            if (!approved(image, official_102)) return stop(Stop::frame);
+            if (!approved(image, release(App::v102).pin)) return stop(Stop::frame);
             f.size = sizeof(only);
             for (U32 i = 0; i < sizeof(only); ++i) f.data[i] = only[i];
             if (!exact(wire, f, true)) return stop(Stop::frame);
@@ -157,7 +157,7 @@ class Gate {
             if (offset == image_bytes) step = close;
         } else if (step == close && accepted && offset == image_bytes) {
             hash::Digest digest; // of the bytes that left, not of the copy
-            if (!sent_hash.finish(digest) || !hash::equal(digest, official_102) || !one(wire, 5, true))
+            if (!sent_hash.finish(digest) || !hash::equal(digest, release(App::v102).pin) || !one(wire, 5, true))
                 return stop(Stop::frame);
             step = ended;
         } else return stop(Stop::frame);

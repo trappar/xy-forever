@@ -55,7 +55,7 @@ bool record(const Job& job, const hash::Digest& pin, Record& r) {
     be32(p + 8, job.product);
     be32(p + 12, image_bytes);
     target_version(p + 16);
-    p[24] = hash::equal(pin, official_102) ? 1 : 0;
+    p[24] = hash::equal(pin, release(App::v102).pin) ? 1 : 0;
     p[25] = Byte(job.starts);
     for (U32 i = 26; i < 32; ++i) p[i] = 0;
     hash::Sha256 sha;
@@ -255,7 +255,7 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const hash::Dige
     const bool fresh = installing || task == Task::update || verifying;
     if (verifying && !io.original_identity()) return Result::conflict;
     if (task != Task::probe && !io.original_identity() && !io.protocol_harness()) return Result::conflict;
-    if (installing && (!io.original_identity() || !hash::equal(pin, official_102))) return Result::conflict;
+    if (installing && (!io.original_identity() || !hash::equal(pin, release(App::v102).pin))) return Result::conflict;
     if (fresh && (size != image_bytes || !approved(image, pin))) return Result::corrupt;
     const U32 product = 0x84000u | revision;
     Job job = {writing, 0, product, 0, false, io.original_identity()};

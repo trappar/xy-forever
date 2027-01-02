@@ -33,8 +33,8 @@ bool trial_header(uint8_t* data, bool check) {
         if (got.bytes[i] != original.bytes[i]) return false;
     xyf_core::hash::Sha256 sha;
     xyf_core::hash::Digest sum;
-    if (!sha.update(r.bytes, 32) || !sha.update(bt::official_102.bytes, 32) || !sha.update(got.bytes, got.size) ||
-        !sha.finish(sum))
+    if (!sha.update(r.bytes, 32) || !sha.update(bt::release(bt::App::v102).pin.bytes, 32) ||
+        !sha.update(got.bytes, got.size) || !sha.finish(sum))
         return false;
     for (U32 i = 0; i != 32; ++i) r.bytes[i + 32] = sum.bytes[i];
     for (U32 i = 0; i != sizeof(r); ++i) {
@@ -63,7 +63,7 @@ bool storage_test(uint8_t* data, own::OneAttempt& hold) {
     uint32_t bytes = 0;
     if (fc::read_file(trial_path, 0, false, data, total, bytes, mounted) || bytes != total ||
         xyf::crc::update(0, data, bytes) != crc || !trial_header(data, true) ||
-        !bt::approved(data + own::header_bytes, bt::official_102) ||
+        !bt::approved(data + own::header_bytes, bt::release(bt::App::v102).pin) ||
         own::decide(own::Version::original, own::Evidence::writing, hold.consume(), true, 0) != own::Action::confirm ||
         !writing())
         return false;
@@ -79,9 +79,10 @@ const char* bluetooth_check(bool confirm) {
     static_assert(firmware_buffer_bytes >= own::header_bytes + bt::rehearsal_bytes, "room for RAM-only transfer");
     uint8_t* const data = firmware_buffer() + own::header_bytes;
     uint32_t bytes = 0;
-    const U32 code = file_client::read_file(bt::candidate, 0, false, data, bt::image_bytes, bytes, mounted);
+    const U32 code =
+        file_client::read_file(bt::release(bt::App::v102).file, 0, false, data, bt::image_bytes, bytes, mounted);
     const char* why = code == P::s_not_found ? "Add OP-XY 1.2.5 or 1.2.6 first" :
-                      code || bytes != bt::image_bytes || !bt::approved(data, bt::official_102) ?
+                      code || bytes != bt::image_bytes || !bt::approved(data, bt::release(bt::App::v102).pin) ?
                                                "Can't verify the Bluetooth file" :
                                                nullptr;
     bool rehearsal = true;

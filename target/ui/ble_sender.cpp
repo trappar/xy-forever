@@ -204,9 +204,18 @@ struct Port final {
 namespace { namespace sender {
 Port port XYF_DATA = {};
 const char* kept XYF_DATA = nullptr; // why no OS starts
+xyf::ble_sender::Chip known XYF_DATA = {};
+App wanted XYF_DATA = App::none; // look's, for the hold after it
 enum class Next : Byte { none, install, update, verify, rewrite };
 Next next XYF_DATA = Next::none;
 
+// What the last run heard of the version, for the pages (chip()).
+void note() {
+    const Version holds = port.gate.holds();
+    known.asked = true;
+    known.answered = port.gate.answered();
+    known.now = holds == Version::original ? App::v101 : holds == Version::target ? App::v102 : App::none;
+}
 // A stop can leave the chip in a session, where its loader waits for ever. Leave it there for nobody: with a whole
 // application by its exit, else by the session command, which restarts the loader whatever the flash holds. Then ask.
 void settle() {
@@ -243,10 +252,11 @@ Result session(Purpose purpose, Task task, Byte* image, const Byte* own, owner::
     if (port.saved.size) port.gate.recognise(port.saved); // (a chip without an application can't say which one it is)
     port.mark(0);
     if (!xyf::ble_uart::begin(port)) return Result::power_cycle;
-    Result result = run_flow(port, task, image, image_bytes, official_102, 0);
+    Result result = run_flow(port, task, image, image_bytes, release(App::v102).pin, 0);
     if (purpose != Purpose::query && result != Result::verified) settle();
     port.log_frame();
     port.mark(0);
+    note();
     if (!port.end()) result = Result::power_cycle;
     return result;
 }
@@ -288,9 +298,14 @@ bool saved_image(Byte* image) {
     Original whose = {};
     U32 size = 0;
     return files::load(record, image, size, &whose) == Load::present && size == image_bytes &&
-           approved(image, official_102);
+           approved(image, release(App::v102).pin);
 }
 const char* blocked() { return kept; }
+const Chip& chip() {
+    known.unfinished = kept != nullptr;
+    known.target = kept ? App::v102 : App::none;
+    return known;
+}
 void startup() {
     Record record;
     Original whose = {};
@@ -308,7 +323,17 @@ bool rewritable(Load job, const Record& record) {
 }
 }
 
-Said look(Byte* work, bool& verify) {
+void ask(Byte* work) {
+    next = Next::none;
+    files::staged(known.have);
+    if (!known.have[1] && !known.have[2] && !kept) return;
+    session(Purpose::query, Task::inventory, work + owner::header_bytes, nullptr, nullptr);
+}
+
+Said look(Byte* work, App target, bool& verify) {
+    wanted = App::none;
+    if (target != App::v102) return said("Not in this build yet");
+    wanted = target;
     Record record;
     Original whose = {}, line;
     U32 size = 0;
@@ -359,7 +384,8 @@ Said look(Byte* work, bool& verify) {
     return said(nullptr);
 }
 
-Said install(Byte* work, owner::OneAttempt& hold) {
+Said install(Byte* work, App target, owner::OneAttempt& hold) {
+    if (target == App::none || target != wanted) return said("Check again first");
     Byte* const image = work + owner::header_bytes;
     Byte* const own = image + image_bytes;
     const Next what = next;
@@ -367,7 +393,7 @@ Said install(Byte* work, owner::OneAttempt& hold) {
     if (what == Next::none) return said("Check again first");
     const bool verify = what == Next::verify;
     for (U32 i = 0; i != image_bytes; ++i) own[i] = image[i];
-    if (!approved(own, official_102)) return said("Can't verify the Bluetooth file");
+    if (!approved(own, release(App::v102).pin)) return said("Can't verify the Bluetooth file");
     if (verify && !hold.consume()) return said("Check again first");
     const U32 start = now();
     const Result result = session(verify ? Purpose::verify : Purpose::write,

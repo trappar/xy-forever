@@ -39,15 +39,20 @@ bool exact(int fd, Byte* data, U32 size) {
     }
     return true;
 }
+// A plain file's size, 0 for anything else.
+U32 plain_bytes(const Byte* stat) {
+    U32 length = 0;
+    for (U32 i = 0; i != 4; ++i) length |= U32(stat[0x1c + i]) << (8 * i);
+    return (stat[9] & 0xf0) == 0x80 ? length : 0;
+}
 Load read(Record& record, Byte* image, U32& size, Original* identity) {
     Byte stat[fc::record_bytes];
     const fc::Reply info = fc::stat(path, stat);
     if (info.outcome) return Load::failed;
     if (info.value) return info.error == fc::enoent ? Load::missing : Load::failed;
-    U32 length = 0;
-    for (U32 i = 0; i != 4; ++i) length |= U32(stat[0x1c + i]) << (8 * i);
+    const U32 length = plain_bytes(stat);
     const U32 header = identity ? owner::header_bytes : sizeof(record);
-    if ((stat[9] & 0xf0) != 0x80 || length < header || length > header + image_bytes) return Load::failed;
+    if (length < header || length > header + image_bytes) return Load::failed;
     size = length - header;
     if (identity && size && size != image_bytes) return Load::failed;
     const fc::Reply file = fc::open(path, 0);
@@ -161,6 +166,18 @@ bool keep_original(const Byte* line, U32 size) {
     for (U32 i = 0; i != size; ++i)
         if (back.bytes[i] != line[i]) return false;
     return step(506);
+}
+void staged(bool (&have)[3]) {
+    volatile uint32_t mounted = 0;
+    have[0] = have[1] = have[2] = false;
+    if (fc::serving() || fc::mount_ready(mounted)) return;
+    for (U32 i = 1; i != 3; ++i) {
+        const App app = App(i);
+        Byte stat[fc::record_bytes];
+        const fc::Reply info = fc::stat(release(app).file, stat);
+        have[i] = !info.outcome && !info.value && plain_bytes(stat) == release(app).bytes;
+    }
+    fc::unmount();
 }
 // The progress file first: without it nothing is unfinished.
 bool forget(bool answer) {

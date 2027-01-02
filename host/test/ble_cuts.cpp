@@ -842,9 +842,9 @@ int main(int argc, char** argv) {
     if (real) {
         std::ifstream file(argv[4], std::ios::binary);
         file.read(reinterpret_cast<char*>(image.data()), image.size());
-        if (!file || file.peek() != EOF || !approved(image.data(), official_102)) return 2;
+        if (!file || file.peek() != EOF || !approved(image.data(), release(App::v102).pin)) return 2;
     }
-    const auto& pin = real ? official_102 : fixture;
+    const auto& pin = real ? release(App::v102).pin : fixture;
     assert(approved(image.data(), pin));
     assert(crc16(image.data(), image_bytes) == (real ? 0x3b4c : 0x9017));
     if (!number) {

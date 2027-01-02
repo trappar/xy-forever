@@ -9,7 +9,10 @@
 
 namespace xyf_core { namespace ble {
 // The gate compares with the official application. A synthetic one stands in here, with its own sum.
-const hash::Digest official_102 = xyf_sim::bluetooth::fixture;
+const Release& release(App app) {
+    static const Release none = {}, one = {App::v102, 2, "1.0.2", "", "", image_bytes, xyf_sim::bluetooth::fixture};
+    return app == App::v102 ? one : none;
+}
 bool approved(const Byte* image, const hash::Digest& pin) {
     hash::Sha256 sha;
     hash::Digest got;

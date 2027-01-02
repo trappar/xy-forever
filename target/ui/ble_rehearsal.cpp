@@ -161,7 +161,7 @@ bool Peer::send(const Wire& wire) {
         if (f.size != sizeof(header) || !identical(p, header, sizeof(header))) return false;
     } else if (n == 1000) {
         if (f.size != 1 || *p != 5 || chunks != total || received != image_bytes || acknowledged != image_bytes ||
-            !approved(image + 2 * image_bytes, official_102))
+            !approved(image + 2 * image_bytes, release(App::v102).pin))
             return false;
     } else {
         const U32 count = image_bytes - received < chunk_bytes ? image_bytes - received : chunk_bytes;
@@ -182,7 +182,7 @@ bool Peer::send(const Wire& wire) {
 
 bool rehearse(Byte* scratch, owner::OneAttempt& decision, U32& chunks) {
     rehearsal::Peer peer = {scratch, decision, xyf::clock::ms(), {}, {}, {}, 0, 0, 0, 0, 0, 0, 0, false, false};
-    const Result result = run_flow(peer, Task::install, scratch, image_bytes, official_102, 0);
+    const Result result = run_flow(peer, Task::install, scratch, image_bytes, release(App::v102).pin, 0);
     chunks = peer.chunks;
     return result == Result::verified && peer.requests == 1008 && peer.stage == 3 && !peer.flag && peer.compared &&
            !decision.consume() && peer.chunks == rehearsal::total && !peer.reply.size && !peer.greeting &&

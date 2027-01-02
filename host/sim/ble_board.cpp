@@ -310,7 +310,7 @@ Result start(Board& board, int action, const Byte* candidate) {
         return Result::media;
     bool real = journal == Load::present && media.journal.size() > 24 && media.journal[24] == 1;
     if (action >= update) real = action == official || (action == repair && (real || access(input.c_str(), F_OK) == 0));
-    if (real || shared->ble_owner) board.pin = &official_102;
+    if (real || shared->ble_owner) board.pin = &release(App::v102).pin;
     Bytes scratch(image_bytes);
     Task task = Task::startup;
     if (action == inventory) task = Task::inventory;
@@ -396,7 +396,7 @@ struct SenderChip : Model {
         if (got == Load::failed || (got == Load::present && flash.size() != kept.flash.size())) crash("Nordic flash");
         if (got == Load::present) kept.flash = flash;
     }
-    bool whole(const Byte* application) const override { return approved(application, official_102); }
+    bool whole(const Byte* application) const override { return approved(application, release(App::v102).pin); }
     U32 marker() override { return r32(address); }
     bool persist_flash() override { return publish(path, storage.flash); }
     // The model wants to see the saved progress before anything that erases: what the card really holds, without the
@@ -453,7 +453,7 @@ const char* ble_inventory() {
 bool ble_needs_launch() { return offered && shared->ble_result == int(Result::launch_confirmation); }
 const char* ble_install(const uint8_t* data, owner::OneAttempt& hold) {
     if (shared->ble_harness || ble_uncertain() || ble_rehearsal() || shared->rw_open || shared->partition ||
-        !approved(data, official_102))
+        !approved(data, release(App::v102).pin))
         return "Bluetooth update refused";
     if (blocked && !offered) return blocked;
     shared->ble_owner = shared->ble_adapter = 1;

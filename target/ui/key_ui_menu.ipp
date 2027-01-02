@@ -310,7 +310,8 @@ bool bluetooth_sender(bool confirm) {
     app.bluetooth_next = nullptr;
     app.bluetooth_running = true;
     show(0, " ");
-    const S::Said said = xy_forever::usb_menu::bluetooth_sender(confirm, app.bluetooth_verify);
+    const S::Said said =
+        xy_forever::usb_menu::bluetooth_sender(xyf_core::ble::App::v102, confirm, app.bluetooth_verify);
     xy_forever::key_ui::bluetooth_pass(nullptr); // what was pressed meanwhile goes
     app.bluetooth_running = false;
     xy_forever::usb_menu::bluetooth_ran();
