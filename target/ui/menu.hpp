@@ -325,6 +325,7 @@ uint32_t bases(const State& state, uint32_t* rows);
 // no version: its "version" is the first 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only
 // its name shows.
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
+const char* firmware_name(char* out, uint32_t bytes, const char* name, const char* version, uint32_t kind);
 // Why the next boot can't happen: nothing to boot, none chosen, the disk refusal, the saved setup's; 0: it can. Every page
 // says it, and m4 there.
 // (SHIFT + m4 applies the changes without a startup firmware too: only the disk refuses it.)

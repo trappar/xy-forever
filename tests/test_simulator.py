@@ -673,8 +673,8 @@ class SimulatorTest(Driver, unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_start_that_scans_says_so(self):
-        """A start without PLAY: with a checkpoint nothing is drawn; without one (a power cut) the storage
-        check's screen from 1 s on, then the starting screen."""
+        """A start without PLAY: the logo, then the starting screen; without a checkpoint (a power cut) the storage
+        check's screen between them, from 1 s on."""
 
         def start():
             since, ons = len(self.sim.log.read_text().splitlines()), self.sim.status()['power_ons']
@@ -698,9 +698,9 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.assertEqual(self.write(dev, b'new', BASE + 'log/w/cut.txt')[0], 0)
         self.sim.set('scan_ms', 12000)
         cut = start()
-        self.assertEqual(clean, [])  # the logo stays until the OS draws
-        self.assertEqual([kind for kind, _ in cut], ['checking', 'starting'])
-        self.assertTrue(1000 <= cut[0][1] < 4000 and cut[1][1] >= 12000, cut)  # board time: the start's own first
+        self.assertEqual([kind for kind, _ in clean], ['logo', 'starting'])
+        self.assertEqual([kind for kind, _ in cut], ['logo', 'checking', 'starting'])
+        self.assertTrue(1000 <= cut[1][1] < 4000 and cut[2][1] >= 12000, cut)  # board time: the start's own first
 
     # -- fault hooks ----------------------------------------------------------------------------
     # B's own file requests end within their bound (file_client.cpp): a silent, slow or

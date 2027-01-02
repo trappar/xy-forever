@@ -170,9 +170,9 @@ xyf::screen::Facts screen_facts() {
 // the storage check's screen (screen 5): how long it has shown (ms, from 1; 0: not shown)
 volatile uint32_t checking_for XYF_DATA = 0;
 // the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default), and the
-// startup firmware that stays when that is another one.
+// startup firmware that stays when that is another one. "": not known yet, the logo alone (start_picture).
 uint32_t boot_entry XYF_DATA = ~0u;
-char starting_what[64] XYF_DATA = "the OP-XY", starting_stays[48] XYF_DATA = {};
+char starting_what[64] XYF_DATA = {}, starting_stays[48] XYF_DATA = {};
 void starting_name() {
     const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
     const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;

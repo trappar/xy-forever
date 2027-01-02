@@ -578,12 +578,14 @@ void checking_wait(uint32_t ms) {
     else present(moves);
 }
 bool checking_shows() { return checking_for != 0; }
-void checking_done(bool boots) {
-    if (!checking_for) return;
-    checking_for = 0;
-    if (!boots) return; // the menu's first frame, or a fault's, replaces it
+void checking_done() { checking_for = 0; }
+void start_picture(const char* firmware) {
+    if (*starting_what || !display_checked()) return;
+    for (uint32_t i = 0; i + 1 != sizeof(starting_what) && firmware[i]; ++i) starting_what[i] = firmware[i];
     show(2, " ");
-    display_finish(); // as the menu leaves the display for the OS
+}
+void start_picture_stays() {
+    if (display_checked()) display_finish();
 }
 // a key event from the host (menu over USB), as if from the PSoC.
 void inject_key(uint32_t key, uint32_t pressed) {
