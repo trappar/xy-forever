@@ -31,6 +31,7 @@ TARGET_SOURCES = (
     'platform/crc32',
     'platform/copy',
     'platform/decimal',
+    'content/pack_plan',
     'content/blob',
     'content/content',
     'platform/boot_services',
