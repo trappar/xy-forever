@@ -272,7 +272,7 @@ using xyf::ble_sender::Said;
 // One of two texts, by the version it names.
 const char* by(App app, const char* v101, const char* v102) { return app == App::v101 ? v101 : v102; }
 const char unfinished[] = "Install Bluetooth again before you boot.";
-const char more_power[] = "Connect USB power, or charge above 50%.";
+const char more_power[] = "Connect USB power, or charge the battery to more than 50%.";
 const char again[] = "Open this page again.";
 const Said not_finished = {"The Bluetooth installation did not finish", "Install it again before you boot."};
 const Said no_answer = {"Bluetooth does not answer", power_cycle};

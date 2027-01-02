@@ -186,7 +186,7 @@ class BluetoothPages(unittest.TestCase):
     def test_every_end_fits(self):
         self.install()
         power = b'Connect USB power, or charge the battery to more than 50%.'
-        cycle = b'Turn the OP-XY off and on. Then open this page.'
+        cycle = b'Turn the OP-XY off and on, then open this page.'
         for title, line in (
             (b'The test stopped before the erase', b'Bluetooth is still 1.0.1.'),
             (b'This build is for the emulator only', b''),

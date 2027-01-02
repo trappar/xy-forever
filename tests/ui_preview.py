@@ -231,7 +231,7 @@ def main():
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
-CYCLE = b'Turn the OP-XY off and on. Then open this page.'
+CYCLE = b'Turn the OP-XY off and on, then open this page.'
 
 
 def product_previews(lib, fb, out=None, small=None, touches=None):

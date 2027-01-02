@@ -41,7 +41,10 @@ def test_every_line_of_the_page_fits_the_screen():
     lines = re.findall(r'"([A-Z][^"]{11,})"', source[source.index('using xyf::ble_sender::Said;') :])
     lines += re.findall(r'"([A-Z][^"]{11,})"', (paths.REPO / 'target/menu/usb_menu_bluetooth_sender.ipp').read_text())
     assert len(lines) > 25
-    wide = {line for line in lines if ui_preview.build().ui_width(line.encode()) > 455}
+    # A line under the title is in the small face (test_ui_bluetooth draws the long one).
+    small = {'Connect USB power, or charge the battery to more than 50%.'}
+    assert small < set(lines)
+    wide = {line for line in {*lines} - small if ui_preview.build().ui_width(line.encode()) > 455}
     assert not wide
     home = re.search(r'unfinished\[\] = "(.*)"', source)[1]
     assert ui_preview.build().ui_width(home.encode()) <= 434
@@ -494,6 +497,23 @@ class SenderBack(Sender):
     ):
         vars()[once] = None
     del once
+
+    @pytest.mark.gate
+    def test_another_version_between_the_look_and_the_hold_is_refused(self):
+        """Its file is there and right: only the sender's own memory of the look stops it."""
+        self.start()
+        other = CANDIDATE_101 if self.candidate == CANDIDATE else CANDIDATE
+        (self.root / other).write_bytes((IMAGE_101 if other == CANDIDATE_101 else IMAGE).read_bytes())
+        self.assertEqual(self.said(), READY)
+        asked = len(re.findall('Bluetooth line opens', '\n'.join(self.log())))
+        self.sim.set('ble_target', int(self.old[-1]))
+        self.assertEqual(self.hold(), 'Open this page again. |')
+        self.assertEqual(self.counts(), (0, 0, 0))
+        self.assertEqual(len(re.findall('Bluetooth line opens', '\n'.join(self.log()))), asked)
+        self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
+        self.sim.set('ble_target', 0)
+        self.assertEqual(self.again(), READY)
+        self.assertEqual(self.hold(), self.done)
 
     @pytest.mark.gate
     def test_the_other_versions_file_is_refused(self):

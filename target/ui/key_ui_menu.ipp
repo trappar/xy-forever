@@ -312,6 +312,7 @@ struct BluetoothSaid {
 };
 BluetoothSaid bluetooth_run(bool confirm) {
 #if defined(XYF_SIM)
+    if (confirm && xyf_sim::ble_target()) app.bluetooth.target = xyf_core::ble::App(xyf_sim::ble_target());
     if (xyf_sim::ble_sender())
 #endif
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
