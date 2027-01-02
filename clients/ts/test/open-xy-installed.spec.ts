@@ -13,12 +13,19 @@ test('a package by its first bytes: name, kind, version; damaged, misnamed and o
   const manifest = { name: 'Dust', version: 'v1.2', kind: 'effect', imports: { 'open-xy': '0.6' } };
   const dust = xymod('dust', manifest, 5000);
   const read = { id: 'dust', name: 'Dust', kind: 'effect', version: 'v1.2', needs: '0.6', crc32: xymodCrc(dust) };
-  expect(file('dust', dust, dust.slice(0, 1024))).toEqual({ ...read, problem: null });
+  const size = dust.length;
+  expect(file('dust', dust, dust.slice(0, 1024))).toEqual({
+    ...read,
+    problem: null,
+    size,
+    description: '',
+    guide: '',
+  });
   expect(file('dust', xymod('dust', { version: '0.0.0' }))).toMatchObject({ name: 'dust', version: '' });
   const long = { kind: 'extension', name: 'tape_wobble_mas', title: 'Tape Wobble Master' };
   expect(file('tape_wobble_master', xymod('tape_wobble_master', long)).name).toBe('Tape Wobble Master');
   expect(file('dust (1)', dust).problem).toBe('Its file has to be named dust.xymod.');
-  const damaged = { id: 'dust', name: 'dust', problem: 'The file is damaged.' };
+  const damaged = { id: 'dust', name: 'dust', problem: 'The file is damaged.', description: '', guide: '' };
   for (const [data, head] of [
     [utf8('not a package'), undefined],
     [dust.slice(0, 2000), undefined], // cut short: its header says more
@@ -30,6 +37,25 @@ test('a package by its first bytes: name, kind, version; damaged, misnamed and o
   const newer = dust.slice();
   newer[4] = 5;
   expect(file('dust', newer)).toMatchObject({ name: 'dust', kind: '', problem: null });
+});
+
+test('a description on one line and a guide, each bounded; what is not text is none', () => {
+  const about = (more: object) => {
+    const data = xymod('dust', { ...more });
+    const { description, guide } = modFile('dust', data.length, data);
+    return [description, guide];
+  };
+  expect(about({ description: 'A warm pad.', how_to: 'Hold MIX. Tap REC.' })).toEqual([
+    'A warm pad.',
+    'Hold MIX. Tap REC.',
+  ]);
+  expect(about({ description: 7, how_to: ['x'] })).toEqual(['', '']);
+  expect(about({ description: ' Two\n\tlines,\u0000 \u202ecafé <b> ' })[0]).toBe('Two lines, café <b>');
+  expect(about({ description: 'é'.repeat(255) })[0]).toBe('é'.repeat(255));
+  expect(about({ description: '😀'.repeat(900) })[0]).toBe(`${'😀'.repeat(255)}…`);
+  // never part of an instruction: as Open-XY's standard has it, or none
+  expect(about({ how_to: 'a'.repeat(240) })[1]).toHaveLength(240);
+  for (const how_to of ['a'.repeat(241), 'Hold\nMIX', 'café', ' ', '']) expect(about({ how_to })[1]).toBe('');
 });
 
 /** The mods a, b and c installed; on: those turned on now; audio and gui: what the last start said of them. */
