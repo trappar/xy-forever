@@ -325,8 +325,8 @@ void dispatch(uint32_t key, uint32_t pressed) {
         return;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    // A host's keys cannot open the install page, confirm on it or answer its question, only leave it. Where sending is off they can, and one
-    // press holds the button to the end.
+    // A host's keys cannot open the install page or confirm on it, only leave it (m1, also "not now" on its question). Where
+    // sending is off they can, and one press holds the button to the end.
     if (home_waits() && app.screen == xyf::menu::Screen::bluetooth) return; // pressed before the question could be read
     const xyf::menu::Screen was = app.screen;
     bool refused = key_injected != 0;
@@ -335,7 +335,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
     XYF_SIM_ONLY(refused = refused || (key_injected && !xyf_sim::ble_sender()));
 #endif
     if (key_injected && was == xyf::menu::Screen::bluetooth) {
-        if (refused && (app.hold || app.bluetooth.offers || key != xyf::menu::key_track1)) return end_hold();
+        if (refused && (app.hold || key != xyf::menu::key_track1)) return end_hold();
         if (key == xyf::menu::key_track1 + 1 && !pressed) return;
     }
 #endif

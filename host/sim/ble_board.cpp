@@ -549,6 +549,10 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
             peer->fault = Fault::silence;
             shared->ble_fault = 0;
         }
+        if (peer->fault == Fault::stuck_later) {
+            peer->fault = Fault::none;
+            shared->ble_fault = int(Fault::stuck_send);
+        }
         peer->pass(5100);
         return 1;
     }
@@ -604,6 +608,7 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     *reinterpret_cast<const Byte**>(args[1]) = buffer;
     *reinterpret_cast<U32*>(args[2]) = n;
     offset += n;
+    if (peer->fault == Fault::stuck_send) w8(u + 4, 1);
     return 0;
 }
 void ble_diagnostic(int result, uint32_t sent) {

@@ -298,8 +298,8 @@ __attribute__((cold)) bool offer_holds(uint32_t once) {
     if (app.bluetooth.brought == Bluetooth::App::none || start_hosted) return false;
     const uint32_t now = ms_since(result.start_cycles) | 1u;
     if (!offer_start) offer_start = now;
-    if (!offer_decided(once != ~0u ? Bluetooth::start_once : Bluetooth::start_default))
-        return now - offer_start < offer_start_ms; // (never longer than that)
+    const bool decided = offer_decided(once != ~0u ? Bluetooth::start_once : Bluetooth::start_default);
+    if (!decided && now - offer_start < offer_start_ms) return true; // (never longer than that)
     offer_start = 0;
     if (app.screen != xyf::menu::Screen::bluetooth) return false;
     const xyf::catalog::Catalog* const c = xy_forever::xyf_boot::catalog();
@@ -459,6 +459,11 @@ __attribute__((cold)) void bluetooth_work(bool confirm) {
     b.title = said.line;
     b.line = said.next;
     XYF_SIM_LOG("menu: Bluetooth: %s | %s", b.title, b.line ? b.line : "");
+    bool back = true;
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    back = c.answered && c.closed; // else the text stays: only it holds an OS back from a line left open
+#endif
+    if (!back) b.offers = false;
     if (b.offers) { // nothing to offer after all: nobody asked for this page
         app_action = uint32_t(xyf::menu::bluetooth_back(app, false));
         firmware_asked = xy_forever::mods_io::startup_hash();
@@ -741,7 +746,8 @@ __attribute__((cold)) void bluetooth_known() {
 __attribute__((cold)) void bluetooth_asks() {
     using xyf::menu::Screen;
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-    if (app.bluetooth.brought != xyf_core::ble::App::none && !dma_runs()) offer_step();
+    // (Draws nothing. A page with many moving dots always has a picture on its way.)
+    if (app.bluetooth.brought != xyf_core::ble::App::none) offer_step();
 #endif
     if (app_action || app.hold || lesson_shown() || dma_runs()) return;
     if (app.screen == Screen::bluetooth) {

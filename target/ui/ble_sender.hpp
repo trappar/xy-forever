@@ -36,6 +36,7 @@ struct Chip {
     xyf_core::ble::App now;     // none: no application, or not known
     xyf_core::ble::App target;  // of the unfinished install, none when nothing tells
     bool have[3];               // by App: its file is there with the right size (its SHA-256 is checked at the hold)
+    bool closed;                // the serial port was opened and closed again at its last use
 };
 const Chip& chip();
 void staged(xyf_core::ble::App app); // its file is there now

@@ -271,13 +271,15 @@ Result session(Purpose purpose, Task task, App target, Byte* image, const Byte* 
     port.wire.batch = image + 2 * image_room;
     port.wire.at = port.wire.count = port.wire.done = port.wire.all = 0;
     port.mark(0);
+    known.closed = false;
     if (!xyf::ble_uart::begin(port)) return Result::power_cycle;
     Result result = run_flow(port, task, image, release(target).bytes, release(target), 0);
     if (purpose != Purpose::query && result != Result::verified) settle();
     port.log_frame();
     port.mark(0);
     note();
-    if (!port.end()) result = Result::power_cycle;
+    known.closed = port.end();
+    if (!known.closed) result = Result::power_cycle;
     return result;
 }
 bool from_loader(App app) {
@@ -451,7 +453,7 @@ Said look(Byte* work, App target, bool& verify) {
     read(s);
     const Found found = examine(s, target, work);
     const App app = app_of(port.gate.holds());
-    if (found == Found::silent) return no_answer;
+    if (found == Found::silent || !known.closed) return no_answer;
     if (found == Found::unsaved) return {"XY Forever can't save the progress", rest()};
     if (found == Found::unknown) return {"Unknown Bluetooth version", nullptr};
     if (found == Found::clean) {

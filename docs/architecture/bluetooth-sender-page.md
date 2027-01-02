@@ -32,7 +32,10 @@ doesn't answer or an unfinished install. Nothing is saved about it, and the next
 - **Before a start** that added it (`offer_holds`): "not now" starts what would have started, also a boot once. After an
   install m4 starts it and m1 leads to Home. If the chip can't be asked within 3 s, the start goes on. A start that a computer asked for
   is never held up: `device.reboot` to the OS leaves a marker that says so.
-- A press counts from 400 ms after the question is on the display. A computer can start a firmware meanwhile, but not answer.
+- A press counts from 400 ms after the question is on the display. A computer may press m1 ("not now"), as on every page, but
+  not m2. It can also start a firmware meanwhile.
+- If the page's own look at the chip gets no answer, or the serial port can't be closed after it, the page stays with its text and
+  nothing starts by itself.
 
 ## Uninstall
 

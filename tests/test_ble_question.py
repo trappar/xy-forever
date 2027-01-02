@@ -1,7 +1,9 @@
 """The Bluetooth question after a firmware with a newer version was added: when it opens, what answers it, what follows."""
 
+import hashlib
 import struct
 import unittest
+import zlib
 
 import pytest
 import test_sim_firmware_import as imports
@@ -11,6 +13,7 @@ from test_ble_staging import IMAGE, IMAGE_101, MEMBER, Page
 
 from xy_forever import device_jobs, transport
 from xy_forever.usb_proto import ids
+from xyf_dev import sim
 
 M1, M2, M3, M4, KNOB1 = 6, 7, 8, 9, 10
 ASKS = 'OP-XY 1.2.6'
@@ -82,16 +85,12 @@ class Question(Page, packs.PackSetup):
         self.asked()
         self.sim.advance(1500)
         self.assertEqual(len(self.lines('menu: Bluetooth: ')), 1)
-        key = lambda number, down: self.dev.call(ids.KEY, struct.pack('<II', number, down))[0]
-        self.sim.set('ble_trial', 5)
-        for number in M1, M2, M3, M4:  # a computer can't answer
-            key(number, 1)
-            key(number, 0)
-        self.sim.set('ble_trial', 4)
+        for number in M2, M3, M4:  # a computer can only say "not now"
+            self.computer_key(number)
         self.hardware_key(M4, 500)
         self.hardware_key(M3, 500)
         self.assertFalse(self.lines(LATER) or self.boots() or self.lines('menu: hold begins'))
-        self.hardware_key(M1)
+        self.computer_key(M1)
         self.sim.advance(200)
         self.assertTrue(self.lines(LATER))
         self.assertIn('menu: screen 3 ', self.screen())
@@ -113,6 +112,10 @@ class Question(Page, packs.PackSetup):
         for _ in range(3):
             self.hardware_key(M1, 100)  # out of it
         self.asked()
+
+    def computer_key(self, number, downs=(1, 0)):
+        for down in downs:
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', number, down))[0], ids.S_OK)
 
     def screen(self):
         return [line for line in self.log() if 'menu: screen ' in line][-1]
@@ -167,11 +170,14 @@ class Question(Page, packs.PackSetup):
 
     @pytest.mark.gate
     def test_before_a_start_not_now_starts_it(self):
-        for press in None, M4:
-            with self.subTest(press=press):
+        for press, computer in (None, False), (M4, False), (M4, True):
+            with self.subTest(press=press, computer=computer):
                 self.next_start(press)
                 self.assertTrue((self.root / 'xy-forever/firmware/opxy-126/os.ldr').exists())
-                self.hardware_key(M1)
+                if computer:
+                    self.computer_key(M1, [1])  # (the OS runs before its release)
+                else:
+                    self.hardware_key(M1)
                 self.os_runs()
                 self.assertEqual(len(self.boots()), 1)
                 self.assertTrue(self.boots()[0].startswith('the default opxy-121'))
@@ -228,3 +234,96 @@ class Question(Page, packs.PackSetup):
         self.hardware_key(M1)
         self.os_runs()
         self.assertEqual(self.boots(), ['once mine'])
+
+    @pytest.mark.gate
+    def test_the_screen_saver_runs_over_it_and_the_key_that_wakes_is_no_answer(self):
+        (self.root / 'xy-forever/settings.json').write_bytes(sim.settings_text(confirm=False, saver='1'))
+        self.next_start()
+        self.sim.until(lambda: self.lines('saver: on at '), 'the screen saver', most=90)
+        self.hardware_key(M1)
+        self.assertTrue(self.lines('saver: off at '))
+        self.sim.advance(1500)
+        self.assertFalse(self.boots())
+        self.hardware_key(M1)
+        self.os_runs()
+        self.assertEqual(len(self.boots()), 1)
+
+    @pytest.mark.gate
+    def test_the_usb_question_goes_first(self):
+        self.queue()
+        self.dev.t.close()
+        self.sim.stop()
+        self.sim.ask = True
+        (self.root / 'xy-forever/settings.json').write_bytes(sim.settings_text(confirm=True))
+        self.sim.start()
+        self.chip(1)
+        self.sim.settle()
+        self.computer_asks()
+        self.hardware_key(M4)
+        self.bring()
+        self.computer_asks()
+        self.sim.advance(4 * QUIET)
+        self.assertFalse(self.questions())
+        self.hardware_key(M4)
+        self.asked()
+
+    def computer_asks(self):
+        """A new connection's first request: the USB question is up and counts keys."""
+        self.dev.t.close()
+        self.sim.control('unplug')
+        before = len(self.lines('trust: its keys count'))
+        self.dev = self.connect()
+        self.assertEqual(self.dev.once(ids.JOB_STATUS, struct.pack('<I', 0))[0], ids.S_WAITING)
+        self.sim.until(lambda: len(self.lines('trust: its keys count')) > before, 'the USB question', most=10)
+
+    @pytest.mark.gate
+    def test_a_transfer_goes_first(self):
+        self.queue()
+        self.bring()
+        data = bytes(range(256)) * 16
+        begin = b'/yaffs2/sent.bin\0' + struct.pack('<2I', len(data), zlib.crc32(data)) + hashlib.sha256(data).digest()
+        self.assertEqual(self.taken(lambda: self.dev.call(ids.WRITE_BEGIN, begin)[0]), ids.S_OK)
+        self.sim.advance(4 * QUIET)
+        self.assertFalse(self.questions())
+        self.assertEqual(self.dev.call(ids.WRITE_DATA, struct.pack('<I', 0) + data)[0], ids.S_OK)
+        self.assertEqual(self.dev.call(ids.WRITE_END)[0], ids.S_OK)
+        self.asked()
+
+    @pytest.mark.gate
+    def test_two_firmwares_in_a_row_ask_once_for_the_newest(self):
+        older = imports.firmware((1, 2, 5, 0), extra=[(MEMBER, IMAGE.read_bytes())])
+        (self.inbox / 'older.tfw').write_bytes(older)
+        self.queue()
+        self.bring(5)
+        self.bring(6)
+        self.asked()
+        self.sim.advance(1500)
+        self.hardware_key(M1)
+        self.sim.advance(4 * QUIET)
+        self.assertEqual(self.questions(), [ASKS])
+
+    @pytest.mark.gate
+    def test_a_page_that_never_stops_drawing_does_not_keep_it_away(self):
+        self.queue()
+        self.sim.set('display_hangs', 1)
+        self.bring()
+        self.sim.until(self.questions, 'the question', most=10)
+        self.sim.set('display_hangs', 0)
+        self.asked()
+
+    @pytest.mark.gate
+    def test_a_line_that_stays_open_starts_nothing(self):
+        """The question's own look at the chip ends with the serial port stuck: the page says what to do, and waits."""
+        self.sim.set('ble_fault', 30)  # from the second opening on
+        self.queue()
+        self.sim.control('power plain')
+        self.asked()
+        self.assertEqual(self.sim.control('ble status')['prepares'], 0)
+        self.assertTrue(
+            self.checked().startswith('Bluetooth does not answer | Turn the OP-XY off and on'), self.checked()
+        )
+        self.sim.advance(3 * QUIET)
+        self.assertFalse(self.boots())
+        self.hardware_key(M1)
+        self.sim.advance(3 * QUIET)
+        self.assertFalse(self.boots())
