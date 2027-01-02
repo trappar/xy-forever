@@ -147,8 +147,7 @@ static void uninstall_fail(U32 code, const char* detail) {
     result.put_ok = put_expected = 0;
     job_kind = uninstall_kind;
     if (cslot().copies.bytes && !u.io.lost() && !cslot().io.lost() && !closing && !uninstall_close_failed &&
-        mounted != file_client::mounted_stale && file_client::mount_ready(mounted) == P::s_ok &&
-        enter_writes() == P::s_ok) {
+        mounted != file_client::mounted_stale && mount_ready() == P::s_ok && enter_writes() == P::s_ok) {
         job_state = job_busy;
         return uninstall_stage(un_discard, detail);
     }
@@ -167,7 +166,7 @@ U32 uninstall_begin(bool preview, U32 token, bool look) {
 #if defined(XYF_BLE_GATED)
     if (const U32 refused = preview ? U32(P::s_ok) : xy_forever::usb_menu::bluetooth_uninstall(false)) return refused;
 #endif
-    const U32 code = file_client::mount_ready(mounted);
+    const U32 code = mount_ready();
     if (code != P::s_ok) return code;
     auto& u = uninstall_job;
     u.id = ++job_counter;
@@ -403,7 +402,7 @@ static U32 uninstall_plan(UninstallJob& u) {
     u.from = u.os ? uninstall_stock : uninstall_previous;
     if (u.os && u.complete) return P::s_ok;
     uint32_t got = 0;
-    const U32 code = file_client::read_file(xc::record_path, 0, true, files, xc::head_bytes, got, mounted);
+    const U32 code = read_first(xc::record_path, files, xc::head_bytes, got);
     if (code == P::s_ok) {
         xc::State state;
         xc::parse(files, got, state);
@@ -429,7 +428,7 @@ static U32 uninstall_plan(UninstallJob& u) {
             bool found = false;
             if (!official_121(id, found)) continue;
             char path[file_engine::max_path];
-            if (!join(path, xc::firmware, id, "/content.sha256")) return P::s_storage;
+            if (!xc::entry_path(path, id, "/content.sha256")) return P::s_storage;
             const int listed = u.io.stat_asset(path, file);
             if (listed < 0) return P::s_storage;
             if (listed) continue;
@@ -588,7 +587,7 @@ static U32 uninstall_files(UninstallJob& u, bool settings) {
     uint32_t kind = 0;
     const int found = u.io.list_one(folder, u.skip, name, kind);
     if (found <= 0) return found ? tree_failed : tree_done;
-    if (kind || !(settings ? mod_setting(name) : os_log(name)) || !join(path, folder, "/", name)) ++u.skip;
+    if (kind || !(settings ? mod_setting(name) : os_log(name)) || !join_name(path, folder, name)) ++u.skip;
     else if (tree_change(0x25u, path) != P::s_ok) return tree_failed;
     return tree_more;
 }
@@ -686,7 +685,7 @@ static void uninstall_step(UninstallJob& u) {
             return uninstall_fail(P::s_storage, "Stock recovery check failed");
         job_kind = uninstall_kind;
         job_state = job_busy;
-        if (file_client::mount_ready(mounted) != P::s_ok) return uninstall_fail(P::s_storage, "Can't reopen storage");
+        if (mount_ready() != P::s_ok) return uninstall_fail(P::s_storage, "Can't reopen storage");
         u.manager = true; // checking can save recovery files, even on an otherwise clean device
         if (recovery_os && recovery_content) look_doubted = false;
         return uninstall_found(u, recovery_os != 0, recovery_content != 0);
@@ -830,15 +829,14 @@ static void uninstall_step(UninstallJob& u) {
             u.step = un_make;
             return;
         }
-        if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok ||
-            (u.fd = u.io.open(root_image_path, false)) < 0)
+        if (reach_storage() != P::s_ok || (u.fd = u.io.open(root_image_path, false)) < 0)
             return uninstall_fail(P::s_storage, "Can't open root OS file");
         u.step = un_root_read;
         return;
     case un_make: {
         file_engine::upload_name(slot().uninstall.upload, u.bytes, u.crc);
         U32 code = enter_writes();
-        if (!code) code = file_client::mount_ready(mounted);
+        if (!code) code = mount_ready();
         if (code) return uninstall_fail(code, "Can't open storage for writes");
         if (file_client::make_folders(slot().uninstall.upload, mounted) != P::s_ok ||
             u.io.unlink(slot().uninstall.upload) < 0 || (u.fd = u.io.open(slot().uninstall.upload, true)) < 0)
@@ -915,7 +913,7 @@ static void uninstall_step(UninstallJob& u) {
             if (!storage_server::workspace_rmdir_allowed(xw::parked_root)) {
                 u.at = 3;
             } else {
-                const U32 ready = file_client::mount_ready(mounted);
+                const U32 ready = mount_ready();
                 if (ready == P::s_link) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
                 if (ready != P::s_ok) {
                     u.at = 3;

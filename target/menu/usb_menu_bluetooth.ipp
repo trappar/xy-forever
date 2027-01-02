@@ -6,7 +6,7 @@ const char* bluetooth_check(bool confirm) {
     uint8_t* const data = firmware_buffer() + bt::owner::header_bytes;
     const bt::Release& want = bt::release(bt::App::v102);
     uint32_t bytes = 0;
-    const U32 code = file_client::read_file(want.file, 0, false, data, want.bytes, bytes, mounted);
+    const U32 code = read_whole(want.file, data, want.bytes, bytes);
     const char* why = code == P::s_not_found                                   ? "Add OP-XY 1.2.5 or 1.2.6 first" :
                       code || bytes != want.bytes || !bt::approved(data, want) ? "Can't verify the Bluetooth file" :
                                                                                  nullptr;

@@ -204,7 +204,7 @@ xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__
   INCLUDES ${ROOT}/target
   SOURCES host/test/tfw_import_source_bridge.cpp target/content/tfw_device_check.cpp target/content/tfw_import_source.cpp
           target/link/file_engine.cpp target/platform/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/work.cpp native/tfw_signature.cpp
-          native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp target/platform/copy.cpp target/platform/crc32.cpp)
+          native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp target/platform/copy.cpp target/platform/crc32.cpp target/usb/usb_proto.cpp)
 xyf_program(clock LIBRARY OPTIONS ${STRICT} INCLUDES ${ROOT}/target SOURCES host/test/clock_bridge.cpp)
 # The composite USB driver against the stack model.
 xyf_program(mtp_usb OPTIONS -O1 ${STRICT} ${ASAN} INCLUDES ${ROOT}/target SOURCES target/usb/mtp_usb.cpp target/usb/mtp_usb_test.cpp native/mtp_responder.cpp native/text.cpp target/platform/copy.cpp)

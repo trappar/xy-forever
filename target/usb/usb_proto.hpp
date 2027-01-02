@@ -50,20 +50,11 @@ uint32_t frame_length(const Parser& parser);
 const uint8_t* frame_payload(const Parser& parser);
 // Offset of the next NUL in a text field. At or past length means no terminator.
 // The caller checks what must follow the field before using it as a string.
-__attribute__((always_inline)) inline uint32_t field_end(const uint8_t* payload, uint32_t length, uint32_t at = 0) {
-    while (at < length && payload[at]) ++at;
-    return at;
-}
-// Always inlined: an out-of-line copy gets its address hoisted into a P
+uint32_t field_end(const uint8_t* payload, uint32_t length, uint32_t at = 0);
+// Little-endian words at any address. Plain functions with one definition (usb_proto.cpp), as field_end: each of their
+// many uses costs less as a call. Never inline ones: an out-of-line copy of those gets its address hoisted into a P
 // register, which the builder's straight-line call audit cannot resolve.
-__attribute__((always_inline)) inline uint32_t get32(const uint8_t* p) {
-    return p[0] | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
-}
-__attribute__((always_inline)) inline void put32(uint8_t* p, uint32_t v) {
-    p[0] = uint8_t(v);
-    p[1] = uint8_t(v >> 8);
-    p[2] = uint8_t(v >> 16);
-    p[3] = uint8_t(v >> 24);
-}
+uint32_t get32(const uint8_t* p);
+void put32(uint8_t* p, uint32_t v);
 }}
 #endif

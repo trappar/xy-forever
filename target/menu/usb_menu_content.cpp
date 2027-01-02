@@ -37,9 +37,7 @@ static void save_log_write(bool ok) {
         const U32 line_n = xl::format(line, xl::max_line, save_times, now());
         uint32_t error = 0, old_n = 0;
         file_client::change(0x26u, xl::folder, error, mounted); // mkdir (it may exist)
-        if (file_client::read_file(xl::path, 0, false, reinterpret_cast<uint8_t*>(text), xl::max_text, old_n,
-                                   mounted) != P::s_ok)
-            old_n = 0;
+        if (read_whole(xl::path, text, xl::max_text, old_n) != P::s_ok) old_n = 0;
         const U32 n = line_n ? xl::merge(text, old_n, line, line_n) : 0u;
         const file_client::Reply o =
             n ? file_client::open(xl::part_path, storage_server::write_open_flags) : file_client::Reply();
@@ -138,9 +136,8 @@ static bool content_job(ContentSlot& c, const char* id) {
 }
 static U32 content_start(const char* id, bool menu, bool write_default, bool replay) {
     stop_idle_gc();
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
-    if (!a_serving()) return P::s_link;
-    U32 code = file_client::mount_ready(mounted);
+    if (storage_used()) return P::s_busy;
+    U32 code = reach_storage();
     if (code != P::s_ok) return code;
     ContentSlot& c = cslot();
     if (!content_job(c, id)) return P::s_bad_request;
@@ -214,7 +211,7 @@ static void recovery_mark(ContentSlot& c) {
 static U32 journal_cleanup(ContentIo& io, U32& cleaning, U32& code) {
     if (!cleaning) {
         code = enter_writes();
-        if (code == P::s_ok) code = file_client::mount_ready(mounted);
+        if (code == P::s_ok) code = mount_ready();
         if (code != P::s_ok) return tree_failed;
         cleaning = 1;
         return tree_more;
@@ -364,8 +361,7 @@ static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below th
 static U32 record_begin(const uint8_t* bytes, U32 length, const char* id, const char* path) {
     stop_idle_gc();
     if (job_running() || closing || content_holds() XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
-    if (!a_serving()) return P::s_link;
-    U32 code = file_client::mount_ready(mounted);
+    U32 code = reach_storage();
     if (code != P::s_ok || (code = enter_writes()) != P::s_ok) return code;
     ConfigSlot& g = gslot();
     g.bytes = bytes;
@@ -472,7 +468,7 @@ static void intent_failure(ContentSlot& c, const char* why) {
     c.source.fd = -1;
     if (c.intent_file.fd >= 0 && !c.io.lost()) c.io.close(c.intent_file.fd);
     c.intent_file.fd = -1;
-    xc::fail(c.job, c.io.lost() ? xc::e_link : xj::same(why, "journal write") ? xc::e_write : xc::e_content, 0, why);
+    xc::fail_request(c.job, c.io, xj::same(why, "journal write") ? xc::e_write : xc::e_content, why);
     if (journal_present) recovery_offer = 1;
     c.stage = cs_switch; // ordinary failure/close path keeps USB and job.status alive
 }
@@ -558,7 +554,7 @@ bool content_pending(const char* id) {
 U32 content_begin(const char* id, bool menu, bool write_default) {
     if (recovery_pending || recovery_offer >= 2) return P::s_busy;
     if (!journal_present) return content_start(id, menu, write_default, false);
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
+    if (storage_used()) return P::s_busy;
     if (!xj::same(id, recovery_record.previous) && !xj::same(id, recovery_record.target)) return P::s_state;
     // Persist the undo direction before its first live change. Interrupted undo replays undo.
     const bool undo = xj::same(id, recovery_record.previous);
@@ -596,7 +592,7 @@ void recovery_turn() {
     if (!recovery_pending || job_state == job_busy) return;
     ContentSlot& c = cslot();
     if (!recovery_scan) {
-        if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok) return;
+        if (reach_storage() != P::s_ok) return;
         c.io.link = 0;
         xj::begin(c.intent_file);
         recovery_scan = 1;

@@ -101,19 +101,19 @@ bool list_page(bool& again) {
 }
 bool file_path(const ox::Row& r, char* path) {
     char name[sizeof(r.id) + 8];
-    return join(name, r.id, ".xymod", "") && join(path, folder, "/", name);
+    return join(name, r.id, ".xymod") && join_name(path, folder, name);
 }
 // Which file path is now (open_xy_mods.hpp print_of; 0: it can't be told), and its first piece into the text, got bytes.
 U32 read_print(const char* path, uint32_t& print, uint32_t& got) {
     uint8_t record[file_client::record_bytes];
     uint8_t* const p = reinterpret_cast<uint8_t*>(text());
     print = got = 0;
-    U32 code = file_client::mount_ready(mounted); // (stat is a raw request)
+    U32 code = mount_ready(); // (stat is a raw request)
     if (code != P::s_ok) return code;
     const file_client::Reply st = file_client::stat(path, record);
     if (st.outcome) return P::s_link;
     if (st.value) return st.error == file_client::enoent ? P::s_not_found : P::s_storage;
-    code = file_client::read_file(path, 0, true, p, head_piece, got, mounted);
+    code = read_first(path, p, head_piece, got);
     if (code != P::s_ok) got = 0; // (a file that can't be read: by its inode and size)
     if (code != P::s_link && code != P::s_busy && code != P::s_not_found)
         print = ox::print_of(P::get32(record + 4), P::get32(record + 0x1c), p, got);
@@ -126,8 +126,7 @@ bool read_head(ox::Row& r, char* about = 0) {
     uint8_t* const p = reinterpret_cast<uint8_t*>(text());
     uint32_t got = 0, at = 0, bytes = 0;
     if (!file_path(r, path)) return ox::unread(r), true;
-    U32 code =
-        about ? file_client::read_file(path, 0, true, p, head_piece, got, mounted) : read_print(path, r.print, got);
+    U32 code = about ? read_first(path, p, head_piece, got) : read_print(path, r.print, got);
     if (code == P::s_ok) {
         const bool done = ox::head(r, p, got, at, bytes);
         if (!done) {
@@ -252,10 +251,10 @@ U32 settings_with_switches(uint32_t& bytes, uint32_t& why) {
     char* const in = text();
     uint32_t n = 0;
     bytes = why = 0;
-    U32 code = file_client::read_file(ox::settings_path, 0, false, reinterpret_cast<uint8_t*>(in), half, n, mounted);
+    U32 code = read_whole(ox::settings_path, in, half, n);
     if (code == P::s_not_found || (code == P::s_ok && !ox::settings_whole(in, n))) { // go on from its copy, if any
         const bool damaged = code == P::s_ok && n;
-        code = file_client::read_file(ox::previous_path, 0, false, reinterpret_cast<uint8_t*>(in), half, n, mounted);
+        code = read_whole(ox::previous_path, in, half, n);
         if (code != P::s_link && code != P::s_busy && (code != P::s_ok || !ox::settings_whole(in, n)))
             code = P::s_ok, in[0] = '{', n = damaged;
     }

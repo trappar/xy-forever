@@ -2,6 +2,17 @@
 #include "platform/copy.hpp"
 #include "platform/crc32.hpp"
 namespace xyf { namespace usbp {
+uint32_t field_end(const uint8_t* payload, uint32_t length, uint32_t at) {
+    while (at < length && payload[at]) ++at;
+    return at;
+}
+uint32_t get32(const uint8_t* p) { return p[0] | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
+void put32(uint8_t* p, uint32_t v) {
+    p[0] = uint8_t(v);
+    p[1] = uint8_t(v >> 8);
+    p[2] = uint8_t(v >> 16);
+    p[3] = uint8_t(v >> 24);
+}
 uint32_t encode(uint8_t type, uint8_t seq, const uint8_t* payload, uint32_t length, uint8_t* out, uint32_t capacity) {
     return encode_after(type, seq, 0, 0, payload, length, out, capacity);
 }

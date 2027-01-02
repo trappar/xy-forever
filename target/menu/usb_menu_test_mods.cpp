@@ -38,7 +38,7 @@ static U32 tm_read(ContentIo& io, const char* folder, U32 which, uint8_t* text) 
     char path[file_engine::max_path];
     uint32_t bytes = 0;
     if (io.link || !join(path, folder, state_names[which])) return 0;
-    const U32 code = file_client::read_file(path, 0, false, text, tm_file, bytes, mounted);
+    const U32 code = read_whole(path, text, tm_file, bytes);
     if (code == P::s_ok) return bytes;
     if (code == P::s_too_large) return tm_large;
     if (code != P::s_not_found) io.link = 1; // unread: not the same as none
@@ -134,9 +134,7 @@ int test_mods_step(WorkspaceSlot& w) {
 
 // Due at the menu's start, before anything reads or changes the mods, and once a test started from this menu ended in it.
 static volatile U32 tm_due XYF_DATA = 1;
-static bool tm_ready() {
-    return !job_running() && !closing && a_serving() && file_client::mount_ready(mounted) == P::s_ok;
-}
+static bool tm_ready() { return !job_running() && !closing && reach_storage() == P::s_ok; }
 static int tm_folder(const char* path) { // as ws_there, for a caller without a job
     ContentIo io = {};
     return ws_there(io, path);

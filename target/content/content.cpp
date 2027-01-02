@@ -183,9 +183,22 @@ bool join(char* out, const char* a, const uint8_t* b, uint32_t bn, const char* c
     out[n] = 0;
     return true;
 }
+bool join(char* out, const char* a, const uint8_t* b, uint32_t bn) { return join(out, a, b, bn, ""); }
+bool join(char* out, const char* a) { return join(out, a, 0, 0); }
+bool live_path(char* out, const uint8_t* rel, uint32_t n) { return join(out, root, rel, n); }
+bool entry_path(char* out, const char* entry, const char* rest) {
+    return join(out, firmware, bytes(entry), length(entry), rest);
+}
 void note(Job& j, const char* text) {             // the detail: the text's last 31 bytes
     uint32_t n = length(text), k = 0;
     for (const char* t = n > 31 ? text + n - 31 : text; *t; ++t) j.detail[k++] = *t;
     j.detail[k] = 0;
 }
+void fail(Job& j, uint32_t error, uint32_t code, const char* why) {
+    j.error = error;
+    j.code = code;
+    j.stage = st_failed;
+    note(j, why);
+}
+void fail(Job& j, uint32_t error, const char* why) { fail(j, error, 0, why); }
 }}

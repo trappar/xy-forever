@@ -21,12 +21,12 @@ void look_stop() { xc::abandon(cslot().job, cslot().io); }
 static bool look_file(xc::Job& j, ContentIo& io, const xc::Ref& f, U32& bytes) {
     const auto* const hex = reinterpret_cast<const char*>(j.official.data + f.hash);
     xyf::managed_asset::File file;
-    xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
+    xc::live_path(j.path, j.official.data + f.path, f.bytes);
     if (!restore_parents(j, io, false)) stock_look.linked = true; // no restore through it
     ml::blob_path(j.key, hex);
     bool found = !io.stat_asset(j.key, file);
     if (!found && !io.lost()) {
-        xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
+        xc::live_path(j.path, j.official.data + f.path, f.bytes);
         found = recovery_live_path(j, io) && !io.stat_asset(j.path, file);
         if (!found && !io.lost() && f.hash == j.official_catalog) found = !io.stat_asset(xc::saved_catalog, file);
     }

@@ -310,7 +310,7 @@ void hash_turn() {
     namespace fc = file_client;
     if (!hash_active || mtp_busy()) return;
     if (hash_fd < 0) { // let go for an MTP operation (hash_suspend): opened again at hash_size once it ended
-        U32 code = fc::mount_ready(mounted);
+        U32 code = mount_ready();
         if (code != P::s_ok) return hash_end(code, false);
         const fc::Reply o = fc::open(hash_path(), 0); // op 0x29, O_RDONLY
         if (o.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
@@ -348,7 +348,7 @@ void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
     if (n + 1 != length || !storage_server::valid_path(path)) code = P::s_bad_request;
     else if (file_engine::decide_engine(file_engine::op_read, path) != file_engine::allow) code = P::s_refused;
     else if (!a_serving()) code = P::s_link;
-    else if ((code = fc::mount_ready(mounted)) == P::s_ok) {
+    else if ((code = mount_ready()) == P::s_ok) {
         const fc::Reply o = fc::open(path, 0); // op 0x29, O_RDONLY
         if (o.outcome) {
             if (o.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it

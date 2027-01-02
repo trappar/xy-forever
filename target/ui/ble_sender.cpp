@@ -229,7 +229,7 @@ void note() {
                          absent(holds)          ? "no application" :
                          known.answered         ? "another version" :
                                                   "no answer",
-                         port.gate.application() ? "running" : "in its loader");
+                         port.gate.application() ? "running" : "in its loader", "");
 }
 // A stop can leave the chip in a session, where its loader waits for ever. Leave it there for nobody: with a whole
 // application by its exit, else by the session command, which restarts the loader whatever the flash holds. Then ask.
@@ -497,11 +497,11 @@ Said install(Byte* work, App target, owner::OneAttempt& hold) {
     decimal_text(chunks, port.repeated);
     decimal_text(elapsed, port.slowest);
     xy_forever::usb_menu::menu_log_event("Bluetooth frames received damaged", frames, "repeated", chunks);
-    xy_forever::usb_menu::menu_log_event("Bluetooth slowest answer", elapsed, "ms");
+    xy_forever::usb_menu::menu_log_event("Bluetooth slowest answer", elapsed, "ms", "");
     Said end;
     if (result == Result::verified) {
-        xy_forever::usb_menu::menu_log_event("Bluetooth chip", port.saved.size ? "the same as before" :
-                                                                                 "not compared: nothing was saved");
+        xy_forever::usb_menu::menu_log_event(
+            "Bluetooth chip", port.saved.size ? "the same as before" : "not compared: nothing was saved", "", "");
         // The progress file says complete: if it can't go, it blocks nothing.
         files::forget(true);
         kept = nullptr;
@@ -515,7 +515,7 @@ Said install(Byte* work, App target, owner::OneAttempt& hold) {
         if (!kept && app_of(port.gate.holds()) == App::none) kept = was;
         end = result == Result::power_cycle && port.gate.why() == Stop::none && !port.low ? no_answer : stopped(result);
     }
-    xy_forever::usb_menu::menu_log_event("Bluetooth:", end.line, end.next ? end.next : "");
+    xy_forever::usb_menu::menu_log_event("Bluetooth:", end.line, end.next ? end.next : "", "");
     return end;
 }
 }}

@@ -117,7 +117,7 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
         put_expected = 0;
         result.put_ok = 0;                             // the staging holds the copy now
         say("Copying a file...", to, "Do not unplug or power off.");
-        code = file_client::read_file(from, 0, false, staged, image_capacity, bytes, mounted);
+        code = read_whole(from, staged, image_capacity, bytes);
         if (code == P::s_ok && (code = enter_writes()) == P::s_ok) {
             code =
                 file_client::write_file(to, staged, bytes, xyf::crc::update(0, staged, bytes), written, back, mounted);
@@ -233,8 +233,7 @@ static U32 rs_open_at(const char* path, U32 offset) {
     namespace fc = file_client;
     if (!storage_server::valid_path(path)) return P::s_bad_request;
     if (file_engine::decide_engine(file_engine::op_read, path) != file_engine::allow) return P::s_refused;
-    if (!a_serving()) return P::s_link;
-    const U32 ready = fc::mount_ready(mounted);
+    const U32 ready = reach_storage();
     if (ready != P::s_ok) return ready;
     const fc::Reply o = fc::open(path, 0);                                // op 0x29, O_RDONLY
     if (o.outcome) return rs_failed(o);
@@ -365,7 +364,7 @@ void list_turn() {
 // Opens path and reads past its first skip entries (s_ok; ended: the folder has no more), else the status.
 static U32 list_open(const char* path, U32 skip, bool& ended) {
     namespace fc = file_client;
-    const U32 ready = fc::mount_ready(mounted);
+    const U32 ready = mount_ready();
     if (ready != P::s_ok) return ready;
     const fc::Reply d = fc::opendir(path); // op 0x2e
     if (d.outcome == fc::link) mounted = fc::mounted_stale;

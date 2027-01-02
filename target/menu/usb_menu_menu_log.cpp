@@ -73,6 +73,8 @@ void menu_log_begin() {
     if (l.loaded) menu_log_number("log: this is boot", l.boot, "(the last boot's lines carried over the restart)");
 }
 void menu_log_event(const char* a, const char* b, const char* c, const char* d) { menu_log_add(false, a, b, c, d); }
+void menu_log_event(const char* a, const char* b, const char* c) { menu_log_event(a, b, c, ""); }
+void menu_log_event(const char* a, const char* b) { menu_log_event(a, b, "", ""); }
 void menu_log_shown(const char* a, const char* b, const char* c, const char* d) { menu_log_add(true, a, b, c, d); }
 // A long wait's line (key_ui_where.ipp), into RAM only. None for the log's own requests: a slow write of the file would
 // add a line, which asks for the next write, and so on without an end.
@@ -91,13 +93,9 @@ void menu_log_waited(uint32_t code, uint32_t ms) {
 void menu_log_load() {
     mlg::Log& l = mlog();
     uint32_t bytes = 0;
-    U32 code = file_client::mount_ready(mounted);
-    if (code == P::s_ok)
-        code = file_client::read_file(mlg::path, 0, false, reinterpret_cast<uint8_t*>(l.out), mlg::file_max, bytes,
-                                      mounted);
-    if (code == P::s_not_found)
-        code = file_client::read_file(mlg::part_path, 0, false, reinterpret_cast<uint8_t*>(l.out), mlg::file_max, bytes,
-                                      mounted);
+    U32 code = mount_ready();
+    if (code == P::s_ok) code = read_whole(mlg::path, l.out, mlg::file_max, bytes);
+    if (code == P::s_not_found) code = read_whole(mlg::part_path, l.out, mlg::file_max, bytes);
     if (code == P::s_link || code == P::s_busy) return;
     menu_log_number("log: this is boot", mlg::load(l, l.out, code == P::s_ok ? bytes : 0u));
 }
@@ -362,7 +360,7 @@ void menu_log_restart(const char* a, const char* b) {
 void menu_log_leave(const char* a, const char* b) {
     if (!menu_log_on) return;
     menu_log_add(false, a, b, "", "");
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || storage_held(P::t_file_write)) return; // best effort
+    if (storage_used() || storage_held(P::t_file_write)) return; // best effort
     bool opened = false;
     menu_log_own = 1;
     menu_log_flush(opened);

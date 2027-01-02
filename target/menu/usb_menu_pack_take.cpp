@@ -52,17 +52,17 @@ static TakeJob& take_job() { return *XYF_PTR(TakeJob*, pack_import_work); } // (
 // The step's start: s_ok, or why not.
 U32 take_start(const char* id) {
     if (!xyf::manifest::pack_name(id)) return P::s_bad_request;
-    const U32 ready = file_client::mount_ready(mounted);
+    const U32 ready = mount_ready();
     if (ready) return ready;
     TakeJob& t = *new (XYF_PTR(void*, pack_import_work)) TakeJob;
     xj::copy(t.id, id);
     t.io.link = 0;
-    if (!join(t.live, live_packs, "/", id) || !join(t.sealed, take_scratch, "/sealed") ||
+    if (!join_name(t.live, live_packs, id) || !join(t.sealed, take_scratch, "/sealed") ||
         !join(t.records, take_scratch, "/record"))
         return P::s_bad_request;
     t.stage = tk_sweep;
     t.count = t.text_used = 0;
-    if (pack_kind(t.io, "/yaffs2/xy-forever", "tmp") == 1 && pack_kind(t.io, scratch_folder, "pkg-take") != -2) {
+    if (own_kind(t.io, "tmp") == 1 && pack_kind(t.io, scratch_folder, "pkg-take") != -2) {
         if (!tree_begin(t.tree, take_scratch)) return P::s_bad_request;
     } else t.stage = tk_walk;
     walk_begin(t.walk, t.live);
@@ -114,7 +114,7 @@ static U32 take_lost(TakeJob& t, const file_client::Reply& r) {
 }
 static U32 take_failed(const TakeJob& t) { return t.io.lost() ? P::s_link : P::s_storage; }
 // The file's whole path (live name) into path.
-static bool take_path(const TakeJob& t, U32 file, char* path) { return join(path, t.live, "/", t.text + t.at[file]); }
+static bool take_path(const TakeJob& t, U32 file, char* path) { return join_name(path, t.live, t.text + t.at[file]); }
 // The frames and the USB while a large file is read or copied (as the import's checkpoint).
 static void take_turn(U32& last) {
     if (now() - last < 20) return;
@@ -272,9 +272,8 @@ static U32 take_record(TakeJob& t) {
         [&](uint8_t* out, U32 f) { xt::hex(out, t.sha[f], 32); });
     U32 bytes = 0;
     for (U32 f = 0; f != t.count; ++f) bytes += t.sizes[f];
-    pack_hash::Sha256 h; // the record's sha256: its list's (a pack taken over has no .tfw digest)
-    pack_hash::Digest d;
-    if (!h.update(t.list, list_bytes) || !h.finish(d)) return P::s_sha;
+    pack_hash::Digest d; // the record's sha256: its list's (a pack taken over has no .tfw digest)
+    if (!sha_of(t.list, list_bytes, d)) return P::s_sha;
     return pack_records_write(t.records, t.list, list_bytes, d.bytes, 0, bytes, t.count);
 }
 // One pass (pack_job_pump): steps for a slice. s_busy: more to do; s_ok: done; else why it stopped.
@@ -297,10 +296,8 @@ U32 take_pump(PackJob& j) {
         case tk_walk: {
             const U32 s = take_walk(t, code);
             if (s == tree_done) {
-                if (pack_kind(t.io, "/yaffs2/xy-forever", "tmp") == -2 && t.io.mkdir(scratch_folder))
-                    code = P::s_storage;
-                else if (pack_kind(t.io, "/yaffs2/xy-forever", "blobs") == -2 && t.io.mkdir(xyf::blob::root))
-                    code = P::s_storage;
+                if (own_kind(t.io, "tmp") == -2 && t.io.mkdir(scratch_folder)) code = P::s_storage;
+                else if (own_kind(t.io, "blobs") == -2 && t.io.mkdir(xyf::blob::root)) code = P::s_storage;
                 else if (t.io.mkdir(take_scratch)) code = P::s_storage;
                 if (code) break;
                 t.file = 0;

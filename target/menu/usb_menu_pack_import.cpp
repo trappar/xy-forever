@@ -83,6 +83,7 @@ int pack_kind(ContentIo& io, const char* parent, const char* wanted) {
     }
     return -1;
 }
+int own_kind(ContentIo& io, const char* wanted) { return pack_kind(io, "/yaffs2/xy-forever", wanted); }
 void pack_peek_take(PackImportJob& j) {
     namespace pk = xyf::packs;
     U32 f = 0;
@@ -115,8 +116,7 @@ U32 pack_import_free() {
         settle_begin();
         return P::s_busy;
     }
-    if (!a_serving()) return P::s_link;
-    return file_client::mount_ready(mounted);
+    return reach_storage();
 }
 U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     if (!pack_import_name(name)) return P::s_bad_request;
@@ -126,15 +126,15 @@ U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     char path[file_engine::max_path];
     const int store = pack_kind(j.io, "/yaffs2", "xy-forever");
     if (store != 1) return store == -1 ? P::s_storage : P::s_refused;
-    const int inbox = pack_kind(j.io, "/yaffs2/xy-forever", "inbox");
+    const int inbox = own_kind(j.io, "inbox");
     if (inbox != 1) return inbox == -1 ? P::s_storage : P::s_state;
     const int kind = pack_kind(j.io, inbox_packs, name);
     if (kind == -2) return P::s_not_found;
-    if (kind != 0 || !join(path, inbox_packs, "/", name)) return P::s_bad_request;
+    if (kind != 0 || !join_name(path, inbox_packs, name)) return P::s_bad_request;
     if (firmware_id) {
         uint8_t head[0x48];
         uint32_t got = 0;
-        const U32 code = file_client::read_file(path, 0, true, head, sizeof(head), got, mounted);
+        const U32 code = read_first(path, head, sizeof(head), got);
         if (code) return code;
         if (!xyf::firmware_inbox::preview(head, got, j.firmware) || !xt::same(j.firmware.id, firmware_id))
             return P::s_image;
@@ -257,8 +257,8 @@ U32 pack_import_admit(PackImportJob& j) {
     if (status != zip::Status::ok) return pack_import_status(status);
     // installed only when a listing found the pack's folder: one that failed (-1) is storage (link: link), never
     // installed, which the boot plan takes as its .tfw used up (deleted)
-    const int kept = pack_kind(j.io, "/yaffs2/xy-forever", "packs");
-    if ((kept != 1 && kept != -2) || !join(j.target, kept_packs, "/", j.layout.folder)) return P::s_refused;
+    const int kept = own_kind(j.io, "packs");
+    if ((kept != 1 && kept != -2) || !join_name(j.target, kept_packs, j.layout.folder)) return P::s_refused;
     const int retained = kept == 1 ? pack_kind(j.io, kept_packs, j.layout.folder) : -2;
     if (retained == -1) return unread(j.io);
     if (retained >= 0) { // imported already (retained)
@@ -342,7 +342,7 @@ static U32 pack_progress_read(PackImportJob& j) {
     for (U32 k = 0; k != 2; ++k) {
         uint8_t* const in = j.ref_text + k * half;
         uint32_t got = 0;
-        const U32 code = file_client::read_file(j.progress[k], 0, false, in, half, got, mounted);
+        const U32 code = read_whole(j.progress[k], in, half, got);
         if (code == P::s_link) return code;
         if (code || got < progress_head + 4 || xyf::crc::update(0, in, got - 4) != P::get32(in + got - 4)) continue;
         const U32 count = P::get32(in + 16), member = P::get32(in + 20), refs = P::get32(in + 24);
@@ -387,11 +387,11 @@ U32 pack_progress_remove(PackImportJob& j) {
 }
 
 U32 pack_import_window(PackImportJob& j) {
-    const int tmp = pack_kind(j.io, "/yaffs2/xy-forever", "tmp");
+    const int tmp = own_kind(j.io, "tmp");
     if (tmp != -2 && tmp != 1) return P::s_refused;
     char name[24];
     pack_resume_name(j, name);
-    if (!join(j.staging, scratch_folder, "/", name) || !join(j.records, j.staging, "-record") ||
+    if (!join_name(j.staging, scratch_folder, name) || !join(j.records, j.staging, "-record") ||
         !join(j.progress[0], j.staging, ".p0") || !join(j.progress[1], j.staging, ".p1"))
         return P::s_refused;
     const int was = tmp == 1 ? pack_kind(j.io, scratch_folder, name) : -2;

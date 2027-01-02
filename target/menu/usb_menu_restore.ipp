@@ -65,21 +65,21 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     if (j.leg == list) {
-        const U32 result = xc::load(j, io, sr::list, j.official, j.official.capacity);
+        const U32 result = xc::load(j, io, sr::list, j.official);
         if (result == xc::x_more || result == xc::x_failed) return;
         if (result != xc::x_done || !sha_equal(j.digest.bytes, official_digest(false)) || !xc::index_official(j) ||
             !j.official_count || j.official_catalog == ~0u)
-            return xc::fail(j, xc::e_verify, 0, sr::list);
+            return xc::fail(j, xc::e_verify, sr::list);
         j.leg = space;
         j.bytes = restore_reserve;
         return;
     }
     if (j.leg == space && j.index == j.official_count) {
         U32 kib, room;
-        if (system_free(kib, &room)) return xc::fail(j, xc::e_read, 0, "Free space");
+        if (system_free(kib, &room)) return xc::fail(j, xc::e_read, "Free space");
         // Space already occupied by this job's private copies need not be free a second time.
         const U32 staged = cslot().copies.bytes;
-        if (staged > j.bytes - restore_reserve) return xc::fail(j, xc::e_size, 0, sr::list);
+        if (staged > j.bytes - restore_reserve) return xc::fail(j, xc::e_size, sr::list);
         const U32 needed = j.bytes - staged;
         restore_short = room >= needed ? 0u : needed - room;
         if (cslot().check_space) {
@@ -88,7 +88,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         }
         if (restore_short) return xc::fail(j, xc::e_size, P::s_too_large, "Free space");
         xyf::managed_asset::File old;
-        if (io.stat_asset(xc::record_old, old) != 1) return xc::fail(j, xc::e_verify, 0, xc::record_old);
+        if (io.stat_asset(xc::record_old, old) != 1) return xc::fail(j, xc::e_verify, xc::record_old);
         j.leg = mark;
         j.total = j.bytes - restore_reserve; // done, total: the files' bytes
         j.index = j.done = 0;
@@ -105,12 +105,12 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         if (!j.sub) {
             if (!xc::plan(j, switching)) return;
             xyf::blob::scratch_name(j.part, j.plan.length);
-            if (io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, 0, j.part);
+            if (io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, j.part);
         }
-        if (xc::store(j, io, xc::record_path, j.plan.data, j.plan.length) == xc::x_done) {
+        if (xc::store(j, io, xc::record_path, j.plan) == xc::x_done) {
             if (switching) { // before the first file
                 const int fd = io.open(xc::restored, true);
-                if (fd < 0 || io.close(fd)) return xc::fail(j, xc::e_write, 0, xc::restored);
+                if (fd < 0 || io.close(fd)) return xc::fail(j, xc::e_write, xc::restored);
             }
             j.stage = switching ? xc::st_remove : xc::st_done;
             j.leg = 0;
@@ -124,7 +124,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
             if (copied == ma::more) return;
             if (copied != ma::ready) {
                 io.unlink(c.temporary);
-                return xc::fail(j, xc::e_verify, 0, j.path);
+                return xc::fail(j, xc::e_verify, j.path);
             }
             c.stage = xyf::blob::open_readback;
             return;
@@ -134,7 +134,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         if (result != 2 || io.publish_blob_link(c.temporary, c.target) < 0) {
             xyf::blob::abandon(c, io);
             io.unlink(c.temporary);
-            return xc::fail(j, xc::e_verify, 0, j.path);
+            return xc::fail(j, xc::e_verify, j.path);
         }
         if (j.index < xo::path_count) {
             auto& copies = cslot().copies;
@@ -149,14 +149,14 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     const xc::Ref& f = j.official_refs[j.index];
     const auto* hex = reinterpret_cast<const char*>(j.official.data + f.hash);
     const auto use = f.hash == j.official_catalog ? xc::Use::catalog : xc::Use::install;
-    if (!xc::join(j.path, xc::root, j.official.data + f.path, f.bytes) || !xc::allowed(use, j.path, false) ||
+    if (!xc::live_path(j.path, j.official.data + f.path, f.bytes) || !xc::allowed(use, j.path, false) ||
         !restore_parents(j, io, j.leg == prepare))
-        return xc::fail(j, xc::e_path, 0, j.path);
+        return xc::fail(j, xc::e_path, j.path);
     ml::blob_path(j.key, hex);
     xyf::managed_asset::File file;
-    if (io.stat_asset(j.key, file)) return xc::fail(j, xc::e_read, 0, j.key);
+    if (io.stat_asset(j.key, file)) return xc::fail(j, xc::e_read, j.key);
     if (j.leg == space) {
-        if (file.size > ~0u - j.bytes) return xc::fail(j, xc::e_size, 0, j.key);
+        if (file.size > ~0u - j.bytes) return xc::fail(j, xc::e_size, j.key);
         j.bytes += file.size;
         ++j.index;
         return;
@@ -168,7 +168,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     uint8_t expected[32];
     if (!xt::hex_bytes(hex, 64, expected, 32) || (staged ? staged != file.size : io.unlink(j.part) < 0) ||
         !xyf::blob::begin_restore(c, j.key, j.part, j.path, expected))
-        return xc::fail(j, xc::e_write, 0, j.path);
+        return xc::fail(j, xc::e_write, j.path);
     // Read back the entire scratch file immediately before its atomic rename.
     if (staged) c.stage = xyf::blob::open_readback;
     j.offset = file.size;
