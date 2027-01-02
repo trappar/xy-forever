@@ -37,7 +37,7 @@ xyf_module(p224 native/p224.cpp native/tfw_signature.cpp native/hash.cpp)
 xyf_module(json native/json.cpp)
 xyf_module(peer_boot native/peer_boot.cpp native/hash.cpp target/platform/crc32.cpp)
 xyf_module(zip native/zip.cpp native/inflate.cpp)
-xyf_module(mtp_responder native/mtp_responder.cpp)
+xyf_module(mtp_responder native/mtp_responder.cpp target/platform/copy.cpp)
 xyf_module(package_record native/json.cpp target/records/manifest.cpp target/records/package_record.cpp)
 xyf_module(tfw_work native/tfw_os.cpp native/tfw.cpp native/tfw_signature.cpp native/p224.cpp native/aes.cpp
            native/hash.cpp native/inflate.cpp native/ldr.cpp native/zip.cpp native/package_policy.cpp)
@@ -106,7 +106,7 @@ xyf_doctest_sources(target/platform/boot_services.cpp target/platform/cold_heap.
                     target/records/filelist.cpp target/platform/crc32.cpp target/boot/library.cpp target/records/state.cpp
                     target/boot/catalog.cpp target/ui/menu.cpp target/records/state_write.cpp
                     target/usb/usb_proto.cpp)
-xyf_doctest_sources(target/platform/decimal.cpp target/ui/frame.cpp target/ui/gfx.cpp target/ui/pages.cpp target/ui/tutorial.cpp
+xyf_doctest_sources(target/platform/copy.cpp target/platform/decimal.cpp target/ui/frame.cpp target/ui/gfx.cpp target/ui/pages.cpp target/ui/tutorial.cpp
                     target/ui/menu_view.cpp native/ble_image.cpp native/hash.cpp)
 # FatFs with its format function, which only these tests use (to make a volume); the device build has none.
 xyf_doctest_sources(native/fat_volume.cpp)
@@ -203,12 +203,12 @@ xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__
   INCLUDES ${ROOT}/target
   SOURCES host/test/tfw_import_source_bridge.cpp target/content/tfw_device_check.cpp target/content/tfw_import_source.cpp
           target/link/file_engine.cpp target/platform/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/tfw_signature.cpp
-          native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp target/platform/crc32.cpp)
+          native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp target/platform/copy.cpp target/platform/crc32.cpp)
 xyf_program(clock LIBRARY OPTIONS ${STRICT} INCLUDES ${ROOT}/target SOURCES host/test/clock_bridge.cpp)
 # The composite USB driver against the stack model.
-xyf_program(mtp_usb OPTIONS -O1 ${STRICT} ${ASAN} INCLUDES ${ROOT}/target SOURCES target/usb/mtp_usb.cpp target/usb/mtp_usb_test.cpp native/mtp_responder.cpp native/text.cpp)
+xyf_program(mtp_usb OPTIONS -O1 ${STRICT} ${ASAN} INCLUDES ${ROOT}/target SOURCES target/usb/mtp_usb.cpp target/usb/mtp_usb_test.cpp native/mtp_responder.cpp native/text.cpp target/platform/copy.cpp)
 xyf_program(proto LIBRARY OPTIONS -O1 ${STRICT} INCLUDES ${ROOT}/target
-  SOURCES target/usb/usb_proto.cpp target/platform/crc32.cpp host/test/proto_bridge.cpp)
+  SOURCES target/usb/usb_proto.cpp target/platform/copy.cpp target/platform/crc32.cpp host/test/proto_bridge.cpp)
 xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES ${ROOT}/target
   SOURCES host/test/crash_screen_main.cpp)
 # The device's memcpy family (native/memory.cpp) against libc, symbols renamed in the program.

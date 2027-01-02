@@ -23,6 +23,7 @@ MODULES = (
     'ui/tutorial',
     'ui/tutorial_view',
     'platform/crc32',
+    'platform/copy',
     'platform/decimal',
     'records/state',
     'records/state_write',
