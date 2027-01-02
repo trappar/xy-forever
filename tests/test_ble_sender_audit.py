@@ -129,6 +129,16 @@ SECOND = [
     'R0.L = 0x54;',
 ]
 
+# A loop set by hand that ends on the building half: its end and start are in no instruction as one number.
+BY_HAND = [
+    f'R1.H = 0x{PASSING + 16 >> 16:x};',
+    f'R1.L = 0x{PASSING + 16 & 0xFFFF:x};',
+    'LB0 = R1;',
+    f'R2.H = 0x{PASSING + 8 >> 16:x};',
+    f'R2.L = 0x{PASSING + 8 & 0xFFFF:x};',
+    'LT0 = R2;',
+]
+
 
 def between(*code):
     return put(ASKS, 0, *NEXT[:5], *code, *NEXT[5:])
@@ -196,6 +206,12 @@ def test_an_address_replaced_before_any_use_is_none():
         *(put(ASKS, 0, *NEXT, LOOP.format(PASSING - 8, PASSING + 4 * n)) for n in range(3)),
         put(ASKS, 0, *NEXT, TO_IT, LOOP.format(PASSING - 8, PASSING)),
         put(ASKS, 0, *NEXT, f'SOMETHING NEW 0x{PASSING:x};'),
+        # Loops set by hand, here or in another function.
+        put(ASKS, 0, *BY_HAND, 'R3 = [P1];', 'P1.H = 0x8ab8;', 'P1.L = 0xfea0;', 'P1.H = 0x8ab7;', 'P1.L = 0x44;'),
+        *(
+            lambda p, code=code: (between()(p), p.update(other=[code]))
+            for code in ('LB0 = R1;', 'LT0 = R2;', 'LB1 = [SP++];', 'LT1 = [SP++];')
+        ),
     ],
 )
 def test_an_address_that_may_be_used_still_counts(change):

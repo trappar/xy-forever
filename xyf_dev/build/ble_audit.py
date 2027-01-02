@@ -118,6 +118,7 @@ def unapproved(lines):
 PLAIN = re.compile(r'(?:\b(?:r[0-7]|p[0-5]|fp|sp)(?:\.[hlb])?\b|\b(?:cc|[bwxz]|0x[0-9a-f]+|[0-9]+)\b|[\s\[\]()=+,;-])+')
 LEAVES = re.compile(r'\b(?:jump|call|rts|rti)\b')
 DIRECT = re.compile(r'(?:if !?cc )?jump(?:\.[sl])? 0x[0-9a-f]+(?: <[^>]*>)?(?: \(bp\))?;')
+LOOP_SET = re.compile(r'\bl[bt][01]\b[^=;\n]*=')  # a loop's end or start written by hand, also from the stack
 
 
 def only_passing(lines, address, listing):
@@ -135,6 +136,9 @@ def only_passing(lines, address, listing):
         if not DIRECT.fullmatch(m[2].lower()):
             loops |= named
     if any(re.search(r'\bjump(?:\.\w+)?\s*\(', code) for _, code in steps):
+        return False
+    # Such a loop's end is no number in the listing, and the registers stay set across functions.
+    if LOOP_SET.search(listing.lower()):
         return False
 
     def passes(i, reg, half):
