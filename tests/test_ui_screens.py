@@ -6,6 +6,7 @@ import re
 import unittest
 from pathlib import Path
 
+import packed
 import ui_preview as P
 from source_text import unit_text
 
@@ -38,9 +39,13 @@ def op_xy(x, y):
 
 
 def table(name):
-    """A picture table of target/ui/shapes.ipp, each dot's light."""
-    body = (ROOT / 'target/ui/shapes.ipp').read_text().split(name + '[', 1)[1].split('{', 1)[1].split('}', 1)[0]
-    return [(int(v, 16) & 63) * 65 // 16 / 256 for v in re.findall(r'0x[0-9a-f]+', body)]
+    """picture_dots or picture_rest of target/ui/shapes.ipp (its last 30 bytes and those before), each dot's light."""
+    text = (ROOT / 'target/ui/shapes.ipp').read_text()
+    dots = int(re.search(r'picture_dot_bytes = (\d+)', text).group(1))
+    stream = bytes(int(v, 16) for v in re.findall(r'0x[0-9a-f]{2}\b', text.split('shapes_deflated[')[1]))
+    raw = packed.unpack(stream)
+    data = raw[-30:] if name == 'picture_rest' else raw[-30 - dots : -30]
+    return [(v & 63) * 65 // 16 / 256 for v in data]
 
 
 class UiScreensTest(unittest.TestCase):
@@ -68,6 +73,16 @@ class UiScreensTest(unittest.TestCase):
         lit, _ = self.visible()
         self.assertEqual(sorted(lit), [(2, 5), (2, 6), (3, 5), (3, 6)])
         self.assertEqual(self.fb[(P.WIDTH - 1 - 2) * P.STRIDE + 5], 0xFFFF)  # stock 889ee89a mapping
+
+    def test_a_font_that_cannot_be_unpacked_leaves_the_screens_without_text(self):
+        """An array cut short: nothing is drawn from half a table, and every screen is still drawn."""
+        self.addCleanup(self.lib.ui_assets_again, 0)
+        self.lib.ui_assets_again(1)
+        P.product_previews(self.lib, self.fb)
+        self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)
+        self.assertEqual((self.lib.ui_width(b'OP-XY'), self.visible()[1]), (0, 0))
+        self.lib.ui_assets_again(0)
+        self.assertGreater(self.lib.ui_width(b'OP-XY'), 0)
 
     def lit_box(self, x0, x1, y0, y1, color=None):
         """(left, right, top, bottom) of the lit pixels (of color, if given) in [x0, x1) x [y0, y1), or None."""

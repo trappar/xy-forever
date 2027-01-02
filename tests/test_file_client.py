@@ -75,6 +75,27 @@ class AllowlistTest(unittest.TestCase):
         self.assertEqual(module.referencing_symbols('lookup'), {'actual', 'direct'})
         self.assertEqual(module.referencing_symbols('creator'), {'stale'})
 
+    def test_scope_audit_looks_past_a_call_only_for_a_register_calls_preserve(self):
+        from xyf_dev.build.otp_audit import ModuleListing
+
+        def refers(reg, *between):
+            lines = ['%s.H = 0x8ab1; /* %s=0x8ab10000 <lookup> */' % (reg, reg), *between, '%s.L = 0xdf7c;' % reg]
+            return ModuleListing('\n'.join(['8ab10000 <lookup>:', '8ab1e6d0 <user>:', *lines])).referencing_symbols(
+                'lookup'
+            )
+
+        call = 'CALL 0x8ab16d44 <now>;'
+        self.assertEqual(refers('P4', call, 'R5 = R0;', call), set())
+        for reg, between in (
+            ('P2', call),
+            ('R0', call),
+            ('P4', 'CALL (P4);'),
+            ('P4', 'JUMP 0x8ab1e700;'),
+            ('P4', 'R0 = [P4];'),
+        ):
+            with self.subTest(reg=reg, between=between):
+                self.assertEqual(refers(reg, between), {'user'})
+
     def test_path_copied_only_after_the_slot_is_claimed(self):
         # a request left out past its bound points at path_buffer, and the stock driver reads
         # it only when it sends: no caller may write it before claim() succeeded.

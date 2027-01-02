@@ -3,8 +3,11 @@ target/ui/mark_*.ipp and shapes.ipp are current, and the
 curve is a smooth, even-width stroke filling its box (no bump at the crossing)."""
 
 import importlib.util
+import re
 import unittest
 from pathlib import Path
+
+import packed
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,8 +25,12 @@ M = generator('mark_mask')
 class MarkMaskTest(unittest.TestCase):
     def test_shapes_are_current(self):
         menu = generator('menu_shapes')
-        shapes = menu.source()
-        self.assertEqual((ROOT / 'target/ui/shapes.ipp').read_text(), shapes, 'run: uv run scripts/gen/menu_shapes.py')
+        text = (ROOT / 'target/ui/shapes.ipp').read_text()
+        # The file's own stream, as another zlib packs the same shapes into other bytes.
+        stream = bytes(int(v, 16) for v in re.findall(r'0x[0-9a-f]{2}\b', text.split('shapes_deflated[')[1]))
+        self.assertEqual(text, menu.source(stream), 'run: uv run scripts/gen/menu_shapes.py')
+        self.assertEqual(packed.unpack(stream), menu.raw_bytes(), 'run: uv run scripts/gen/menu_shapes.py')
+        self.assertFalse(packed.looks_like_address(stream))
 
         table, rows, pixels = menu.shape_tables()
         for shape, (w, h, start) in zip(menu.SHAPES.values(), table, strict=True):

@@ -31,7 +31,8 @@
 // nothing beside it; nothing on A.
 #define XYF_SERIAL_RING_BEGIN 0x8ac80000u
 #define XYF_SERIAL_RING_END 0x8ac82000u
-// The tutorial's practice tables (ui/tutorial.hpp Practice), above it; nothing on A.
+// The tutorial's practice tables (ui/tutorial.hpp Practice), above it; before them, ui/assets.ipp's work memory;
+// nothing on A.
 #define XYF_TUTORIAL_BEGIN 0x8ac90000u
 #define XYF_TUTORIAL_END 0x8aca0000u
 // B's Sound packs page (menu/usb_menu_pack_list.hpp PackTables), above it; nothing on A.
@@ -43,6 +44,9 @@
 // Zero-initialized cold globals (native/boot_zero.hpp): cleared at cold entry before any service runs, on both.
 #define XYF_BOOT_ZERO_BEGIN 0x8ad80000u
 #define XYF_BOOT_ZERO_END 0x8ad90000u
+// B's font and small shapes, unpacked (ui/assets.ipp); nothing on A.
+#define XYF_UI_ASSETS_BEGIN 0x8ad90000u
+#define XYF_UI_ASSETS_END 0x8ad98000u
 #define XYF_STACK_END 0x8ab8c000u
 // The stack watermark (file_boot, key_ui) paints from the module end, but no lower
 // than 32 KiB below the stack top (the stack and 16 KiB under it, about what earlier builds painted), so a large code window costs no time.

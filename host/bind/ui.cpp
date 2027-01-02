@@ -123,6 +123,8 @@ void bind_screens(nb::module_ m) {
         ui::font::small_lines = 0;
         return n;
     });
+    // The font and the shapes unpacked again for the next picture, `lost` bytes of each missing.
+    m.def("ui_assets_again", [](unsigned lost) { ui::assets_again(lost); });
     // B's crash screen (target/ui/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word,
     // in the frame.
     m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where) {
