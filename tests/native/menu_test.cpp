@@ -4,6 +4,7 @@
 #include "ui/menu_view.hpp"
 #include "records/settings.hpp"
 #include <initializer_list>
+#include <string>
 #include <utility>
 #include <string.h>
 using namespace xyf;
