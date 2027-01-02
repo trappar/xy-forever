@@ -40,7 +40,7 @@ template<class Io> static int prune_step(Job& j, blob::Collect& g, Io& io) {
     if (j.leg == 5) {
         // Leave the recorded paths for the next differential install, but never treat a
         // later re-import of this id as already applied.
-        if (!join(j.path, firmware, bytes(j.state.entry), length(j.state.entry), "/manifest.json")) return -1;
+        if (!entry_path(j.path, j.state.entry, "/manifest.json")) return -1;
         managed_asset::File file;
         const int found = io.stat_asset(j.path, file);
         if (found < 0) return -1;
@@ -93,7 +93,7 @@ template<class Io> static int prune_step(Job& j, blob::Collect& g, Io& io) {
     }
     if (j.leg == 3 || j.leg == 7) {
         if (cat && baseline && j.leg != 7) join(j.path, saved_catalog);
-        else if (!join(j.path, root, rel, f.bytes) || !allowed(cat ? Use::catalog : Use::remove_file, j.path, false))
+        else if (!live_path(j.path, rel, f.bytes) || !allowed(cat ? Use::catalog : Use::remove_file, j.path, false))
             return -1;
         managed_asset::File live;
         const int r = io.stat_asset(j.path, live);
@@ -107,7 +107,7 @@ template<class Io> static int prune_step(Job& j, blob::Collect& g, Io& io) {
     }
     if (io.unlink(j.path) < 0) return -1;
     if (cat && baseline && j.state.kind == official && same(j.path, saved_catalog)) {
-        join(j.path, root, bytes(catalog), length(catalog));
+        live_path(j.path, bytes(catalog), length(catalog));
         j.leg = 7;
     } else {
         j.leg = 2;

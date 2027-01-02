@@ -385,7 +385,7 @@ __attribute__((noinline)) static void firmware_blob_path(const PackImportJob& j,
 __attribute__((noinline)) static U32 firmware_same(PackImportJob& j) {
     if (xt::same(j.firmware.id, "opxy-121")) return P::s_ok;
     char path[file_engine::max_path];
-    if (!join_name(path, firmware_root, j.firmware.id) || !join(path, path, "/os.ldr")) return P::s_refused;
+    if (!xc::entry_path(path, j.firmware.id, "/os.ldr")) return P::s_refused;
     U32 crc = 0;
     U32 code = firmware_verify(j, path, j.entries[j.os_index].size, nullptr, &crc);
     if (code || crc != j.entries[j.os_index].crc32) return code ? code : U32(P::s_sha);
@@ -420,7 +420,7 @@ U32 firmware_held(PackImportJob& j) {
     if (j.plan && j.installed) { // by its own list, which must name every file the archive has
         char path[file_engine::max_path];
         uint32_t bytes = 0;
-        if (!join_name(path, firmware_root, j.firmware.id) || !join(path, path, "/content.sha256")) return P::s_refused;
+        if (!xc::entry_path(path, j.firmware.id, "/content.sha256")) return P::s_refused;
         U32 code = read_whole(path, firmware_buffer(), firmware_buffer_bytes, bytes);
         if (!code) code = firmware_match(j, bytes);
         return code ? code : j.listed == j.layout.files ? P::s_ok : P::s_sha;

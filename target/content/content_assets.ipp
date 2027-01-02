@@ -6,7 +6,7 @@
 static inline void copy_begin(Job& j, const Ref& f, const uint8_t* rel) {
     char* const p = j.path;
     auto& a = j.asset;
-    if (!join(p, firmware, bytes(j.target), length(j.target), "/content/") || !join(p + length(p), "", rel, f.bytes) ||
+    if (!entry_path(p, j.target, "/content/") || !join(p + length(p), "", rel, f.bytes) ||
         !managed_asset::begin(a, p, j.list.data + f.hash)) {
         fail(j, e_path, j.target);
         return;
@@ -43,7 +43,7 @@ template<class Io> static void copy_bind(Job& j, Io& io) {
 template<class Io> static void copy_compare(Job& j, Io& io, const Ref& f, const uint8_t* rel) {
     char* const p = j.path;
     auto& a = j.asset;
-    join(p, root, rel, f.bytes);
+    live_path(p, rel, f.bytes);
     managed_asset::File live;
     const int found = io.stat_asset(p, live);
     if (found < 0) {
@@ -72,7 +72,7 @@ template<class Io> static void copy_parents(Job& j, Io& io, const Ref& f, const 
     bool made = true;
     for (uint32_t i = 0; made && i != k; ++i) made = j.folder[i] == char(rel[i]);
     if (made && (j.folder[k] == '/' || !j.folder[k])) return;
-    join(p, root, rel, k);
+    live_path(p, rel, k);
     if (!allowed(Use::make_folder, p, false)) {
         fail(j, e_path, p);
         return;
@@ -100,7 +100,7 @@ template<class Io> static void copy_place(Job& j, Io& io, const Ref& f, const ui
     char* const p = j.path;
     auto& a = j.asset;
     if (j.leg == 6) {
-        join(p, root, rel, f.bytes);
+        live_path(p, rel, f.bytes);
         if (!allowed(Use::install, p, false)) {
             fail(j, e_path, p);
             return;

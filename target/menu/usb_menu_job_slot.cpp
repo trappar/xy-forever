@@ -305,6 +305,7 @@ bool job_running() { return job_running_not_gc() || blob_collecting; }
 using xy_forever::usb_menu::content_holds;
 bool mtp_or_stream() { return mtp_busy() || transfer_held(); }
 bool storage_used() { return job_running() || closing XYF_OR_MTP_BUSY || uploading(); }
+
 // Whether the storage is held for a request the busy rule refuses (busy_refuses): a job, the write window closing
 // after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight,
 // the Sound packs page's own change left out on A (content_holds: its write window opened, a duplicate .tfw

@@ -129,8 +129,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
         return found ? P::s_refused : P::s_not_found;
     }
     char path[file_engine::max_path];
-    join_name(path, firmware_root, id);
-    join(path, path, "/content.sha256");
+    xc::entry_path(path, id, "/content.sha256");
     const char* const probes[2] = {path, xc::record_old};
     for (U32 k = 0; k != 2; ++k) {
         uint8_t record[file_client::record_bytes];

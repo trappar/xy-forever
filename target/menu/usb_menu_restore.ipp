@@ -149,7 +149,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     const xc::Ref& f = j.official_refs[j.index];
     const auto* hex = reinterpret_cast<const char*>(j.official.data + f.hash);
     const auto use = f.hash == j.official_catalog ? xc::Use::catalog : xc::Use::install;
-    if (!xc::join(j.path, xc::root, j.official.data + f.path, f.bytes) || !xc::allowed(use, j.path, false) ||
+    if (!xc::live_path(j.path, j.official.data + f.path, f.bytes) || !xc::allowed(use, j.path, false) ||
         !restore_parents(j, io, j.leg == prepare))
         return xc::fail(j, xc::e_path, j.path);
     ml::blob_path(j.key, hex);

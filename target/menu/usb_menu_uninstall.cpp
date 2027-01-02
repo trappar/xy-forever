@@ -428,7 +428,7 @@ static U32 uninstall_plan(UninstallJob& u) {
             bool found = false;
             if (!official_121(id, found)) continue;
             char path[file_engine::max_path];
-            if (!join(path, xc::firmware, id, "/content.sha256")) return P::s_storage;
+            if (!xc::entry_path(path, id, "/content.sha256")) return P::s_storage;
             const int listed = u.io.stat_asset(path, file);
             if (listed < 0) return P::s_storage;
             if (listed) continue;

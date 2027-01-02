@@ -4,7 +4,7 @@
 // st_info: the target: an assembled mod set?
 template<class Io> static void info_step(Job& j, Io& io) {
     char* const p = j.path;
-    if (!join(p, firmware, bytes(j.target), length(j.target), "/manifest.json")) {
+    if (!entry_path(p, j.target, "/manifest.json")) {
         fail(j, e_path, j.target);
         return;
     }
@@ -61,7 +61,7 @@ template<class Io> static void record_step(Job& j, Io& io) {
 
 // One step of a live catalog read, both for the initial check and before putting it back.
 template<class Io> static bool read_live_catalog(Job& j, Io& io) {
-    if (!join(j.path, root, bytes(catalog), length(catalog))) {
+    if (!live_path(j.path, bytes(catalog), length(catalog))) {
         fail(j, e_path, catalog);
         return false;
     }
@@ -92,7 +92,7 @@ template<class Io> static void candidate_step(Job& j, Io& io) {
         j.stage = st_source; // no list names this catalog: the next source
         return;
     }
-    if (!join(p, firmware, bytes(j.candidates[j.candidate]), length(j.candidates[j.candidate]), "/content.sha256")) {
+    if (!entry_path(p, j.candidates[j.candidate], "/content.sha256")) {
         ++j.candidate;
         return;
     }
@@ -207,7 +207,7 @@ template<class Io> static void target_step(Job& j, Io& io) {
     if (j.factory) {
         if (!factory_target(j, io)) return;
     } else if (j.mods) {
-        if (!join(p, firmware, bytes(j.target), length(j.target), "/files.sha256")) {
+        if (!entry_path(p, j.target, "/files.sha256")) {
             fail(j, e_path, j.target);
             return;
         }
@@ -252,9 +252,8 @@ template<class Io> static void keep_step(Job& j, Io& io) {
         ++j.index;
         return;
     }
-    if (!join(p, root, rel, f.bytes) || !allowed(Use::remove_file, p, false) ||
-        !join(j.folder, firmware, bytes(previous_entry), length(previous_entry), "/content/") ||
-        !join(j.folder + length(j.folder), "", rel, f.bytes)) {
+    if (!live_path(p, rel, f.bytes) || !allowed(Use::remove_file, p, false) ||
+        !entry_path(j.folder, previous_entry, "/content/") || !join(j.folder + length(j.folder), "", rel, f.bytes)) {
         fail(j, e_path, p);
         return;
     }
@@ -316,7 +315,7 @@ template<class Io> static void remove_file(Job& j, Io& io, const Ref& f, const u
 // st_remove, leg 2: the folders left empty, deepest first, never an official one.
 template<class Io> static void remove_folders(Job& j, Io& io, const uint8_t* rel) {
     char* const p = j.path;
-    bool next = !j.cursor || (!j.managed && official_folder(j, rel, j.cursor)) || !join(p, root, rel, j.cursor) ||
+    bool next = !j.cursor || (!j.managed && official_folder(j, rel, j.cursor)) || !live_path(p, rel, j.cursor) ||
                 !allowed(Use::remove_folder, p, false);
     if (!next) {
         const int d = io.rmdir(p);
@@ -364,7 +363,7 @@ template<class Io> static void remove_step(Job& j, Io& io) {
                 return;
             }
         } else if (j.leg == 1) {
-            join(j.path, root, rel, f.bytes);
+            live_path(j.path, rel, f.bytes);
             managed_asset::File live;
             const int r = io.stat_asset(j.path, live);
             if (r < 0) return fail_request(j, io, e_open, j.path);
@@ -400,7 +399,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
             if (!j.leg && j.stage == st_catalog) j.stage = st_final;
             return;
         }
-        join(p, root, bytes(catalog), length(catalog));
+        live_path(p, bytes(catalog), length(catalog));
         if (!allowed(Use::catalog, p, false)) return fail(j, e_path, p);
         if (io.publish_blob_link(j.asset.alias, p) < 0) return fail_request(j, io, e_rename, p);
         ++j.done;
@@ -410,7 +409,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
         return;
     }
     if (j.managed && j.leg == 0) {
-        join(p, root, bytes(catalog), length(catalog));
+        live_path(p, bytes(catalog), length(catalog));
         const uint32_t r = load(j, io, p, j.file);
         if (r == x_more || r == x_failed) return;
         if (r == x_done && hash_equal(j.target_catalog, j.digest.bytes)) {
@@ -428,7 +427,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
             source = p;
         }
         if (j.mods) {
-            if (!join(p, firmware, bytes(j.target), length(j.target), "/content/op1_factory.json")) {
+            if (!entry_path(p, j.target, "/content/op1_factory.json")) {
                 fail(j, e_path, j.target);
                 return;
             }
@@ -447,7 +446,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
         j.leg = 1;
         return;
     }
-    join(p, root, bytes(catalog), length(catalog));
+    live_path(p, bytes(catalog), length(catalog));
     if (!allowed(Use::catalog, p, false)) {
         fail(j, e_path, p);
         return;

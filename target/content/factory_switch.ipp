@@ -62,7 +62,7 @@ static inline bool overlay_base(Job& j) {
 }
 
 template<class Io> static bool factory_target(Job& j, Io& io) {
-    if (!join(j.path, firmware, bytes(j.target), length(j.target), "/content.sha256")) {
+    if (!entry_path(j.path, j.target, "/content.sha256")) {
         fail(j, e_path, j.target);
         return false;
     }
@@ -90,7 +90,7 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         return;
     }
     if (j.leg == 8) {
-        join(j.path, root, rel, size);
+        live_path(j.path, rel, size);
         note(j, j.path);
         managed_asset::File live;
         const int r = io.stat_asset(j.path, live);

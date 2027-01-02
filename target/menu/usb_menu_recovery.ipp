@@ -99,7 +99,7 @@ static bool recovery_os_path(xc::Job& j) {
                                  xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
     if (j.source >= 6 + j.candidate_count) return false;
     if (j.source < 6) xc::join(j.path, paths[j.source]);
-    else join(j.path, xc::firmware, j.candidates[j.source - 6], "/os.ldr");
+    else xc::entry_path(j.path, j.candidates[j.source - 6], "/os.ldr");
     return true;
 }
 // The factory list into j.official, from the first place with the right one (j.candidate). x_missing: none has it.
@@ -110,7 +110,7 @@ static U32 recovery_list(xc::Job& j, ContentIo& io) {
     if (!j.sub) {
         xc::note(j, "Checking factory list");
         if (j.candidate < 4) xc::join(j.path, paths[j.candidate]);
-        else join(j.path, xc::firmware, j.candidates[j.candidate - 4], "/content.sha256");
+        else xc::entry_path(j.path, j.candidates[j.candidate - 4], "/content.sha256");
         xyf::managed_asset::File file;
         if (io.stat_asset(j.path, file) || file.size > j.official.capacity) {
             ++j.candidate;
@@ -341,7 +341,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             return;
         }
         if (!j.source) ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
-        else if (j.source == 1) xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
+        else if (j.source == 1) xc::live_path(j.path, j.official.data + f.path, f.bytes);
         else xc::join(j.path, xc::saved_catalog);
         if (j.source == 1 && !recovery_live_path(j, io)) {
             if (io.lost()) return xc::fail(j, xc::e_link, j.path);

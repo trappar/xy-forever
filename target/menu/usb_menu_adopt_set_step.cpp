@@ -16,8 +16,7 @@ static void content_entry(AdoptSlot& a) {
     if (!stock && a.copy == us::adopt_content)
         return adopt_fail(a, found ? xc::e_info : xc::e_open, found ? P::s_refused : P::s_not_found);
     if (stock) {
-        join_name(a.path, firmware_root, a.target);
-        join(a.path, a.path, "/content.sha256");
+        xc::entry_path(a.path, a.target, "/content.sha256");
         if (!stat_there(a, a.path, a.stock)) return; // it has one: nothing to do
     }
     // the saved official copies, when the previous entry's content is installed
@@ -186,10 +185,7 @@ static void catalog_piece(AdoptSlot& a) {
 // cs_keep's next file opened: the set's list (leg 0), then the live catalog.
 static void keep_open(AdoptSlot& a) {
     if (a.leg) join(a.path, xa::live_catalog, "");
-    else {
-        join_name(a.path, firmware_root, a.target);
-        join(a.path, a.path, "/content.sha256");
-    }
+    else xc::entry_path(a.path, a.target, "/content.sha256");
     a.in = a.io.open(a.path, false);
     if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
 }

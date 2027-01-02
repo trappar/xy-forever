@@ -39,7 +39,7 @@ template<class Io> static void factory_adopt_step(Job& j, Io& io) {
     const bool cat = f.hash == j.official_catalog;
     const char* path = cat && j.state.kind != official ? saved_catalog : j.path;
     if (j.leg == 3) {
-        if (!join(j.path, root, rel, f.bytes) || !allowed(cat ? Use::catalog : Use::install, j.path, false))
+        if (!live_path(j.path, rel, f.bytes) || !allowed(cat ? Use::catalog : Use::install, j.path, false))
             return fail(j, e_path, "factory path");
         note(j, path);
         j.fd = io.open(path, false);

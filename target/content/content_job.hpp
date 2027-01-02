@@ -142,6 +142,8 @@ static inline uint32_t phase(const Job& j) {
 }
 static inline const uint8_t* bytes(const char* s) { return reinterpret_cast<const uint8_t*>(s); }
 using xyf_core::text::length;
+bool live_path(char* out, const uint8_t* rel, uint32_t n);          // a file of content/
+bool entry_path(char* out, const char* entry, const char* rest);    // firmware/<entry><rest>
 void note(Job& j, const char* text);
 void fail(Job& j, uint32_t error, uint32_t code, const char* why);
 void fail(Job& j, uint32_t error, const char* why); // without a code
@@ -234,7 +236,7 @@ static inline bool index_record(Job& j) {
 }
 // Both the path and its .part pass `allowed` (official: the path is an official file).
 static inline bool rule(Job& j, Use use, const uint8_t* rel, uint32_t n, bool official) {
-    return join(j.key, root, rel, n) && allowed(use, j.key, official) && join(j.key, root, rel, n, ".part") &&
+    return live_path(j.key, rel, n) && allowed(use, j.key, official) && join(j.key, root, rel, n, ".part") &&
            allowed(use, j.key, official);
 }
 // The target's files.sha256: its content/ lines (sorted), the catalog's hash. Fails the job on a refusal.
