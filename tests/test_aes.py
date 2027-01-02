@@ -29,3 +29,12 @@ class NativeAesTests(unittest.TestCase):
             aes = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
             encrypted = aes.update(clear) + aes.finalize()
             self.assertEqual(self.decrypt(key, encrypted), clear)
+
+    def test_random_cbc_runs_match_independent_openssl(self):
+        rng = random.Random(38)
+        for _ in range(60):
+            key, iv, blocks = rng.randbytes(32), rng.randbytes(16), rng.randrange(1, 70)
+            clear = rng.randbytes(16 * blocks)
+            aes = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
+            encrypted = aes.update(clear) + aes.finalize()
+            self.assertEqual(self.native.decrypt_cbc(key, iv, encrypted, rng.randrange(blocks + 1)), clear)
