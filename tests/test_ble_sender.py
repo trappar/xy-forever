@@ -1,5 +1,6 @@
 """The sender's own code on the simulated chip: its port, its last gate, its saved progress and its page."""
 
+import hashlib
 import re
 import struct
 import subprocess
@@ -9,6 +10,7 @@ import pytest
 import test_sim_pack_import as packs
 import ui_preview
 import xyf_hosttest
+from conftest import verified_build
 from test_ble_staging import CANDIDATE, IMAGE, Page
 
 from xy_forever import menu_log
@@ -17,7 +19,9 @@ from xyf_dev import paths
 
 JOB, ORIGINAL = 'xy-forever/bluetooth.job', 'xy-forever/bluetooth-original.txt'
 OFF, ON, OTHER_CHIP = 3, 4, 5  # ble_trial
+READY = 'Ready, hold button 2 |'
 STILL_OLD = 'Bluetooth is still 1.0.1.'
+NO_START = "Bluetooth 1.0.2 doesn't start"
 UNEXPECTED, SILENT = "Bluetooth didn't answer as expected", 'Bluetooth stopped answering'
 CHECK_AGAIN, POWER = 'Press button 2 to check again.', 'Turn the OP-XY off and on, then open this page.'
 SAVES = (502, 504, 102, 104)  # storage steps (ble_journal.cpp): the chip's answer, then the progress file
@@ -36,6 +40,8 @@ def test_every_line_of_the_page_fits_the_screen():
     assert len(lines) > 15
     wide = {line for line in lines if ui_preview.build().ui_width(line.encode()) > 455}
     assert not wide
+    home = re.search(r'unfinished\[\] = "(.*)"', source)[1]
+    assert 'Settings, About' in home and ui_preview.build().ui_width(home.encode()) <= 434
 
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
@@ -214,6 +220,77 @@ class Sender(Page, packs.PackSetup):
         self.stops(9, UNEXPECTED, CHECK_AGAIN)
         self.finishes()
         self.assertEqual(self.counts()[0], 1)
+
+    @pytest.mark.gate
+    def test_a_102_that_never_starts_is_written_again_by_the_hold_after_a_failed_start(self):
+        self.stops(20, NO_START, CHECK_AGAIN)  # one bit that didn't take: it hangs until the loader's watchdog
+        self.restarts()
+        self.assertEqual(self.said(), READY)
+        self.assertEqual(self.hold(), f'{NO_START} | Press button 2: the next hold can write it again.')
+        self.assertEqual(self.counts()[0], 1)
+        self.assertEqual(self.again(), f"{READY} If 1.0.2 still doesn't start, it is written again.")
+        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertEqual(self.counts()[0], 2)
+        self.assertFalse(self.unfinished())
+
+    @pytest.mark.gate
+    def test_a_102_that_runs_is_never_written_again(self):
+        self.stops(9, UNEXPECTED, CHECK_AGAIN)
+        self.again()
+        self.assertEqual(self.hold(15), f'{NO_START} | {POWER}')  # it runs and says nothing: no watchdog ends it
+        self.restarts()
+        self.assertEqual(self.hold(15), f'{NO_START} | {POWER}')
+        self.restarts()
+        self.assertIn('it is written again', self.said())
+        self.assertEqual(self.hold(15), f'{NO_START} | {POWER}')  # not seen back in its loader: not written
+        self.restarts()
+        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertEqual(self.counts()[0], 1)
+
+    @pytest.mark.gate
+    def test_the_chip_is_known_by_the_progress_file_alone(self):
+        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        (self.root / ORIGINAL).unlink()
+        self.finishes()
+
+    @pytest.mark.gate
+    def test_the_progress_files_image_is_used_where_the_staged_file_is_gone(self):
+        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        (self.root / CANDIDATE).unlink()
+        self.finishes()
+        self.assertEqual(self.again(), 'Add OP-XY 1.2.5 or 1.2.6 first |')
+
+    @pytest.mark.gate
+    def test_a_lost_last_answer_is_no_other_chip(self):
+        self.stops(26, UNEXPECTED, CHECK_AGAIN)
+        self.finishes()
+        self.assertEqual(self.counts()[0], 1)
+
+    @pytest.mark.gate
+    def test_a_whole_last_answer_that_differs_is_another_chip(self):
+        self.stops(24, 'This is not the chip the update began on', CHECK_AGAIN)
+
+    @pytest.mark.gate
+    def test_a_chip_that_stays_in_its_session_is_said(self):
+        self.start(OFF)
+        self.assertEqual(self.hold(27), f'Stopped before the erase, as planned | {POWER}')
+
+    @pytest.mark.gate
+    def test_a_build_is_installed_beside_an_unfinished_update(self):
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        install = lambda: (self.dev.stage(data), *self.dev.install(hashlib.sha256(data).digest())[:2])
+        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        self.assertEqual(install(), (0, P.ids.S_REFUSED, 0))
+        self.assertEqual(self.dev.change(P.ids.DELETE_FILE, '/yaffs2/' + JOB)[0], 0)
+        self.assertEqual(install(), (0, P.ids.S_REFUSED, 0))  # until the next start, which PLAY keeps in the menu
+        self.menu_again(startup_ready=True)
+        self.assertEqual(install(), (0, 0, len(data)))
+        boots = self.sim.status()['b_boots']
+        self.assertEqual(self.dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+        self.sim.until(lambda: self.sim.status()['b_boots'] > boots, 'the installed build')
+        self.reconnect(startup_ready=True)
+        self.page()  # a build with this page goes on with the saved answer alone
+        self.finishes()
 
     def unharmed(self, fault, line, then):
         self.start()

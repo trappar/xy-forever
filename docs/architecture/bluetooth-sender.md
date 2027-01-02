@@ -36,6 +36,11 @@ more is programmed.
 After a stop only frames that leave a session pass. The exit command passes only if the loader just confirmed a whole
 application: 1.0.2, or 1.0.1 when no prepare was sent. Otherwise the session command restarts the loader.
 
+A session opens over 1.0.1, over no application, or over a 1.0.2 that doesn't start. For the last the gate must have seen
+it in this run: the loader says 1.0.2, the exit goes out, nothing comes from the application, then the loader says 1.0.2 again.
+
+A loader alone can't say which chip it is. Then the gate takes the digest of the saved answer, or the one in the progress file.
+
 Verify (`xyf_dev/build/ble_audit.py`) checks the linked image: the serial send has one caller, every path in it gets
 a yes from the gate first and each answer is tested. With sending off, `programming` must be a plain refusal with no
 call in it and the frame comparison must have no other callers. The sender's code may name only UART1's four
@@ -50,6 +55,7 @@ import, then read back and compared. **This is not proof against a power cut**: 
 - `bluetooth-original.txt`: the original application's whole answer. Saved before the first erase and kept after success.
 - `bluetooth.job`: the progress, a digest that names the chip, and the image. Removed after success, or when the
   loader still says 1.0.1. The loader erases that version first, so its 1.0.1 means that nothing was erased.
+  Its image is used if the staged file is gone. After the transfer it holds none.
 
 If a save fails before the erase, the chip is unchanged. While `bluetooth.job` is there and not complete, or can't be
 read, XY Forever starts no OS and refuses installs and uninstall. The same gates as in the
@@ -73,20 +79,41 @@ earlier restart left open is left by the same hold.
 | Can't save the progress | a file could not be written or read back |
 | Bluetooth stopped answering | no usable answer |
 | Bluetooth didn't answer as expected | a wrong, late or missing answer during the update |
-| This is not the chip the update began on | the saved answer differs |
+| Bluetooth 1.0.2 doesn't start | its loader started it and nothing came |
+| This is not the chip the update began on | a whole answer that differs from the saved one |
 | Stopped by the last check | the gate refused a frame |
 
 The second line says what is next: “Bluetooth is still 1.0.1.”, “Press button 2 to check again.” or “Turn the OP-XY off and
-on, then open this page.” Nothing is tried again by itself. A new hold, also after a restart, starts over if the
-loader has no application. If the loader has 1.0.2, a hold only starts and checks it. An application that the loader
-confirms but that never starts is not written again: that needs the repair build.
+on, then open this page.” The last also comes when the loader didn't leave its session. Nothing is tried again by itself.
+A new hold, also after a restart, starts over if the loader has no application.
+
+If the loader has 1.0.2, a hold starts and checks it. If that start fails too, the next hold tries it once more and then
+writes 1.0.2 again. An application that hangs ends after 10 s, by the loader's watchdog.
+
+## Installing another build meanwhile
+
+Installs are refused while the update is unfinished. The way out:
+
+1. Delete `/yaffs2/xy-forever/bluetooth.job` over USB (`uv run xyf-host rm`).
+2. Switch off, then on with PLAY held. Without PLAY the startup firmware starts beside the unfinished chip.
+3. Install as usual. Leave `bluetooth-original.txt`: with it the new build's page can go on.
+
+Or hold COM at power-on and [install with Track 5](../operating/at-the-device.md#dev-menu). Stock may then start the
+unfinished application: switch off and on afterwards.
+
+## Limits
+
+- A 1.0.2 that runs but never says anything keeps its watchdog fed. It is not written again.
+- A repair saves first, so a full or failing storage blocks it.
+- A damaged version record (“Unknown Bluetooth version”) is refused, though the loader could be written.
+- If a send never drains, UART1 stays open and only the page's text keeps an OS from starting.
 
 ## Timing
 
 - Answers get 1 s, prepare and finish 5 s, a greeting 2.5 s. The loader has no time limit of its own.
-- A frame is at most 256 bytes and waits for an empty send buffer (0x1000 bytes), so the buffer never holds two.
+- A frame is at most 256 bytes and waits for an empty send buffer (0x2000 bytes), so the buffer never holds two.
 - Files are written only before prepare and after finish. Outside a session the loader sends about 80 bytes a second,
-  so the receive buffer (0x2000 bytes) holds well over a minute of it.
+  so the receive buffer (0x1000 bytes) holds about 50 s of it.
 - Every wait keeps processor A's link alive. The page is drawn at most four times a second, between an answer and the
   next frame.
 

@@ -12,6 +12,8 @@ struct Said {
 };
 // What the page is for. test: sending is off, a run stops before the erase.
 enum class Page : xyf_core::Byte { none, test, update };
+// The progress file's image, where the staged file is gone. False: it has none, or not this one.
+bool saved_image(xyf_core::Byte* image);
 bool sends(); // the switch of the last gate (native/ble_gate.hpp), for the page's words
 // Before the startup decision, once A serves files: an unfinished update keeps every OS from starting.
 void startup();

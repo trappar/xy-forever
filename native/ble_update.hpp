@@ -10,8 +10,9 @@ constexpr U32 pending = 0xab0d;
 // startup: finish an unfinished update, else only ask the chip. update: the owner asked for an update or a repair.
 // inventory is read-only. install is the normal, owner-confirmed 1.0.1 -> 1.0.2 transition.
 // update is the separate repair path and the protocol fault harness. verify is a
-// distinct physical hold to check a target. It can never request a transfer.
-enum class Task { startup, probe, update, inventory, install, verify };
+// distinct physical hold to check a target. It can never request a transfer. rewrite is the
+// sender's alone: a target that failed to start before, started once more and written if it fails again.
+enum class Task { startup, probe, update, inventory, install, verify, rewrite };
 enum class Result {
     idle,
     probed,

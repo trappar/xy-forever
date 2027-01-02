@@ -61,6 +61,8 @@ class Gate {
     Stop stopped;
     Byte reply_route, reply_type, reply_op, greeted;
     bool awaits, accepted, fresh, known, app, in_session, started, jumped, erases, leaves, left, unit, broken;
+    bool tried, spoke,
+        returned; // 1.0.2's last start: its exit left, the application was heard, the loader says 1.0.2 again
     Version version;
 
     bool stop(Stop why) {
@@ -82,6 +84,13 @@ class Gate {
         reply_op = want.type == 13 ? want.data[0] : 0;
         awaits = reply;
         ++count;
+        return true;
+    }
+    // A start of 1.0.2. What this gate hears after it says whether the application runs.
+    bool start(const Wire& wire) {
+        if (!one(wire, 0x18, false)) return false;
+        tried = true;
+        spoke = returned = false;
         return true;
     }
     bool one(const Wire& wire, Byte op, bool reply) {
@@ -164,7 +173,8 @@ class Gate {
         }
         if (op == 0xee) {
             if (purpose != Purpose::write || marker != pending || !known || app) return false;
-            if (version != Version::original && !absent(version)) return false;
+            if (version != Version::original && !absent(version) && !(version == Version::target && dead()))
+                return false;
             if (sending && !unit) return stop(Stop::unit);
             if (!one(wire, op, false)) return false;
             started = true;
@@ -172,9 +182,11 @@ class Gate {
             return true;
         }
         if (op != 0x18 || jumped || in_session) return false;
-        if (!at_loader(purpose == Purpose::write ? Version::original : Version::target)) return false;
+        const bool target = at_loader(Version::target);
+        if (!target && !(purpose == Purpose::write && at_loader(Version::original))) return false;
         jumped = true;
         greeted = 0;
+        if (target) return start(wire);
         return one(wire, op, false);
     }
     // After the finish, one order only: still in the session, 1.0.2, out of it, 1.0.2, its start, its two answers.
@@ -187,7 +199,7 @@ class Gate {
         case whole: yes = op == 9 && in_session && ask(wire); break;
         case exit:
         case jump:
-            yes = op == 0x18 && at_loader(Version::target) && one(wire, op, false);
+            yes = op == 0x18 && at_loader(Version::target) && (step == jump ? start(wire) : one(wire, op, false));
             greeted = 0;
             break;
         case loader: yes = op == 9 && greeted == 0xbb && ask(wire); break;
@@ -228,7 +240,7 @@ public:
         stopped = Stop::none;
         reply_route = reply_type = reply_op = greeted = 0;
         awaits = accepted = fresh = known = app = in_session = started = jumped = erases = leaves = left = unit =
-            broken = false;
+            broken = tried = spoke = returned = false;
         version = Version::unknown;
     }
     // Whose chip it is: the application's answer, live (hear) or saved before an earlier erase.
@@ -240,6 +252,20 @@ public:
 #else
         (void)line;
         (void)size;
+#endif
+    }
+    // The same from the digest in a file: of the saved answer, or the one that the progress file names the chip by.
+    void recognise(const Original& saved) {
+#if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
+        const char head[] = "mode:normal;product:OP-XY;sw_version:1.0.1+0;";
+        Byte line[sizeof(head) + sizeof(bench_unit) - 2];
+        for (U32 i = 0; i != sizeof(head) - 1; ++i) line[i] = Byte(head[i]);
+        for (U32 i = 0; i != sizeof(bench_unit) - 1; ++i) line[sizeof(head) - 1 + i] = Byte(bench_unit[i]);
+        Original own = {};
+        unit = identity_digest(line, sizeof(line), true, own) && saved.size == own.size;
+        for (U32 i = 0; unit && i != own.size; ++i) unit = saved.bytes[i] == own.bytes[i];
+#else
+        (void)saved;
 #endif
     }
     // marker and powered as they are now. True: send exactly this.
@@ -262,6 +288,7 @@ public:
         if (!decode(wire, f)) return;
         if (f.route == 0x31 && f.type == 5 && f.size) {
             greeted = f.data[0];
+            if (greeted == 0xaa) spoke = true;
             if (erases && !leaves && step <= ended) broken = true; // it restarted in the middle
             return;
         }
@@ -273,7 +300,11 @@ public:
             known = fresh = metadata(f, peer);
             app = known && !peer.loader;
             version = known ? peer.version : Version::unknown;
-            if (app) recognise(f.data, f.size);
+            if (app) {
+                spoke = true;
+                recognise(f.data, f.size);
+            }
+            if (tried && at_loader(Version::target)) returned = true;
         } else if (reply_op == 0x10) in_session = f.size == 2 && f.data[0] == 0x54 && f.data[1] == 1;
         else accepted = f.size == 1 && f.data[0] == 0x54;
     }
@@ -283,6 +314,9 @@ public:
         broken = awaits = known = fresh = in_session = false;
         asks = 0;
     }
+    // 1.0.2 was started and nothing came from it. dead: and the loader, asked afterwards, says 1.0.2 again.
+    bool unstarted() const { return tried && !spoke; }
+    bool dead() const { return unstarted() && returned; }
     Stop why() const { return stopped; }
     U32 frames() const { return count; }
     U32 chunks() const { return chunk_count; }

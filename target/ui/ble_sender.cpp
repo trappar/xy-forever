@@ -43,7 +43,7 @@ struct Port final {
     Gate gate;
     Original saved;
     Purpose purpose;
-    bool receipt, save_failed, low;
+    bool receipt, save_failed, low, stuck;
     U32 drawn, percent, next_percent;
     char line[40];
 
@@ -129,7 +129,7 @@ struct Port final {
 namespace { namespace sender {
 Port port XYF_DATA = {};
 const char* kept XYF_DATA = nullptr; // why no OS starts
-enum class Next : Byte { none, install, update, verify };
+enum class Next : Byte { none, install, update, verify, rewrite };
 Next next XYF_DATA = Next::none;
 
 // A stop can leave the chip in a session, where its loader waits for ever. Leave it there for nobody: with a whole
@@ -140,11 +140,15 @@ void settle() {
     port.gate.leave();
     Identity peer = {};
     if (link.info(peer) && !peer.loader) return;
-    if (!link.inside() && !link.inside()) return void(link.info(peer));
+    if (!link.inside() && !link.inside()) {
+        const bool waits = link.greet(0xbb);
+        port.stuck = !(link.info(peer) && !peer.loader) && !waits;
+        return;
+    }
     const bool whole = link.info(peer) && peer.loader &&
                        (peer.version == Version::target || (peer.version == Version::original && !port.gate.erased()));
     if (!whole || !link.command(0x18)) link.command(0xee);
-    link.greet(0xbb);
+    port.stuck = !link.greet(0xbb); // it is still in there: no OS could reach it
     link.info(peer);
 }
 // Every use of the serial port: opened, one run, closed, and the marker cleared.
@@ -152,14 +156,11 @@ Result session(Purpose purpose, Task task, Byte* image, const Byte* own, owner::
     XYF_SIM_ONLY(sending = xyf_sim::ble_sending());
     port.purpose = purpose;
     port.gate.arm(purpose, own, hold);
-    port.receipt = port.save_failed = port.low = false;
+    port.receipt = port.save_failed = port.low = port.stuck = false;
     port.drawn = port.percent = 0;
     port.next_percent = image_bytes / 100;
     port.wire.at = port.wire.count = 0;
-    if (port.saved.size) { // (a chip without an application cannot say which one it is)
-        Original whole;
-        if (files::original(whole) == Load::present) port.gate.recognise(whole.bytes, whole.size);
-    }
+    if (port.saved.size) port.gate.recognise(port.saved); // (a chip without an application can't say which one it is)
     port.mark(0);
     if (!port.wire.begin()) return Result::power_cycle;
     Result result = run_flow(port, task, image, image_bytes, official_102, 0);
@@ -171,6 +172,8 @@ Result session(Purpose purpose, Task task, Byte* image, const Byte* own, owner::
 bool from_loader(Version v) { return port.gate.answered() && !port.gate.application() && port.gate.holds() == v; }
 
 xyf::ble_sender::Said said(const char* line, const char* then = nullptr) { return {line, then}; }
+const char power_cycle[] = "Turn the OP-XY off and on, then open this page.";
+const char unfinished[] = "Bluetooth unfinished: open Settings, About";
 const char* reason(Result result) {
     const Stop stop = port.gate.why();
     if (stop == Stop::off) return "Stopped before the erase, as planned";
@@ -179,6 +182,7 @@ const char* reason(Result result) {
     if (port.save_failed || result == Result::media) return "Can't save the progress";
     if (stop != Stop::none) return "Stopped by the last check";
     if (!boot::link_up()) return "Internal link lost";
+    if (result == Result::launch_confirmation && port.gate.unstarted()) return "Bluetooth 1.0.2 doesn't start";
     if (result == Result::corrupt) return "Can't verify the Bluetooth file";
     if (result == Result::identity) return "This is not the chip the update began on";
     return port.gate.answered() ? "Bluetooth didn't answer as expected" : "Bluetooth stopped answering";
@@ -195,6 +199,13 @@ bool sends() {
     XYF_SIM_ONLY(sending = xyf_sim::ble_sending());
     return sending;
 }
+bool saved_image(Byte* image) {
+    Record record;
+    Original whose = {};
+    U32 size = 0;
+    return files::load(record, image, size, &whose) == Load::present && size == image_bytes &&
+           approved(image, official_102);
+}
 const char* blocked() { return kept; }
 void startup() {
     Record record;
@@ -202,7 +213,7 @@ void startup() {
     U32 size = 0;
     const Load got = files::load(record, nullptr, size, &whose);
     const bool finished = got == Load::present && record.bytes[5] == 3 && !size;
-    kept = got == Load::missing || finished ? nullptr : "Bluetooth unfinished: open About";
+    kept = got == Load::missing || finished ? nullptr : unfinished;
 }
 
 Said look(Byte* work, bool& verify) {
@@ -224,8 +235,7 @@ Said look(Byte* work, bool& verify) {
                                          port.gate.answered()       ? "another version" :
                                                                       "no answer",
                                          port.gate.application() ? "running" : "in its loader");
-    if (!port.gate.answered())
-        return said("Bluetooth doesn't answer", "Turn the OP-XY off and on, then open this page.");
+    if (!port.gate.answered()) return said("Bluetooth doesn't answer", power_cycle);
     if (from_loader(Version::original) || (holds == Version::original && job == Load::missing)) {
         // Its loader erases this version's record before anything else: nothing was erased.
         if ((job != Load::missing || history) && !files::forget(true)) {
@@ -244,7 +254,13 @@ Said look(Byte* work, bool& verify) {
     }
     if (holds == Version::unknown) return said("Unknown Bluetooth version");
     if (!port.saved.size) return said("Can't repair: no record of this chip");
-    if (absent(holds) && !kept) kept = "Bluetooth unfinished: open About";
+    if (absent(holds) && !kept) kept = unfinished;
+    // Its start failed again after the one that ended the transfer: the next hold may write it. The file only asks. What
+    // the gate sees in that hold decides.
+    if (holds == Version::target && job == Load::present && record.bytes[5] == failed && record.bytes[25] >= 2) {
+        next = Next::rewrite;
+        return said(nullptr, "If 1.0.2 still doesn't start, it is written again.");
+    }
     verify = holds == Version::target;
     next = verify ? Next::verify : Next::update;
     return said(nullptr);
@@ -263,6 +279,7 @@ Said install(Byte* work, owner::OneAttempt& hold) {
     const U32 start = now();
     const Result result = session(verify ? Purpose::verify : Purpose::write,
                                   verify                ? Task::verify :
+                                  what == Next::rewrite ? Task::rewrite :
                                   what == Next::install ? Task::install :
                                                           Task::update,
                                   image, own, verify ? nullptr : &hold);
@@ -282,9 +299,11 @@ Said install(Byte* work, owner::OneAttempt& hold) {
         // The loader's own word, after the run: 1.0.1 means that nothing was erased.
         if (from_loader(Version::original)) files::forget(true);
         startup();
-        if (port.gate.holds() == Version::original && !kept) end.next = "Bluetooth is still 1.0.1.";
-        else if (!port.gate.answered() || result == Result::power_cycle)
-            end.next = "Turn the OP-XY off and on, then open this page.";
+        if (port.stuck || !port.gate.answered()) end.next = power_cycle;
+        else if (port.gate.holds() == Version::original && !kept) end.next = "Bluetooth is still 1.0.1.";
+        else if (result == Result::power_cycle) end.next = power_cycle;
+        else if (verify && result == Result::launch_confirmation && from_loader(Version::target))
+            end.next = "Press button 2: the next hold can write it again.";
     }
     xy_forever::usb_menu::menu_log_event("Bluetooth:", end.line, end.next ? end.next : "");
     return end;

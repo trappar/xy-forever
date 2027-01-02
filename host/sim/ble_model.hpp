@@ -60,7 +60,9 @@ enum class Fault {
     double_session, // or arrives twice
     wrong_target, // prepare arrives with type 0xb1, and a checksum that fits
     changed_identity, // the application after the update reports different identity bytes
-    late_chunk // the answer to chunk 494 takes longer than anyone waits (ble_board.cpp)
+    late_chunk, // the answer to chunk 494 takes longer than anyone waits (ble_board.cpp)
+    lost_identity, // the new application's second answer, which names the chip
+    lost_leave // the exit or session command that leaves a session never arrives
 };
 
 class Model : public Platform {
@@ -73,6 +75,7 @@ public:
     Chip& chip;
     Fault fault = Fault::none;
     U32 millis = 0, flag = 0, prepares = 0, chunks = 0, finishes = 0, exits = 0, writes = 0, commands = 0;
+    U32 named = 0; // the new application's answers
     U32 changes = 0; // commands other than a query
     U32 save_ms = 3500; // how long a journal write takes
     bool reads_on = true; // the port is read meanwhile, as Platform::replace asks

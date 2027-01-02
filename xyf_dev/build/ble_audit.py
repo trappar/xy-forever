@@ -66,7 +66,8 @@ SENDER_HELPERS = HELPERS | {
     '__ZN3xyf7battery4passEmb',
 }
 # What the sender's code may name outside the module: UART1's four stock calls, its table and the update marker, the
-# stock updater's state around the port (ble_uart.cpp), and sizes. No SPI, no keyboard or power controller, no OTP.
+# stock updater's state around the port (ble_uart.cpp), the marker's value and sizes. No SPI, no keyboard or power
+# controller, no OTP.
 UART_STATE = (0x88A45F75, 0x88A46134)
 SENDER_NAMES = {
     0x11A049AA,
@@ -78,7 +79,7 @@ SENDER_NAMES = {
     0x8807CAC4,
     0x88A24220,
     0x88A3E014,
-} | {0x3BC4F, 0x3BC50, 0x3BCB0, 0x3BD20, 0x454C4258, 0xBEEFCAFE}
+} | {0xAB0D, 0x3BC4F, 0x3BC50, 0x3BCB0, 0x3BD20, 0x454C4258, 0xBEEFCAFE}
 STEP = re.compile(r'^([0-9a-f]{8}):\t[^\t]*\t(.*?)\s*(?:/\*.*)?$')
 TARGET = re.compile(r'\b(CALL|JUMP)(?:\.[SL])?\s+0x([\da-f]+)(?: <([^>+]+))?')
 TESTED = ('R0 = R0.B (Z);', 'CC = R0 == 0x0;')

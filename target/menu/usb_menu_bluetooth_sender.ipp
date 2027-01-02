@@ -11,8 +11,9 @@ xyf::ble_sender::Said bluetooth_sender(bool confirm, bool& verify) {
     const U32 code = file_client::read_file(bt::candidate, 0, false, data, bt::image_bytes, bytes, mounted);
     const bool verified = !code && bytes == bt::image_bytes && bt::approved(data, bt::official_102);
     if (mounted && !bluetooth_close_window(false)) return {"Storage did not close", nullptr};
-    if (code == P::s_not_found) return {"Add OP-XY 1.2.5 or 1.2.6 first", nullptr};
-    if (!verified) return {"Can't verify the Bluetooth file", nullptr};
+    if (code == P::s_not_found) {
+        if (!S::saved_image(data)) return {"Add OP-XY 1.2.5 or 1.2.6 first", nullptr};
+    } else if (!verified) return {"Can't verify the Bluetooth file", nullptr};
     if (!confirm) return S::look(work, verify);
     bt::owner::OneAttempt hold(true); // this finished hold alone, never saved
     if (!xyf::battery::update_power(xyf::battery::state, xyf::clock::ms(), usb_resets()))

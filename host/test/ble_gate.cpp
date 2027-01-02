@@ -249,6 +249,53 @@ void leaving() {
     b.go({op(0xee, "", 0xbb), ask(boot("0.0.0"))}, 0, 2);
     CHECK(!b.send(op(0xee, "")));
 }
+// 1.0.2 that doesn't start: written again only after this gate saw its start fail, in this run.
+void rewriting() {
+    const Run r = whole();
+    const Turn there = ask(boot("1.0.2")), start = op(0x18, "");
+    Original own = {}, other;
+    const std::string line = app("1.0.1");
+    CHECK(identity_digest(reinterpret_cast<const Byte*>(line.data()), U32(line.size()), true, own));
+    other = own;
+    other.bytes[31] ^= 1;
+    const auto fresh = [&](const Original& saved) {
+        Bench b;
+        b.gate.recognise(saved);
+        b.go({there}, 0, 1);
+        return b;
+    };
+    Bench b = fresh(own);
+    CHECK(!Bench(b).send(r[7])); // no start yet
+    CHECK(b.send(start) && b.gate.unstarted() && !b.gate.dead());
+    CHECK(!Bench(b).send(r[7])); // nothing heard after it
+    Bench runs = b, late = b, older = b, one = b;
+    runs.greet(0xaa);
+    runs.greet(0xbb);
+    runs.go({there}, 0, 1);
+    CHECK(!runs.gate.dead() && !runs.send(r[7]));
+    late.go({ask(app("1.0.2"))}, 0, 1); // no greeting, but it answers
+    late.go({there}, 0, 1);
+    CHECK(!late.gate.dead() && !late.send(r[7]));
+    older.go({ask(boot("1.0.3"))}, 0, 1);
+    CHECK(!older.send(r[7]));
+    one.greet(0xbb); // a greeting alone, it may be an old one
+    CHECK(!one.gate.dead() && !one.send(r[7]));
+    b.greet(0xbb);
+    b.go({there}, 0, 1);
+    CHECK(b.gate.dead() && !Bench(b).send(r[9]) && !Bench(b).send(start));
+    b.go(r, 7, 9);
+    b.go(r, 9, 1008); // the one erase and the whole transfer
+    CHECK(b.gate.chunks() == 988 && !b.hold->consume());
+    for (const Original& saved : {other, Original{}}) { // whose chip it is, from a file: another's, or nobody's
+        Bench wrong = fresh(saved);
+        wrong.go({start, there}, 0, 2);
+        CHECK(!wrong.send(r[7]) && wrong.gate.why() == Stop::unit);
+    }
+    Bench check(Purpose::verify); // a check never writes, whatever it saw
+    check.gate.recognise(own);
+    check.go({there, start, there}, 0, 3);
+    CHECK(check.gate.dead() && !check.send(r[7]));
+}
 }
 int main() {
     sending = true;
@@ -256,5 +303,6 @@ int main() {
     switched_off();
     holds_and_units();
     leaving();
+    rewriting();
     std::puts("Bluetooth gate passed");
 }

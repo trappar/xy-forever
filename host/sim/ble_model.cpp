@@ -181,6 +181,7 @@ bool Model::request(const Frame& f) {
     if (chip.off || (chip.application && !chip.runs)) return true;
     if (f.type == 9 && !f.size) {
         point("info");
+        if (chip.application && chip.runs == 2 && ++named == 2 && fault == Fault::lost_identity) return true;
         info(route);
         return true;
     }
@@ -348,7 +349,8 @@ bool Model::send(const Wire& wire) {
     awaits = f.route == 0x13 ? 0 : Byte(0x30 + (f.route >> 4));
     if (f.type == 13 && f.data[0] == 2 && fault == Fault::wrong_target) f.data[9] = 0xb1;
     const bool opens = f.type == 13 && f.data[0] == 0xee && !chip.application && !chip.session;
-    bool taken = (opens && fault == Fault::lost_session) || request(f);
+    const bool leaves = f.type == 13 && (f.data[0] == 0xee || f.data[0] == 0x18) && chip.session;
+    bool taken = (opens && fault == Fault::lost_session) || (leaves && fault == Fault::lost_leave) || request(f);
     if (opens && fault == Fault::double_session) taken = request(f);
     asked = false;
     return taken;

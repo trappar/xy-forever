@@ -175,7 +175,12 @@ struct Session : Serial<FlowPort> {
         Frame f = {}, r;
         f.type = 9;
         Original got = {};
+#if defined(XYF_BLE_SENDER_PORT)
+        heard = exchange(f, r, answer_ms);
+        if (!heard || !identity_digest(r.data, r.size, capture, got)) return false;
+#else
         if (!exchange(f, r, answer_ms) || !identity_digest(r.data, r.size, capture, got)) return false;
+#endif
         if (saved.size && (saved.size != got.size || !same(saved.bytes, got.bytes, got.size))) return false;
         if (capture) {
             if (!io.backup_original(r.data, r.size)) return false;
@@ -184,6 +189,16 @@ struct Session : Serial<FlowPort> {
         }
         return saved.size && io.matches_original(r.data, r.size);
     }
+#if defined(XYF_BLE_SENDER_PORT)
+    // After identity() said no: another chip's only if a whole answer came.
+    Result stranger() const { return heard ? Result::identity : Result::unconfirmed; }
+    // An application that hangs ends by the loader's watchdog, after 10 s.
+    void returns() {
+        for (U32 n = 5; n && io.gate.unstarted() && !greet(0xbb); --n) {}
+    }
+#else
+    Result stranger() const { return Result::identity; }
+#endif
     // Within a session exit resets to the loader. Outside it, exit jumps into the app
     // unconditionally. Each follows the loader's own answer that it holds that version.
     Start launch(Version expected, bool in_session) {
@@ -207,10 +222,13 @@ Result finish(FlowPort& io, Session& link, Job& job, const hash::Digest& pin, By
     const Start start = link.launch(Version::target, in_session);
     if (start == Start::waiting) return Result::unconfirmed;
     if (start == Start::running && job.original && job.original->size && !link.identity(*job.original, false))
-        return Result::identity;
+        return link.stranger();
     job.phase = start == Start::running ? complete : failed;
     if (job.phase == complete) job.starts = 0;
     if (!save(io, job, pin, image)) return Result::media;
+#if defined(XYF_BLE_SENDER_PORT)
+    if (start == Start::failed) link.returns();
+#endif
     if (start == Start::failed) return job.original ? Result::launch_confirmation : Result::unconfirmed;
     io.mark(0);
     return io.marker() == 0 ? Result::verified : Result::conflict;
@@ -227,7 +245,13 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const hash::Dige
                                                    Result::conflict;
     }
     const bool installing = task == Task::install;
-    const bool verifying = task == Task::verify;
+#if defined(XYF_BLE_SENDER_PORT)
+    const bool rewriting = task == Task::rewrite;
+    bool dead = false; // 1.0.2 was started in this run and doesn't run
+#else
+    constexpr bool rewriting = false, dead = false;
+#endif
+    const bool verifying = task == Task::verify || rewriting;
     const bool fresh = installing || task == Task::update || verifying;
     if (verifying && !io.original_identity()) return Result::conflict;
     if (task != Task::probe && !io.original_identity() && !io.protocol_harness()) return Result::conflict;
@@ -300,7 +324,7 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const hash::Dige
         // must agree, but only a subsequent answer from its loader can establish the version.
         if (!peer.loader && peer.version == Version::target && job.original->size &&
             !link.identity(*job.original, false))
-            return Result::identity;
+            return link.stranger();
         if (peer.version == Version::target && !verifying) return Result::launch_confirmation;
         if (action == owner::Action::confirm) return Result::confirmation;
         owner_write = fresh && !verifying && (action == owner::Action::write || action == owner::Action::capture);
@@ -319,7 +343,7 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const hash::Dige
         if (peer.loader && (!link.greet(0xbb) || link.launch(Version::original, false) != Start::running))
             return Result::unconfirmed;
 #endif
-        if (!link.identity(*job.original, true)) return Result::identity;
+        if (!link.identity(*job.original, true)) return link.stranger();
         peer.loader = false;
     }
     // Only an unfinished update explains a version nobody knows. Without one it may be a newer application.
@@ -334,15 +358,23 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const hash::Dige
         if (action == owner::Action::verify && bound) {
             if (!verifying) return Result::launch_confirmation;
             if (job.starts == attempts) job.starts = 0;
+#if defined(XYF_BLE_SENDER_PORT)
+            const Result started = finish(io, link, job, pin, image, false);
+            // The one way on from a 1.0.2: this hold may write it, and the gate saw the same on the line.
+            if (!rewriting || started != Result::launch_confirmation || !link.holds(Version::target) || !io.gate.dead())
+                return started;
+            dead = true;
+#else
             return finish(io, link, job, pin, image, false);
+#endif
         }
         // A transition from a running target into a loader exposing a missing application
         // must stop for a new physical decision. A restart or replay never authorizes an erase.
-        if (!owner_write || action != owner::Action::write || job.original->size != sizeof(hash::Digest))
+        if (!dead && (!owner_write || action != owner::Action::write || job.original->size != sizeof(hash::Digest)))
             return Result::confirmation;
         if (peer.version == Version::original && !capture) return Result::conflict;
     }
-    if (verifying) return Result::conflict;
+    if (verifying && !dead) return Result::conflict;
     if (fresh) job.spent = job.starts = 0;
     else {
         if (!io.protocol_harness() || job.original) return Result::conflict;
