@@ -41,7 +41,7 @@ import { nativePackageDocument } from '../src/native-json.ts';
 import { firmwareName, libraryBases, makeDefault } from '../src/library.ts';
 import type { PackChange } from '../src/packs.ts';
 import { supplyRecovery } from '../src/recovery.ts';
-import { control, simOpener, until } from './simulators.ts';
+import { advance, control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 import { installedMods, modProblems } from '../src/open-xy-installed.ts';
 import { enableMods, keepNumbers, planMods, removeMods, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
@@ -805,9 +805,9 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
-  test('an inbox file the menu removes between the listing and its read is left out, any other error thrown', async () => {
+  test('an inbox file removed between the listing and its read is left out, any other error thrown', async () => {
     const inbox = '/yaffs2/xy-forever/inbox';
-    const copy = `${inbox}/snaps.tfw`;
+    const copy = `${inbox}/copy.tfw`; // (no pack the OP-XY has: the menu leaves it there)
     const tfw = (kind: number) => {
       const data = new Uint8Array(512);
       data.set([0xba, 0xbe, 0xca, 0xfe, 0, 0, 0, 0, 1, 0, 2, 0, 5]);
@@ -821,21 +821,19 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const field = { id: 'field.tfw', name: 'field', where: 'inbox', source: 'field.tfw', bytes: 512 };
     const read = client.readRange.bind(client);
     const range = vi.spyOn(client, 'readRange');
-    /** list with a new copy of a pack the OP-XY has in the inbox, which the menu removes just before list reads it. */
+    /** list with a file in the inbox that is removed just before list reads it. */
     const removedDuring = async <T>(list: () => Promise<T>): Promise<T> => {
-      range.mockImplementation(read);
-      await sendPack(client, tfw(6), 'snaps.tfw', [], { untilWritten: false }); // (packs not given: not refused)
+      seed(copy, tfw(6));
       let removed = false;
       range.mockImplementation(async (path, ...rest) => {
         if (path === copy) {
-          expect(existsSync(host(copy))).toBe(true); // listed
-          await until(sim!.control, 'the copy removed by the menu', () => !existsSync(host(copy)));
+          rmSync(host(copy)); // (throws when it is not there)
           removed = true;
         }
         return read(path, ...rest);
       });
       const listed = await list();
-      expect(removed).toBe(true);
+      expect(removed).toBe(true); // listed
       return listed;
     };
     try {
@@ -852,6 +850,52 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     } finally {
       range.mockRestore();
       for (const path of ['content/dlc', 'xy-forever/pack-records', 'xy-forever/inbox'])
+        rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
+    }
+  });
+
+  test('a pack the OP-XY has sent again under a name saved on already: the menu reads its packs again and removes it', async () => {
+    const copy = '/yaffs2/xy-forever/inbox/snaps.tfw';
+    const data = new Uint8Array(512);
+    data.set([0xba, 0xbe, 0xca, 0xfe]);
+    data.set([0xbe, 0xef, 0xca, 0xfe, 6], 64);
+    const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'snaps.tfw', runs_on: 'official', bytes: 5 };
+    seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
+    seed('/yaffs2/xy-forever/pack-records/snaps/xyf-pack.json', JSON.stringify(record));
+    try {
+      const saved = { id: 'snaps.tfw', source: 'snaps.tfw', where: 'inbox' } as const;
+      await savePackChange(client, saved, 'on', []);
+      await advance(sim!.control, 10_000); // the menu's own reading after that change is over
+      await sendPack(client, data, 'snaps.tfw', [], { untilWritten: false }); // (packs not given: not refused)
+      await until(sim!.control, 'the copy removed by the menu', () => !existsSync(host(copy)));
+    } finally {
+      for (const path of ['content/dlc', 'xy-forever/pack-records', 'xy-forever/inbox'])
+        rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
+    }
+  });
+
+  test('a pack turned on while another is being sent stays on', async () => {
+    const data = new Uint8Array(512);
+    data.set([0xba, 0xbe, 0xca, 0xfe]);
+    data.set([0xbe, 0xef, 0xca, 0xfe, 6], 64);
+    const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'dc.tfw', runs_on: 'official', bytes: 5 };
+    seed('/yaffs2/xy-forever/packs/dc/manifest.json', JSON.stringify({ name: 'Douglas Carr' }));
+    seed('/yaffs2/xy-forever/pack-records/dc/xyf-pack.json', JSON.stringify(record));
+    try {
+      const packs = await listPacks(client);
+      const dc = packs.find((p) => p.id === 'dc')!;
+      await savePackChange(client, dc, 'off', packs);
+      const sender: FileSender = {
+        send: async (path, bytes) => {
+          await savePackChange(client, dc, 'on', packs); // (at the OP-XY, or by its menu removing a copy of it)
+          seed(path, bytes.slice());
+        },
+      };
+      await sendPack(client, data, 'next.tfw', packs, { sender });
+      const { on } = (await configGet(client)).packs!;
+      expect(on).toEqual(expect.arrayContaining(['dc', 'next.tfw']));
+    } finally {
+      for (const path of ['xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])
         rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
     }
   });

@@ -43,6 +43,9 @@ export interface InputsRequest {
   readonly unverified?: boolean;
   /** Replace the saved content packs too (config.set version 2: every base's choice and the delete marks). */
   readonly packs?: PackInputs;
+  /** With packs: the one among them whose .tfw was just put in the inbox. Its name is sent even when it is saved on
+   * already: the OP-XY reads its packs again only when a change comes, and so finds the new file. */
+  readonly sent?: string | undefined;
   /** Without packs: Open-XY's mods to turn on or off at the next boot (modSwitchesSupported). */
   readonly mods?: ReadonlyMap<string, boolean>;
 }
@@ -111,7 +114,7 @@ export async function configSend(
   const mods = [...(request.mods ?? [])].map(([id, on]) => `${on ? '+' : '-'}${id}`).join(',');
   const send = async () => {
     if (packs && longPackLists(client)) {
-      const edits = packEdits((await readPackLists(client, options)).packs, packs);
+      const edits = packEdits((await readPackLists(client, options)).packs, packs, request.sent);
       return async () => {
         while (edits.length) {
           const fields = { version: 3, packs: edits[0]! };

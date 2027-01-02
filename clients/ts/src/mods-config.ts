@@ -67,8 +67,9 @@ export function packText(inputs: PackInputs): string {
 
 /** The bytes of one config.set version 3's `packs`, at most (the protocol takes 2999). */
 const EDIT_BYTES = 2900;
-/** The changes from the saved lists was to now as config.set version 3's texts, each short enough for one request. */
-export function packEdits(was: PackInputs, now: PackInputs): string[] {
+/** The changes from the saved lists was to now as config.set version 3's texts, each short enough for one request.
+ * sent: a name of now's sent even when saved already (InputsRequest.sent). */
+export function packEdits(was: PackInputs, now: PackInputs, sent?: string): string[] {
   const texts: string[] = [];
   let lines = new Map<string, string[]>(),
     bytes = 0;
@@ -88,7 +89,7 @@ export function packEdits(was: PackInputs, now: PackInputs): string[] {
       after = new Set(list);
     for (const edit of [
       ...[...before].filter((name) => !after.has(name)).map((name) => `-${name}`),
-      ...[...after].filter((name) => !before.has(name)).map((name) => `+${name}`),
+      ...[...after].filter((name) => name === sent || !before.has(name)).map((name) => `+${name}`),
     ]) {
       if (bytes + edit.length + 12 > EDIT_BYTES) done();
       bytes += edit.length + 1 + (lines.has(key) ? 0 : 9);
