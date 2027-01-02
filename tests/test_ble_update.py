@@ -68,7 +68,7 @@ def test_bluetooth_recovery(case, request):
 
 @pytest.mark.gate
 def test_the_lines_shown_while_the_chip_is_written_say_keep_it_on_and_fit():
-    source = (T.ROOT / 'native/ble_update.cpp').read_text()
+    source = (T.ROOT / 'native/ble_flow.ipp').read_text()
     lines = re.findall(r'io\.show\("(.*?)"\)', source)
     assert len(lines) == 2
     for line in lines:

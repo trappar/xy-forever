@@ -2,7 +2,7 @@
 #define XYF_BLE_UPDATE_HPP
 
 #include "hash.hpp"
-// OP-XY Bluetooth application only. The Blackfin diagnostic links framing and the mode check alone.
+// OP-XY Bluetooth application only. On Blackfin, the rehearsal exchanges frames only in RAM.
 namespace xyf_core { namespace ble {
 constexpr U32 image_bytes = 244816, chunk_bytes = 248;
 constexpr U32 attempts = 3; // owner's target launch checks, or writes in the isolated protocol harness

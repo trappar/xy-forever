@@ -4,24 +4,25 @@
 
 // Usable by a transmit-free rehearsal. No serial or storage operations.
 namespace xyf_core { namespace ble {
-inline bool take(const Byte* line, U32 size, U32& at, const char* key) {
+static inline bool take(const Byte* line, U32 size, U32& at, const char* key) {
     for (; *key; ++at, ++key)
         if (at >= size || line[at] != Byte(*key)) return false;
     return true;
 }
 // The unescaped name can contain field delimiters. Require the exact fixed header, then
 // compare the entire suffix, including any additional fields, without splitting it.
-inline bool identity_digest(const Byte* line, U32 size, bool original, Original& out) {
+static inline bool identity_digest(const Byte* line, U32 size, bool original, Original& out) {
     const char* header =
         original ? "mode:normal;product:OP-XY;sw_version:1.0.1+0;" : "mode:normal;product:OP-XY;sw_version:1.0.2+0;";
     constexpr U32 prefix = sizeof("mode:normal;product:OP-XY;sw_version:1.0.1+0;") - 1;
     U32 at = 0;
     if (!line || size > sizeof(Frame::data) || !take(line, size, at, header) || !take(line, size, at, "mac:"))
         return false;
-    for (U32 i = 0; i != 17; ++i) {
+    for (U32 i = 0, separator = 2; i != 17; ++i) {
         if (at >= size) return false;
         const Byte c = line[at++];
-        if (i % 3 == 2) {
+        if (i == separator) {
+            separator += 3; // no division runtime on Blackfin
             if (c != ':' && c != '_' && c != '-') return false;
         } else if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') && !(c >= 'A' && c <= 'F')) return false;
     }
@@ -62,7 +63,7 @@ enum class Action { idle, review, confirm, verify, write, capture };
 
 // fresh is a new physical decision for this one invocation. No stored value can supply it.
 // The caller separately enforces the pinned input, power, loader and independent backup checks.
-inline Action decide(Version observed, Evidence record, bool fresh, bool identity, U32 launches) {
+static inline Action decide(Version observed, Evidence record, bool fresh, bool identity, U32 launches) {
     if (observed == Version::unknown) return Action::review;
     if (observed == Version::target) {
         if (record == Evidence::none && !identity && !fresh) return Action::idle;

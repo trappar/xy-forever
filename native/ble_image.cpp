@@ -1,6 +1,6 @@
 #include "ble_update.hpp"
 
-// Image validation is also used by the staging rehearsal, which cannot link a wire transport.
+// Image validation is also used by the rehearsal, which only exchanges frames in RAM.
 namespace xyf_core { namespace ble {
 const char candidate[] = "/yaffs2/xy-forever/bluetooth-102.bin";
 // SHA-256 of the Bluetooth application in the official OP-XY 1.2.5 and 1.2.6 packages.

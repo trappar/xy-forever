@@ -8,7 +8,7 @@ identity-bound record, and confirmation via About. The tables below describe the
 
 ## What is stored
 
-`native/ble_update.cpp` implements the session, checks and recovery policy. `native/ble_wire.cpp`
+`native/ble_flow.ipp` implements the shared session, checks and recovery policy. `native/ble_wire.cpp`
 frames the messages. The simulation supplies the serial peer, power and storage. Only the application
 type 0xb0 is emitted. The two loader slots and the keyboard are outside this transport.
 
