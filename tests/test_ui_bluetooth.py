@@ -162,6 +162,18 @@ class BluetoothPages(unittest.TestCase):
         self.at(MAIN)
         self.draw()
 
+    def test_the_row_names_only_a_version_that_was_seen_running(self):
+        pictures = []
+        for now in 0, OLD, NEW:  # no application, and either version
+            self.firmware(now, unfinished=NEW)
+            pictures.append(self.draw())
+        self.assertEqual(pictures[0], pictures[1])
+        self.assertEqual(pictures[0], pictures[2])
+        row = lambda: [line[30:200] for line in self.draw()[110:135]]  # its name
+        bare = row()
+        self.firmware(OLD)
+        self.assertNotEqual(bare, row())
+
     def test_every_end_fits(self):
         self.install()
         power = b'Connect USB power, or charge the battery to more than 50%.'

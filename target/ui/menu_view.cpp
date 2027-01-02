@@ -281,8 +281,12 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 __attribute__((cold)) void draw_bluetooth_row(uint16_t* fb, const State& s, int y, bool selected) {
     const Bluetooth& b = s.bluetooth;
     Text name, side;
-    Row r(name.add("Bluetooth ").add(xyf_core::ble::release(b.now).name).text, chip, false, false, side.text);
-    if (b.unfinished != Bluetooth::App::none) {
+    name.add("Bluetooth");
+    // (No version without an application, nor one whose install did not finish: nobody saw it start.)
+    const bool again = b.unfinished != Bluetooth::App::none;
+    if (!again && b.now != Bluetooth::App::none) name.add(" ").add(xyf_core::ble::release(b.now).name);
+    Row r(name.text, chip, false, false, side.text);
+    if (again) {
         side.add("install it again");
         r.side_c = tone::red;
     } else if (!b.seen && b.now == Bluetooth::App::v101 && b.have[uint32_t(Bluetooth::App::v102)])

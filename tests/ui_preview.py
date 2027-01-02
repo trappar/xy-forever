@@ -652,7 +652,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     )
     for name, now, unfinished, have in (
         ('bluetooth-01-row.png', 1, 0, (1, 2)),
-        ('bluetooth-02-row-again.png', 1, 2, (1, 2)),
+        ('bluetooth-02-row-again.png', 0, 2, (1, 2)),
     ):
         start()
         chip(now, unfinished, have)
