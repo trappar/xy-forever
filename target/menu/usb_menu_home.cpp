@@ -400,11 +400,9 @@ static bool busy_for(U32 type, U32 gate, const uint8_t* payload, U32 length) {
 // been quiet, or for a second under a host that never pauses, only what answers while busy is carried out. No key either,
 // but the release of one that was pressed before: the press that started the work ends as any other.
 static const U32 ble_late_ms = 100, ble_late_most_ms = 1000;
-static U32 keys_down[2] XYF_DATA = {}; // the host's, a bit each
+static U32 key_down XYF_DATA = ~0u; // the host's last press that was carried out, until its release
 static bool key_ends(U32 type, const uint8_t* payload, U32 length) {
-    if (type != P::t_key || length != 8 || P::get32(payload + 4)) return false;
-    const U32 k = P::get32(payload);
-    return k < 64u && (keys_down[k >> 5] >> (k & 31u) & 1u);
+    return type == P::t_key && length == 8 && !P::get32(payload + 4) && P::get32(payload) == key_down;
 }
 static volatile U32 ble_ran_ms XYF_DATA = 0; // now() | 1 at the work's end; 0: nothing late is left
 void bluetooth_ran() { ble_ran_ms = now() | 1u; }
@@ -459,8 +457,7 @@ static void key(uint8_t seq, const uint8_t* payload, U32 length) {
     const bool ok = length == 8 && P::get32(payload) < 64u && P::get32(payload + 4) <= 1u;
     if (ok) {
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-        const U32 k = P::get32(payload), bit = 1u << (k & 31u);
-        keys_down[k >> 5] = P::get32(payload + 4) ? keys_down[k >> 5] | bit : keys_down[k >> 5] & ~bit;
+        key_down = P::get32(payload + 4) ? P::get32(payload) : ~0u;
 #endif
         key_ui::inject_key(P::get32(payload), P::get32(payload + 4));
     }
