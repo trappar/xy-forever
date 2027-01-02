@@ -86,6 +86,15 @@ static inline void changed(State& s, uint32_t now) {
     s.again = 2;
     if (now - s.tried_ms >= own_ms) s.tries = 0;
 }
+// Refuse stale authorization if a malformed reply follows a valid one. Stock reads the first byte as 0: no battery,
+// 2: charging, anything else: a battery; its power controller sends 0 or 1 (docs/hardware/battery.md).
+static inline bool valid_update_reply(State& s, uint32_t type, const volatile uint8_t* p, uint32_t length) {
+    if (type == says_battery && (length != 7 || p[0] - 1u > 1u || p[1] > 100 || !(p[5] | p[6])))
+        s.known &= ~uint32_t(knows_battery);
+    else if (type == says_power && (length != 2 || p[0] > 1)) s.known &= ~uint32_t(knows_power);
+    else return true;
+    return false;
+}
 // A frame from the PSoC (p: its payload, length bytes). True: it was one of the two answers, or says USB changed.
 static inline bool frame(State& s, uint32_t type, const volatile uint8_t* p, uint32_t length, uint32_t now) {
     if (type == says_battery && length >= 7) {
@@ -116,10 +125,20 @@ static inline bool answered(const State& s) {
     return s.known == knows_all && int32_t(s.battery_ms - s.asked_ms) >= 0 && int32_t(s.power_ms - s.asked_ms) >= 0;
 }
 // A recent pair from this USB connection, after role negotiation settled.
-static inline bool update_power(const State& s, uint32_t now, uint32_t bus) {
+static inline bool settled(const State& s, uint32_t now, uint32_t bus) {
     return known(s, now) && answered(s) && s.asked && !s.again && s.asked_ms - s.changed_ms >= settle_ms &&
-           now - s.power_ms < 10000 && now - s.battery_ms < 10000 && s.bus == bus && !s.supplies && s.limit_ma >= 500 &&
-           s.current_ma >= 0 && s.percent >= 30;
+           now - s.power_ms < 10000 && now - s.battery_ms < 10000 && s.bus == bus;
+}
+// The separate mode-only diagnostic retains its original qualification thresholds.
+static inline bool probe_power(const State& s, uint32_t now, uint32_t bus) {
+    return settled(s, now, bus) && !s.supplies && s.limit_ma >= 500 && s.current_ma >= 0 && s.percent >= 30;
+}
+// 0x35 status zero can mean no cable. A positive input limit by itself does not establish incoming power.
+static inline bool update_allowed(uint32_t percent, int32_t current_ma, bool supplies, uint32_t limit_ma) {
+    return percent <= 100 && (percent > 50 || (!supplies && limit_ma && current_ma > 0));
+}
+static inline bool update_power(const State& s, uint32_t now, uint32_t bus) {
+    return settled(s, now, bus) && update_allowed(s.percent, s.current_ma, s.supplies, s.limit_ma);
 }
 // Whether to ask now. bus: the USB bus resets so far.
 static inline bool due(State& s, uint32_t now, uint32_t bus) {

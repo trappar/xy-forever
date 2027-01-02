@@ -7,6 +7,7 @@
 #include "link/ble_flush.hpp"
 #include <algorithm>
 #include "ui/ble_uart.hpp"
+#include "ui/battery.hpp"
 #include "boot/boot.hpp"
 #include "menu/usb_menu.hpp"
 #include "ui/frame.hpp"
@@ -89,7 +90,7 @@ struct Board : Model {
                 // Spend the decision even on error. Check after the journal and evidence reads.
                 if (!hold || !hold->consume() || !evidence.holds(saved)) return false;
                 switch_off_at(2);
-                if (shared->ble_off_pending) return false;
+                if (shared->ble_off_pending || !powered()) return false;
             }
             // Finish an accepted transfer while healthy. Block both exits once off is pending.
             if (f.type == 13 && f.size && f.data[0] == 0x18) {
@@ -124,8 +125,9 @@ struct Board : Model {
           chip(path + ".ble-chip") {}
     bool whole(const Byte* application) const override { return approved(application, *pin); }
     bool powered() override {
-        return Model::powered() && !shared->battery_silent && !shared->battery_supplies &&
-               shared->battery_percent >= 30 && shared->battery_limit_ma >= 500 && shared->battery_ma >= 0;
+        return Model::powered() && !shared->battery_silent &&
+               xyf::battery::update_allowed(shared->battery_percent, shared->battery_ma, shared->battery_supplies,
+                                            shared->battery_limit_ma / 10 * 10);
     }
     U32 marker() override { return r32(address); }
     void mark(U32 value) override {
