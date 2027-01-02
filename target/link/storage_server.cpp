@@ -1,3 +1,6 @@
+#if defined(XYF_SIM)
+#include "link/ble_journal.hpp"
+#endif
 #include "content/tfw_device_check.hpp"
 #include "content/open_xy_crash.hpp"
 #include "platform/hw.hpp"
@@ -545,6 +548,12 @@ void close_files(cold_storage::Stock121ReadOnlySession& storage) {
     mounted = 0;
 }
 bool ensure_mounted(cold_storage::Stock121ReadOnlySession& storage) { return !boot_selected() && mount(storage); }
+#if defined(XYF_EMMC_PROBE) || defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+bool emmc_idle() {
+    return !boot_selected() && !install_enabled && engine == entry_none && !mounted && !window_open && !held_files() &&
+           !managed_blob_active() && !result.requests;
+}
+#endif
 uint32_t held_files() {
     uint32_t n = 0;
     for (U32 i = 0; i != max_fds; ++i) n += (fds[i] >= 0 ? 1u : 0u) + (dirs[i] ? 1u : 0u);

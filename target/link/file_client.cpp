@@ -1,3 +1,6 @@
+#if defined(XYF_SIM)
+#include "link/ble_journal.hpp"
+#endif
 #include "link/file_client.hpp"
 #include "platform/hw.hpp"
 #include "link/file_engine.hpp"
@@ -286,6 +289,9 @@ uint32_t identity() { return xyf::spans::mismatch(spans); }
 Reply mount() { return partition(8, 0, 0, 0); }
 uint32_t mount_epoch() { return mounts_sent; }
 Reply unmount() { return partition(9, 0, 0, 0); }
+#if defined(XYF_SIM)
+Reply close_ble_job() { return partition(9, ble_journal::flush_request, 0, 0); }
+#endif
 bool left_out() { return left_session != 0; }
 bool left_ready() { return !left_session || left_kept || !left_session->filing(); }
 Reply left_poll(bool wait) {

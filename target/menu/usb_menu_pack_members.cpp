@@ -12,6 +12,9 @@
 #include "menu/usb_menu_recovery.hpp"
 #include "content/stock_recovery.hpp"
 #include "ui/pages.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+#include "ui/ble_sender.hpp"
+#endif
 namespace usb_service {
 static U32 pack_import_member(PackImportJob& j) {
     const auto& member = j.entries[j.member++];
@@ -310,8 +313,8 @@ static void pack_import_step(PackImportJob& j) {
         if (mounted == file_client::mounted_stale && !pack_import_error) pack_import_error = P::s_link;
         pack_import_phase = pack_import_error ? pack_failed : pack_done;
         if (j.peek && !j.plan) {
-            pack_peek.status = pack_import_error;
-            pack_peek.done = 1;
+            pack_peek().status = pack_import_error;
+            pack_peek().done = 1;
         }
         pack_import_active = 0;
         return;
@@ -390,7 +393,11 @@ static void pack_import_step(PackImportJob& j) {
     }
     case ps_blob_begin:
         if (j.firmware.id[0]) {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+            code = bluetooth_stage(j);
+#else
             code = j.source.close();
+#endif
             j.step = ps_record;
             break;
         }

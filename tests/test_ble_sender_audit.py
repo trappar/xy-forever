@@ -1,0 +1,148 @@
+"""The sender's build audit: one way to UART1's send, the gate right before it, and a refusal that is really there."""
+
+import itertools
+
+import pytest
+
+from xyf_dev.build import ble_audit as audit
+from xyf_dev.build.otp_audit import ModuleListing
+from xyf_dev.build.xyf_build import call_targets
+
+SEND = audit.PORT_SEND + 'ERKNS0_4WireE'
+STOCK = audit.BLE + '12_GLOBAL__N_16sender5stockILj%dEvJjEEET0_DpT1_' % int(audit.BLE_SEND, 16)
+TEST = ['R0 = R0.B (Z);', 'CC = R0 == 0x0;']
+PARTS = {
+    SEND: [
+        'CC = R7 == R2;',
+        'IF !CC JUMP 0x{programs:x} <' + SEND + '+0x10>;',
+        f'CALL 0x0 <{audit.ASK}E>;',
+        'JUMP.S 0x{tested:x} <' + SEND + '+0x12>;',
+        f'CALL 0x0 <{audit.PROGRAMMING}E>;',
+        *TEST,
+        'IF CC JUMP 0x{out:x} <' + SEND + '+0x20>;',
+        f'CALL 0x0 <{STOCK}>;',
+        'RTS;',
+    ],
+    STOCK: ['P2.H = 0x11a0;', 'P2.L = 0x4b42; /* P2=0x11a04b42 */', 'JUMP (P2);'],
+    audit.PROGRAMMING + 'E': ['P2 = R0;', 'R0 = 0x2 (X);', 'B[P2 + 0x8a] = R0;', 'R0 = 0x0 (X);', 'RTS;'],
+    audit.EXACT + 'E': ['RTS;'],
+    audit.ASK + 'E': [f'CALL 0x0 <{audit.EXACT}E>;', 'RTS;'],
+    audit.ONE + 'E': [f'CALL 0x0 <{audit.EXACT}E>;', 'RTS;'],
+    audit.HOST_STARTS: ['R0 = 0x1 (X);', 'RTS;'],
+    **{caller: [f'CALL 0x0 <{called}>;', 'RTS;'] for caller, called in itertools.pairwise(audit.WAY_IN)},
+    audit.WAY_IN[-1]: ['RTS;'],
+}
+
+
+def check(change=None, on=False):
+    parts = {name: list(code) for name, code in PARTS.items()}
+    if change:
+        change(parts)
+    lines, at = [], 0x8AB00100
+    for name, code in parts.items():
+        lines.append(f'{at:08x} <{name}>:')
+        for i, text in enumerate(code):
+            if name == SEND:
+                text = text.format(programs=at + 4 * (4 - i), tested=at + 4 * (5 - i), out=at + 4 * (len(code) - 1 - i))
+            lines.append(f'{at:08x}:\t00 00       \t{text}')
+            at += 4
+    symbols = {audit.CLOCK: {'value': 0x8AB06790}}
+    audit.check_sender(ModuleListing('\n'.join(lines) + '\n'), symbols, 0x8AB00000, 0x8AB88000, call_targets, on)
+
+
+def test_the_reviewed_shape_passes():
+    check()
+    check(sending, on=True)
+
+
+def sending(parts):
+    check = [f'CALL 0x0 <{audit.APPROVED}>;', *TEST, f'IF CC JUMP 0x8ab00100 <{audit.PROGRAMMING}E+0x10>;']
+    parts[audit.PROGRAMMING + 'E'][:0] = [*check, f'CALL 0x0 <{audit.EXACT}E>;']
+    parts[audit.APPROVED] = ['RTS;']
+    del parts[audit.HOST_STARTS]
+
+
+def test_a_host_key_starts_nothing_with_sending_on():
+    with pytest.raises(ValueError, match="host's key"):
+        check(lambda p: p[audit.PROGRAMMING + 'E'].insert(0, f'CALL 0x0 <{audit.EXACT}E>;'), on=True)
+
+
+def put(name, at, *code):
+    return lambda parts: parts[name].__setitem__(slice(at, at), code)
+
+
+def drop(name, first, last):
+    return lambda parts: parts[name].__delitem__(slice(first, last))
+
+
+@pytest.mark.parametrize(
+    'change, why',
+    [
+        (lambda p: p.update(other=[f'CALL 0x0 <{STOCK}>;']), 'outside the gate'),
+        *(
+            (lambda p, name=name: p.update(usb=[f'CALL 0x0 <{name}>;']), 'another way to a run')
+            for name in audit.WAY_IN[1:]
+        ),
+        (lambda p: p.update(other=[f'CALL 0x0 <{audit.PROGRAMMING}E>;']), 'called elsewhere'),
+        (lambda p: p.update(other=['P1.H = 0x11a0;', 'P1.L = 0x4b42;', 'CALL (P1);']), 'another serial send'),
+        (lambda p: p[SEND].__setitem__(0, f'CALL 0x0 <{STOCK}>;'), 'avoids the gate'),
+        (drop(SEND, 7, 8), 'not tested'),  # sent whatever the gate says
+        (drop(SEND, 5, 7), 'not tested'),
+        (put(SEND, 0, 'JUMP (P1);'), 'register jump'),
+        (lambda p: p[SEND].__setitem__(7, 'IF !CC JUMP 0x{out:x} <x>;'), 'avoids the gate'),
+        (put(audit.PROGRAMMING + 'E', 0, f'CALL 0x0 <{audit.EXACT}E>;'), 'allowed from elsewhere'),
+        (lambda p: p[audit.PROGRAMMING + 'E'].__setitem__(3, 'R0 = 0x1 (X);'), 'not a plain refusal'),
+        (put(audit.PROGRAMMING + 'E', 0, 'IF CC JUMP 0x8ab00000 <x>;', 'RTS;'), 'not a plain refusal'),
+        (put(audit.ASK + 'E', 0, 'CALL 0x0 <spi_write>;'), 'external call'),
+        (put(audit.ASK + 'E', 0, 'P1 = [P0];', 'CALL (P1);'), 'register call'),
+        (put(audit.ASK + 'E', 0, 'P1.H = 0x2004;', 'P1.L = 0x0000;'), 'address'),
+    ],
+)
+def test_a_way_around_the_gate_is_refused(change, why):
+    with pytest.raises(ValueError, match='Bluetooth sender.*' + why):
+        check(change)
+
+
+@pytest.mark.parametrize(
+    'first, last, why', [(0, 4, "doesn't check the image"), (1, 2, 'not tested'), (3, 4, 'not tested')]
+)
+def test_programming_without_the_images_check_is_refused(first, last, why):
+    def change(parts):
+        sending(parts)
+        del parts[audit.PROGRAMMING + 'E'][first:last]
+
+    with pytest.raises(ValueError, match='Bluetooth sender.*' + why):
+        check(change, on=True)
+
+
+def linked(change=lambda rows: None):
+    base, texts, rows = 0x8AB00000, b'', [[0] * 6 + [bytes(32)]]
+    for i, (size, pin) in enumerate(audit.PINS, 1):
+        at = []
+        for text in f'1.0.{i}', 'OP-XY', f'/yaffs2/xy-forever/bluetooth-10{i}.bin':
+            at.append(base + len(texts))
+            texts += text.encode() + b'\0'
+        rows.append([i, i, *at, size, bytes.fromhex(pin)])
+    change(rows)
+    table = b''.join(audit.ROW.pack(*row) for row in rows)
+    audit.check_releases(texts + table, {audit.RELEASES: {'value': base + len(texts), 'size': len(table)}}, base)
+
+
+def test_only_the_two_pinned_versions_are_linked():
+    linked()
+
+    def other_bit(rows, i):
+        rows[i][6] = bytes([rows[i][6][0] ^ 1]) + rows[i][6][1:]
+
+    for i in 1, 2:
+        for change in (
+            lambda rows: rows[i].__setitem__(5, rows[i][5] + 4),
+            lambda rows: other_bit(rows, i),
+            lambda rows: rows[i].__setitem__(4, rows[3 - i][4]),
+        ):
+            with pytest.raises(ValueError, match=f'1.0.{i} is not the pinned one'):
+                linked(change)
+    with pytest.raises(ValueError, match='number of versions'):
+        linked(lambda rows: rows.append(rows[1]))
+    with pytest.raises(ValueError, match='empty version'):
+        linked(lambda rows: other_bit(rows, 0))

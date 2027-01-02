@@ -22,7 +22,7 @@ struct Text { // a text put together (cut at its room)
     char text[80];
     uint32_t n;
     Text() : n(0) { text[0] = 0; }
-    Text& add(const char* s) {
+    __attribute__((noinline)) Text& add(const char* s) {
         while (s && *s && n + 1 < sizeof(text)) text[n++] = *s++;
         text[n] = 0;
         return *this;
@@ -72,6 +72,9 @@ Said page_says(const State& s, char* room) {
                 ui::says_wrong};
     }
     if (s.screen == Screen::uninstall) {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+        if (bluetooth_first(s) != Bluetooth::App::none) return nothing;
+#endif
         const uint32_t at = s.uninstall_os;
         if (at < 2) return {"Checking the files to restore, one moment.", ui::says_busy};
         return {at == 6            ? "Some factory files may not be original." :
@@ -141,11 +144,12 @@ void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const ch
 }
 // The first of n rows shown when k fit: it moves only as far as the selected one needs, a row from the edge while there
 // are more.
-enum List : uint32_t { list_firmware = 0, list_packs, list_mods, list_filters, list_changes, list_settings, lists };
+enum List : uint32_t { list_firmware = 0, list_packs, list_mods, list_filters, list_changes, lists };
 uint32_t tops[lists] XYF_DATA = {};
 uint32_t top(List list, uint32_t n, uint32_t selected, uint32_t k) {
     uint32_t t = tops[list];
-    if (selected + 2 > t + k) t = selected + 2 - k;
+    const uint32_t below = selected + 1 == n ? selected + 1 : selected + 2;
+    if (below > t + k) t = below - k;
     if (t + 1 > selected) t = selected ? selected - 1 : 0;
     const uint32_t last = n > k ? n - k : 0;
     return tops[list] = t < last ? t : last;
@@ -163,38 +167,39 @@ int struck(uint16_t* fb, int x, int y, const char* text, int max, Color bg = gfx
     return end;
 }
 // A row's state (its mark), its name, and a fact at the right (0: none).
-enum Mark : uint32_t { off = 0, on, gone, bad, bad_on };
+// (absent: no file here.)
+enum Mark : uint32_t { off = 0, on, absent, gone, bad, bad_on };
 struct Row {
     const char* name;
     Mark mark;
     bool changes, pale; // the next boot changes it; its mark in grey
     const char* side;
-    bool side_changes;
+    Color side_c;
     Row(const char* n, Mark m, bool c, bool p, const char* s) // (field by field: a brace list would call memset)
-        : name(n), mark(m), changes(c), pale(p), side(s), side_changes(false) {}
+        : name(n), mark(m), changes(c), pale(p), side(s), side_c(tone::grey) {}
 };
 void draw_row(uint16_t* fb, const Row& r, int x, int y, int w, bool selected, bool fills, bool ring) {
-    const Color c = r.mark >= gone ? tone::red :
-                    r.changes      ? tone::amber :
-                                     tone::fg,
+    const Color c = r.mark >= gone   ? tone::red :
+                    r.changes        ? tone::amber :
+                    r.mark == absent ? tone::grey :
+                                       tone::fg,
                 bg = selected && fills ? tone::fill : gfx::black;
     if (selected) {
         if (fills) ui::round(fb, x, y, w, row_h, tone::fill);
         else ui::outline(fb, x, y, w, row_h, tone::fg);
     }
-    static const uint8_t shapes[5][2] = {{ui::shape_box, ui::shape_ring},
-                                         {ui::shape_box_on, ui::shape_ring_on},
-                                         {ui::shape_x, ui::shape_x},
-                                         {ui::shape_bad, ui::shape_bad_ring},
-                                         {ui::shape_bad_on, ui::shape_bad_on}};
+    static const uint8_t shapes[6][2] = {{ui::shape_box, ui::shape_ring},     {ui::shape_box_on, ui::shape_ring_on},
+                                         {ui::shape_ring, ui::shape_ring},    {ui::shape_x, ui::shape_x},
+                                         {ui::shape_bad, ui::shape_bad_ring}, {ui::shape_bad_on, ui::shape_bad_on}};
     ui::shape(fb, ui::Shape(shapes[r.mark][ring ? 1 : 0]), x + 7, y + 4,
-              c == tone::fg && (r.mark == off || r.pale) ? tone::grey : c);
+              r.mark == absent                           ? tone::dim :
+              c == tone::fg && (r.mark == off || r.pale) ? tone::grey :
+                                                           c);
     const bool side = r.side && *r.side;
     const int side_width = side ? font::width(r.side, small) : 0, room = w - 40 - (side ? side_width + 12 : 0);
     if (r.mark == gone) struck(fb, x + 31, y + 17, r.name, room, bg);
     else font::draw(fb, x + 31, y + 17, r.name, body, c, bg, room);
-    if (side)
-        font::draw(fb, x + w - 9 - side_width, y + 16, r.side, small, r.side_changes ? tone::amber : tone::grey, bg);
+    if (side) font::draw(fb, x + w - 9 - side_width, y + 16, r.side, small, r.side_c, bg);
 }
 
 // ---- the pages -------------------------------------------------------------------------------------------------------
@@ -208,13 +213,13 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
     for (uint32_t i = 0; i != n; ++i) {
         const uint32_t row = rows[i];
-        const int y = 46 + int(i) * 30;
+        const int y = 43 + int(i) * 25;
         const bool selected = i == at && !locked;
         static const uint8_t icons[main_items] = {ui::shape_firmware, ui::shape_packs, ui::shape_mods,
-                                                  ui::shape_settings};
-        if (selected) ui::outline(fb, 3, y, 158, 26, tone::fg);
-        ui::shape(fb, ui::Shape(icons[row]), 11, y + 5, locked ? tone::dim : selected ? tone::fg : tone::grey);
-        font::draw(fb, 37, y + 19, main_label(s, row), body, locked ? tone::dim : tone::fg);
+                                                  ui::shape_settings, ui::shape_device};
+        if (selected) ui::outline(fb, 3, y, 158, row_h, tone::fg);
+        ui::shape(fb, ui::Shape(icons[row]), 11, y + 2, locked ? tone::dim : selected ? tone::fg : tone::grey);
+        font::draw(fb, 37, y + 17, main_label(s, row), body, locked ? tone::dim : tone::fg);
         if (blank) continue;
         Color c = s.home_marks >> row & 1u ? tone::amber : selected ? tone::fg : tone::grey;
         char name[64], fitted[font::text_bytes];
@@ -229,7 +234,7 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                 value = bases(s, listed) ? "choose one" : "none yet";
                 c = tone::red;
             }
-            if (value && selected) ui::round(fb, 171, y, font::width(value, body) + 14, 26, tone::fill);
+            if (value && selected) ui::round(fb, 171, y, font::width(value, body) + 14, row_h, tone::fill);
         } else if (row == item_content && s.pack_failed) {
             value = "can't read";
             c = tone::red;
@@ -254,7 +259,7 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         if (!value) continue;
         if (!*value) value = counted.add(are_on).add(" of ").add(of).add(" on").text;
         const bool filled = row == item_firmware && selected;
-        font::draw(fb, 178, y + 19, value, body, c, filled ? tone::fill : gfx::black);
+        font::draw(fb, 178, y + 17, value, body, c, filled ? tone::fill : gfx::black);
     }
     if (blank) return;
     const uint32_t count = change_count(s);
@@ -293,8 +298,10 @@ void draw_firmware(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrom
               &b == next                                                          ? on :
                                                                                     off,
               install || (&b == next && was && was != next), false, size);
-        r.side_changes = install && r.mark != gone;
-        if (r.side_changes) r.side = "installs at the next boot";
+        if (install && r.mark != gone) {
+            r.side_c = tone::amber;
+            r.side = "installs at the next boot";
+        }
         draw_row(fb, r, 3, first_y + int(i - from) * step, 472, i == s.base_selected, false, true);
     }
     rail(fb, 477, 31, int(k) * step - 3, n, from, k);
@@ -471,36 +478,40 @@ void draw_changes(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome
     const bool fixed = s.changes_selected < n && !changes::keep(s.changes->rows[s.changes_selected]);
     labels(fb, s, n ? "undo" : 0, fixed ? tone::dim : tone::fg, n ? "undo all" : 0, tone::fg);
 }
-// Settings: knob 1's rows, knob 2's value beside them, and in a column of its own what the selected value does.
+// Settings: knob 1's rows, knob 2's value beside them, and in a column of its own what the selected value does. Device: the
+// same, with what each row opens; only its Bluetooth row has something beside it, the chip's version.
 void draw_settings(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     namespace st = settings;
-    ui::head(fb, "settings", 0, false, chrome, s.shift_held);
-    const uint32_t at = s.settings_selected, k = 7 - boxed, from = top(list_settings, st::page_rows, at, k);
-    for (uint32_t i = from; i != st::page_rows && i != from + k; ++i) {
-        const int y = first_y + int(i - from) * step;
+    const Part p = part(s);
+    const bool device = p.first != 0;
+    ui::head(fb, device ? "device" : "settings", 0, false, chrome, s.shift_held);
+    const uint32_t at = p.first + (device ? s.device_selected : s.settings_selected);
+    const char* says = st::effect(at, setting_value(s, at));
+    for (uint32_t i = p.first, y = first_y; i != p.first + p.n; ++i, y += step) { // (all of them fit)
         const bool selected = i == at;
-        if (selected) ui::outline(fb, 3, y, 166, row_h, tone::fg);
+        if (selected) ui::outline(fb, 3, int(y), 166, row_h, tone::fg);
         const int end =
-            font::draw(fb, 9, y + 17, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
-        if (i >= st::rows) {
-            ui::shape(fb, ui::shape_chevron, end + 8, y + 6, selected ? tone::fg : tone::grey);
-            continue;
+            font::draw(fb, 9, int(y) + 17, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
+        const char* value = st::option_text(i, setting_value(s, i));
+        Color c = selected ? tone::fg : tone::grey;
+        if (device) ui::shape(fb, ui::shape_chevron, end + 8, int(y) + 6, c);
+        else if (selected) ui::round(fb, 176, int(y), font::width(value, body) + 14, row_h, tone::fill);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+        if (i == st::row_bluetooth) {
+            value = xyf_core::ble::release(s.bluetooth.now).name; // (none: no application, or not known)
+            if (s.bluetooth.unfinished != Bluetooth::App::none) {
+                value = "install again";
+                c = tone::red;
+                if (selected) says = "The last install did not finish.";
+            }
         }
-        const char* const value = st::option_text(i, setting_value(s, i));
-        if (selected) ui::round(fb, 176, y, font::width(value, body) + 14, row_h, tone::fill);
-        font::draw(fb, 183, y + 17, value, body, selected ? tone::fg : tone::grey, selected ? tone::fill : gfx::black);
+#endif
+        if (value) font::draw(fb, 183, int(y) + 17, value, body, c, selected && !device ? tone::fill : gfx::black);
     }
-    const int h = int(k) * step - 3;
-    gfx::fill(fb, 307, 31, 2, h, tone::line);
-    rail(fb, 307, 31, h, st::page_rows, from, k);
-    const uint32_t value = setting_value(s, at);
-    font::paragraph(fb, 315, first_y + 17, st::effect(at, value), 157, k, tone::fg, body);
-    labels(fb, s, 0, 0,
-           at >= st::rows     ? "open" :
-           !st::is_switch(at) ? "change" :
-           value              ? "turn off" :
-                                "turn on",
-           tone::fg);
+    const uint32_t k = 7 - boxed, value = setting_value(s, at);
+    gfx::fill(fb, 307, 31, 2, int(k) * step - 3, tone::line);
+    font::paragraph(fb, 315, first_y + 17, says, 157, k, tone::fg, body);
+    labels(fb, s, 0, 0, device ? "open" : !st::is_switch(at) ? "change" : value ? "turn off" : "turn on", tone::fg);
 }
 void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::head(fb, "about", 0, false, chrome, s.shift_held);
@@ -511,6 +522,90 @@ void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (chrome && chrome->image) font::middle(fb, 240, 157, chrome->image, small, tone::grey);
     labels(fb, s, 0, 0, 0, 0);
 }
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// The versions: a filled ring at the chip's own, and where each one comes from.
+__attribute__((cold)) void draw_versions(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    const Bluetooth& b = s.bluetooth;
+    ui::head(fb, "bluetooth", 0, false, chrome, s.shift_held);
+    for (uint32_t i = 0; i != 2; ++i) {
+        const Bluetooth::App app = bluetooth_version(i);
+        const xyf_core::ble::Release& r = xyf_core::ble::release(app);
+        const bool now = app == b.now, none = !now && !b.have[uint32_t(app)];
+        const int y = first_y + int(i) * step;
+        Text side;
+        if (now) side.add("installed");
+        else if (none) side.add("Add ").add(r.os).add(" on the website.");
+        else side.add("from ").add(r.os);
+        draw_row(fb,
+                 Row(r.name,
+                     now  ? on :
+                     none ? absent :
+                            off,
+                     false, false, side.text),
+                 3, y, 472, i == b.selected, false, true);
+    }
+    labels(fb, s, 0, 0, "install", bluetooth_installs(s, bluetooth_version(b.selected)) ? tone::fg : tone::dim);
+}
+// One version's install, one page from the hold to the end: the picture, the title, the line and the bar stay where they
+// are. The waves move only while the page waits for a hold: nothing but the bar is drawn while the chip is written.
+// first: Uninstall's step before it, in the same places, while the chip has another version than a stock OP-XY with
+// OP-XY 1.2.1.
+__attribute__((cold)) void draw_bluetooth(uint16_t* fb, const State& s, Bluetooth::App first,
+                                          const ui::Chrome* chrome) {
+    const Bluetooth& b = s.bluetooth;
+    const bool step = first != Bluetooth::App::none, again = b.unfinished != Bluetooth::App::none,
+               ready = !step && b.phase == Bluetooth::ready, runs = !step && b.phase == Bluetooth::runs,
+               before = ready || (!step && b.phase == Bluetooth::looks), can = bluetooth_installs(s, first);
+    const xyf_core::ble::Release& r = xyf_core::ble::release(step ? first : b.target);
+    const char *what = b.title, *line = b.line, *more = 0;
+    ui::Picture picture = ui::picture_radio_still;
+    Text title, text;
+    if (step || before || runs) {
+        what = runs ? "Installing Bluetooth " : "Install Bluetooth ";
+        more = b.cable ? "Keep the USB cable connected." : "Keep your OP-XY on.";
+        line = runs ? "" : again ? "Install it again before you boot. " : "This takes about 15 seconds. ";
+        if (before) picture = ready ? ui::picture_radio : ui::picture_radio_first;
+    }
+    if (again && (step || before)) what = "The Bluetooth installation did not finish";
+    title.add(what);
+    if (step || before || runs) {
+        if (runs || !again) title.add(r.name).add(step ? " first" : 0);
+    } else if (b.phase == Bluetooth::done && b.uninstalls) line = "You can uninstall XY Forever now.";
+    if (again && !runs) picture = ui::picture_radio_wrong;
+    Color line_c = tone::grey;
+    if (before && b.low) {
+        line = "Connect USB power, or charge the battery to more than 50%.";
+        more = 0;
+        line_c = tone::red;
+    }
+    if (step && again) {
+        line = "Install it again before you uninstall.";
+        more = 0;
+    } else if (step) {
+        text.add(can ? "Stock " : "To get it, add ");
+        line = r.os;
+        more = can ? " has this version." : " on the website.";
+    }
+    ui::head(fb, step ? "uninstall" : "bluetooth", 0, false, chrome, s.shift_held);
+    ui::picture(fb, picture, 32);
+    font::middle(fb, 240, 140, title.text, body, tone::fg, gfx::black, 464);
+    font::middle(fb, 240, 161, text.add(line).add(more).text, small, line_c, gfx::black, 464);
+    if (s.hold || runs) {
+        ui::Hold h = {};
+        draw_hold(fb, s, h);
+    }
+    if (runs || s.shift_held) return; // no button does anything then
+    const bool done = !step && b.phase == Bluetooth::done;
+    ui::label(fb, 0, "back");
+    if (!done)
+        ui::label(fb, 1,
+                  step   ? "continue" :
+                  before ? "hold to install" :
+                           "check again",
+                  (step ? can : !before || (ready && b.powered)) ? tone::fg : tone::dim);
+    if (done || (again && !step)) ui::label(fb, 3, "boot", again ? tone::dim : tone::fg);
+}
+#endif
 // the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
 // entries say, OS 1.2.1 when the library has it (or no previous entry either: upgrade/'s copy may still be there), else
 // the previous entry ("Open-XY 0.0.8").
@@ -532,6 +627,10 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
 // Uninstall: what stays (first the OS it goes back to) and what goes; m2 held uninstalls. When it can't: only what is
 // wrong and what to do. Until the OS is known, its row says "..." and the lists are a full restore's, the usual ones.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    const Bluetooth::App first = bluetooth_first(s);
+    if (first != Bluetooth::App::none) return draw_bluetooth(fb, s, first, chrome);
+#endif
     const uint32_t at = s.uninstall_os;
     if (at == 4 || at == 7 || at == 8) {
         ui::head(fb, "uninstall", 0, false, chrome, s.shift_held);
@@ -582,6 +681,19 @@ const char* status_line(const State& s, const char* status, const ui::Chrome* ch
     return said(s, status, chrome, room).text;
 }
 gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (bluetooth_runs(s)) { // the same bar: how far the install is. Its text changes with it, so it is drawn whole
+        const uint16_t shown = uint16_t(s.bluetooth.percent + 2u);
+        if (h.on == shown) return gfx::nothing;
+        h.on = 0;
+        Text percent;
+        const gfx::Span span =
+            ui::hold_bar(fb, percent.add(s.bluetooth.percent).add("%").text, s.bluetooth.percent, 100, h, tone::band);
+        h.on = shown;
+        return span;
+    }
+    if (s.screen == Screen::bluetooth) return ui::hold_bar(fb, "keep holding", s.hold_for, hold_ms, h, tone::band);
+#endif
     return ui::hold_bar(fb, "uninstall XY Forever? keep holding", s.hold_for, hold_ms, h);
 }
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
@@ -589,12 +701,20 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     const Said now = said(s, status, chrome, room);
     const uint32_t check = s.uninstall_os;
     const bool alarm = chrome && chrome->alarm && chrome->activity;
-    const uint32_t boxed =
-        now.text && !s.hold && (alarm || s.screen != Screen::uninstall || (check != 4 && check != 7 && check != 8));
+    const uint32_t boxed = now.text && !s.hold &&
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+                           !bluetooth_runs(s) && // (its bar is there)
+#endif
+                           (alarm || s.screen != Screen::uninstall || (check != 4 && check != 7 && check != 8));
     ui::page_start(fb);
     switch (s.screen) {
     case Screen::main: draw_home(fb, s, chrome); break;
-    case Screen::settings: draw_settings(fb, s, boxed, chrome); break;
+    case Screen::settings:
+    case Screen::device: draw_settings(fb, s, boxed, chrome); break;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    case Screen::bluetooth: draw_bluetooth(fb, s, Bluetooth::App::none, chrome); break;
+    case Screen::versions: draw_versions(fb, s, chrome); break;
+#endif
     case Screen::about: draw_about(fb, s, chrome); break;
     case Screen::uninstall: draw_uninstall(fb, s, chrome); break;
     case Screen::content: draw_content(fb, s, boxed, chrome); break;

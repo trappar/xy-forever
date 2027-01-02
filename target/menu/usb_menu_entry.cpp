@@ -13,7 +13,38 @@
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_install.hpp"
 #include "boot/hand_over.hpp"
+#include "ui/ble_blocked.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+#include "menu/usb_menu_pack_import.hpp"
+#include "ui/battery.hpp"
+#include "platform/decimal.hpp"
+#include "ui/ble_sender.hpp"
+#include "link/ble_journal.hpp"
+#endif
 namespace xy_forever { namespace usb_menu {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+namespace {
+// Nothing else works with files or a job, and the import scratch is ours until this page's work ends.
+const char* bluetooth_busy() {
+    if (menu_busy() || settings_waiting() || startup_busy() || pack_import_busy() || writes_due)
+        return "Busy: try again.";
+    pack_scan_end();
+    return pack_import_free() ? "Bluetooth files unavailable" : nullptr;
+}
+bool bluetooth_close_window(bool wrote) {
+    if (mounted == file_client::mounted_stale && !a_serving()) return false;
+    const auto r = file_client::unmount();
+    mounted = r.outcome ? file_client::mounted_stale : 0;
+    return !r.outcome && r.value == (wrote ? 3 : 1);
+}
+}
+#if defined(XYF_SIM)
+#include "menu/usb_menu_bluetooth.ipp"
+#endif
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+#include "menu/usb_menu_bluetooth_sender.ipp"
+#endif
+#endif
 uint32_t must_repeat() {
     return boot_whole ? 0u : uninstall_last ? U32(P::s_uninstall_again) : U32(P::s_install_again);
 }
@@ -28,6 +59,14 @@ const char* power_cycle_text() {
 U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
     const U32 code = check_id ? uninstall_begin(false, check_id) : U32(P::s_refused);
+#if defined(XYF_BLE_GATED)
+    if (code == P::s_refused && xyf::ble_sender::no_start()) return xyf::ble_sender::no_start();
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_sender())
+#endif
+        if (code == P::s_refused && xyf::ble_sender::chip().now != xyf_core::ble::App::v101)
+            return xyf::ble_sender::chip().answered ? "Install Bluetooth 1.0.1 first." : xyf::ble_sender::power_cycle;
+#endif
     if (code == P::s_ok) {
         uninstall_job.page = true;
         check_id = uninstall_job.id;

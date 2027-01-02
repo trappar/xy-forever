@@ -191,13 +191,15 @@ static U32 rs_at XYF_DATA = 0;      // the offset the next piece starts at
 static U32 rs_epoch XYF_DATA = 0;   // file_client::mount_epoch() at the open
 static U32 rs_ms XYF_DATA = 0;      // the last request
 static U32 rs_checked_ms XYF_DATA = 0; // A last shown serving (a_serving)
-static U32 rs_done XYF_DATA = 0;    // closed at the end of rs_path, which is rs_at bytes long
+static U32 rs_done XYF_DATA = 0;    // closed at the end of rs_path(), which is rs_at bytes long
 static file_client::ReadAhead rs_reads XYF_DATA = {0, 0, 0, 0, 0};
 static const uint8_t* rs_data XYF_DATA = 0; // the bytes read and not sent yet: rs_left at rs_data
 static U32 rs_left XYF_DATA = 0;
-static char rs_path[file_engine::max_path] XYF_BOOT_ZERO = {0};
+static inline char (&rs_path()) [file_engine::max_path] { return slot().paths.read; }
 
-static bool read_stream_held() { return rs_open != 0; }
+static bool read_stream_held() {
+    return rs_open != 0;
+}
 static bool rs_handle_valid() { return mounted == 1 && file_client::mount_epoch() == rs_epoch; }
 static void read_stream_end() {
     if (rs_reads.drop().outcome == file_client::link) mounted = file_client::mounted_stale; // A may still answer it
@@ -222,7 +224,7 @@ static U32 rs_failed(const file_client::Reply& r) {
 }
 static bool rs_same(const char* path) {
     for (U32 i = 0;; ++i) {
-        if (path[i] != rs_path[i]) return false;
+        if (path[i] != rs_path()[i]) return false;
         if (!path[i]) return true;
     }
 }
@@ -250,8 +252,8 @@ static U32 rs_open_at(const char* path, U32 offset) {
         }
     }
     U32 i = 0;
-    for (; path[i]; ++i) rs_path[i] = path[i];
-    rs_path[i] = 0;
+    for (; path[i]; ++i) rs_path()[i] = path[i];
+    rs_path()[i] = 0;
     rs_at = offset;
     rs_checked_ms = now();
     return P::s_ok;
@@ -345,9 +347,11 @@ static U32 ls_dir XYF_DATA = 0; // A's folder handle (0: none open)
 static U32 ls_next XYF_DATA = 0; // the skip the next page starts at
 static U32 ls_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 static U32 ls_ms XYF_DATA = 0; // the last page
-static char ls_path[file_engine::max_path] XYF_BOOT_ZERO = {0};
+static inline char (&ls_path()) [file_engine::max_path] { return slot().paths.list; }
 
-bool transfer_held() { return read_stream_held() || ls_dir != 0 || hash_active; } // (file.hash's job)
+bool transfer_held() {
+    return read_stream_held() || ls_dir != 0 || hash_active;
+} // (file.hash's job)
 static bool list_valid() { return mounted == 1 && file_client::mount_epoch() == ls_epoch; }
 void list_end() {
     const U32 dir = ls_dir;
@@ -370,8 +374,8 @@ static U32 list_open(const char* path, U32 skip, bool& ended) {
     ls_dir = U32(d.value);
     ls_epoch = fc::mount_epoch();
     U32 i = 0;
-    for (; path[i]; ++i) ls_path[i] = path[i];
-    ls_path[i] = 0;
+    for (; path[i]; ++i) ls_path()[i] = path[i];
+    ls_path()[i] = 0;
     uint8_t entry[fc::entry_bytes + 4];
     for (U32 seen = 0; seen != skip && !ended; ++seen) {
         const fc::Reply r = fc::readdir(ls_dir, entry); // op 0x2f
@@ -396,7 +400,7 @@ void list_dir(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (!a_serving()) {
         ls_dir = 0; // A is not ours: nothing sent to it
         code = P::s_link;
-    } else if (!ls_dir || skip != ls_next || !list_valid() || !xt::same(path, ls_path)) {
+    } else if (!ls_dir || skip != ls_next || !list_valid() || !xt::same(path, ls_path())) {
         list_end();
         code = list_open(path, skip, ended);
     }

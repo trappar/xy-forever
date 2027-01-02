@@ -1,9 +1,16 @@
 """XY Forever product build (--xyf-product): the wide cold layout, the product mode's features,
 the host's build checks and the payload-free outer stream. No device access."""
 
+import hashlib
+import io
+import json
+import re
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from xyf_dev import paths
 from xyf_dev.build import xyf_build as builder
 from xyf_dev.paths import DECRYPTED
 
@@ -83,10 +90,6 @@ class FrameLogSwitchTest(unittest.TestCase):
 
 class HostInstallTest(unittest.TestCase):
     def test_host_installs_only_builds_with_the_usb_menu(self):
-        import hashlib
-        import json
-        import tempfile
-
         from xyf_dev.host import xyf_host as host
 
         self.assertEqual(
@@ -103,6 +106,29 @@ class HostInstallTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, 'no USB service'):
                 host.load_build(d)
+            with mock.patch('sys.stdout', io.StringIO()) as out:
+                self.assertEqual(host.main(['install', tmp, '--yes-install']), 2)
+            self.assertIn('refused: ', out.getvalue())
+
+    def test_what_publishes_a_build_takes_the_product_alone(self):
+        """A release and a Canary come from a product build: the workflow makes no other, and both scripts refuse one."""
+        import web_canary
+        import web_release
+
+        action = (paths.REPO / '.github/actions/build-firmware/action.yml').read_text()
+        self.assertEqual(set(re.findall(r'--xyf-[a-z-]+', action)), {'--xyf-product'})
+        for mode in set(builder.MODES) - {'xyf-product'}:
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                sha = hashlib.sha256(b'image').hexdigest()
+                for name in 'os.ldr', 'candidate.ldr':
+                    (d / name).write_bytes(b'image')
+                (d / 'verification.json').write_text(json.dumps(dict(passed=True, mode=mode)))
+                (d / 'manifest.json').write_text(json.dumps(dict(mode=mode, image=sha[:8], candidate_sha256=sha)))
+                with self.assertRaisesRegex(ValueError, 'not the product build'):
+                    web_canary.built(d)
+                with self.assertRaisesRegex(ValueError, 'not a verified product build'):
+                    web_release.stage(d, d / 'pin.json', d / 'staged')
 
 
 class PlainImageTest(unittest.TestCase):

@@ -292,6 +292,7 @@ class Simulator:
         deadline_s=bounds.SIM_DEADLINE_S,
         faults=None,
         control_port=0,
+        ble_harness=False,
     ):
         """otp: B's OTP fields for the ROM stand-in (otp_fields()); None: an OTP that answers nothing.
         Device time moves only under the simulator's control (host/sim/clock.cpp). ask: the Ask before USB control question as on the device
@@ -309,6 +310,7 @@ class Simulator:
         self.play, self.log, self.capacity, self.ask = play, log, capacity, ask
         self.deadline_s = deadline_s
         self.process = None
+        self.ble_harness = ble_harness  # dedicated synthetic protocol stress only, never inferred from storage
         self.faults = dict(faults or {})
 
     @property
@@ -335,6 +337,7 @@ class Simulator:
             + ([] if self.play else ['--plain'])
             + (['--otp-stdin'] if self.otp else [])
             + (['--ask'] if self.ask else [])
+            + (['--ble-harness'] if self.ble_harness else [])
             + (['--deadline-s', '%g' % self.deadline_s] if self.deadline_s else [])
             + [w for name, value in self.faults.items() for w in ('--set', '%s=%d' % (name, value))]
         )

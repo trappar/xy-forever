@@ -16,7 +16,7 @@ Part of [XY Forever goals](../GOALS.md).
   like a normal bootloader/BIOS: the user picks firmware with the keys. No
   silent fallback to another entry. The USB service stays available for repair,
   and the stock dev menu (hold COM) remains the last resort.
-- **Companion chips are deferred** until everything else is stable (a planned feature). Stock update routines can
+- **The keyboard/backplane chip is deferred** until everything else is stable (a planned feature). Stock update routines can
   reach SPI metadata and are not an approved driver layer.
 
 ## Shape and stock code

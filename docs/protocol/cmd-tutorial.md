@@ -25,7 +25,7 @@ pages change nothing.
 | `state` | u32 | 0 = none since XY Forever opened, or ended by action 1; 1 = open; 2 = open, and STOP was pressed: STOP again ends it, any other control goes on; 3 = ended on the OP-XY; 4 = ended by XY Forever, which had something to say. The tutorial after the action |
 | `step` | u32 | 0 = it waits for a page to begin step 1; 1 = look around on Home; 2 = open firmware; 3 = choose Open-XY; 4 = open mods; 5 = turn on Tape Loop; 6 = open review; 7 = boot; 8 = switch the OP-XY off, and on with PLAY held. The step it is at; 0 when it is not open |
 | `page` | u32 | 0 = the waiting page; 1 = Home; 2 = firmware; 3 = mods; 4 = review. The page on its screen |
-| `line` | u32 | the line selected there. Home: 0 firmware, 1 sound packs, 2 mods, 3 settings (without mods too). Firmware: 0 OP-XY 1.2.1, 1 Open-XY. Mods: 0 Euclid, 1 Tape Loop, 2 Tide Organ. Review: 0 the startup firmware, 1 Tape Loop |
+| `line` | u32 | the line selected there. Home: 0 firmware, 1 sound packs, 2 mods, 3 settings, 4 device (each the same without mods). Firmware: 0 OP-XY 1.2.1, 1 Open-XY. Mods: 0 Euclid, 1 Tape Loop, 2 Tide Organ. Review: 0 the startup firmware, 1 Tape Loop |
 | `chosen` | u32 | bit 0: Open-XY starts next; bit 1: Tape Loop is on. Review lists the first as a change, and the second only with the first (0..3) |
 | `seen` | u32 | step 1: a bit for each line of Home (as in `line`) that was selected since the first turn of the knob; 0 before it and in the other steps |
 | `control` | u32 | the last control used: 1 to 4 a knob turned, 5 to 8 a knob pushed, 9 to 12 a button under the screen, each from the left; 13 PLAY, 14 STOP; 0 none yet (0..14) |

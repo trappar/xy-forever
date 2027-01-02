@@ -22,7 +22,7 @@ const COUNT = 8;
 const STOCK = 'OP-XY 1.2.1',
   MOD = 'Tape Loop';
 const ORDER = ['first', 'second', 'third', 'fourth'];
-const NAME = { firmware: 'firmware', packs: 'sound packs', settings: 'settings' } as const;
+const NAME = { firmware: 'firmware', packs: 'sound packs', settings: 'settings', device: 'device' } as const;
 
 /** The buttons under the screen by what they do in the tutorial, and the reason a text gives to press one. */
 const TO = {
@@ -82,9 +82,11 @@ const Trouble = ({ children }: { children: ReactNode }) => (
 const LINES = [
   [NAME.firmware, 'The software that runs your OP-XY. You can keep more than one.'],
   [NAME.packs, 'Official packs from teenage engineering. You can turn each one on or off.'],
-  [NAME.settings, 'When XY Forever opens, the screen saver, and this tutorial.'],
+  [NAME.device, 'The Bluetooth version, this tutorial, and uninstall.'],
+  [NAME.settings, 'When XY Forever opens, and the screen saver.'],
 ] as const;
-const sawAll = ({ seen }: Shown): boolean => LINES.every(([name]) => seen.includes(name));
+// (Not device: the first canaries with this tutorial have no such line, and the step must still end there.)
+const sawAll = ({ seen }: Shown): boolean => LINES.every(([name]) => name === NAME.device || seen.includes(name));
 const Lines = ({ line, seen }: Shown) => (
   <ul className="m-0 list-none p-0">
     {LINES.map(([name, what]) => {

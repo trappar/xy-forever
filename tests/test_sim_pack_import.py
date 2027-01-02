@@ -125,7 +125,7 @@ class PackSetup(Driver, unittest.TestCase):
 
     def home_row(self, name):
         """Home's row name as row's keys, from the rows the menu shows now (firmware, sound packs, mods for
-        an Open-XY, settings)."""
+        an Open-XY, settings, device)."""
         names = lambda: (self.lines('] menu: rows ') or [''])[-1].split(' | ', 1)[0].split(', ')
         self.until(lambda: name in names(), 'the row ' + name, 100)
         return row(names().index(name))

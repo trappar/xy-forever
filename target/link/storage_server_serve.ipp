@@ -3,6 +3,9 @@
 namespace {
 // The serve hook: A's own queries first, then serve().
 void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_uncertain()) return refuse(request, session, error_access);
+#endif
     if (managed_link_query(context, request, session)) return;
     // While B writes create's file it still reads its source: reads and seeks pass, as anything else waits.
     const bool source =

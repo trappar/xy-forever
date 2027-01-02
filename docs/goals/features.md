@@ -12,7 +12,7 @@ Part of [XY Forever goals](../GOALS.md).
    ([the shape](decisions.md#shape-and-stock-code)): add, update or remove firmware, mods and
    other files.
 5. **Official updates without losing anything.** Installing an official
-   firmware file such as 1.2.5 or 1.2.6 updates the OS and the content (the companion chips: planned). It runs on
+   firmware file such as 1.2.5 or 1.2.6 updates the OS and the content (Bluetooth on its own page after a hold; the keyboard/backplane: planned). It runs on
    the 1.2.1 bootloader, so XY Forever and the dev menu stay available.
 6. **Everything the stock bootloader does,** including installing content packs (new in 1.2.5).
 7. **Mods,** as [a manager for Open-XY](decisions.md#open-xy-and-mods): the web app lists, adds and switches loadable
@@ -21,11 +21,11 @@ Part of [XY Forever goals](../GOALS.md).
    - XY Forever itself;
    - firmware (official and open-xy builds);
    - content;
-   - individual mods and companion chips (keyboard/backplane, Bluetooth): planned.
+   - individual mods and the keyboard/backplane chip: planned. Bluetooth: on the OP-XY.
 
    It shows what is installed and what a package would change, then installs
    with confirmation and a way back. Later goal: a package index and dependency rules.
-9. **Uninstall.** Restore a stock OS 1.2.1 OP-XY from Settings or the web app. Restore official
+9. **Uninstall.** Restore a stock OS 1.2.1 OP-XY from its Device page or the web app. Restore official
    content and the root `os.ldr`, write and verify the boot partition, remove the
    `xy-forever/` folder and restart.
 10. **Info.** Versions and storage use.

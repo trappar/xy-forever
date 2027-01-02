@@ -48,6 +48,9 @@ static __attribute__((noinline)) void prepare_code(U32 begin, U32 end) {
     XYF_CSYNC();
 }
 __attribute__((noinline)) void stage2_load() {
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_uncertain()) return;
+#endif
     uint32_t* const r = result.stage2;
     s2_tried = 1;
     r[s2w_status] = s2_link;

@@ -132,8 +132,9 @@ TEST_CASE("tutorial: a fast turn misses no line of Home") {
     CHECK(told().seen == 0);
     press(up); // at the top already: a turn all the same
     CHECK((told().seen == 1 && told().worked && told().control == turn_1));
-    press({down, down, up, up});
-    CHECK((told().seen == (1u << menu::item_firmware | 1u << menu::item_content | 1u << menu::item_settings)));
+    press({down, down, down, up, up, up});
+    CHECK((told().seen == (1u << menu::item_firmware | 1u << menu::item_content | 1u << menu::item_settings |
+                           1u << menu::item_device)));
     press(down);
     tutorial::begin(lesson, open_firmware); // it goes on where it is
     CHECK(place() == Place{runs, open_firmware, page_home, menu::item_content, 0});

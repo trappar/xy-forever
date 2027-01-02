@@ -18,6 +18,7 @@ class HostInstall(unittest.TestCase):
             (ids.S_INSTALL, 0, False),  # refused before the old version was gone
             (ids.S_INSTALL, 1, False),  # an older menu's raw select error: nothing written
             (ids.S_IMAGE, 0, False),
+            (ids.S_REFUSED, 0, False),
             (0, len(data), False),
         )
         for code, written, late in cases:
@@ -37,3 +38,4 @@ class HostInstall(unittest.TestCase):
                     self.assertEqual(xyf_host.cmd_write_stock_os(args, session), code)
                 self.assertEqual("Don't restart the OP-XY. Run the install again." in out.getvalue(), late)
                 self.assertEqual("Don't restart the OP-XY. Run write-stock-os again." in out.getvalue(), late)
+                self.assertEqual('needs Bluetooth 1.0.1' in out.getvalue(), code == ids.S_REFUSED)

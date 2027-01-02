@@ -465,6 +465,10 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     auto p = [a](unsigned i) { return reinterpret_cast<void*>(uintptr_t(a[i])); };
     auto s = [a](unsigned i) { return static_cast<const char*>(reinterpret_cast<void*>(uintptr_t(a[i]))); };
     switch (address) {
+    case 0x11a049aau:
+    case 0x11a04b42u:
+    case 0x11a04b88u:
+    case 0x11a04c80u: return ble_serial(address, a);
     // USB (B)
     case 0x88a35044u: cdc_start(); return 0;
     case 0x88a34fecu: cdc_stop(); return 0;

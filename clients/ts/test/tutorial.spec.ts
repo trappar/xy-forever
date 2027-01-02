@@ -39,12 +39,12 @@ test('what the OP-XY says, in words', async () => {
     opened: 0,
   });
   expect(
-    await told({ state: 1, step: 1, page: 1, line: 3, seen: 0b1011, control: 1, worked: 1, uses: 7 }),
+    await told({ state: 1, step: 1, page: 1, line: 4, seen: 0b11011, control: 1, worked: 1, uses: 7 }),
   ).toMatchObject({
     state: 'open',
     page: 'home',
-    line: 'settings',
-    seen: ['firmware', 'sound packs', 'settings'],
+    line: 'device',
+    seen: ['firmware', 'sound packs', 'settings', 'device'],
     control: { kind: 'turn', number: 1, worked: true },
     uses: 7,
   });

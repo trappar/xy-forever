@@ -115,6 +115,9 @@ uint32_t storage_view() {
 // Home's bottom line: only what the owner has to do or know beside storage's state, which the header says whole
 // (menu_view storage_detail).
 const char* status() {
+#if defined(XYF_BLE_GATED)
+    if (const char* reason = xyf::ble_sender::no_start()) return reason;
+#endif
     if (b_lost) return "Internal link lost: turn the OP-XY off and on."; // the menu (USB) stays
     if (storage_view() == xyf::menu::storage_unavailable) return "Turn it off and on, or hold COM at power-on.";
     if (const char* off = usb_menu::usb_notice()) return off;    // 097: the menu came up without USB
@@ -132,6 +135,9 @@ void choose_default() {
 }
 uint32_t clock_ms() { return now(); }
 bool hand_over_ready() {
+#if defined(XYF_BLE_GATED)
+    if (xyf::ble_sender::no_start()) return false;
+#endif
     U32 reason = ho::ready();
     if (!reason) reason = b_session && !b_lost && fetch_wait() ? b_check(*b_session, ho::item_check) : U32(ho::r_link);
     if (b_lost) reason = ho::r_link;

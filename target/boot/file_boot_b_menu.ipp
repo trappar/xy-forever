@@ -95,8 +95,14 @@ U32 b_check(Stock121PeerSession& session, U32 item) {
 bool b_take_catalog(Stock121PeerSession& session) {
     Result& r = result;
     r.menu.catalog_bytes = session.image_size();
+#if defined(XYF_BLE_PROBE) || defined(XYF_SIM)
+    const U32 size = xyf::ble_cache::take(XYF_PTR(const Byte*, xyf_boot::catalog_buffer), session.image_size());
+    r.menu.catalog_bytes = size;
+    b_catalog_ok = xyf::catalog::decode(XYF_PTR(const Byte*, xyf_boot::catalog_buffer), size, b_catalog());
+#else
     b_catalog_ok =
         xyf::catalog::decode(XYF_PTR(const Byte*, xyf_boot::catalog_buffer), session.image_size(), b_catalog());
+#endif
     r.menu.catalog_ok = b_catalog_ok;
     r.menu.catalog_entries = b_catalog_ok ? b_catalog().count : 0;
     r.menu.catalog_ms = now();
@@ -193,7 +199,17 @@ bool b_fetch_step(Stock121PeerSession& session) {
 bool role1_menu_boot(U32& bytes) {
     Result& r = result;
     const U32 frame = 0x8807ce7eu; // stock key status reply
+#if defined(XYF_EMMC_PROBE) || defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+    const bool observe = emmc_chord(frame);
+#endif
     r.menu.play = byte(frame + 2) == 0x42 && byte(frame + 3) == 0x0a && (byte(frame + 4 + 51 / 8) >> (51 % 8) & 1u);
+#if defined(XYF_BLE_PROBE) || defined(XYF_SIM)
+    // Only the stock snapshot, before any software menu override or injected key. PLAY + SHIFT.
+#if defined(XYF_SIM)
+    if (!emmc_mode())
+#endif
+        if (!ho::arrived() && r.menu.play && (byte(frame + 4 + 55 / 8) & (1u << (55 % 8)))) xyf::ble_uart::arm();
+#endif
     const char* why = r.menu.play ? "PLAY held at power-on" : 0; // the boot decision's reason, logged
     if (usb_menu::menu_requested()) { // the host asked for the menu
         r.menu.play = 1;
@@ -224,6 +240,48 @@ bool role1_menu_boot(U32& bytes) {
         } // bounded by handshake_ms
     }
     if (!b_lost) r.link_ms = now();
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+    if (observe && status_mode()) {
+        b_status_once(session);
+        session.end();
+        return false;
+    }
+#endif
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+    if (observe) {
+        b_emmc(session);
+        return false;
+    }
+#endif
+#if defined(XYF_BLE_GATED)
+    // Before any startup decision. Only the adapter needs the live file service. The catalog waits
+    // for A's first mount with the boot timeout, before B starts sending short-deadline requests.
+#if defined(XYF_SIM)
+    const bool files = xyf_sim::ble_adapter();
+#else
+    const bool files = true;
+#endif
+    if (!b_lost && files) {
+        b_session = &session;
+        b_last_send = now();
+        b_fetch_begin(session);
+        while (b_fetching && !b_lost) b_fetch_step(session);
+#if defined(XYF_SIM)
+        if (!b_lost) xyf_sim::ble_startup();
+#else
+        if (!b_lost) xyf::ble_sender::startup();
+#endif
+        b_session = 0;
+    }
+#if defined(XYF_SIM)
+    else if (!b_lost)
+        xyf_sim::ble_startup();
+#endif
+    if (xyf::ble_sender::no_start()) {
+        r.menu.play = 1;
+        b_failed = 1;
+    }
+#endif
     // check the default first; if it can't boot, open the menu (like a
     // BIOS) with the reason; every menu choice is checked before it boots, and a
     // failed choice returns to the menu with a message. Only a checked image boots.
@@ -285,6 +343,9 @@ bool role1_menu_boot(U32& bytes) {
         b_session = 0;
         r.menu.menu_ms = now();
         if (b_lost || !b_choice) break; // link lost, or the menu ended without a choice
+#if defined(XYF_BLE_GATED)
+        if (xyf::ble_sender::no_start()) continue; // last gate for all menu selections, including host boots
+#endif
         if (b_choice == 3) return b_hand_over(session);
         while (b_fetching && !b_lost) b_fetch_step(session); // a choice before A answered: its answer first
         // (and the repair's, when that answer asked again)

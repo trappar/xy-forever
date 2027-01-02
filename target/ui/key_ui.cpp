@@ -1,3 +1,6 @@
+#if defined(XYF_BLE_PROBE) || defined(XYF_SIM)
+#include "ui/ble_uart.hpp"
+#endif
 #include "platform/clock.hpp"
 #include "platform/hw.hpp"
 #include "spans/span_check.hpp"
@@ -6,6 +9,12 @@
 #include "platform/packet_engine.hpp"
 #include "boot/cold_layout.hpp"
 #include "ui/key_ui.hpp"
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+#include "ui/emmc_question.hpp"
+#endif
+#if defined(XYF_EMMC_PROBE)
+#include "ui/emmc_page.hpp"
+#endif
 #include "platform/cold_heap.hpp"
 // The menu runs inside file boot's link session (every build mode has file boot).
 #include "ui/menu_view.hpp"   // XY Forever menu state machine + pages
@@ -21,6 +30,7 @@
 #include "ui/mods_view.hpp"   // the progress screen
 #include "ui/key_repeat.hpp"        // - / + repeat while held
 #include "ui/battery.hpp"         // the battery's readings, the side LED
+#include "ui/ble_blocked.hpp"
 #include "ui/knob_input.hpp"        // knob turns move the selection
 #include "menu/usb_menu.hpp"
 #include "boot/hand_over.hpp"
@@ -311,6 +321,22 @@ void crash_fault(uint32_t kind) {
 namespace xy_forever { namespace key_ui {
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
 // the display span; never touches the PSoC link.
+#if defined(XYF_EMMC_PROBE)
+void emmc_snapshot(const xyf::emmc_probe::Report& report) {
+    if (!display_checked()) return;
+    emmc_report = &report;
+    show(4, "");
+}
+#endif
+#if defined(XYF_EMMC_STATUS)
+void emmc_result(uint32_t stage, const xyf::emmc_status::Report* report) {
+    if (!display_checked()) return;
+    status_page = stage + 1;
+    status_report = report;
+    show(4, "");
+}
+#include "key_ui_emmc.ipp"
+#endif
 bool fault_screen(const char* line) {
     if (!display_checked()) return false;
     fault_line = line;

@@ -1,4 +1,4 @@
-"""xyf-host uninstall: the OP-XY's own uninstall over USB, as Settings and the website start it. The OP-XY says
+"""xyf-host uninstall: the OP-XY's own uninstall over USB, as its Device page and the website start it. The OP-XY says
 what it can restore (boot.restore_status), the caller confirms that target, and that answer's token starts the job
 (boot.uninstall_start), which checks every file before it changes anything, followed in job.status until it ends."""
 
@@ -98,6 +98,15 @@ def run(dev, confirmed, out=print):
     code, raw = package_store.unless_busy(
         dev, lambda: dev.call(P.ids.UNINSTALL_START, struct.pack('<II', 1, found['token']))
     )
+    if code == P.ids.S_REFUSED:
+        # Its check still holds: then not the check but the Bluetooth chip is why.
+        code, now = package_store.unless_busy(dev, lambda: _status(dev, 0))
+        if not code and now['checked'] and now['token'] == found['token']:
+            out(
+                'refused: uninstall needs Bluetooth 1.0.1. On the OP-XY, open Device, then uninstall: it installs it first.'
+            )
+            return 1
+        code = P.ids.S_REFUSED
     package_store.check(code, 'boot.uninstall_start')
     end = follow(dev, struct.unpack_from('<I', raw)[0], out)
     if end is None:

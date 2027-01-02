@@ -7,8 +7,7 @@ The roadmap is the repository's GitHub issues, in milestones (`gh issue list`); 
 
 ## Biggest unknowns
 
-- **Updating the companion chips from XY Forever** (keyboard/backplane 1.0.8,
-  Bluetooth 1.0.2) is untested, and it carries the highest risk.
+- **Updating the keyboard/backplane chip from XY Forever** (1.0.8) is untested, and it carries the highest risk.
 - **Self-update** is safe against power loss, but it can't fall back from a new version that is valid but broken:
   slot 1 always wins.
 - **A one-time storage scan:** the first mount after some changes can take a

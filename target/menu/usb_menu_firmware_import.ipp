@@ -109,6 +109,29 @@ static U32 firmware_stock_intact(PackImportJob& j, U32 os_bytes, bool& intact) {
     return P::s_ok;
 }
 
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+namespace ble = xyf_core::ble;
+// Admission for staging. This cannot authorize an update. The actual bytes must also match the pinned digest.
+static ble::App bluetooth_member(const PackImportJob& j, const zip::Entry& e) {
+    const auto& v = j.firmware.fields;
+    const ble::App app = v[0] != 1 || v[3]                     ? ble::App::none :
+                         v[1] == 2 && (v[2] == 5 || v[2] == 6) ? ble::App::v102 :
+                         v[1] == 2                             ? v[2] == 1 ? ble::App::v101 : ble::App::none :
+                         v[1] == 1 && v[2] == 33               ? ble::App::v101 :
+                                                                 ble::App::none;
+    return app != ble::App::none && !e.directory && e.size == ble::release(app).bytes &&
+                   xt::same(e.name, "firmware/ble/bin/ble.bin") ?
+               app :
+               ble::App::none;
+}
+static U32 bluetooth_present(PackImportJob& j) {
+    const ble::Release& want = ble::release(j.ble_app);
+    uint8_t hex[64];
+    xt::hex(hex, want.pin.bytes, 32);
+    return firmware_verify(j, want.file, want.bytes, hex);
+}
+#endif
+
 // The members an import reads, from the ZIP directory: the OS, its version and the factory files.
 static U32 firmware_layout(PackImportJob& j, U32& version) {
     j.layout.relative_at = sizeof(factory_prefix) - 1;
@@ -119,6 +142,10 @@ static U32 firmware_layout(PackImportJob& j, U32& version) {
     for (U32 i = 0; i < j.archive.count; ++i) {
         const auto& e = j.entries[i];
         if (e.directory) continue;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+        const ble::App app = bluetooth_member(j, e);
+        if (app != ble::App::none) j.ble_index = i, j.ble_app = app;
+#endif
         if (xt::same(e.name, "firmware/blackfin/bin/os.ldr")) j.os_index = i;
         else if (xt::same(e.name, "firmware/blackfin/bin/os.version")) version = i;
         else if (sp::starts_with(e.name, factory_prefix)) {
@@ -219,6 +246,39 @@ static U32 firmware_retain(PackImportJob& j, const char* path, const uint8_t* da
     j.partial[0] = 0;
     return P::s_ok;
 }
+
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// The OS is already stored. Borrow its scratch before closing the package, then use the normal verified
+// temporary and rename. An older partial upload need not contain the Bluetooth member.
+static U32 bluetooth_stage(PackImportJob& j) {
+    if (j.ble_index == ~0u) return j.source.close();
+    const auto& e = j.entries[j.ble_index];
+    const U32 start = j.zip_at + e.local_offset;
+    U32 next = j.archive.directory_offset;
+    for (U32 i = 0; i < j.archive.count; ++i) {
+        const U32 offset = j.entries[i].local_offset;
+        if (offset > e.local_offset && offset < next) next = offset;
+    }
+    if (next <= e.local_offset || !j.source.sent_member(start, next - e.local_offset)) return j.source.close();
+    uint8_t hex[64];
+    U32 code = firmware_extract(j, j.ble_index, hex);
+    if (j.source.close()) return P::s_storage;
+    if (code) return code;
+    const ble::Release& want = ble::release(j.ble_app);
+    if (j.buffered != want.bytes || !xc::hash_equal(hex, want.pin.bytes)) {
+        xy_forever::usb_menu::menu_log_event("Bluetooth image ignored");
+        return P::s_ok;
+    }
+    // An intact file stays, a damaged one is replaced.
+    if (const U32 present = bluetooth_present(j)) {
+        if (present == P::s_cancelled || j.io.lost()) return present;
+        if (const U32 space = firmware_space(j, want.bytes)) return space;
+        if ((code = firmware_retain(j, want.file, firmware_buffer(), want.bytes, hex))) return code;
+    }
+    xyf::ble_sender::staged(j.ble_app);
+    return P::s_ok;
+}
+#endif
 
 U32 firmware_window(PackImportJob& j) {
     // Recreate the OS from the checked member even after a cut. A previous partial is never trusted.

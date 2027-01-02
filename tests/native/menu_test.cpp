@@ -78,14 +78,19 @@ TEST_CASE("Home: knob 1 the rows, its push opens one, knob 2 the startup firmwar
     s.firmware = &cat.items[2];
     // the mods row only while an Open-XY that loads them starts next: a selection on it moves to the row before it
     uint32_t rows[menu::main_items];
-    REQUIRE((menu::home_rows(s, rows) == 3 && rows[2] == menu::item_settings));
+    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_device && rows[3] == menu::item_settings));
+    for (uint32_t i = 0; i != 4; ++i) {
+        s.main_selected = rows[i];
+        REQUIRE(menu::home_index(s, rows, 4) == i);
+    }
+    s.main_selected = menu::item_firmware;
     cat.items[0].kind = store::kind_open_xy;
     cat.items[0].flags |= catalog::flag_loader;
-    REQUIRE((turn(s, 2, -1) == Action::pick_startup && menu::home_rows(s, rows) == 4 && rows[2] == menu::item_mods));
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && menu::home_rows(s, rows) == 5 && rows[2] == menu::item_mods));
     s.main_selected = menu::item_mods;
     for (uint8_t kind : {store::kind_unknown, store::kind_official, store::kind_unverified, store::kind_custom}) {
         cat.items[0].kind = kind;
-        REQUIRE((menu::home_rows(s, rows) == 3 && menu::home_index(s, rows, 3) == 1));
+        REQUIRE((menu::home_rows(s, rows) == 4 && menu::home_index(s, rows, 4) == 1));
     }
     // an Open-XY whose record says it can't load them: never; one that doesn't say: once there are mod files
     cat.items[0].kind = store::kind_open_xy;
@@ -95,22 +100,22 @@ TEST_CASE("Home: knob 1 the rows, its push opens one, knob 2 the startup firmwar
         mods.files = files;
         s.mods = &mods;
         cat.items[0].flags = catalog::flag_usable | catalog::flag_no_loader;
-        REQUIRE(menu::home_rows(s, rows) == 3);
+        REQUIRE(menu::home_rows(s, rows) == 4);
         cat.items[0].flags = catalog::flag_usable;
-        REQUIRE(menu::home_rows(s, rows) == (files ? 4 : 3));
+        REQUIRE(menu::home_rows(s, rows) == (files ? 5 : 4));
         s.mods = 0; // not read yet
-        REQUIRE(menu::home_rows(s, rows) == 3);
+        REQUIRE(menu::home_rows(s, rows) == 4);
     }
     s.firmware = 0;
     s.unchosen = true;
-    REQUIRE(menu::home_rows(s, rows) == 3);
+    REQUIRE(menu::home_rows(s, rows) == 4);
     s.unchosen = false;
     s.firmware = &cat.items[2];
     s.picked[0] = 0; // taken
     s.main_selected = menu::item_firmware;
     cat.items[2].kind = store::kind_open_xy;
     cat.items[2].flags |= catalog::flag_loader;
-    for (uint32_t item : {menu::item_content, menu::item_mods, menu::item_settings})
+    for (uint32_t item : {menu::item_content, menu::item_mods, menu::item_device, menu::item_settings})
         REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == item && turn(s, 2, -1) == Action::none));
     REQUIRE(turn(s, 1, 1) == Action::none);
     // SHIFT + m4 does nothing while the next boot changes nothing
@@ -160,7 +165,7 @@ TEST_CASE("m4 boots from every page but Uninstall, or says why it can't") {
     menu::start(s, &cat);
     s.storage = menu::storage_ready;
     for (Screen page : {Screen::main, Screen::firmware, Screen::content, Screen::mods, Screen::changes,
-                        Screen::settings, Screen::about, Screen::uninstall}) {
+                        Screen::settings, Screen::device, Screen::about, Screen::uninstall}) {
         const bool boots = page != Screen::uninstall;
         s.screen = page; // (Firmware: on the startup one)
         REQUIRE(press(s, m4) == (boots ? Action::continue_boot : Action::none));
@@ -255,11 +260,11 @@ TEST_CASE("Home while storage is not there: no key does anything") {
     }
 }
 
-TEST_CASE("Settings: knob 1 the row, knob 2 its value, m3 the next one or the page inside") {
+TEST_CASE("Settings: knob 1 the row, knob 2 its value, m3 the next one") {
     menu::State s;
     menu::start(s, &cat);
     s.storage = menu::storage_ready;
-    turn(s, 1, 9);
+    s.main_selected = menu::item_settings;
     REQUIRE((press(s, knob1) == Action::redraw && s.screen == Screen::settings && s.settings_selected == 0));
     REQUIRE((turn(s, 1, -1) == Action::none && turn(s, 1, 2) == Action::redraw &&
              s.settings_selected == settings::row_confirm));
@@ -275,14 +280,36 @@ TEST_CASE("Settings: knob 1 the row, knob 2 its value, m3 the next one or the pa
         REQUIRE(press(s, k) == Action::none);
     REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::main && press(s, knob1) == Action::redraw &&
              s.settings_selected == settings::row_confirm)); // where it was left
-    REQUIRE((shift(s, menu::turn_key(1, true)) == Action::redraw && s.settings_selected == settings::row_uninstall));
-    turn(s, 1, -1);
-    REQUIRE((s.settings_selected == settings::row_about && turn(s, 2, 1) == Action::none &&
-             press(s, m3) == Action::redraw && menu::about_shown(s)));
-    REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::settings));
-    turn(s, 1, 1);
-    REQUIRE((press(s, knob1) == Action::redraw && s.screen == Screen::uninstall));
-    REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::settings));
+    REQUIRE((turn(s, 1, 9) == Action::none && s.settings_selected == settings::row_workspaces)); // the last one
+}
+
+TEST_CASE("Device: each row opens its page, and back leads to that row") {
+    using App = menu::Bluetooth::App;
+    menu::State s;
+    menu::start(s, &cat);
+    s.storage = menu::storage_ready;
+    s.settings_selected = settings::row_saver;
+    s.main_selected = menu::item_device;
+    REQUIRE((press(s, knob1) == Action::redraw && s.screen == Screen::device && s.device_selected == 0));
+    const Screen pages[] = {Screen::versions, Screen::device, Screen::about, Screen::uninstall};
+    for (uint32_t row = 0; row != 4; ++row) {
+        REQUIRE((s.device_selected == row && turn(s, 2, 1) == Action::none && press(s, m2) == Action::none &&
+                 shift(s, m3) == Action::none));
+        for (uint32_t k : {m3, knob1, knob2}) {
+            REQUIRE((press(s, k) == (pages[row] == Screen::device ? Action::tutorial : Action::redraw) &&
+                     s.screen == pages[row] && !s.settings_picked));
+            if (pages[row] != Screen::device) REQUIRE(press(s, m1) == Action::redraw);
+            REQUIRE((s.screen == Screen::device && s.device_selected == row));
+        }
+        turn(s, 1, 1);
+    }
+    REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::main && s.main_selected == menu::item_device &&
+             s.settings_selected == settings::row_saver));
+    // the install page that XY Forever opened by itself: done, it leads back over the versions to their row
+    s.bluetooth.have[2] = true;
+    REQUIRE((menu::bluetooth_open(s, App::v102) == Action::bluetooth_check && press(s, m1) == Action::redraw &&
+             s.screen == Screen::versions && press(s, m1) == Action::redraw && s.screen == Screen::device &&
+             s.device_selected == 0));
 }
 
 TEST_CASE("Uninstall: only m2 held to the end of its bar uninstalls") {
@@ -642,12 +669,12 @@ TEST_CASE("a rescan keeps the uninstall's check, a key not seen yet and the Sett
     menu::State s;
     menu::start(s, &cat);
     s.storage = menu::storage_ready;
-    s.settings_selected = settings::row_about;
+    s.settings_selected = settings::row_saver;
     s.uninstall_os = 2;
     s.pressed = true;
     s.note = "Not enough space for the packs: free 2 KiB.";
     menu::rescan(s, &cat); // on home
-    REQUIRE((s.settings_selected == settings::row_about && s.pressed && !s.note));
+    REQUIRE((s.settings_selected == settings::row_saver && s.pressed && !s.note));
     s.screen = Screen::uninstall;
     menu::rescan(s, &cat);
     REQUIRE((s.screen == Screen::uninstall && s.can_uninstall() && menu::key(s, m2, true) == Action::redraw && s.hold));
