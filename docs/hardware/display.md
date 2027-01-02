@@ -75,6 +75,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 | the empty pages, the USB question | reading the packs, a computer's requests and transfers, saves | the menu loop, B's waits for A |
 | the hold on Uninstall | reading the packs, a save of settings, the menu log's write | the menu loop, B's waits for A |
 | the tutorial's waiting page | a computer's requests and transfers; a firmware's import a computer asked for; its own practice needs no storage | the menu loop, B's waits for A, the import's checkpoints |
+| the Bluetooth install | the sender, alone with the chip | `bluetooth_frame`, where the sender finds nothing on the line; no keys, no waits for the display ([page](../architecture/bluetooth-sender-page.md#the-page)) |
 | screen saver | the same as on the empty pages; a job, a plan or a computer's request ends it | the menu loop only |
 
 A works on a memory of its own, so a picture slows it only where it waits for B.

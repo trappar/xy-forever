@@ -42,6 +42,7 @@ void send(U32, U32, const uint8_t* data, U32 n) {
     reply_state = P::get32(data + 8);
 }
 namespace key_ui {
+void host_starts() {}
 void take_clicks() {}
 }
 namespace menu_link {

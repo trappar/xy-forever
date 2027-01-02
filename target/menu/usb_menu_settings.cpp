@@ -176,6 +176,7 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
             if (mode >= 2) settle_writes(); // A's window closed, the catalog fetched again
             code = mode == 4 ? xy_forever::mods_io::import_request(named) :
                                xy_forever::mods_io::converge_request(mode, named, true);
+            if (code == P::s_ok && mode <= 2) key_ui::host_starts();
             if (code == P::s_ok && mode == 3) package_closed = 0;
         }
     }

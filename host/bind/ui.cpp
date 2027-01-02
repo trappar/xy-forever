@@ -374,6 +374,13 @@ void bind_flow(nb::module_ m) {
               b.title = kept(texts[0], title, false);
               b.line = kept(texts[1], line, false);
           });
+    m.def("flow_bluetooth_asks", [](CStr by, unsigned starts) { // the question after a firmware was added
+        menu::Bluetooth& b = flow_state.bluetooth;
+        uint32_t i = 0;
+        for (; by.p[i] && i + 1 != sizeof(b.by); ++i) b.by[i] = by.p[i];
+        b.by[i] = 0;
+        return unsigned(menu::bluetooth_offer(flow_state, menu::Bluetooth::App::v102, menu::Bluetooth::Start(starts)));
+    });
     m.def("flow_bluetooth_state", [] {
         const menu::Bluetooth& b = flow_state.bluetooth;
         return nb::make_tuple(unsigned(b.target), unsigned(b.selected), b.uninstalls);

@@ -566,10 +566,16 @@ __attribute__((cold)) void draw_bluetooth(uint16_t* fb, const State& s, Bluetoot
         line = runs ? "" : again ? "Install it again before you boot. " : "This takes about 15 seconds. ";
         picture = ready || runs ? ui::picture_radio : before ? ui::picture_radio_first : picture;
     }
+    const bool asks = before && b.offers && !again;
+    if (asks) {
+        what = "Update Bluetooth to ";
+        line = "It comes with ";
+        more = " and takes about 15 seconds.";
+    }
     if (again && (step || before)) what = "The Bluetooth installation did not finish";
     title.add(what);
     if (step || before || runs) {
-        if (runs || !again) title.add(r.name).add(step ? " first" : 0);
+        if (runs || !again) title.add(r.name).add(step ? " first" : asks ? "?" : 0);
     } else if (b.phase == Bluetooth::done && b.uninstalls) line = "You can uninstall XY Forever now.";
     if (again && !runs) picture = ui::picture_radio_wrong;
     Color line_c = tone::grey;
@@ -589,17 +595,19 @@ __attribute__((cold)) void draw_bluetooth(uint16_t* fb, const State& s, Bluetoot
     ui::head(fb, step ? "uninstall" : "bluetooth", 0, false, chrome, s.shift_held);
     ui::picture(fb, picture, 32);
     font::middle(fb, 240, 140, title.text, body, tone::fg, gfx::black, 464);
-    font::middle(fb, 240, 161, text.add(line).add(more).text, small, line_c, gfx::black, 464);
+    font::middle(fb, 240, 161, text.add(line).add(asks && !b.low ? b.by : 0).add(more).text, small, line_c, gfx::black,
+                 464);
     if (s.hold || runs) {
         ui::Hold h = {};
         draw_hold(fb, s, h);
     }
     if (runs || s.shift_held) return; // no button does anything then
     const bool done = !step && b.phase == Bluetooth::done;
-    ui::label(fb, 0, "back");
+    ui::label(fb, 0, asks ? "not now" : "back");
     if (!done)
         ui::label(fb, 1,
                   step   ? "continue" :
+                  asks   ? "hold to update" :
                   before ? "hold to install" :
                            "check again",
                   (step ? can : !before || (ready && b.powered)) ? tone::fg : tone::dim);

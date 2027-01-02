@@ -149,9 +149,14 @@ void where_leave(uint32_t before, uint32_t since);
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
 // waits: B only waits for A meanwhile, so a picture costs the least there.
 void job_frame(bool waits = false);
+// A computer asked for the start that comes next: no question of ours holds it up.
+void host_starts();
 // The Bluetooth page while the sender works: keys read and dropped, the power controller's messages taken. line: for the
 // simulator's log. Only from the menu's own action.
 void bluetooth_pass(const char* line);
+// An official firmware with this Bluetooth version was added, and the version's file is there: the install page asks once
+// the menu is quiet, or before the start that follows, if it is newer than the chip's. version: that firmware's.
+void bluetooth_brought(uint32_t app, const char* version);
 // The install page's next picture, where the sender finds nothing on the line: the waves, and the bar on its way to done of
 // all bytes. It draws and nothing else, and leaves the picture out rather than wait for anything.
 void bluetooth_frame(uint32_t done, uint32_t all);

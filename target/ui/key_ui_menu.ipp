@@ -240,6 +240,76 @@ void jobs_step(Menu& m) {
     if (xy_forever::mods_io::workspace_view(app)) dirty = 1; // SHIFT's label
 }
 
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// Once Device or Uninstall is on screen: the files and the chip are asked, once in a start, if there is something to
+// install (1). The versions ask it in any case (2).
+uint8_t bluetooth_asked XYF_DATA = 0;
+#endif
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+// ---- the question after a firmware with a newer Bluetooth version was added (docs/architecture/bluetooth-sender-page.md) --
+// Only in memory (menu.hpp Bluetooth: brought, by). offer_from: since when the menu could have asked; offer_start: since when a
+// start has waited for the chip's answer (0: none does).
+uint32_t offer_from XYF_DATA = 0, offer_start XYF_DATA = 0;
+const uint32_t offer_quiet_ms = 1200, offer_start_ms = 3000;
+// The chip's version decides, asked at most once in a start: the question opens if the version is newer and its file is
+// there. False: something else works, again at the next pass.
+bool offer_decided(xyf::menu::Bluetooth::Start starts) {
+    using App = xyf_core::ble::App;
+    bluetooth_works = works_asks;
+    const bool asked = xy_forever::usb_menu::bluetooth_ask(false);
+    bluetooth_works = 0;
+    if (!asked) return false;
+    if (!bluetooth_asked) bluetooth_asked = 1;
+    const xyf::ble_sender::Chip& c = xyf::ble_sender::chip();
+    const App is = app.bluetooth.brought;
+    app.bluetooth.brought = App::none;
+    const bool asks = c.answered && !c.unfinished && c.now != App::none && c.have[uint32_t(is)] &&
+                      xyf_core::ble::release(is).patch > xyf_core::ble::release(c.now).patch;
+    XYF_SIM_LOG("menu: Bluetooth question: %s", asks ? app.bluetooth.by : "none");
+    if (!asks) return true;
+    if (starts) app.screen = xyf::menu::Screen::main;
+    app_action = uint32_t(xyf::menu::bluetooth_offer(app, is, starts));
+    xyf::settings::gate_open(home_gate);
+    dirty = 1;
+    return true;
+}
+// Over a page of the menu, once nothing was pressed or worked for a moment.
+__attribute__((cold)) void offer_step() {
+    using xyf::menu::Screen;
+    const uint32_t now = ms_since(result.start_cycles);
+    const Screen s = app.screen;
+    const bool page = s == Screen::main || s == Screen::firmware || s == Screen::content || s == Screen::settings ||
+                      s == Screen::device || s == Screen::versions || s == Screen::about ||
+                      (s == Screen::mods && !app.guide_open && !app.guide_pending);
+    if (!page || app_action || boot_waits || app.hold || keys_down[0] || keys_down[1] || saver.on || home_waits() ||
+        app.storage != xyf::menu::storage_ready || lesson_shown() || uninstall_runs() ||
+        xy_forever::mods_io::converging() || xy_forever::mods_io::page_waits() ||
+        xy_forever::usb_menu::trust_prompt() || xy_forever::usb_menu::page_busy() ||
+        xy_forever::usb_menu::files_moving() || xy_forever::usb_menu::must_repeat()) {
+        offer_from = now;
+        return;
+    }
+    if (now - offer_from < offer_quiet_ms || now - last_key_ms < offer_quiet_ms) return;
+    offer_decided(xyf::menu::Bluetooth::no_start);
+}
+// Before a start that no computer asked for. once: its firmware, ~0u the startup firmware. True: the start waits.
+__attribute__((cold)) bool offer_holds(uint32_t once) {
+    using xyf::menu::Bluetooth;
+    if (app.bluetooth.brought == Bluetooth::App::none || start_hosted) return false;
+    const uint32_t now = ms_since(result.start_cycles) | 1u;
+    if (!offer_start) offer_start = now;
+    if (!offer_decided(once != ~0u ? Bluetooth::start_once : Bluetooth::start_default))
+        return now - offer_start < offer_start_ms; // (never longer than that)
+    offer_start = 0;
+    if (app.screen != xyf::menu::Screen::bluetooth) return false;
+    const xyf::catalog::Catalog* const c = xy_forever::xyf_boot::catalog();
+    if (once != ~0u)
+        for (uint32_t k = 0; k != sizeof(app.once); ++k) app.once[k] = c->items[once].id[k];
+    xy_forever::mods_io::converge_done();
+    return true;
+}
+#endif
+
 // The converge sequence ended: boot the default (the desired state), or back to the menu with the reason (the
 // changes stay pending).
 Pass converge_step(Result& r, Menu& m, bool lost) {
@@ -254,6 +324,9 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
             xy_forever::usb_menu::settings_now();
             return pass_next;
         }
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+        if (offer_holds(xy_forever::mods_io::converge_entry())) return pass_next;
+#endif
         present(must); // the progress screen's last frame (the plan done: every dot lit) first
         set_leaving(true); // then nothing more (the menu log's write waits draw no frame)
         const uint32_t once = xy_forever::mods_io::converge_entry(); // a boot once
@@ -315,15 +388,14 @@ bool mods_unknown() { return *xy_forever::mods_io::mod_switches() && !xy_forever
 // The install page's work: a look at the file and the chip, or after a whole hold one attempt. Nothing moves and every
 // key is dropped until it ends. While something else works the page waits for it.
 bool bluetooth_verify XYF_DATA = false;
-// The pictures of an install (bluetooth_frame), in clock units: the last one, the longest time between two and that one
-// took. late: one took longer than the line may be left alone, so no more are drawn.
+// The pictures of an install (bluetooth_frame): the bar's way. late: one took longer than the line may be left alone, so no
+// more are drawn.
 struct Pictures {
     xyf::motion::Glide way;
-    uint32_t count, at, apart, longest;
     bool late;
 };
 Pictures pictures XYF_DATA = {};
-const uint32_t picture_most = 1172; // 3 ms
+const uint32_t picture_most = 1172; // 3 ms, in clock units
 uint32_t bluetooth_power XYF_DATA = 0; // what the power readings said last: 1 waiting, 2 too low, 3 enough
 struct BluetoothSaid {
     const char *line, *next;
@@ -344,19 +416,12 @@ BluetoothSaid bluetooth_run(bool confirm) {
     return {xy_forever::usb_menu::bluetooth_check(confirm), nullptr};
 #endif
 }
-// The pictures of the install, for the menu log: how many, and the longest in microseconds.
-__attribute__((cold)) void pictures_said() {
-    char count[12], took[12], apart[12];
-    xyf::decimal_text(count, pictures.count);
-    xyf::decimal_text(took, pictures.longest * 64 / 25);
-    xyf::decimal_text(apart, xyf::clock::ms_from_units(pictures.apart));
-    xy_forever::usb_menu::menu_log_event("Bluetooth page: pictures, longest (us), most apart (ms)", count, took, apart);
-}
 __attribute__((cold)) void bluetooth_work(bool confirm) {
     using xyf::menu::Bluetooth;
     Bluetooth& b = app.bluetooth;
     if (confirm) {
         b.phase = Bluetooth::runs;
+        b.offers = false;
         b.bar = 0;
         pictures = {};
         pictures.way.on = 1;
@@ -365,7 +430,6 @@ __attribute__((cold)) void bluetooth_work(bool confirm) {
         ui_status = " ";
         present(must);
         present(moves); // the page in the other buffer too: only the waves and the bar are drawn from now on
-        pictures.at = presented_at;
     }
     bluetooth_works = works_alone;
     const BluetoothSaid said = bluetooth_run(confirm);
@@ -373,9 +437,8 @@ __attribute__((cold)) void bluetooth_work(bool confirm) {
     xy_forever::key_ui::bluetooth_pass(nullptr); // what was pressed meanwhile goes
     xy_forever::usb_menu::bluetooth_ran();
 #endif
-    if (confirm) pictures_said();
     bluetooth_works = 0;
-    held = {};
+    held.key = xyf::key_repeat::none;
     app.shift_held = false; // (its release too may have been dropped)
     if (!confirm && said.line && xyf::menu::waits(said.line)) return; // busy: again at the next pass
     dirty = 1;
@@ -403,6 +466,10 @@ __attribute__((cold)) void bluetooth_work(bool confirm) {
     b.title = said.line;
     b.line = said.next;
     XYF_SIM_LOG("menu: Bluetooth: %s | %s", b.title, b.line ? b.line : "");
+    if (b.offers) { // nothing to offer after all: nobody asked for this page
+        app_action = uint32_t(xyf::menu::bluetooth_back(app, false));
+        firmware_asked = xy_forever::mods_io::startup_hash();
+    }
 }
 #endif
 Pass action_effect(Result& r, Menu& m, uint32_t action) {
@@ -632,9 +699,6 @@ void bluetooth_power_step() {
 
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 // ---- the Bluetooth pages (docs/architecture/bluetooth-sender.md, "The page") -----------------------------------------
-// Once Device or Uninstall is on screen: the files and the chip are asked, once in a start, if there is something to
-// install (1). The versions ask it in any case (2).
-uint8_t bluetooth_asked XYF_DATA = 0;
 bool bluetooth_opened XYF_DATA = false;
 __attribute__((cold)) void bluetooth_known() {
     using App = xyf::menu::Bluetooth::App;
@@ -683,6 +747,9 @@ __attribute__((cold)) void bluetooth_known() {
 // The page is drawn, the line isn't open yet: a look at the file and the chip for the install page, or the question.
 __attribute__((cold)) void bluetooth_asks() {
     using xyf::menu::Screen;
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    if (app.bluetooth.brought != xyf_core::ble::App::none && !dma_runs()) offer_step();
+#endif
     if (app_action || app.hold || lesson_shown() || dma_runs()) return;
     if (app.screen == Screen::bluetooth) {
         if (app.bluetooth.phase == xyf::menu::Bluetooth::looks) bluetooth_work(false);
@@ -826,6 +893,18 @@ void bluetooth_pass(const char* line) {
     XYF_SIM_LOG("menu: Bluetooth shows: %s", line);
 }
 #endif
+void host_starts() { start_hosted = true; }
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+void bluetooth_brought(uint32_t brought, const char* version) {
+    xyf::menu::Bluetooth& b = app.bluetooth;
+    if (!brought || brought < uint32_t(b.brought)) return; // (in the order of the versions)
+    if (app.screen == xyf::menu::Screen::bluetooth && b.offers && b.target == xyf_core::ble::App(brought))
+        return; // it asks already
+    b.brought = xyf_core::ble::App(brought);
+    xyf::menu::firmware_name(b.by, sizeof(b.by), "OP-XY", version, xyf::store::kind_official);
+    offer_from = ms_since(result.start_cycles);
+}
+#endif
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 void bluetooth_frame(uint32_t done, uint32_t all) {
     if (!xyf::menu::bluetooth_runs(app) || pictures.late || presenting || key_polling || wait_pass) return;
@@ -836,12 +915,7 @@ void bluetooth_frame(uint32_t done, uint32_t all) {
         if (to > pictures.way.to) xyf::motion::head_for(pictures.way, to, now, false);
         app.bluetooth.bar = uint16_t(xyf::motion::place(pictures.way, now));
         present(moves);
-        const uint32_t end = cycles_div1024(), took = end - from, apart = end - pictures.at;
-        pictures.at = end;
-        ++pictures.count;
-        if (apart > pictures.apart) pictures.apart = apart;
-        if (took > pictures.longest) pictures.longest = took;
-        pictures.late = took > picture_most;
+        pictures.late = cycles_div1024() - from > picture_most;
     }
     wait_pass = 0;
 }

@@ -312,6 +312,46 @@ TEST_CASE("Device: each row opens its page, and back leads to that row") {
              s.device_selected == 0));
 }
 
+TEST_CASE("the Bluetooth question: m1 leads to where it opened, or starts what waited; m3 and m4 do nothing") {
+    using B = menu::Bluetooth;
+    for (Screen from : {Screen::main, Screen::firmware, Screen::content, Screen::mods, Screen::settings, Screen::device,
+                        Screen::versions, Screen::about})
+        for (bool installed : {false, true}) {
+            menu::State s;
+            menu::start(s, &cat);
+            s.storage = menu::storage_ready;
+            s.screen = from;
+            s.settings_selected = 2;
+            REQUIRE(menu::bluetooth_offer(s, B::App::v102, B::no_start) == Action::bluetooth_check);
+            s.bluetooth.phase = B::ready;
+            REQUIRE((press(s, m2) == Action::none && press(s, m3) == Action::none && press(s, m4) == Action::none &&
+                     press(s, menu::key_play) == Action::none && s.screen == Screen::bluetooth && !s.hold)); // no power
+            if (installed) s.bluetooth.offers = false, s.bluetooth.phase = B::done; // (the caller's, as the hold ends)
+            REQUIRE((press(s, m1) == Action::redraw && s.screen == from && s.settings_selected == 2));
+            const char* const note = menu::page_note(s);
+            REQUIRE((installed ? !note : std::string(note) == "You can install it later under device."));
+            if (note) REQUIRE(menu::informs(note));
+        }
+    for (B::Start starts : {B::start_default, B::start_once}) {
+        const Action goes = starts == B::start_once ? Action::boot_applied : Action::continue_boot;
+        menu::State s;
+        menu::start(s, &cat);
+        s.storage = menu::storage_ready;
+        menu::bluetooth_offer(s, B::App::v102, starts);
+        s.bluetooth.phase = B::ready;
+        REQUIRE((press(s, m1) == goes && s.screen == Screen::main));
+        menu::bluetooth_offer(s, B::App::v102, starts);
+        s.bluetooth.offers = false;
+        s.bluetooth.phase = B::done;
+        if (starts == B::start_once) REQUIRE(press(s, m4) == goes);
+        REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::main && !s.note));
+        // and the page opened by hand leads where it always did
+        s.screen = Screen::versions;
+        menu::bluetooth_open(s, B::App::v102);
+        REQUIRE((press(s, m1) == Action::redraw && s.screen == Screen::versions && !s.note));
+    }
+}
+
 TEST_CASE("Uninstall: only m2 held to the end of its bar uninstalls") {
     menu::State s;
     menu::start(s, &cat);

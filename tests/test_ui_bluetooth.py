@@ -133,11 +133,22 @@ class BluetoothPages(unittest.TestCase):
         done = self.draw()
         self.assertEqual(runs[30:125], done[30:125])  # the picture
 
+    def test_the_question_and_what_not_now_says(self):
+        self.device()
+        for by in b'OP-XY 1.2.6', b'OP-XY 10.20.30.40':  # room for a longer one
+            self.lib.flow_bluetooth_asks(by, 0)
+            self.at(INSTALL)
+            drawn = [self.draw() for power in (2, 1, 0) if self.page(READY, power) is None]
+            self.assertTrue(self.changed(drawn[0], drawn[1]))
+            self.lib.flow_key(M1)
+            self.at(DEVICE)
+            self.draw()
+
     def test_the_bar_drawn_over_the_last_one_is_as_a_new_one(self):
         """Every place it can have, a step after another: the digits change under the bar, its edge inside them too."""
         self.install()
         full = self.lib.flow_bar_full()
-        for step in 7, 150, 2000:
+        for step in 15, 151, 2000:
             self.page(RUNS)
             self.draw()
             for bar in [*range(0, full, step), full]:

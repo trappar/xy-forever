@@ -158,6 +158,8 @@ static U32 greet_state(U32 flag) {
     return greet_refused;
 }
 
+// The flag's address in an "OS started" marker; 0: device.reboot wrote it, a computer asked for the startup firmware.
+static U32 os_flag XYF_DATA = 0;
 // b, at the start of the file boot: a valid marker (our REBOOT, a dry-run return, or a reset
 // while home) makes this boot go home; at most max_crash_restarts such resets in a row.
 const char* home_why() {
@@ -166,6 +168,7 @@ const char* home_why() {
     if (!reason) return 0;
     if (reason == marker_os)
         return r.greet == greet_set   ? "the OS restarted after a host's greet (xyf menu)" :
+               !os_flag               ? "no menu: a computer asked for the firmware" :
                r.greet == greet_unset ? "no menu: the OS restarted without a host's greet (as a power-on)" :
                                         "no menu: the OS restarted; its greet flag unreadable (as a power-on)";
     if ((reason & 0xffu) == marker_active)
@@ -216,7 +219,11 @@ bool home_begin() {
     const U32 reason = word(reboot_marker + 8);
     r.boot_marker = reason;
     r.crash_restarts = (reason & 0xffu) == marker_active ? word(reboot_marker + 12) + 1 : 0;
-    if (reason == marker_os) r.greet = greet_state(word(reboot_marker + 12));
+    if (reason == marker_os) {
+        r.greet = greet_state(word(reboot_marker + 12));
+        os_flag = word(reboot_marker + 12);
+        if (!os_flag) key_ui::host_starts();
+    }
     marker_clear();
     // the OS started and restarted; a host's greet before its reboot asks for the menu, anything else boots as
     // after a power-on.
@@ -261,10 +268,10 @@ void home_os_start(bool dev, const uint8_t* image, uint32_t bytes) {
 }
 
 // REBOOT from home: a resets on the reboot item, b 100 ms later; target OS = no marker,
-// anything else = home again (held carried). Only once a has answered: alone, b would wait for a's bootloader for ever
+// or for a computer's request (asked) one that says so, anything else = home again (held carried). Only once a has answered: alone, b would wait for a's bootloader for ever
 // (docs/SAFETY.md). An a that is still busy (its first mount, a file) is waited for, until the link counts as lost (boot.hpp
 // start_ms, lost_ms). Back here: not restarted, the link is lost, and home says so.
-void home_reboot(U32 target) {
+static void restart(U32 target, bool asked) {
     if (must_repeat()) return say(again_text());
     say("Restarting...");
     bool answered = false;
@@ -279,10 +286,12 @@ void home_reboot(U32 target) {
     if (!answered || !b_link_closed(true)) // (say would leave a second one out)
         return menu_log_event("Not restarted: internal link lost.", power_cycle_text());
     menu_release();
-    if (target == reboot_os) marker_clear();
+    if (target == reboot_os && asked) marker_write(marker_os, 0);
+    else if (target == reboot_os) marker_clear();
     else marker_write(marker_reboot | marker_menu | carry, 0);
     reset_self();
 }
+void home_reboot(U32 target) { restart(target, false); }
 
 #if defined(XYF_MTP_USB)
 // one home_pump pass: its end marked while MTP traffic is active (menu_pause_us).
@@ -485,7 +494,7 @@ static void menu_continue(uint8_t seq, const uint8_t* payload,
     if (ok) settle_writes(false); // A's window closed before the boot
     U32 code = ok ? P::s_ok : P::s_link;
     if (ok && mode == 0) // the saved plan first, as m4 (menu.converge mode 1); key_ui boots
-        code = xy_forever::mods_io::converge_request(1, 0, false);
+        code = xy_forever::mods_io::converge_request(1, 0, false), key_ui::host_starts();
     else if (ok) {
         settings_flush();
         menu_log_restart("restart: dry run (menu.continue)");
@@ -524,7 +533,7 @@ static void reboot(uint8_t seq, const uint8_t* payload, U32 length) {
         const bool hand = target != reboot_os && installed && xyf_boot::hand_over_ready();
         while (now() - t < 50u) {}
         if (hand) home_leave = leave_hand_over;
-        else home_reboot(target);
+        else restart(target, true);
     }
 }
 static void install_request(uint8_t seq, const uint8_t* payload, U32 length) {
