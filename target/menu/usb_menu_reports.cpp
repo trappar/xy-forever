@@ -111,8 +111,7 @@ void package_list(uint8_t seq, const uint8_t* payload, U32 length) {
                                                                      P::s_ok;
     if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
         code = P::s_busy;
-    if (!code && !a_serving()) code = P::s_link;
-    if (!code) code = file_client::mount_ready(mounted);
+    if (!code) code = reach_storage();
     if (code) {
         status_only(P::t_package_list, seq, code);
         return;
@@ -371,7 +370,7 @@ void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
         code = P::s_busy;
     if (!code && !a_serving()) code = P::s_link;
     if (!code && menu_log_starting()) code = P::s_busy; // its startup write first
-    if (!code) code = file_client::mount_ready(mounted);
+    if (!code) code = mount_ready();
     if (!code) {
         uint8_t record[file_client::space_bytes];
         const file_client::Reply r = file_client::statfs(storage ? "/fat32" : "/yaffs2", record);

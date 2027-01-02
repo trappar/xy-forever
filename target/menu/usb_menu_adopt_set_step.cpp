@@ -177,10 +177,7 @@ static void catalog_piece(AdoptSlot& a) {
         return;
     }
     if (close_in(a) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    const bool official = w.catalog_n <= xo::catalog_max && h.update(w.catalog, w.catalog_n) && h.finish(d) &&
-                          sha_equal(d.bytes, official_digest(true));
+    const bool official = w.catalog_n <= xo::catalog_max && sha_is(w.catalog, w.catalog_n, official_digest(true));
     if (!official && !catalog_put_back(w)) return adopt_fail(a, xc::e_catalog, P::s_refused);
     bool empty = false; // a folder with nothing in it: it goes too
     for (U32 i = 1; i < w.folders; ++i) empty |= !w.folder_n[i];
@@ -201,10 +198,9 @@ static void keep_compare(AdoptSlot& a, ContentSetWork& w) {
     xyf::content::LineFinder f;
     xyf::content::find_begin(f, xyf::content::catalog);
     if (w.text_n <= xa::text_bytes) xyf::content::find_feed(f, reinterpret_cast<const uint8_t*>(w.text), w.text_n);
-    xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
     const bool same = f.found && w.text_n <= xa::text_bytes && w.catalog_n <= xo::catalog_max &&
-                      h.update(w.catalog, w.catalog_n) && h.finish(d) && xyf::content::hash_equal(f.hex, d.bytes);
+                      sha_of(w.catalog, w.catalog_n, d) && xyf::content::hash_equal(f.hex, d.bytes);
     if (!same) return void(a.step = ad_closing); // another tool's catalog: never saved as official
     a.plan_n = a.plan_at = 0;
     a.plan[a.plan_n++] = out_saved_list;
@@ -234,10 +230,8 @@ static void keep_piece(AdoptSlot& a) {
 // cs_compare: whether it differs from official (a file changed or missing), then the plan of writes.
 static void content_compare(AdoptSlot& a) {
     ContentSetWork& w = cwork();
-    xyf_core::hash::Sha256 h; // exact: the list made is the official one, or something differs
-    xyf_core::hash::Digest d;
-    a.differ = !h.update(reinterpret_cast<const uint8_t*>(w.text), w.text_n) || !h.finish(d) ||
-               !sha_equal(d.bytes, official_digest(false));
+    // exact: the list made is the official one, or something differs
+    a.differ = !sha_is(reinterpret_cast<const uint8_t*>(w.text), w.text_n, official_digest(false));
     a.plan_n = a.plan_at = 0;
     const bool lines = w.text_n != 0;
     if (a.copy == us::adopt_found && a.live && !a.stock && a.differ) a.record = 0;

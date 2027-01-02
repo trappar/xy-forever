@@ -98,7 +98,7 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
     const char* rel = w.pool + w.folder_ref[w.folder_at];
     if (!content_path(a.path, rel)) return adopt_fail(a, xc::e_size, P::s_refused);
     if (!w.dir) {
-        const U32 ready = file_client::mount_ready(mounted);
+        const U32 ready = mount_ready();
         if (ready != P::s_ok) return adopt_fail(a, ready == P::s_link ? xc::e_link : xc::e_list, ready);
         if (file_engine::decide_engine(file_engine::op_list, a.path) != file_engine::allow)
             return adopt_fail(a, xc::e_list, P::s_refused);
@@ -241,14 +241,11 @@ void cs_next(AdoptSlot& a) {
     a.step = a.sub == do_rename ? ad_rename : cs_sweep;
 }
 // The expected SHA-256 of output o (what its read back must hash to).
-bool cs_digest(const CsOut& o, xyf_core::hash::Digest& d) {
-    xyf_core::hash::Sha256 s;
-    return s.update(o.data, o.n) && s.finish(d);
-}
+bool cs_digest(const CsOut& o, xyf_core::hash::Digest& d) { return sha_of(o.data, o.n, d); }
 // A's write window, tmp/ made: false after a failure (the job ended).
 bool adopt_window(AdoptSlot& a) {
     U32 code = enter_writes();
-    if (code == P::s_ok) code = file_client::mount_ready(mounted);
+    if (code == P::s_ok) code = mount_ready();
     if (code != P::s_ok) {
         adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
         return false;

@@ -107,11 +107,11 @@ void cs_begin(AdoptSlot& a) {
 U32 adopt_begin(const char* id, U32 mode) {
     namespace us = usb_menu;
     stop_idle_gc();
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
+    if (storage_used()) return P::s_busy;
     if (mode == us::adopt_uninstall_tidy && us::content_unfinished()) return P::s_busy;
     if (!a_serving()) return P::s_link;
     if (!xyf::store::valid_id(id) || mode > us::adopt_upgrade) return P::s_bad_request;
-    const U32 code = file_client::mount_ready(mounted);
+    const U32 code = mount_ready();
     if (code != P::s_ok) return code;
     AdoptSlot& a = aslot();
     U32 n = 0;
@@ -228,10 +228,9 @@ static U32 adopt_manifest(AdoptSlot& a) {
 }
 // files.sha256's last lines (manifest.json, os.ldr) after the content/ lines already in w.text: false when too long.
 bool adopt_list_tail(AdoptSlot& a, ContentSetWork& w) {
-    xyf_core::hash::Sha256 s;
     xyf_core::hash::Digest d;
     const U32 n = adopt_manifest(a);
-    if (!n || !s.update(reinterpret_cast<const uint8_t*>(a.text), n) || !s.finish(d)) return false;
+    if (!n || !sha_of(reinterpret_cast<const uint8_t*>(a.text), n, d)) return false;
     if (w.text_n + 2 * (64 + 2 + 14) > xa::text_bytes) return false;
     char* out = w.text + w.text_n;
     xt::hex(out, d.bytes, 32);

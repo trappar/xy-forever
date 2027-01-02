@@ -93,7 +93,7 @@ void menu_log_waited(uint32_t code, uint32_t ms) {
 void menu_log_load() {
     mlg::Log& l = mlog();
     uint32_t bytes = 0;
-    U32 code = file_client::mount_ready(mounted);
+    U32 code = mount_ready();
     if (code == P::s_ok) code = read_whole(mlg::path, l.out, mlg::file_max, bytes);
     if (code == P::s_not_found) code = read_whole(mlg::part_path, l.out, mlg::file_max, bytes);
     if (code == P::s_link || code == P::s_busy) return;
@@ -360,7 +360,7 @@ void menu_log_restart(const char* a, const char* b) {
 void menu_log_leave(const char* a, const char* b) {
     if (!menu_log_on) return;
     menu_log_add(false, a, b, "", "");
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || storage_held(P::t_file_write)) return; // best effort
+    if (storage_used() || storage_held(P::t_file_write)) return; // best effort
     bool opened = false;
     menu_log_own = 1;
     menu_log_flush(opened);

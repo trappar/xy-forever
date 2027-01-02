@@ -32,7 +32,7 @@ static uint32_t mtp_window() { // the first change: A's write window
     sweep_yield();
     recovery_checked = recovery_os = recovery_content = 0;
     const U32 code = enter_writes();
-    return code ? code : file_client::mount_ready(mounted); // op 8 again if needed, as file.change
+    return code ? code : mount_ready(); // op 8 again if needed, as file.change
 }
 static bool put_running() { return uploading(); }
 bool mtp_busy() { // an operation in flight, or the leave's closes
@@ -65,7 +65,7 @@ static xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the 
     const bool serving =
         mounted != file_client::mounted_stale && (writes_due || (m.served_ms && now() - m.served_ms < mtp_serving_ms));
     if (!serving && a_serving()) m.served_ms = now() | 1u;
-    if ((!serving && !m.served_ms) || file_client::mount_ready(mounted) != P::s_ok) { // A gone or silent
+    if ((!serving && !m.served_ms) || mount_ready() != P::s_ok) { // A gone or silent
         m.files.link = 1;
         m.served_ms = 0;
         return mtp_wait(m);

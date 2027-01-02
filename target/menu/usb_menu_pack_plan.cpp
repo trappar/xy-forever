@@ -122,8 +122,7 @@ U32 pack_scan(xpk::Actual& a) {
     ContentIo io = {};
     if (!s.into) {
         a.count = a.overflow = a.firmware_count = 0;
-        if (!a_serving()) return P::s_link;
-        const U32 ready = file_client::mount_ready(mounted);
+        const U32 ready = reach_storage();
         if (ready) return ready;
         s.into = &a;
         s.root = 0;
@@ -229,7 +228,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         pack_holding = 1;
     } else if (op == xpk::op_collect) {
         if (job_running()) return P::s_busy;
-        const U32 ready = file_client::mount_ready(mounted); // journal_kept's stat reads (op 8 first)
+        const U32 ready = mount_ready(); // journal_kept's stat reads (op 8 first)
         if (ready) return ready;
         if (journal_kept()) { // a content journal suspends every blob deletion: nothing to free now
             j.id = ++job_counter;

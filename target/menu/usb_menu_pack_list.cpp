@@ -169,7 +169,7 @@ static InboxHeader inbox_header(const char* tfw, uint8_t* key, U32& file) {
     uint8_t record[file_client::record_bytes], head[xpk::identity_head];
     uint32_t got = 0;
     if (!join_name(path, inbox_packs, tfw)) return InboxHeader::failed;
-    if (file_client::mount_ready(mounted) != P::s_ok) return InboxHeader::retry; // stat is a raw request
+    if (mount_ready() != P::s_ok) return InboxHeader::retry; // stat is a raw request
     const file_client::Reply st = file_client::stat(path, record);
     if (st.outcome || st.value || read_first(path, head, sizeof(head), got) != P::s_ok) return InboxHeader::failed;
     file = P::get32(record + 0x1c);

@@ -120,9 +120,8 @@ uint32_t adopt_stop() {
 }
 uint32_t content_set_check(const char* id, const char*& why) {
     why = 0;
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
-    if (!a_serving()) return P::s_link;
-    U32 code = file_client::mount_ready(mounted);
+    if (storage_used()) return P::s_busy;
+    U32 code = reach_storage();
     if (code != P::s_ok) return code;
     bool found = false;
     if (!official_121(id, found)) {
@@ -155,8 +154,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
     return why ? P::s_refused : P::s_ok; // the content as it is (the build reads it all)
 }
 bool official_copy_due() {
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return false;
-    if (file_client::mount_ready(mounted) != P::s_ok) return false;
+    if (storage_used() || reach_storage() != P::s_ok) return false;
     const char* const probes[2] = {xyf::content::saved_catalog, xc::record_old};
     for (U32 k = 0; k != 2; ++k) {
         uint8_t record[file_client::record_bytes];
@@ -225,17 +223,17 @@ uint32_t pack_bytes(const xyf::packs::Pack& p) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes];
     if (p.kind != xyf::packs::k_archive || !join_name(path, inbox_packs, p.id)) return 0;
-    if (file_client::mount_ready(mounted) != P::s_ok) return 0; // (stat is a raw request)
+    if (mount_ready() != P::s_ok) return 0; // (stat is a raw request)
     const file_client::Reply st = file_client::stat(path, record);
     return st.outcome || st.value ? 0u : P::get32(record + 0x1c);
 }
 uint32_t pack_files(const xyf::packs::Pack& p) {
     if (p.kind != xyf::packs::k_retained && p.kind != xyf::packs::k_enabled) return 0;
-    return file_client::mount_ready(mounted) == P::s_ok ? ContentIo().pack_files(p.id) : 0u;
+    return mount_ready() == P::s_ok ? ContentIo().pack_files(p.id) : 0u;
 }
 bool pack_records_left(const char* id) {
     PackRecord r;
-    return file_client::mount_ready(mounted) == P::s_ok && !pack_record_read(id, r);
+    return mount_ready() == P::s_ok && !pack_record_read(id, r);
 }
 void input_seen() { input_ms = now() | 1u; }
 bool cleanup_defers() {

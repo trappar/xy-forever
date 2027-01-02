@@ -41,6 +41,8 @@ void read_file(uint8_t seq, const uint8_t* payload, U32 length) {
     file_client::finish_read(left, mounted);
 }
 
+U32 mount_ready() { return file_client::mount_ready(mounted); }
+U32 reach_storage() { return a_serving() ? mount_ready() : U32(P::s_link); }
 U32 read_whole(const char* path, void* out, U32 capacity, uint32_t& bytes) {
     return file_client::read_file(path, 0, false, static_cast<uint8_t*>(out), capacity, bytes, mounted);
 }
@@ -188,11 +190,14 @@ bool sha_equal(const uint8_t* a, const uint8_t* b) {
     for (U32 i = 0; i != 32; ++i) d |= a[i] ^ b[i];
     return !d;
 }
+bool sha_of(const uint8_t* data, U32 n, xyf_core::hash::Digest& digest) {
+    xyf_core::hash::Sha256 h;
+    return h.update(data, n) && h.finish(digest);
+}
 // want is the SHA-256 of data's n bytes (a request's confirmation).
 bool sha_is(const uint8_t* data, U32 n, const uint8_t* want) {
-    xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
-    return h.update(data, n) && h.finish(d) && sha_equal(d.bytes, want);
+    return sha_of(data, n, d) && sha_equal(d.bytes, want);
 }
 
 void put_end(uint8_t seq) {

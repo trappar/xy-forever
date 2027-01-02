@@ -115,8 +115,7 @@ U32 pack_import_free() {
         settle_begin();
         return P::s_busy;
     }
-    if (!a_serving()) return P::s_link;
-    return file_client::mount_ready(mounted);
+    return reach_storage();
 }
 U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     if (!pack_import_name(name)) return P::s_bad_request;

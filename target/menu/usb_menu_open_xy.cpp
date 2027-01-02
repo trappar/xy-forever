@@ -108,7 +108,7 @@ U32 read_print(const char* path, uint32_t& print, uint32_t& got) {
     uint8_t record[file_client::record_bytes];
     uint8_t* const p = reinterpret_cast<uint8_t*>(text());
     print = got = 0;
-    U32 code = file_client::mount_ready(mounted); // (stat is a raw request)
+    U32 code = mount_ready(); // (stat is a raw request)
     if (code != P::s_ok) return code;
     const file_client::Reply st = file_client::stat(path, record);
     if (st.outcome) return P::s_link;

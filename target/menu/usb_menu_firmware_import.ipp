@@ -4,9 +4,8 @@ namespace sr = xyf::stock_recovery;
 static const char factory_prefix[] = "firmware/blackfin/content/";
 // data's SHA-256 as 64 hex digits.
 static bool firmware_sha(const uint8_t* data, U32 n, uint8_t* hex) {
-    pack_hash::Sha256 h;
     pack_hash::Digest d;
-    if (!h.update(data, n) || !h.finish(d)) return false;
+    if (!sha_of(data, n, d)) return false;
     xt::hex(hex, d.bytes, 32);
     return true;
 }
@@ -20,7 +19,7 @@ U32 firmware_set_aside(const char* name) {
     const U32 code = enter_writes();
     if (code) return code;
     ContentIo io = {};
-    const bool ok = file_client::mount_ready(mounted) == P::s_ok && io.unlink(to) >= 0 && io.rename(from, to) == 0;
+    const bool ok = mount_ready() == P::s_ok && io.unlink(to) >= 0 && io.rename(from, to) == 0;
     settle_begin();
     return ok ? P::s_ok : io.lost() ? P::s_link : P::s_storage;
 }

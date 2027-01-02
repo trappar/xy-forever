@@ -134,9 +134,7 @@ int test_mods_step(WorkspaceSlot& w) {
 
 // Due at the menu's start, before anything reads or changes the mods, and once a test started from this menu ended in it.
 static volatile U32 tm_due XYF_DATA = 1;
-static bool tm_ready() {
-    return !job_running() && !closing && a_serving() && file_client::mount_ready(mounted) == P::s_ok;
-}
+static bool tm_ready() { return !job_running() && !closing && reach_storage() == P::s_ok; }
 static int tm_folder(const char* path) { // as ws_there, for a caller without a job
     ContentIo io = {};
     return ws_there(io, path);

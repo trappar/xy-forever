@@ -175,7 +175,7 @@ int ContentIo::list_one(const char* folder, U32 skip, char* name, uint32_t& kind
 int ContentIo::open_dir(const char* folder, uint32_t& dir) {
     dir = 0;
     if (link || file_engine::decide_engine(file_engine::op_list, folder) != file_engine::allow) return -1;
-    const U32 ready = file_client::mount_ready(mounted);
+    const U32 ready = mount_ready();
     if (ready != P::s_ok) {
         if (ready == P::s_link) link = 1;
         return -1;
@@ -303,6 +303,8 @@ bool job_running() { return job_running_not_gc() || blob_collecting; }
 #define XYF_OR_MTP_ONLY || mtp_busy()
 
 using xy_forever::usb_menu::content_holds;
+bool mtp_or_stream() { return mtp_busy() || transfer_held(); }
+bool storage_used() { return job_running() || closing XYF_OR_MTP_BUSY || uploading(); }
 // Whether the storage is held for a request the busy rule refuses (busy_refuses): a job, the write window closing
 // after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight,
 // the Sound packs page's own change left out on A (content_holds: its write window opened, a duplicate .tfw
@@ -365,7 +367,7 @@ static bool gone_folder(const char* name) {
 }
 // out: the first of these names that is free (they outlive a start), with "-records" after it too.
 U32 gone_path(char* out) {
-    const U32 ready = file_client::mount_ready(mounted);
+    const U32 ready = mount_ready();
     if (ready) return ready;
     for (U32 n = 1;; ++n) {
         char digits[12], records[file_engine::max_path];
@@ -718,9 +720,7 @@ static bool quiet_for(U32 ms) {
 // The free space after a transfer: too little for the next upload, the cleanup is asked for now, on the screen.
 static __attribute__((noinline)) void cleanup_space() {
     U32 kib;
-    if (!cleanup_free || !quiet_for(cleanup_quiet_ms) || !a_serving() || file_client::mount_ready(mounted) != P::s_ok ||
-        system_free(kib))
-        return;
+    if (!cleanup_free || !quiet_for(cleanup_quiet_ms) || reach_storage() != P::s_ok || system_free(kib)) return;
     cleanup_free = 0;
     if (!cleanup_ask && kib < cleanup_reserve_kib && cleanup_can()) cleanup_ask = 1;
 }
@@ -749,7 +749,7 @@ static __attribute__((noinline)) bool blobs_turn() {
     if (!blobs_unread || !boot_sweep || blob_collecting || cleanup_ask || job_running() || closing ||
         uploading() XYF_OR_MTP_BUSY || cleanup_held() || xy_forever::mods_io::setup_or_plan())
         return false;
-    if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok) {
+    if (reach_storage() != P::s_ok) {
         blobs_unread = 0;
         return false;
     }

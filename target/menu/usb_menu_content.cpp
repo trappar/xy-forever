@@ -136,9 +136,8 @@ static bool content_job(ContentSlot& c, const char* id) {
 }
 static U32 content_start(const char* id, bool menu, bool write_default, bool replay) {
     stop_idle_gc();
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
-    if (!a_serving()) return P::s_link;
-    U32 code = file_client::mount_ready(mounted);
+    if (storage_used()) return P::s_busy;
+    U32 code = reach_storage();
     if (code != P::s_ok) return code;
     ContentSlot& c = cslot();
     if (!content_job(c, id)) return P::s_bad_request;
@@ -212,7 +211,7 @@ static void recovery_mark(ContentSlot& c) {
 static U32 journal_cleanup(ContentIo& io, U32& cleaning, U32& code) {
     if (!cleaning) {
         code = enter_writes();
-        if (code == P::s_ok) code = file_client::mount_ready(mounted);
+        if (code == P::s_ok) code = mount_ready();
         if (code != P::s_ok) return tree_failed;
         cleaning = 1;
         return tree_more;
@@ -362,8 +361,7 @@ static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below th
 static U32 record_begin(const uint8_t* bytes, U32 length, const char* id, const char* path) {
     stop_idle_gc();
     if (job_running() || closing || content_holds() XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
-    if (!a_serving()) return P::s_link;
-    U32 code = file_client::mount_ready(mounted);
+    U32 code = reach_storage();
     if (code != P::s_ok || (code = enter_writes()) != P::s_ok) return code;
     ConfigSlot& g = gslot();
     g.bytes = bytes;
@@ -556,7 +554,7 @@ bool content_pending(const char* id) {
 U32 content_begin(const char* id, bool menu, bool write_default) {
     if (recovery_pending || recovery_offer >= 2) return P::s_busy;
     if (!journal_present) return content_start(id, menu, write_default, false);
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
+    if (storage_used()) return P::s_busy;
     if (!xj::same(id, recovery_record.previous) && !xj::same(id, recovery_record.target)) return P::s_state;
     // Persist the undo direction before its first live change. Interrupted undo replays undo.
     const bool undo = xj::same(id, recovery_record.previous);
@@ -594,7 +592,7 @@ void recovery_turn() {
     if (!recovery_pending || job_state == job_busy) return;
     ContentSlot& c = cslot();
     if (!recovery_scan) {
-        if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok) return;
+        if (reach_storage() != P::s_ok) return;
         c.io.link = 0;
         xj::begin(c.intent_file);
         recovery_scan = 1;
