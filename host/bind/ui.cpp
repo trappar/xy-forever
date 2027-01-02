@@ -348,6 +348,34 @@ void bind_flow(nb::module_ m) {
             a = unsigned(menu::key(flow_state, menu::turn_key(knob, rows > 0), true));
         return a;
     });
+    // the Bluetooth chip: its version (0 none, 1, 2), the version of an unfinished install, which files are there (bits)
+    m.def("flow_bluetooth", [](unsigned now, unsigned unfinished, unsigned have) {
+        using App = menu::Bluetooth::App;
+        menu::Bluetooth& b = flow_state.bluetooth;
+        b.now = App(now);
+        b.unfinished = App(unfinished);
+        b.answered = now != 0;
+        for (unsigned i = 0; i != 3; ++i) b.have[i] = have >> i & 1;
+    });
+    // the install page: its phase (menu.hpp Bluetooth::Phase), the power (0 not read, 1 too low, 2 enough), USB power
+    m.def("flow_bluetooth_page",
+          [](unsigned phase, unsigned power, bool cable, unsigned percent, CStr title, CStr line) {
+              static std::string texts[2];
+              menu::Bluetooth& b = flow_state.bluetooth;
+              b.phase = menu::Bluetooth::Phase(phase);
+              b.powered = power == 2;
+              b.low = power == 1;
+              b.cable = cable;
+              b.percent = uint8_t(percent);
+              b.title = kept(texts[0], title, false);
+              b.line = kept(texts[1], line, false);
+          });
+    m.def("flow_bluetooth_state", [] {
+        const menu::Bluetooth& b = flow_state.bluetooth;
+        return nb::make_tuple(unsigned(b.target), unsigned(b.selected), b.uninstalls);
+    });
+    m.def("flow_base", [] { return unsigned(flow_state.base_selected); });
+    m.def("flow_held", [](unsigned ms) { flow_state.hold_for = ms; }); // a held button's time, for a picture
     m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
     // the Sound packs page as usb_menu_pack_list.cpp leaves it: rows (name, flags: menu::PackFlag, KiB: 0 not

@@ -37,9 +37,19 @@ xyf::screen::Kind screen_kind() {
 xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
     namespace ui = xyf::ui;
     xyf::gfx::Span span = xyf::gfx::nothing;
-    if (ui::moves())
-        span = ui::light(fb, checking_for ? checking_for : xyf::clock::ms()); // (the heartbeat from its start)
-    else if (kind == xyf::screen::menu && app.hold) span = xyf::menu::draw_hold(fb, app, d.hold);
+    uint32_t at = checking_for ? checking_for : xyf::clock::ms(); // (the heartbeat from its start)
+    bool stands = false, bar = app.hold;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    stands = bluetooth_works != 0;
+    bar = bar || xyf::menu::bluetooth_runs(app);
+    if (app.screen == xyf::menu::Screen::bluetooth) at -= bluetooth_since; // (the pulse too)
+#endif
+    if (ui::moves() && !stands) span = ui::light(fb, at);
+    if (kind == xyf::screen::menu && bar) { // (beside a picture's dots)
+        const xyf::gfx::Span held = xyf::menu::draw_hold(fb, app, d.hold);
+        span.from = held.from;
+        span.to = held.to;
+    }
     const uint32_t hollow = xy_forever::usb_menu::host_marks() & 12u;
     if (hollow != d.hollow) {
         const xyf::gfx::Span marks = ui::host_marks(fb, (hollow & 4u) != 0, (hollow & 8u) != 0);

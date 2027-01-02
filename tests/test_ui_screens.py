@@ -535,6 +535,7 @@ class FitTest(unittest.TestCase):
     MESSAGES = (
         'It can change everything in XY Forever until you unplug it.',
         'This can take a moment after a power cut or file transfer.',
+        'Connect USB power, or charge the battery to more than 50%.',
     )
 
     # Texts for a computer, the menu log or a page's title: never a line of the screen.

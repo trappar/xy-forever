@@ -410,20 +410,21 @@ void question(uint16_t* fb, const char* first, const char* second) {
 }
 
 namespace {
-// What a held key's bar makes of a pixel under it: red on black, the text on it black.
-Color covered(Color now) {
+// What a held key's bar makes of a pixel under it: its colour on black, the text on it black.
+Color covered(Color now, Color c) {
+    if (now == black) return c; // (most of them)
     const uint32_t a = (now >> 5 & 63u) * 273u >> 6; // the text's coverage, of 256
-    return blend_at(black, tone::red, a > 256u ? 0u : 256u - a);
+    return blend_at(black, c, a > 256u ? 0u : 256u - a);
 }
 // The bar over columns left + h.full (h.part of 16) to left + w / 16, rows top on.
-gfx::Span advance(uint16_t* fb, int left, int columns, int top, int rows, uint32_t w, Hold& h) {
+gfx::Span advance(uint16_t* fb, int left, int columns, int top, int rows, uint32_t w, Hold& h, Color c) {
     const uint32_t full = w >> 4, part = w & 15u;
     const gfx::Span span = {left + int(h.full), left + int(full), {0, 0}};
     for (uint32_t x = h.full; x <= full && x != uint32_t(columns); ++x) { // the last column as far as it is
         uint16_t* const column = fb + (width - 1 - left - int(x)) * column_stride + top;
         for (int y = 0; y != rows; ++y) {
             if (h.part && x == h.full) column[y] = h.under[y];
-            const Color now = column[y], over = covered(now);
+            const Color now = column[y], over = covered(now, c);
             if (x == full) h.under[y] = now;
             column[y] = x == full ? blend_at(now, over, part << 4) : over;
         }
@@ -433,16 +434,16 @@ gfx::Span advance(uint16_t* fb, int left, int columns, int top, int rows, uint32
     return span;
 }
 }
-gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h) {
+gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h, Color c) {
     uint32_t w = scale(472 * 16, held, total); // in 1/16 px
     if (w < 6 * 16) w = 6 * 16;
-    if (h.on && w >> 4 >= h.full) return advance(fb, 4, 472, 171, 18, w, h);
+    if (h.on && w >> 4 >= h.full) return advance(fb, 4, 472, 171, 18, w, h, c);
     fill(fb, 2, 169, 476, 22, black); // (its last picture)
-    outline(fb, 2, 169, 476, 22, tone::red);
+    outline(fb, 2, 169, 476, 22, c);
     font::draw(fb, 12, 186, text, font::body, tone::fg);
     h.on = 1;
     h.full = h.part = 0;
-    advance(fb, 4, 472, 171, 18, w, h);
+    advance(fb, 4, 472, 171, 18, w, h, c);
     return gfx::whole;
 }
 

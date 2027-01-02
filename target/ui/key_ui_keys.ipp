@@ -199,6 +199,12 @@ bool moving_frame_due(bool waits) {
 bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb(); }
 
 void dispatch(uint32_t key, uint32_t pressed);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// The Bluetooth line may be open: no picture of dots moves. works_alone: and every key is dropped.
+enum : uint32_t { works_asks = 1, works_alone };
+volatile uint32_t bluetooth_works XYF_DATA = 0;
+uint32_t bluetooth_since XYF_DATA = 0; // the install page's pulse begins
+#endif
 // Set while inject_key runs (the host's KEY command): an injected key never answers a confirm prompt.
 volatile uint32_t key_injected XYF_DATA = 0;
 // m2's hold on the Uninstall page ends with nothing done: something else has the keys, so its release would be missed.
@@ -212,8 +218,9 @@ void end_hold() {
 xyf::emmc_status::Question emmc_question XYF_DATA = {};
 #endif
 void on_key(uint32_t key, uint32_t pressed) {
-#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-    if (app.bluetooth_running) return; // the chip is being written: every key is dropped, a held one's release too
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (bluetooth_works == works_alone)
+        return; // the chip is being written: every key is dropped, a held one's release too
 #endif
 #if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
     if (emmc_question.phase != xyf::emmc_status::idle) return emmc_question.key(key, pressed, key_injected != 0);
@@ -265,8 +272,8 @@ void dispatch_key(uint32_t key, uint32_t pressed) {
 #else
 void dispatch(uint32_t key, uint32_t pressed) {
 #endif
-#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-    if (app.bluetooth_running) return; // (a turn of a knob)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (bluetooth_works == works_alone) return; // (a turn of a knob)
 #endif
     show_home();
     // The question over the page: a turn of a knob and a held key's repeat end here (on_key took the keys).
@@ -296,22 +303,26 @@ void dispatch(uint32_t key, uint32_t pressed) {
         return;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    // Host-injected keys cannot request or confirm an operation on the Bluetooth page. Where sending is off they can, and
-    // one press holds the button to the end.
-    if (key_injected && (app.screen == xyf::menu::Screen::bluetooth ||
-                         (app.screen == xyf::menu::Screen::about && key == xyf::menu::key_track1 + 1))) {
+    // A host's keys cannot open the install page or confirm on it, only leave it. Where sending is off they can, and one
+    // press holds the button to the end.
+    const xyf::menu::Screen was = app.screen;
+    bool refused = key_injected != 0;
 #if defined(XYF_SIM) || (defined(XYF_BLE_SENDER) && defined(XYF_BLE_HOST_STARTS))
-#if defined(XYF_SIM)
-        if (!xyf_sim::ble_sender()) return end_hold();
+    if (refused && xyf::ble_sender::host_starts()) refused = false;
+    XYF_SIM_ONLY(refused = refused || (key_injected && !xyf_sim::ble_sender()));
 #endif
-        if (!xyf::ble_sender::host_starts()) return end_hold();
+    if (key_injected && was == xyf::menu::Screen::bluetooth) {
+        if (refused && (app.hold || key != xyf::menu::key_track1)) return end_hold();
         if (key == xyf::menu::key_track1 + 1 && !pressed) return;
-#else
-        return end_hold();
-#endif
     }
 #endif
     const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (refused && action == xyf::menu::Action::bluetooth_check) {
+        app.screen = was;
+        return;
+    }
+#endif
     XYF_SIM_ONLY(log_key(action));
     if (home_waits() && xyf::menu::boots(action)) return; // too early: dropped
     // m4 on Home while a boot waits for a save: that one still goes, whatever firmware it is for. Not once the startup

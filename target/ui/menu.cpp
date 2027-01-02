@@ -9,6 +9,10 @@ const char note_hold[] = "Hold m2 to uninstall.", note_import[] = "To cancel, de
            note_marked_first[] = "It's marked for deletion: undo that first.",
            note_applies[] = "Nothing to undo: the next boot applies it.", note_no_guide[] = "This mod has no guide.",
            note_packs_unread[] = "The sound packs are not read yet.";
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+static const char note_bluetooth_hold[] = "Hold the button until the bar is full.",
+                  note_bluetooth_first[] = "Install Bluetooth again before you boot.";
+#endif
 
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
     uint32_t at = 0;
@@ -44,6 +48,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.catalog = catalog;
     s.firmware = 0; // it points into the catalog: the caller's menu_state sets it again
     s.note = 0;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    const bool on_row = s.screen == Screen::firmware && !s.base_id[0] && bluetooth_row(s);
+#endif
     // read again (a rescan can follow any change on the device), the last reading shown meanwhile
     if (s.screen == Screen::content) s.pack_reload = true;
     uint32_t rows[max_bases];
@@ -51,6 +58,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     for (uint32_t i = 0; i != n; ++i)
         if (xyf_core::text::same(s.catalog->items[rows[i]].id, s.base_id)) s.base_selected = i;
     if (s.base_selected >= n) s.base_selected = n ? n - 1 : 0;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (on_row) s.base_selected = n;
+#endif
     hold_base(s);
 }
 
@@ -113,6 +123,9 @@ const catalog::Item* next_startup(const State& s) {
 
 const char* cannot_boot(const State& s) {
     if (storage_down(s) || !s.catalog) return 0; // (Home says what storage does)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (s.bluetooth.unfinished != Bluetooth::App::none) return note_bluetooth_first;
+#endif
     if (!next_startup(s)) {
         uint32_t rows[max_bases];
         return bases(s, rows) ? "Choose a startup firmware." : "Nothing to boot yet: add a firmware.";
@@ -120,6 +133,32 @@ const char* cannot_boot(const State& s) {
     return s.refusal_disk;
 }
 
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+bool bluetooth_row(const State& s) {
+    const Bluetooth& b = s.bluetooth;
+    if (b.unfinished != Bluetooth::App::none) return true;
+    return b.answered && (bluetooth_installs(s, Bluetooth::App::v101) || bluetooth_installs(s, Bluetooth::App::v102));
+}
+bool bluetooth_installs(const State& s, Bluetooth::App app) {
+    const Bluetooth& b = s.bluetooth;
+    return app == b.unfinished ? app != Bluetooth::App::none : app != b.now && b.have[uint32_t(app)];
+}
+Bluetooth::App bluetooth_first(const State& s) {
+    const Bluetooth& b = s.bluetooth;
+    if (b.unfinished != Bluetooth::App::none) return b.unfinished;
+    return b.now == Bluetooth::App::v102 ? Bluetooth::App::v101 : Bluetooth::App::none;
+}
+__attribute__((cold)) Action bluetooth_open(State& s, Bluetooth::App app) {
+    Bluetooth& b = s.bluetooth;
+    if (s.screen != Screen::bluetooth) b.uninstalls = s.screen == Screen::uninstall;
+    b.seen = true;
+    b.target = app;
+    b.phase = Bluetooth::looks;
+    b.title = b.line = 0;
+    s.screen = Screen::bluetooth;
+    return Action::bluetooth_check;
+}
+#endif
 namespace {
 bool startable(const State& s, uint32_t entry) {
     return (s.catalog->items[entry].flags & (catalog::flag_usable | catalog::flag_content_missing)) != 0;
@@ -132,6 +171,9 @@ uint32_t once_entry(const State& s) {
     return next_startup(s) == &s.catalog->items[entry] ? ~0u : entry;
 }
 bool once_blocked(const State& s, uint32_t entry) {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (s.bluetooth.unfinished != Bluetooth::App::none) return true;
+#endif
     return base_marked(s, entry) || !startable(s, entry) || s.refusal_disk;
 }
 
@@ -157,6 +199,9 @@ bool one_of(const char* line, const char* const* lines, uint32_t n) {
 }
 }
 bool informs(const char* line) {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (line == note_bluetooth_hold) return true;
+#endif
     static const char* const lines[] = {note_hold,  note_import,       note_marked,  note_kept,
                                         note_stays, note_marked_first, note_applies, note_no_guide};
     return one_of(line, lines, sizeof(lines) / sizeof(lines[0]));
@@ -238,13 +283,22 @@ Action settings_key(State& s, uint32_t k) {
     s.settings_picked |= 1u << at;
     return Action::set_setting;
 }
-// Uninstall: m2 held to the end of its bar (hold_step).
-Action uninstall_key(State& s, uint32_t k) {
-    if (k != m2 || s.shift_held || !s.can_uninstall()) return Action::none;
+Action begin_hold(State& s) {
     s.hold = true;
     s.hold_timed = false;
     s.hold_for = 0;
     return Action::redraw;
+}
+// Uninstall: m2 held to the end of its bar (hold_step).
+Action uninstall_key(State& s, uint32_t k) {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    const Bluetooth::App first = bluetooth_first(s);
+    if (first != Bluetooth::App::none) // m2: that install, with its own hold
+        return k == m2 && !s.shift_held && bluetooth_installs(s, first) ? bluetooth_open(s, first) : Action::none;
+    if (s.bluetooth.asks) return Action::none;
+#endif
+    if (k != m2 || s.shift_held || !s.can_uninstall()) return Action::none;
+    return begin_hold(s);
 }
 // Review: m2 undoes the selected row, m3 every one (rows that can't be undone here stay: m2 says why).
 Action changes_key(State& s, uint32_t k) {
@@ -266,7 +320,19 @@ Action pick(State& s, uint32_t i) {
 Action firmware_key(State& s, uint32_t k) {
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    const bool row = bluetooth_row(s);
+    if (turned(k) == 1) return browse(s, s.base_selected, row ? n + 1 : n, k);
+    if (row && s.base_selected == n && !s.shift_held && (k == m3 || k == key_knob1)) { // the chip's row
+        if (s.bluetooth.unfinished != Bluetooth::App::none) return bluetooth_open(s, s.bluetooth.unfinished);
+        s.bluetooth.seen = true;
+        s.bluetooth.selected = s.bluetooth.now == Bluetooth::App::v102; // the one that it doesn't have
+        s.screen = Screen::versions;
+        return Action::redraw;
+    }
+#else
     if (turned(k) == 1) return browse(s, s.base_selected, n, k);
+#endif
     if (s.base_selected >= n) return Action::none;
     const uint32_t entry = rows[s.base_selected];
     if (k == m2 && !s.shift_held) {
@@ -283,6 +349,15 @@ Action firmware_key(State& s, uint32_t k) {
     }
     return next_startup(s) == &s.catalog->items[entry] ? Action::none : pick(s, entry);
 }
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// The Bluetooth versions: knob 1 the row, m3 or its push opens the install page.
+__attribute__((cold)) Action versions_key(State& s, uint32_t k) {
+    if (turned(k) == 1) return browse(s, s.bluetooth.selected, 2, k);
+    const Bluetooth::App app = bluetooth_version(s.bluetooth.selected);
+    if (((k != m3 || s.shift_held) && k != key_knob1) || !bluetooth_installs(s, app)) return Action::none;
+    return bluetooth_open(s, app);
+}
+#endif
 // The sound packs: m3 or knob 1's push turns the selected one on or off; SHIFT + m3 every one on, or off when all are
 // on; m2 marks it for deletion (as every change, the next boot does it), or takes the mark away.
 Action content_key(State& s, uint32_t k) {
@@ -345,6 +420,12 @@ Action mods_key(State& s, uint32_t k) {
 // first, when there is something to do. A boot that can't happen says why. Paused mods: m4 resumes them.
 Action boot(State& s) {
     if (storage_down(s) || (s.shift_held && !applies(s))) return Action::none;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (s.bluetooth.unfinished != Bluetooth::App::none) {
+        s.note = note_bluetooth_first;
+        return Action::redraw;
+    }
+#endif
     if (!s.shift_held && resumes(s)) {
         s.mods_resume = true;
         return Action::redraw;
@@ -427,6 +508,17 @@ Action home_key(State& s, uint32_t k) {
     }
     return Action::redraw;
 }
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// The install page: m2 held to the end installs; after a stop m2 looks again.
+__attribute__((cold)) Action bluetooth_key(State& s, uint32_t k) {
+    Bluetooth& b = s.bluetooth;
+    if (s.shift_held) return Action::none;
+    if (k != m2) return Action::none;
+    if (b.phase == Bluetooth::stopped) return bluetooth_open(s, b.target);
+    if (b.phase != Bluetooth::ready || !b.powered) return Action::none;
+    return begin_hold(s);
+}
+#endif
 // m1: Review from Home, while the next boot changes something; else back.
 Action back(State& s) {
     if (s.screen == Screen::main) {
@@ -435,6 +527,22 @@ Action back(State& s) {
         s.changes_selected = 0;
         return Action::redraw;
     }
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (s.screen == Screen::versions) { // its row in Firmware, if that is still there
+        uint32_t rows[max_bases];
+        const uint32_t n = bases(s, rows);
+        s.base_selected = bluetooth_row(s) || !n ? n : n - 1;
+        s.screen = Screen::firmware;
+        return Action::redraw;
+    }
+    if (s.screen == Screen::bluetooth) {
+        const Bluetooth& b = s.bluetooth;
+        s.screen = b.unfinished != Bluetooth::App::none ? Screen::main :
+                   b.uninstalls                         ? Screen::uninstall :
+                                                          Screen::versions;
+        return Action::redraw;
+    }
+#endif
     s.screen = s.screen == Screen::about || s.screen == Screen::uninstall ? Screen::settings : Screen::main;
     return Action::redraw;
 }
@@ -448,38 +556,15 @@ Action key(State& s, uint32_t k, bool pressed) {
         return shown ? Action::redraw : Action::none;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (s.screen == Screen::about && pressed && k == m2 && !s.shift_held) {
-        s.screen = Screen::bluetooth;
-        s.bluetooth_line = "Checking the update file...";
-#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-        s.bluetooth_next = nullptr;
-#endif
-        s.bluetooth_checked = s.bluetooth_ready = false;
-        s.bluetooth_power = nullptr;
-        return Action::bluetooth_check;
-    }
-    if (s.screen == Screen::bluetooth) {
-        if (s.hold && (k == key_stop || (k == m2 && !pressed))) {
-            s.hold = false;
-            return Action::redraw;
-        }
-        if (!pressed || s.hold || s.shift_held) return Action::none;
-        if (k == m1 || k == key_stop) {
-            s.screen = Screen::about;
-            return Action::redraw;
-        }
-        if (k != m2) return Action::none;
-        if (!s.bluetooth_ready) return Action::bluetooth_check;
-        s.hold = true;
-        s.hold_timed = false;
-        s.hold_for = 0;
-        return Action::redraw;
-    }
+    if (bluetooth_runs(s)) return Action::none; // no key does anything then
 #endif
     if (s.hold) { // the bar has the keys: only m2's release counts (let go before the end: how to do it)
         if (k != m2 || pressed) return Action::none;
         s.hold = false;
         s.settings_note = note_hold;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+        if (s.screen == Screen::bluetooth) s.settings_note = note_bluetooth_hold;
+#endif
         return Action::redraw;
     }
     if (!pressed) return Action::none;
@@ -494,16 +579,26 @@ Action key(State& s, uint32_t k, bool pressed) {
     s.pressed = true; // a failure's line stays until a key: the caller's home line, the pages' own here
     const bool said = page_note(s) != 0;
     s.note = s.settings_note = s.pack_result = s.changes_note = s.base_note = s.mods_line = s.mods_note = 0;
-    const Action a = k == m1                                  ? back(s) :
-                     k == m4 && s.screen != Screen::uninstall ? boot(s) :
-                     s.screen == Screen::main                 ? home_key(s, k) :
-                     s.screen == Screen::settings             ? settings_key(s, k) :
-                     s.screen == Screen::uninstall            ? uninstall_key(s, k) :
-                     s.screen == Screen::content              ? content_key(s, k) :
-                     s.screen == Screen::mods                 ? mods_key(s, k) :
-                     s.screen == Screen::changes              ? changes_key(s, k) :
-                     s.screen == Screen::firmware             ? firmware_key(s, k) :
-                                                                Action::none;
+    bool boots = k == m4 && s.screen != Screen::uninstall;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (s.screen == Screen::bluetooth && s.bluetooth.phase != Bluetooth::done &&
+        s.bluetooth.unfinished == Bluetooth::App::none)
+        boots = false; // (once it is installed, or to say why not)
+#endif
+    const Action a = k == m1 ? back(s) :
+                     boots   ? boot(s) :
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+                     s.screen == Screen::bluetooth ? bluetooth_key(s, k) :
+                     s.screen == Screen::versions  ? versions_key(s, k) :
+#endif
+                     s.screen == Screen::main      ? home_key(s, k) :
+                     s.screen == Screen::settings  ? settings_key(s, k) :
+                     s.screen == Screen::uninstall ? uninstall_key(s, k) :
+                     s.screen == Screen::content   ? content_key(s, k) :
+                     s.screen == Screen::mods      ? mods_key(s, k) :
+                     s.screen == Screen::changes   ? changes_key(s, k) :
+                     s.screen == Screen::firmware  ? firmware_key(s, k) :
+                                                     Action::none;
     if (s.screen == Screen::firmware) hold_base(s);
     return a == Action::none && said ? Action::redraw : a; // its line goes
 }
@@ -544,7 +639,7 @@ Action hold_step(State& s, uint32_t now_ms) {
     return Action::redraw;
 #else
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (s.screen == Screen::bluetooth && s.bluetooth_ready && !s.shift_held) return Action::bluetooth_confirm;
+    if (s.screen == Screen::bluetooth) return s.shift_held ? Action::redraw : Action::bluetooth_confirm;
 #endif
     return s.screen == Screen::uninstall ? Action::uninstall : Action::redraw; // the caller starts it
 #endif

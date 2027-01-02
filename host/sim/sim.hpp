@@ -22,6 +22,9 @@ bool ble_sending(); // chip isn't the emulator's)
 void ble_open_session(); // as a restart of ours can leave the sender's chip: its loader waiting in a session
 const char* ble_inventory();
 bool ble_needs_launch();
+extern uint32_t
+    pulse_frames; // the frames of the install page's moving waves so far (the line's log says it at both ends)
+bool ble_staged(); // the 1.0.2 file is on the card (the pages of the models without the sender's code)
 const char* ble_install(const uint8_t* data, xyf_core::ble::owner::OneAttempt& hold);
 bool ble_observe();
 bool ble_flush();

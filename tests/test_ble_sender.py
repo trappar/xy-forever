@@ -100,7 +100,7 @@ class Sender(Page, packs.PackSetup):
         log = '\n'.join(menu_log.live(self.dev)[3])
         self.assertIn('Bluetooth erase | not sent', log)
         frames = re.findall(r'Bluetooth sent \| (.*)', log)
-        # the question, the page's look, the run
+        # Firmware's question, the page's look, the run
         self.assertEqual(len(frames), 2 + int(re.search(r'frames sent \| (\d+)', log)[1]))
         self.assertRegex(frames[0], r'^version \| \d+ ms$')
         for later in frames[1:3]:  # opened in the middle of a greeting
@@ -130,6 +130,18 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual(self.counts(), (1, self.chunks, 0))
         self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
         self.assertGreater(len(self.lines('menu: Bluetooth shows: Updating Bluetooth: ')), 3)
+
+    @pytest.mark.gate
+    def test_the_waves_never_move_while_the_line_is_open(self):
+        """The picture's frames are counted at each opening and closing of the serial port: none between the two."""
+        self.start()
+        self.sim.advance(1500)
+        self.hold()
+        count = lambda what: [int(n) for n in re.findall(rf'Bluetooth line {what}: pulse=(\d+)', '\n'.join(self.log()))]
+        opened, closed = count('opens'), count('closes')
+        self.assertEqual(opened, closed)
+        self.assertEqual(len(opened), 3)  # Firmware's question, the page's look, the install
+        self.assertGreater(opened[2], opened[1] + 10)  # they moved before the hold
 
     @pytest.mark.gate
     def test_an_open_page_and_usb_change_nothing_during_the_transfer(self):

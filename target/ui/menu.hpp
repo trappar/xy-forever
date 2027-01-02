@@ -5,8 +5,8 @@
 #include "boot/changes.hpp"
 #include "content/open_xy_mods.hpp"
 #include "records/settings.hpp"
-#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-#include "ui/ble_sender.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+#include "../../native/ble_update.hpp"
 #endif
 // XY Forever menu logic (processor b): a pure state machine. Keys in, an
 // action out, and a model the UI pages draw. No stock calls, no I/O.
@@ -50,7 +50,8 @@ enum class Screen : uint32_t {
     mods
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     ,
-    bluetooth
+    bluetooth, // installs one version: one page from the hold to the end
+    versions   // the Bluetooth versions: from Firmware's last row
 #endif
 };
 enum class Action : uint32_t {
@@ -72,8 +73,8 @@ enum class Action : uint32_t {
     boot_once, // m4 on a firmware that isn't the startup one (State::once): apply's plan, then that firmware, one time
     boot_applied, // the caller's own: a boot once whose plan is done
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    bluetooth_check,
-    bluetooth_confirm,
+    bluetooth_check, // the install page opened, or m2 on it after a stop: look at the file and the chip
+    bluetooth_confirm, // its hold, to the end
 #endif
     tutorial // Settings' row: the caller starts it (tutorial.hpp)
 };
@@ -106,6 +107,30 @@ static const uint32_t storage_long_ms = 1500;
 inline bool storage_waits(uint32_t view) {
     return view == storage_checking || view == storage_repairing || view == storage_retrying;
 }
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// The Bluetooth chip's pages (docs/architecture/bluetooth-sender.md, "The page"): Firmware's row under its list, the
+// versions, the install page, and Uninstall's step before it while the chip has another version than the stock OP-XY's.
+// The caller's, every pass: what the chip has (none: no application), the version whose install did not finish (none: no
+// such), whether the chip answered, which versions have a file, by App; whether Uninstall waits for the chip's answer.
+struct BluetoothKnown {
+    xyf_core::ble::App now, unfinished;
+    bool answered, have[3], asks;
+};
+struct Bluetooth : BluetoothKnown {
+    using App = xyf_core::ble::App;
+    // ready: a hold may start the install (with powered). stopped: title and line say why, m2 looks again.
+    enum Phase : uint8_t { looks, ready, runs, done, stopped };
+    // The keys'. target: the install page's. uninstalls: opened from Uninstall, where back goes. seen: opened in this start.
+    App target;
+    uint32_t selected; // the versions' row
+    bool uninstalls, seen;
+    // The caller's, of the install page. low: the power is known and not enough. cable: on USB power.
+    Phase phase;
+    bool powered, low, cable;
+    uint8_t percent;
+    const char *title, *line;
+};
+#endif
 // Keys 6..9 (key_track1..) are m1-m4, the buttons under the screen. (Keys 10..13 are the knob pushes.)
 struct State {
     Screen screen;
@@ -150,14 +175,7 @@ struct State {
     // and by a pick.
     const char* settings_note;
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    const char* bluetooth_line;
-    const char* bluetooth_power;
-    bool bluetooth_checked, bluetooth_ready, bluetooth_simulated, bluetooth_running;
-#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
-    bool bluetooth_verify;
-    const char* bluetooth_next;
-    ble_sender::Page bluetooth_sender;
-#endif
+    Bluetooth bluetooth;
 #endif
     uint32_t settings_selected;
     uint8_t setting_value[settings::rows];
@@ -355,6 +373,21 @@ uint32_t bases(const State& state, uint32_t* rows);
 // no version: its "version" is the first 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only
 // its name shows.
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+// Firmware's row under its list: a file for a version that the chip doesn't have, or an unfinished install.
+bool bluetooth_row(const State& state);
+// The versions page's rows, the newest first.
+inline Bluetooth::App bluetooth_version(uint32_t row) { return row ? Bluetooth::App::v101 : Bluetooth::App::v102; }
+// An install of it can start: another version than the chip's, with a file (an unfinished one has its own).
+bool bluetooth_installs(const State& state, Bluetooth::App app);
+// Uninstall needs this version on the chip first (none: no).
+Bluetooth::App bluetooth_first(const State& state);
+// The install page for app opens.
+Action bluetooth_open(State& state, Bluetooth::App app);
+inline bool bluetooth_runs(const State& s) {
+    return s.screen == Screen::bluetooth && s.bluetooth.phase == Bluetooth::runs;
+}
+#endif
 // Why the next boot can't happen: nothing to boot, none chosen, the disk refusal, the saved setup's; 0: it can. Every page
 // says it, and m4 there.
 // (SHIFT + m4 applies the changes without a startup firmware too: only the disk refuses it.)

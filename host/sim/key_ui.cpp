@@ -66,9 +66,10 @@ void log_key(xyf::menu::Action action);
 
 namespace { // What the last frame showed: its screen (screen.hpp).
 xyf::screen::Kind drawn = xyf::screen::held;
+bool pulses = false; // the Bluetooth install page with its moving waves
 }
 namespace xyf { namespace ui { // (no picture is drawn here: the screens that always have one that moves)
-bool moves() { return drawn == screen::ask || drawn == screen::waiting || drawn == screen::checking; }
+bool moves() { return drawn == screen::ask || drawn == screen::waiting || drawn == screen::checking || pulses; }
 }}
 namespace {
 #include "../../target/ui/key_ui_keys.ipp"
@@ -254,6 +255,10 @@ void present(Picture picture) {
     if (kind == xyf::screen::saver) ++saver_frames;
     if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
     if (kind == xyf::screen::starting) xyf_sim::log("menu: starting screen: %s | %s", starting_what, starting_stays);
+    pulses = kind == xyf::screen::menu && app.screen == xyf::menu::Screen::bluetooth &&
+             app.bluetooth.phase == xyf::menu::Bluetooth::ready &&
+             app.bluetooth.unfinished == xyf::menu::Bluetooth::App::none;
+    if (pulses) ++xyf_sim::pulse_frames;
     if (kind == xyf::screen::menu) {
         menu_drawn();
         log_picks_frame();

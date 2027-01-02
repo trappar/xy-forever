@@ -56,6 +56,7 @@ enum Shape : uint32_t {
     shape_packs,
     shape_mods,
     shape_settings,
+    shape_bluetooth,
     shape_box, // 15 x 15: a row's state. A box where any number can be on, a ring where one can
     shape_box_on,
     shape_ring,
@@ -81,7 +82,8 @@ void notice(uint16_t* fb, const char* text, Says kind);
 // Two lines on a light box over the page that is there, which goes dark (the tutorial's STOP).
 void question(uint16_t* fb, const char* first, const char* second);
 // The pictures in dots. Those before picture_wrong move (light). usb: a computer and the OP-XY, a click that connects
-// them; ask: the same, the computer knocks; wait: a heartbeat; wrong: the chip in red with a "!"; same: an equals sign.
+// them; ask: the same, the computer knocks; wait: a heartbeat; wrong: the chip in red with a "!"; same: an equals sign. radio: a slow pulse runs
+// outward through radio waves; radio_first stands as that starts, radio_still at its full light, radio_wrong in red.
 enum Picture : uint32_t {
     picture_packs = 0,
     picture_mods,
@@ -89,8 +91,12 @@ enum Picture : uint32_t {
     picture_usb,
     picture_ask,
     picture_wait,
+    picture_radio,
     picture_wrong,
-    picture_same
+    picture_same,
+    picture_radio_first,
+    picture_radio_still,
+    picture_radio_wrong
 };
 // An empty page: the picture, what is missing, and where it comes from (says, then the address; 0: nowhere). boxed: the status box
 // shows.
@@ -113,13 +119,13 @@ bool same_light(const uint16_t* a, const uint16_t* b);
 gfx::Span host_marks(uint16_t* fb, bool usb_hollow, bool mtp_hollow);
 extern const char website[], product_name[];
 static const char mods_website[] = "open-xy.com";
-// A key held (the Uninstall page's m2): a red box in the status box's place that fills with the time, held ms of total.
-// h: what fb holds of it (on 0: nothing); only the columns that filled since are drawn: the ones it returns.
+// A key held (the Uninstall page's m2): a box of colour c in the status box's place that fills with the time, held ms of
+// total. h: what fb holds of it (on 0: nothing); only the columns that filled since are drawn: the ones it returns.
 struct Hold {
     uint16_t on, full, part;  // full: columns filled; part: how much of the next one is, of 16
     uint16_t under[24];       // that column without it
 };
-gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h);
+gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h, gfx::Color c = tone::red);
 // A message as a page of its own: its title in the top bar, back and yes: m1's and m4's labels (0: none).
 void draw_message(uint16_t* fb, const char* heading, Picture p, const char* title, const char* why, const char* next,
                   const Chrome* chrome, const char* back, const char* yes = 0);

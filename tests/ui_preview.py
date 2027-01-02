@@ -231,6 +231,9 @@ def main():
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
+CYCLE = b'Turn the OP-XY off and on. Then open this page.'
+
+
 def product_previews(lib, fb, out=None, small=None, touches=None):
     """Every screen of the product build and its states, as PNGs
     in out (None: none); returns {name: the texts its frame cut or drew past the screen} (the fit check's), in
@@ -642,6 +645,61 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     ):
         lib.ui_render_end(fb, title or b'uninstall failed', end, next or again)
         keep(f'uninstall-end-{name}.png')
+    # The Bluetooth pages: Firmware's row, the versions, the install from the hold to its end, Uninstall's step before it.
+    chip = lambda now, unfinished, have: lib.flow_bluetooth(now, unfinished, sum(1 << v for v in have))
+    on = lambda phase, power=2, cable=False, percent=0, title=b'', line=b'': lib.flow_bluetooth_page(
+        phase, power, cable, percent, title, line
+    )
+    for name, now, unfinished, have in (
+        ('bluetooth-01-row.png', 1, 0, (1, 2)),
+        ('bluetooth-02-row-again.png', 1, 2, (1, 2)),
+    ):
+        start()
+        chip(now, unfinished, have)
+        row(0)
+        lib.flow_turn(1, 30)
+        save(name)
+    start()
+    chip(1, 0, (2,))
+    row(0)
+    lib.flow_turn(1, 30)
+    lib.flow_key(KNOB1)
+    save('bluetooth-03-versions.png')
+    lib.flow_key(M3)
+    on(1)
+    save('bluetooth-04-before.png')
+    lib.flow_hold(M2, 1)
+    lib.flow_held(700)
+    save('bluetooth-05-hold.png')
+    lib.flow_hold(M2, 0)
+    save('bluetooth-06-let-go.png')
+    lib.flow_hold(M2, 1)
+    lib.flow_hold(M2, 0)
+    lib.flow_key(M1)
+    lib.flow_key(M3)
+    for name, page in (
+        ('bluetooth-07-power.png', (1, 1)),
+        ('bluetooth-08-installs.png', (2, 2, False, 56)),
+        ('bluetooth-09-done.png', (3, 0, False, 0, b'Bluetooth 1.0.2 is installed')),
+        ('bluetooth-10-stopped.png', (4, 0, False, 0, b'Bluetooth does not answer', CYCLE)),
+    ):
+        on(*page)
+        save(name)
+    start()
+    chip(1, 2, (1, 2))
+    row(0)
+    lib.flow_turn(1, 30)
+    lib.flow_key(KNOB1)
+    on(1)
+    save('bluetooth-11-unfinished.png')
+    for name, have in ('bluetooth-12-uninstall.png', (1,)), ('bluetooth-13-uninstall-no-file.png', ()):
+        start()
+        chip(2, 0, have)
+        row(3)
+        lib.flow_turn(1, 30)
+        lib.flow_key(KNOB1)
+        save(name)
+    chip(1, 0, ())
     # A plan's progress screen (the "E - Dots" design): one step (no "step n of N") early, in the middle,
     # nearly done; a plan's step; the first start's; saving settings (one write: no count), alone and as a plan's last
     # step; an import before it knows its files ("0 of ..."), then counting, then STOP pressed (the orange line).

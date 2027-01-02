@@ -31,15 +31,19 @@ int usb_dot(const Dot& d, int computer) {
 // Where the light is on the OP-XY's outline, in dots from its socket, both ways round.
 bool on_outline(const Dot& d) { return d.x == socket || d.x == 53 || d.v == 4; }
 int along(const Dot& d) { return d.x == socket ? d.v : d.x == 53 ? 29 - d.v : d.x - 28; }
+int most(int a, int b) { return a > b ? a : b; }
+int least(int a, int b) { return a < b ? a : b; }
+int radio_dot(int own, int u, uint32_t t);
 int still_dot(Picture p, const Dot& d) {
     if (p == picture_usb || p == picture_ask) return share(uint32_t(usb_dot(d, p == picture_usb ? 36 : 47)));
     if (p == picture_wait) return 0; // (its light: the trace)
     if (p == picture_same) return d.v == 2 && d.u <= 6 ? share(63) : 0;
     if (p == picture_wrong) p = picture_firmware; // (dimmer, its middle red: draw_dots)
-    return share(picture_dots[(int(p) * 6 + d.v) * 30 + d.u]);
+    const bool radio = p == picture_radio || p >= picture_radio_first;
+    const int own = share(picture_dots[((radio ? 3 : int(p)) * 6 + d.v) * 30 + d.u]);
+    if (p != picture_radio_first || !own) return own;
+    return most(radio_dot(own, d.u, 0), d.u <= 1 ? own : 0);
 }
-int most(int a, int b) { return a > b ? a : b; }
-int least(int a, int b) { return a < b ? a : b; }
 const int still = -1; // this dot never changes
 // The light at t of something lit at `at`: it fades in over the time before, then out with the square of what is left
 // (in, out: 65536 * 256 / the ms each takes).
@@ -155,7 +159,16 @@ int heart_dot(const Dot& dot, int t) {
     return int(left * left >> 8);
 }
 
-const uint16_t loop_ms[picture_wrong] = {0, 3200, 3600, 4200, 3000, 1900}; // (0: none, its waves run on)
+// Bluetooth: a slow pulse runs outward through the waves, each dot of a wave at the same time. The sender in the middle
+// stays as it is.
+int radio_dot(int own, int u, uint32_t t) {
+    if (!own || u <= 1) return still;
+    const uint32_t wave = own > 200 ? 0 : own > 150 ? 1 : own > 100 ? 2 : 3; // 6, 11, 16 and 21 dots out, of 26
+    const int c = (sine((t * 20972u >> 16) + 256u - 236u - wave * 197u) + 256) >> 1;
+    return own * (115 + ((c * (90 + (c * 166 >> 8)) >> 8) * 141 >> 8)) >> 8; // from 0.45 up, near the 1.5th power
+}
+
+const uint16_t loop_ms[picture_wrong] = {0, 3200, 3600, 4200, 3000, 1900, 3200}; // (0: none, its waves run on)
 int moving_dot(Picture p, const Dot& d, int in, int bar) {
     // A wave has one height per column. Only its overlap with the dot depends on the row.
     if (p == picture_packs) return share(picture_dots[d.u]) * most(least(bar - d.v * 256, 256), 0) >> 8;
@@ -163,6 +176,7 @@ int moving_dot(Picture p, const Dot& d, int in, int bar) {
            p == picture_firmware ? chip_dot(d, in) :
            p == picture_usb      ? signal_dot(d, in) :
            p == picture_ask      ? knock_dot(d, in) :
+           p == picture_radio    ? radio_dot(d.own, d.u, uint32_t(in)) :
                                    heart_dot(d, in);
 }
 int middle_of(int x, int y, int top) { return (width - 9 - x * 8) * column_stride + top + y * 8 + 1; }
@@ -184,6 +198,7 @@ Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
             int a = whole ? d.own : 0;
             if (w == still) {
                 if (!whole) continue;
+                if (p == picture_radio_wrong && a) fg = tone::red;
                 if (p == picture_wrong) {
                     a = a * 39 >> 6;
                     if (d.u <= 5 && d.v <= 4) {

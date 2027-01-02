@@ -457,6 +457,8 @@ const char* ble_inventory() {
     if (board.unsafe || board.changes) crash("Bluetooth inventory changed the chip");
     return r == Result::original ? nullptr : message(r);
 }
+uint32_t pulse_frames = 0;
+bool ble_staged() { return access((std::string(shared->root) + (release(App::v102).file + 7)).c_str(), F_OK) == 0; }
 bool ble_needs_launch() { return offered && shared->ble_result == int(Result::launch_confirmation); }
 const char* ble_install(const uint8_t* data, owner::OneAttempt& hold) {
     if (shared->ble_harness || ble_uncertain() || ble_sender() || shared->rw_open || shared->partition ||
@@ -530,6 +532,7 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
             std::memcpy(incoming.data, "\x01\xbb\x4c", 4);
         }
         w8(u + 12, 1);
+        log("Bluetooth line opens: pulse=%u", pulse_frames);
         if (ble_sender()) {
             delete sender_chip;
             sender_media = Media();
@@ -547,6 +550,7 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     if (address == 0x11a04c80u) {
         w8(u + 12, 0);
         stray = true;
+        log("Bluetooth line closes: pulse=%u", pulse_frames);
         if (sender_chip) {
             if (sender_chip->changes && !sender_chip->persist_flash()) crash("could not preserve Nordic flash");
             shared->ble_prepares += sender_chip->prepares;

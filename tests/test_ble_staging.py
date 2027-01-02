@@ -24,17 +24,22 @@ class Page:
             self.sim.advance(ms if down else 150)
 
     def page(self):
+        """From Home: knob 1's push opens Firmware, its last row is the chip's, then the versions and 1.0.2's page. After
+        an install that did not finish XY Forever opens on the page by itself."""
         self.sim.advance(6500)
-        for clicks in (4, 0, 4, 2, 0):
-            if clicks:
-                self.assertTrue(self.sim.control(f'knob 1 2 {clicks}')['ok'])
-                self.sim.advance(200)
-            else:
-                self.hardware_key(10)
-        self.assertTrue(self.lines('menu: screen 8 '), self.log()[-15:])
+        log = self.log()
+        start = max(i for i, line in enumerate(log) if 'frame: menu at' in line)
         seen = len(self.lines('menu: Bluetooth: '))
-        self.hardware_key(7)
-        self.sim.until(lambda: self.lines('menu: Bluetooth: ')[seen:], 'the look at the chip', most=50)
+        if not any('menu: opens on the unfinished Bluetooth install' in line for line in log[start:]):
+            self.hardware_key(10)
+            self.sim.advance(600)  # the chip's answer
+            self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
+            self.sim.advance(200)
+            self.hardware_key(10)
+            if not self.lines('menu: Bluetooth: ')[seen:]:  # (an unfinished install: its page at once)
+                self.assertTrue(self.lines('menu: screen 13 '), self.log()[-15:])
+                self.hardware_key(10)
+            self.sim.until(lambda: self.lines('menu: Bluetooth: ')[seen:], 'the look at the chip', most=50)
 
     def checked(self):
         return self.lines('menu: Bluetooth: ')[-1]
@@ -94,10 +99,15 @@ class BluetoothImport(Page, packs.PackSetup):
         self.assertFalse((self.root / CANDIDATE).exists())
 
     @pytest.mark.gate
-    def test_missing_image_cannot_begin_a_hold(self):
-        self.page()
-        self.assertIn('Add OP-XY', self.checked())
-        self.hardware_key(7, 1500)
+    def test_without_a_file_firmware_has_no_bluetooth_row(self):
+        self.sim.advance(6500)
+        self.hardware_key(10)
+        self.sim.advance(600)
+        self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
+        self.sim.advance(200)
+        for key in (10, 7, 7):
+            self.hardware_key(key, 1500)
+        self.assertFalse(self.lines('menu: screen 13 ') or self.lines('menu: Bluetooth: '))
         self.assertFalse(self.lines('menu: hold begins'))
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
 
@@ -116,7 +126,7 @@ class BluetoothImport(Page, packs.PackSetup):
         self.sim.control('battery 50 -1')
         self.hardware_key(7)
         self.sim.advance(3500)  # role negotiation and both replies
-        self.assertIn('Charge above 50%', self.lines('menu: Bluetooth power: ')[-1])
+        self.assertIn('too low', self.lines('menu: Bluetooth power: ')[-1])
         self.hardware_key(7, 1600)
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
 
@@ -157,7 +167,7 @@ class BluetoothImport(Page, packs.PackSetup):
         self.assertTrue(self.sim.control('realkey 7 0')['ok'])
         self.sim.advance(2900)
         self.assertFalse(self.lines('menu: hold done'))
-        self.assertIn('Charge above 50%', self.lines('menu: Bluetooth power: ')[-1])
+        self.assertIn('too low', self.lines('menu: Bluetooth power: ')[-1])
         self.assertFalse(self.job.exists())
         self.assertTrue(self.sim.control('battery 50 100 0 250')['ok'])
         self.sim.advance(3500)
