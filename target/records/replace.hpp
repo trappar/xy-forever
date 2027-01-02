@@ -7,7 +7,7 @@
 // read back where the caller asks, then one rename over the record. A checks the size its name gives
 // (storage_server_marker.ipp rename_now), and a power cut leaves the old record or the new one.
 namespace xyf { namespace records {
-XYF_SHARED_CONST char scratch_folder[] = "/yaffs2/xy-forever/tmp";
+XYF_SHARED_CONST const char* scratch_folder = "/yaffs2/xy-forever/tmp";
 XYF_SHARED_CONST char scratch_tail[] = "-b10bcace";
 static const uint32_t replace_piece = 4096; // bytes per write request (file_client::piece_max)
 static inline void scratch_name(char* out, uint32_t size) {

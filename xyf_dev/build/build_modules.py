@@ -39,9 +39,6 @@ USB_MENU_MODULES = (
     'usb_menu_composite',
     'usb_menu_home',
 )
-# Its units build as C++17, so a header's XYF_SHARED_CONST constants (native/shared_const.hpp) are one copy among
-# them, not one per unit (the other modules: gnu++11, a copy each).
-USB_MENU_FLAGS = ('-std=gnu++17',)
 USB_STORAGE_MODULES = (
     'usb_proto',
     'store',
@@ -50,35 +47,6 @@ USB_STORAGE_MODULES = (
     'filelist',
     'manifest',
     'recognise',
-)
-GC_MODULES = (
-    (
-        'inflate',
-        'stage2',
-        'store',
-        'state',
-        'state_write',
-        'library',
-        'catalog',
-        'crc32',
-        'pages',
-        'frame',
-        'gfx',
-        'menu',
-        'menu_view',
-        'tutorial',
-        'tutorial_view',
-        'manifest',
-        'package_record',
-        'recognise',
-        'usb_proto',
-        'filelist',
-    )
-    + JSON_MODULES
-    + TFW_TARGET_MODULES
-    + TFW_CHECK_MODULES
-    + PACK_MODULES
-    + MENU_STATE_MODULES
 )
 
 

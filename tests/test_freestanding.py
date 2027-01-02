@@ -35,7 +35,7 @@ MODULES = (
 )
 FLAGS = [
     '-mcpu=bf707',
-    '-std=gnu++11',
+    '-std=gnu++17',
     '-ffreestanding',
     '-fno-exceptions',
     '-fno-rtti',

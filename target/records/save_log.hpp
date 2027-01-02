@@ -1,6 +1,7 @@
 #ifndef XYF_SAVE_LOG_HPP
 #define XYF_SAVE_LOG_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 #include "platform/decimal.hpp"
 // 8.8 step 0: the save-time log, /yaffs2/xy-forever/log/save-times.txt. B keeps one Times while a Save (the
 // Mods or Settings page), a USB build or a USB content switch runs: the wall time between laps goes to the
@@ -10,9 +11,9 @@
 // tests/test_save_log.py). Line: `kind=save result=ok mods=30 memory=expanded added=1 removed=0 total=12345`
 // then `<part>=<ms>` for every part (0 included, the same order every time), then the content switch's counts.
 namespace xyf { namespace save_log {
-static const char folder[] = "/yaffs2/xy-forever/log";
-static const char path[] = "/yaffs2/xy-forever/log/save-times.txt";
-static const char part_path[] = "/yaffs2/xy-forever/log/save-times.txt.part";
+XYF_SHARED_CONST const char* folder = "/yaffs2/xy-forever/log";
+XYF_SHARED_CONST const char* path = "/yaffs2/xy-forever/log/save-times.txt";
+XYF_SHARED_CONST const char* part_path = "/yaffs2/xy-forever/log/save-times.txt.part";
 static const uint32_t max_records = 20, max_line = 1024, max_text = max_records * max_line;
 // The parts, in the order of a Save (job_*: the parts of the former mod build; kept as the log's format).
 enum Part : uint32_t {

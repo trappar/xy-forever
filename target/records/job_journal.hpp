@@ -9,8 +9,8 @@
 // Durable intent for a content job: a JSON record (schema xy-forever.job), replaced in one rename after its read-back.
 // A .old (a cut in 0.5.0, which moved the record there first) is authoritative when job.json is absent.
 namespace xyf { namespace journal {
-XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/job.json";
-XYF_SHARED_CONST char old[] = "/yaffs2/xy-forever/job.json.old";
+XYF_SHARED_CONST const char* path = "/yaffs2/xy-forever/job.json";
+XYF_SHARED_CONST const char* old = "/yaffs2/xy-forever/job.json.old";
 static const uint32_t capacity = 640;
 struct Identity {
     uint8_t info[32], list[32];

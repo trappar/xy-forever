@@ -38,11 +38,10 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
-candidates (for changes that must not alter the firmware). Builds are deterministic. Only the modules in
-`GC_MODULES` (`build_modules.py`) get section garbage collection, so unreferenced code in the others is
-linked into the product. Never linked, run on the host only: `native/tfw_os` and
-`native/package_policy`. The verifier re-checks every CRC span, every stock call target and every symbol rule
-([safety rules](code-rules.md)).
+candidates (for changes that must not alter the firmware). Builds are deterministic. Every function and
+constant has its own section, and the link leaves out those nothing refers to. Never linked, run on the host only:
+`native/tfw_os` and `native/package_policy`. The verifier re-checks every CRC span, every stock call target and every
+symbol rule ([safety rules](code-rules.md)).
 
 ### Empty buffers
 
@@ -90,8 +89,8 @@ The USB service is translation units by command area (`target/menu/usb_menu_*.cp
 `namespace usb_service`, the stock call wrapper). What a unit keeps to itself is `static`; a header's helpers are
 `static inline` (an inline or template function with external linkage is a weak symbol, called through a register on
 Blackfin, which the builder's call audit refuses). `usb_menu_home.cpp` dispatches requests from one table (protocol
-type, the gate it runs after, its handler). The units build as C++17 (`USB_MENU_FLAGS`), so a header constant
-declared `XYF_SHARED_CONST` (`native/shared_const.hpp`) is one copy among them; a plain `static` one is a copy per
+type, the gate it runs after, its handler). All device units build as C++17, so a header constant
+declared `XYF_SHARED_CONST` (`native/shared_const.hpp`) is one copy across the build; a plain `static` one is a copy per
 unit, at another address in each, so compare such text with `xt::same`, never by pointer.
 
 Other modules include `*.ipp` parts in place as one translation unit; parts are never compiled alone. Keep each

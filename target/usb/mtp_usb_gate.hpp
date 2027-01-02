@@ -2,19 +2,19 @@
 #define XYF_MTP_USB_GATE_HPP
 // Whether the MTP USB driver may start (usb_menu_composite.cpp probe_spans; host test
 // tests/native/mtp_usb_gate_test.cpp): the stock code it reaches is the code we know.
-#include <stdint.h>
+#include "spans/span.hpp"
 namespace xyf { namespace mtp_usb_gate {
 // crc_at(address, length): CRC-32 of stock code at a device address; a template argument, so the device
 // calls it directly (the builder admits no indirect call).
 typedef uint32_t CrcAt(uint32_t address, uint32_t length);
 struct Spans {
-    const uint32_t (*table)[3];
+    const spans::Span* table;
     uint32_t count;
 };     // {address, length, CRC of the stock image}
 
 template<CrcAt crc_at> bool match(const Spans& s) {
     for (uint32_t i = 0; i != s.count; ++i)
-        if (crc_at(s.table[i][0], s.table[i][1]) != s.table[i][2]) return false;
+        if (crc_at(s.table[i].address(), s.table[i].bytes()) != s.table[i].crc) return false;
     return true;
 }
 // identity() (usb_spans.hpp) is not run again here: the serial USB service, live since the menu started

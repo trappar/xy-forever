@@ -15,7 +15,7 @@ PIN_SHA256 = '9a564de180954921cb2eccbe8fd9b2964072ccd4ca550eacb40c7f42394f0881'
 CXX_FLAGS = [
     '-mcpu=bf707',
     '-O2',
-    '-std=gnu++11',
+    '-std=gnu++17',
     '-ffreestanding',
     '-fno-exceptions',
     '-fno-rtti',
@@ -26,6 +26,8 @@ CXX_FLAGS = [
     '-fno-common',
     '-fno-tree-loop-distribute-patterns',
     '-fomit-frame-pointer',
+    '-ffunction-sections',  # with -fdata-sections: the link's --gc-sections leaves out what nothing refers to
+    '-fdata-sections',
     '-nostdinc++',
     '-Wall',
     '-Werror',

@@ -35,8 +35,8 @@
 // file commands) stay open too, but a file written over settings.json is never read back this boot and the next save
 // replaces it: settings.set is the way.
 namespace xyf { namespace settings {
-XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/settings.json";
-XYF_SHARED_CONST char old_path[] = "/yaffs2/xy-forever/settings.json.old";
+XYF_SHARED_CONST const char* path = "/yaffs2/xy-forever/settings.json";
+XYF_SHARED_CONST const char* old_path = "/yaffs2/xy-forever/settings.json.old";
 static const uint32_t max_text = 256;
 enum PowerOn : uint32_t { power_play = 0, power_always = 1 };
 enum Usb : uint32_t { usb_mtp_serial = 0, usb_mtp_only = 1, usb_serial = 2, usb_modes };
@@ -59,8 +59,8 @@ static inline void unreadable(Record& r) {
     defaults(r);
     r.confirm = 1;
 }
-static const char* const saver_values[saver_modes] = {"1", "2", "5", "10", "off"};
-static const char* const usb_values[usb_modes] = {"mtp_serial", "mtp_only", "serial"};
+XYF_SHARED_CONST const char* saver_values[saver_modes] = {"1", "2", "5", "10", "off"};
+XYF_SHARED_CONST const char* usb_values[usb_modes] = {"mtp_serial", "mtp_only", "serial"};
 // The idle time before the screen saver starts, 0: never (off).
 static inline uint32_t saver_ms(uint32_t s) {
     return s == saver_2 ? 120000u : s == saver_5 ? 300000u : s == saver_10 ? 600000u : s == saver_off ? 0u : 60000u;
@@ -124,20 +124,20 @@ enum Row : uint32_t {
     row_uninstall,
     page_rows
 };
-static const char* const row_names[page_rows] = {"menu at power-on", "USB mode",   "ask before control",
-                                                 "screen saver",     "workspaces", "bluetooth",
-                                                 "tutorial",         "about",      "uninstall"};
+XYF_SHARED_CONST const char* row_names[page_rows] = {"menu at power-on", "USB mode",   "ask before control",
+                                                     "screen saver",     "workspaces", "bluetooth",
+                                                     "tutorial",         "about",      "uninstall"};
 // A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and what
 // each does (effects); page_effects: what the Device page's rows open.
-static const char* const power_on_options[] = {"play held", "always"};
-static const char* const usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
-static const char* const confirm_options[] = {"off", "on"};
-static const char* const saver_options[saver_modes] = {"1 min", "2 min", "5 min", "10 min", "off"};
-static const char* const workspaces_options[] = {"off", "on"};
-static const char* const* const options[rows] = {power_on_options, usb_options, confirm_options, saver_options,
-                                                 workspaces_options};
+XYF_SHARED_CONST const char* power_on_options[] = {"play held", "always"};
+XYF_SHARED_CONST const char* usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
+XYF_SHARED_CONST const char* confirm_options[] = {"off", "on"};
+XYF_SHARED_CONST const char* saver_options[saver_modes] = {"1 min", "2 min", "5 min", "10 min", "off"};
+XYF_SHARED_CONST const char* workspaces_options[] = {"off", "on"};
+XYF_SHARED_CONST const char* const* options[rows] = {power_on_options, usb_options, confirm_options, saver_options,
+                                                     workspaces_options};
 XYF_SHARED_CONST uint8_t option_counts[rows] = {2, usb_modes, 2, saver_modes, 2};
-static const char* const effects[rows][saver_modes] = {
+XYF_SHARED_CONST const char* effects[rows][saver_modes] = {
     {"Hold PLAY at power-on to open XY Forever.", "XY Forever opens at every power-on."},
     {"A computer can copy files and take control.", "A computer can only copy files.",
      "A computer can only take control."},
@@ -145,7 +145,7 @@ static const char* const effects[rows][saver_modes] = {
     {"Starts after 1 minute.", "Starts after 2 minutes.", "Starts after 5 minutes.", "Starts after 10 minutes.",
      "The screen stays on."},
     {"Every firmware shares one workspace.", "Each firmware keeps its own workspace."}};
-static const char* const page_effects[page_rows - rows] = {
+XYF_SHARED_CONST const char* page_effects[page_rows - rows] = {
     "Change the Bluetooth version. Each OP-XY version you add includes one.", "Practice the controls on examples.",
     "The version of XY Forever.", "Removes XY Forever from your OP-XY."};
 // Whether it is a switch: two values, off and on.
@@ -167,11 +167,11 @@ static inline const char* effect(uint32_t row, uint32_t value) {
 static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
 // The pages' notes, and the lines about a save (quiet_ms after the last change, as mods_io.hpp quiet_ms).
 static const uint32_t quiet_ms = 1000;
-XYF_SHARED_CONST char note_newer[] = "The settings are from a newer XY Forever.";
-XYF_SHARED_CONST char note_loading[] = "Settings are still being read.";
-XYF_SHARED_CONST char note_saved[] = "Settings saved."; // the save's end, never shown (the menu log's line)
-XYF_SHARED_CONST char note_failed[] = "Settings not saved: change the value again.";
-XYF_SHARED_CONST char note_link[] = "Settings not saved: storage doesn't answer.";
+XYF_SHARED_CONST const char* note_newer = "The settings are from a newer XY Forever.";
+XYF_SHARED_CONST const char* note_loading = "Settings are still being read.";
+XYF_SHARED_CONST const char* note_saved = "Settings saved."; // the save's end, never shown (the menu log's line)
+XYF_SHARED_CONST const char* note_failed = "Settings not saved: change the value again.";
+XYF_SHARED_CONST const char* note_link = "Settings not saved: storage doesn't answer.";
 
 // The question (usb_menu_entry.cpp): "Let this computer control your OP-XY?"; m4 = yes,
 // m1 = no, with no time limit. No key counts until the question has been on the display for gate_ms: one that comes before was
@@ -179,9 +179,10 @@ XYF_SHARED_CONST char note_link[] = "Settings not saved: storage doesn't answer.
 // host can never answer for the user.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // menu.hpp Key (key_track1, key_track1 + 3)
 // the question's texts: only what the answer needs (Settings turns the question off)
-XYF_SHARED_CONST char ask_title[] = "Let this computer control your OP-XY?",
-                      ask_line[] = "It can change everything in XY Forever until you unplug it.", ask_no[] = "refuse",
-                      ask_yes[] = "allow";
+XYF_SHARED_CONST const char* ask_title = "Let this computer control your OP-XY?";
+XYF_SHARED_CONST const char* ask_line = "It can change everything in XY Forever until you unplug it.";
+XYF_SHARED_CONST const char* ask_no = "refuse";
+XYF_SHARED_CONST const char* ask_yes = "allow";
 // A key event carries no time: the poll that brings a press only says that it was made since the poll before. So a press
 // answers only when the poll before it already came gate_ms after the question's picture was whole on the display. The
 // ones before are dropped. (Home after the tutorial has a Gate of its own: key_ui_keys.ipp home_gate.)

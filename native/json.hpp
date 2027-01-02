@@ -13,16 +13,16 @@ static const uint32_t document_bytes = 8448, property_count = 128, field_count =
                       key_bytes = 31, value_bytes = 127;
 // config.json names every pack turned on, marked for deletion or turned off: its own bounds (its text and its pool).
 static const uint32_t config_bytes = 0x9800, config_count = 640;
-XYF_SHARED_CONST char package_schema[] = "xy-forever.package";
-XYF_SHARED_CONST char config_schema[] = "xy-forever.config";
+XYF_SHARED_CONST const char* package_schema = "xy-forever.package";
+XYF_SHARED_CONST const char* config_schema = "xy-forever.config";
 // The device's own small records (docs/storage/native-json/schemas.md "Device records"): one schema each, version 1.
-XYF_SHARED_CONST char settings_schema[] = "xy-forever.settings";
-XYF_SHARED_CONST char state_schema[] = "xy-forever.state";
-XYF_SHARED_CONST char job_schema[] = "xy-forever.job";
-XYF_SHARED_CONST char store_schema[] = "xy-forever.store";
-XYF_SHARED_CONST char pack_schema[] = "xy-forever.pack";
-XYF_SHARED_CONST char inbox_packs_schema[] = "xy-forever.inbox-packs"; // what the inbox's .tfw files hold
-XYF_SHARED_CONST char workspace_state_schema[] = "xy-forever.workspace-state"; // per-firmware workspace swapping
+XYF_SHARED_CONST const char* settings_schema = "xy-forever.settings";
+XYF_SHARED_CONST const char* state_schema = "xy-forever.state";
+XYF_SHARED_CONST const char* job_schema = "xy-forever.job";
+XYF_SHARED_CONST const char* store_schema = "xy-forever.store";
+XYF_SHARED_CONST const char* pack_schema = "xy-forever.pack";
+XYF_SHARED_CONST const char* inbox_packs_schema = "xy-forever.inbox-packs"; // what the inbox's .tfw files hold
+XYF_SHARED_CONST const char* workspace_state_schema = "xy-forever.workspace-state"; // per-firmware workspace swapping
 // A small record's property pool (root and every value): parse_in_place with a caller array of this many.
 static const uint32_t small_count = 24;
 enum Status { ok = 0, size, syntax, depth, duplicate, schema, version, type, value, capacity, unicode };

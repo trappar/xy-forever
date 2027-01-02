@@ -1,6 +1,6 @@
 #ifndef XYF_MTP_SPANS_HPP
 #define XYF_MTP_SPANS_HPP
-#include <stdint.h>
+#include "spans/span.hpp"
 // Stock 1.2.1 code reached by XY Forever MTP mode (--xyf-mtp), both roles.
 // b: MTP start 88a1d69e (USB start + mtp_init), USB stop 88a34fec, the stock
 // mount/unmount client (889f7692 / 889f67e8), the MTP handler callbacks
@@ -14,7 +14,7 @@
 // cold census are excluded, and the builder re-checks every CRC
 // against the authenticated bootloader. Never L1 instruction memory.
 namespace xyf { namespace mtp_spans {
-static const uint32_t table[][3] = {
+XYF_SHARED_CONST spans::Span table[] = {
     {0x0803c180u, 0x19cu, 0x03ec953bu},
     {0x0803c3a4u, 0x7cu, 0xdc35a987u},
     {0x0803c480u, 0x25cu, 0x995ea144u},
@@ -117,6 +117,6 @@ static const uint32_t table[][3] = {
     {0x88a34f4cu, 0x24u, 0x3c0c921au},
     {0x88a34fb4u, 0x124u, 0x8daebb75u},
 };
-static const uint32_t count = sizeof(table) / sizeof(table[0]);
+XYF_SHARED_CONST uint32_t count = sizeof(table) / sizeof(table[0]);
 } }
 #endif

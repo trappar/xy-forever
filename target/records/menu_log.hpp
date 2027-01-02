@@ -1,6 +1,7 @@
 #ifndef XYF_MENU_LOG_HPP
 #define XYF_MENU_LOG_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 #include "platform/decimal.hpp"
 // the menu's log, /yaffs2/xy-forever/log/menu.txt. B keeps a Log in RAM (usb_menu_menu_log.cpp: a slot of
 // its job region): the lines of this boot, and the file's earlier lines once it read them (load: the boot number is
@@ -10,9 +11,9 @@
 // lack the `b<boot> ` (diag.menu_log sends the boot apart). The time is B's millisecond clock since the boot.
 // Freestanding, no division (no libgcc on B); host-tested (tests/native/menu_log_test.cpp).
 namespace xyf { namespace menu_log {
-static const char folder[] = "/yaffs2/xy-forever/log";
-static const char path[] = "/yaffs2/xy-forever/log/menu.txt";
-static const char part_path[] = "/yaffs2/xy-forever/log/menu.txt.part";
+XYF_SHARED_CONST const char* folder = "/yaffs2/xy-forever/log";
+XYF_SHARED_CONST const char* path = "/yaffs2/xy-forever/log/menu.txt";
+XYF_SHARED_CONST const char* part_path = "/yaffs2/xy-forever/log/menu.txt.part";
 static const uint32_t magic = 0x474c4d58u;                     // "XMLG"
 static const uint32_t file_max = 0x4000u, lines_max = 0x4000u; // the file; this boot's lines in RAM
 static const uint32_t text_max = 160;                          // a line's text, cut there
