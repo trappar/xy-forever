@@ -54,12 +54,12 @@ Driver g_driver = {kName, &kOps, &kDevInfo, &kConfig, 0, 0, 1, 0};
 
 const Port* g_port = 0;
 volatile State g_state = State::off;
-Stats g_stats = {};
+Stats g_stats XYF_BOOT_ZERO = {};
 
 // Every global has an initializer: the cold link has no BSS (built with -fno-zero-initialized-in-bss).
 // Interrupt -> main rings (one producer: the USB interrupt; one consumer: pump()).
 const uint32_t kRing = 16;                      // > kOutUrbs + the strangers one reconfigure leaves (see ours())
-Urb* volatile ring[kRing] = {};
+Urb* volatile ring[kRing] XYF_BOOT_ZERO = {};
 volatile uint32_t ring_head = 0, ring_tail = 0;         // head: interrupt, tail: main
 volatile uint32_t sent_count = 0;                   // urb_sent completions (interrupt)
 volatile uint32_t config_gen = 0;                   // event 6 bumps config_gen; 0xa / reset bump too
@@ -92,7 +92,7 @@ uint8_t serial_ring[kSerialRing] __attribute__((aligned(32))) = {};
 #endif
 volatile uint32_t sring_head = 0, sring_tail = 0;
 const uint32_t kHeld = 8;                           // > kSerialOutUrbs + the stack's own
-Urb* volatile held[kHeld] = {};
+Urb* volatile held[kHeld] XYF_BOOT_ZERO = {};
 volatile uint32_t held_head = 0, held_tail = 0;
 Urb* volatile serial_in_urb = 0;
 Urb* volatile serial_stale = 0;                     // in flight across a bus reset (no flush): completes later
@@ -102,7 +102,7 @@ Urb* serial_out[kSerialOutUrbs] = {};
 
 // Main-loop state.
 uint32_t main_gen = 0;                              // generation our queued urbs belong to
-Urb* out_urbs[kOutUrbs] = {};                        // allocated OUT urbs (queued or held by us)
+Urb* out_urbs[kOutUrbs] XYF_BOOT_ZERO = {};                        // allocated OUT urbs (queued or held by us)
 uint32_t n_out = 0;
 uint32_t in_inflight_seen = 0;
 bool in_inflight = false;

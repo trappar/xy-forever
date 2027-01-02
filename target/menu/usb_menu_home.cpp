@@ -24,7 +24,7 @@ namespace xy_forever { namespace usb_menu {
 #if defined(XYF_MTP_USB)
 // The MTP mark turns hollow and solid like the USB mark (usb_pulse.hpp, the same rule) while a transfer runs, by what
 // the responder moved (bytes and steps); solid while the session only idles.
-xyf::usb_pulse::Pulse mtp_pulse XYF_DATA = {};
+xyf::usb_pulse::Pulse mtp_pulse XYF_BOOT_ZERO = {};
 bool mtp_hollow() {
     const ms::Session& m = mslot();
     return xyf::usb_pulse::step(mtp_pulse, mtp_busy() || mtp_traffic(), m.bytes_in + m.bytes_out + m.steps, now());
@@ -81,7 +81,7 @@ bool host_greeted() { return home_greeted != 0; }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
 // A host's write: a package transaction (its listing, hashing and renames too), a streamed file with its read-back, a
 // build being staged or installed.
-xyf::usb_pulse::Pulse host_pulse XYF_DATA = {};
+xyf::usb_pulse::Pulse host_pulse XYF_BOOT_ZERO = {};
 // The storage requests a host's own requests made (home_receive: all of a host's writes run there), never the
 // device's own (the home page's content scan): those must not turn a stuck upload's mark.
 volatile U32 host_answers XYF_DATA = 0;
@@ -172,7 +172,7 @@ const char* home_why() {
         return r.crash_restarts >= max_crash_restarts ? "no menu: the menu restarted too often in a row" :
                                                         "the menu restarted while it ran (reboot marker)";
     // "a restart into the menu (reboot marker 0x401)": the value as STATUS boot_marker shows it.
-    static char text[48] XYF_DATA;
+    static char text[48] XYF_BOOT_ZERO = {};
     U32 n = 0;
     for (const char* s = "a restart into the menu (reboot marker 0x"; *s; ++s) text[n++] = *s;
     bool digits = false;

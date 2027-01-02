@@ -192,7 +192,7 @@ static U32 rs_epoch XYF_DATA = 0;   // file_client::mount_epoch() at the open
 static U32 rs_ms XYF_DATA = 0;      // the last request
 static U32 rs_checked_ms XYF_DATA = 0; // A last shown serving (a_serving)
 static U32 rs_done XYF_DATA = 0;    // closed at the end of rs_path(), which is rs_at bytes long
-static file_client::ReadAhead rs_reads XYF_DATA = {0, 0, 0, 0, 0};
+static file_client::ReadAhead rs_reads XYF_BOOT_ZERO = {0, 0, 0, 0, 0};
 static const uint8_t* rs_data XYF_DATA = 0; // the bytes read and not sent yet: rs_left at rs_data
 static U32 rs_left XYF_DATA = 0;
 static inline char (&rs_path()) [file_engine::max_path] { return slot().paths.read; }

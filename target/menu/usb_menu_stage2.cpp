@@ -18,7 +18,7 @@ extern "C" uint32_t xyf_stage2_enter(uint32_t entry, const S2::Call* call) __asm
 const U32 stage1_version = XYF_VERSION_CODE; // xyf_dev/build/release.py code()
 volatile U32 s2_tried XYF_DATA = 0;
 static volatile U32 s2_entry XYF_DATA = 0; // 0: not loaded (or stopped)
-static S2::Header s2_header XYF_DATA = {};
+static S2::Header s2_header XYF_BOOT_ZERO = {};
 static uint32_t s2_now() { return now(); }
 static void s2_trace(uint32_t code, uint32_t value) {
     result.stage2[s2w_trace_code] = code;

@@ -471,7 +471,10 @@ static BYTE CurrVol;				/* Current drive number set by f_chdrive() */
 #endif
 
 #if FF_FS_LOCK
-static FILESEM Files[FF_FS_LOCK] = {};	/* Open object lock semaphores */
+#ifndef XYF_BOOT_ZERO
+#define XYF_BOOT_ZERO
+#endif
+static FILESEM Files[FF_FS_LOCK] XYF_BOOT_ZERO = {};	/* Open object lock semaphores */
 #if FF_FS_REENTRANT
 static volatile BYTE SysLock;		/* System lock flag to protect Files[] (0:no mutex, 1:unlocked, 2:locked) */
 static volatile BYTE SysLockVolume;	/* Volume id who is locking Files[] */
@@ -523,7 +526,7 @@ static const BYTE LfnOfs[] = {1,3,5,7,9,14,16,18,20,22,24,28,30};	/* FAT: Offset
 #if FF_FS_EXFAT
 static BYTE	DirBuf[MAXDIRB(FF_MAX_LFN)];	/* Directory entry block scratchpad buffer */
 #endif
-static WCHAR LfnBuf[FF_MAX_LFN + 1] = {};		/* LFN working buffer */
+static WCHAR LfnBuf[FF_MAX_LFN + 1] XYF_BOOT_ZERO = {};		/* LFN working buffer */
 #define DEF_NAMEBUFF
 #define INIT_NAMEBUFF(fs)
 #define FREE_NAMEBUFF()

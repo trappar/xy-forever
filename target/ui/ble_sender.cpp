@@ -210,7 +210,7 @@ struct Port final {
 #undef XYF_BLE_SENDER_PORT
 
 namespace { namespace sender {
-Port port XYF_DATA = {};
+Port port XYF_BOOT_ZERO = {};
 const char* kept XYF_DATA = nullptr; // why no OS starts
 App began XYF_DATA = App::none;      // the version of that unfinished install, none when no file tells
 xyf::ble_sender::Chip known XYF_DATA = {};

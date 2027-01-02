@@ -115,7 +115,7 @@ static void mtp_say(bool force) {
 // dev-menu MTP repeats in DeviceInfo: the stock metadata's "serial" (8 characters), from its RAM copy, which the
 // stack's controller start (88a08d90 through 88a34edc) takes with each byte outside 0x20..0x7e made '0'. A plain
 // memory read; empty (the simulator; a unit without one): DeviceInfo says "0".
-static char unit_serial_text[17] XYF_DATA = {};
+static char unit_serial_text[17] XYF_BOOT_ZERO = {};
 const char* unit_serial() {
     const U32 metadata_serial = 0x8803d880u;
     U32 n = 0;

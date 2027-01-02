@@ -145,7 +145,7 @@ void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const ch
 // The first of n rows shown when k fit: it moves only as far as the selected one needs, a row from the edge while there
 // are more.
 enum List : uint32_t { list_firmware = 0, list_packs, list_mods, list_filters, list_changes, lists };
-uint32_t tops[lists] XYF_DATA = {};
+uint32_t tops[lists] XYF_BOOT_ZERO = {};
 uint32_t top(List list, uint32_t n, uint32_t selected, uint32_t k) {
     uint32_t t = tops[list];
     const uint32_t below = selected + 1 == n ? selected + 1 : selected + 2;

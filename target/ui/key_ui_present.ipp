@@ -19,7 +19,7 @@ struct Drawn {
     xyf::saver::Drawn saver;
     xyf::ui::Hold hold; // the held key's bar
 };
-Drawn drawn_in[2] XYF_DATA = {};
+Drawn drawn_in[2] XYF_BOOT_ZERO = {};
 uint32_t page_now XYF_DATA = 0; // counts the pictures that are not a moving screen's next one
 volatile uint32_t shown XYF_DATA = 0; // the buffer sent last
 volatile uint32_t frame_sending XYF_DATA = 0; // a picture's DMA was started (B only)

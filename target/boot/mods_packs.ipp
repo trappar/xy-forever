@@ -10,7 +10,7 @@ struct PackPick {
     uint32_t flips, written, since, stage, job; // flips: pack_save's count; written: the count the write running has
     uint32_t failed, failed_flips; // the writes of change failed_flips that failed in a row
 };
-PackPick ppick XYF_DATA = {};
+PackPick ppick XYF_BOOT_ZERO = {};
 // A write that failed is tried again at the next quiet moment, pack_tries writes in all; then the change stays unsaved,
 // reported failed (config.get saving 2), until the next change or a boot's plan (packs_pick now) writes it.
 static const uint32_t pack_tries = 3;
@@ -30,7 +30,7 @@ void pack_changed() {
     ch_due = 1;
 }
 bool pack_gave_up() { return ppick.stage != 1 && ppick.failed_flips == ppick.flips && ppick.failed >= pack_tries; }
-char startup_next[32] XYF_DATA = {}; // the base picked in the menu, written with the next pack write, read back
+char startup_next[32] XYF_BOOT_ZERO = {}; // the base picked in the menu, written with the next pack write, read back
 bool switches_known XYF_DATA = false; // the record was read (only this menu writes it: not read again)
 void switches_capture(const json::ConfigRecord* saved) {
     auto& switches_view = buffers().switches_view;

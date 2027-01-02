@@ -18,8 +18,8 @@ void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms) {
 namespace {
 using namespace xy_forever::knob_input;
 uint32_t cursor XYF_DATA = 0;           // the next slot index to read
-int32_t pending[4] XYF_DATA = {};      // per knob: counts not yet a row
-uint32_t pending_ms[4] XYF_DATA = {};   // when its counts last arrived
+int32_t pending[4] XYF_BOOT_ZERO = {};      // per knob: counts not yet a row
+uint32_t pending_ms[4] XYF_BOOT_ZERO = {};   // when its counts last arrived
 
 uint32_t byte(uint32_t address) { return *XYF_PTR(const volatile uint8_t*, address); }
 uint32_t word(uint32_t address) { return *XYF_PTR(const volatile uint32_t*, address); }

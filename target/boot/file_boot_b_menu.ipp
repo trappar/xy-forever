@@ -6,7 +6,7 @@ volatile U32 b_power_on XYF_DATA = 0;   // Menu at power-on "always" opened it
 volatile U32 b_onboard XYF_DATA = 0;    // A found the first start's setup due
 volatile U32 b_doubt XYF_DATA = 0;      // A's doubt at power-on: converge first
 volatile U32 b_doubt_taken XYF_DATA = 0;
-char b_notice[96] XYF_DATA = {0};
+char b_notice[96] XYF_BOOT_ZERO = {0};
 U32 b_note_reason XYF_DATA = 0, b_note_startup XYF_DATA = 0; // b_note's, for b_note_write
 const xyf_boot::CheckStatus& b_status() { return *XYF_PTR(const xyf_boot::CheckStatus*, xyf_boot::b_status_buffer); }
 

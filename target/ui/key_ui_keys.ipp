@@ -49,11 +49,11 @@ volatile uint32_t link_ms XYF_DATA = 0;
 volatile uint32_t last_key_ms XYF_DATA = 0;
 // XY Forever menu (menu.hpp): keys go to the state machine; the loop runs
 // the action it returns.
-xyf::menu::State app XYF_DATA = {};
+xyf::menu::State app XYF_BOOT_ZERO = {};
 volatile uint32_t app_action XYF_DATA = 0;
 // The tutorial over the menu's pages (tutorial.hpp). While it shows, app gets no key: whatever is pressed ends in lesson.
 static_assert(sizeof(xyf::tutorial::Practice) <= XYF_TUTORIAL_END - XYF_TUTORIAL_BEGIN, "the practice tables' room");
-xyf::tutorial::State lesson XYF_DATA = {};
+xyf::tutorial::State lesson XYF_BOOT_ZERO = {};
 xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 bool lesson_shown() { return xyf::tutorial::shown(lesson); }
 bool tutorial_visible();
@@ -96,7 +96,7 @@ void menu_drawn() { // each menu frame (present)
         firmware_drawn = app.firmware ? xyf::state_write::id_hash(app.firmware->id) : 0u;
 }
 // (saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
-xyf::saver::State saver XYF_DATA = {};
+xyf::saver::State saver XYF_BOOT_ZERO = {};
 
 // The USB mark, activity line and image line on screen (set by the frame's draw), and whether the menu loop has
 // the screen (key_ui::host_view redraws only then). The image line counts only on the About page, the one that
@@ -172,7 +172,7 @@ volatile uint32_t checking_for XYF_DATA = 0;
 // the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default), and the
 // startup firmware that stays when that is another one. "": not known yet, the logo alone (start_picture).
 uint32_t boot_entry XYF_DATA = ~0u;
-char starting_what[64] XYF_DATA = {}, starting_stays[48] XYF_DATA = {};
+char starting_what[64] XYF_BOOT_ZERO = {}, starting_stays[48] XYF_BOOT_ZERO = {};
 void starting_name() {
     const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
     const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;
@@ -184,7 +184,7 @@ void starting_name() {
 }
 // a present is running (a wait inside it draws nothing).
 volatile uint32_t presenting XYF_DATA = 0;
-xyf::motion::Glide progress_way XYF_DATA = {}; // the progress screen's dot
+xyf::motion::Glide progress_way XYF_BOOT_ZERO = {}; // the progress screen's dot
 void owe_picture() { dirty = 1; }
 bool tutorial_visible() { return lesson_shown() && xyf::screen::kind(screen_facts()) == xyf::screen::tutorial; }
 #include "key_ui_pace.ipp" // the pace of what moves, and when a picture may be drawn

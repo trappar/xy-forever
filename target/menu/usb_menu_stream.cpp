@@ -27,8 +27,8 @@ static int stream_fd XYF_DATA = -1;
 static uint32_t stream_size XYF_DATA = 0, stream_crc XYF_DATA = 0;
 static uint32_t stream_received XYF_DATA = 0, stream_running XYF_DATA = 0; // (running: the received CRC-32)
 static uint32_t stream_back XYF_DATA = 0, stream_error XYF_DATA = 0;
-static uint8_t stream_sha[32] XYF_DATA = {0};
-static uint8_t stream_back_sha[32] XYF_DATA = {0}; // the checked file's, for the reply (zero: not checked)
+static uint8_t stream_sha[32] XYF_BOOT_ZERO = {0};
+static uint8_t stream_back_sha[32] XYF_BOOT_ZERO = {0}; // the checked file's, for the reply (zero: not checked)
 static inline char (&stream_tmp())
     [file_engine::max_path] { return slot().paths.write_tmp; } // the file written: tmp/'s, or /fat32's fat_temp
 static const char fat_temp[] = ".xyf-write";
@@ -265,7 +265,7 @@ static U32 hash_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 static uint32_t hash_size XYF_DATA = 0; // the bytes hashed so far
 static inline char (&hash_path()) [file_engine::max_path] {
     return slot().paths.hash;
-} static file_client::ReadAhead hash_reads XYF_DATA = {0, 0, 0, 0, 0};
+} static file_client::ReadAhead hash_reads XYF_BOOT_ZERO = {0, 0, 0, 0, 0};
 static xyf_core::hash::Sha256& hash_sha() { return hashing(1); }
 
 // an MTP operation is about to run (mtp_pump): the job lets go of its file, so the operation has A, the file

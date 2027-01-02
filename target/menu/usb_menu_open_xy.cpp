@@ -69,7 +69,7 @@ struct Page {
     U32 told; // the menu has said what the last start left
     U32 removed; // files are gone that the page still lists
 };
-Page page XYF_DATA = {};
+Page page XYF_BOOT_ZERO = {};
 
 bool storage_free() { return menu_link::usb_idle() && !content_holds() && !page_claim() && a_serving(); }
 enum Loaded : U32 { ld_more = 0, ld_done, ld_none, ld_failed, ld_again };

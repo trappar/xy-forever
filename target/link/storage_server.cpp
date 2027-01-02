@@ -185,7 +185,7 @@ volatile U32 mounted XYF_DATA = 0;
 volatile U32 provider_registered XYF_DATA = 0;
 // The files and folders a opened for b (the engine admits handle requests only for these).
 volatile int fds[max_fds] XYF_DATA = {-1, -1, -1, -1};
-volatile U32 dirs[max_fds] XYF_DATA = {0, 0, 0, 0};       // stock DIR pointers
+volatile U32 dirs[max_fds] XYF_BOOT_ZERO = {0, 0, 0, 0};       // stock DIR pointers
 bool boot_selected();
 #include "storage_server_fat.ipp" // /fat32's provider
 

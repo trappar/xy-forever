@@ -25,7 +25,7 @@ namespace xy_forever { namespace usb_menu {
 
 static const char inbox_path[] = "/yaffs2/xy-forever/inbox-packs.json";
 static const char inbox_old[] = "/yaffs2/xy-forever/inbox-packs.json.old";
-ContentPage content XYF_DATA = {};
+ContentPage content XYF_BOOT_ZERO = {};
 
 static bool key_same(const uint8_t* a, const uint8_t* b) {
     for (U32 i = 0; i != 8; ++i)
