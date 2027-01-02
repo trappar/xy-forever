@@ -43,8 +43,10 @@ class Progress(unittest.TestCase):
             return {
                 (x, y)
                 for x in range(P.WIDTH)
+                for at in [(P.WIDTH - 1 - x) * P.STRIDE]
+                if list(fb[at : at + P.HEIGHT]) != list(before[at : at + P.HEIGHT])
                 for y in range(P.HEIGHT)
-                if self.pixel(x, y) != before[(P.WIDTH - 1 - x) * P.STRIDE + y]
+                if self.pixel(x, y) != before[at + y]
             }
 
         lib.mods_reset()

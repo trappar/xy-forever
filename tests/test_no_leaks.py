@@ -70,6 +70,26 @@ def tracked_texts(root=ROOT):
     return out
 
 
+HEX_RUN = bytes.maketrans(b'0123456789abcdefABCDEF', b'0' * 22)
+
+
+def suspects(lines, private):
+    """The lines that can break a rule or carry a known run: what every match has in it, looked for in all of them at
+    once. Nearly no line has any, and the patterns themselves are dear."""
+    text = ''.join(line + '\n' for line in lines).encode()
+    found = {line for p in private for line in lines if p.search(line)}
+    for needle, where in (
+        *((n, text) for n in (b'@', b'Users', b'/home', b'xy-forever/', b'keys/')),
+        (b'0' * 32, text.translate(HEX_RUN)),
+    ):
+        at = where.find(needle)
+        while at >= 0:
+            end = text.index(b'\n', at)
+            found.add(text[text.rfind(b'\n', 0, at) + 1 : end].decode())
+            at = where.find(needle, end)
+    return found
+
+
 def known_hex(texts, lines):
     """Pins and vectors (lower case): every run in PIN_FILES and v1.json's golden and stream vectors, and every run
     on a line that labels it as a digest."""
@@ -113,8 +133,9 @@ def find_leaks(texts, private_patterns=()):
     """['file:line: rule: match'] for every hit. Each different line is looked at once."""
     split = {name: text.splitlines() for name, text in texts.items()}
     lines = set().union(*split.values())
-    known = known_hex(texts, lines)
     private = [re.compile(p) for p in private_patterns]
+    lines = suspects(lines, private)
+    known = known_hex(texts, lines)
     leaks = {line: found for line in lines if (found := line_leaks(line, known, private))}
     return [
         '%s:%d: %s: %s' % (name, number, rule, match)

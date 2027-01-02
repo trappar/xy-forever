@@ -169,15 +169,31 @@ def own_temp_folder(config):
         except PermissionError, ValueError:
             pass
     folder = tempfile.mkdtemp(prefix='xyf-run-%d-' % os.getpid(), dir=parent)
-    before = os.environ.get('TMPDIR')
+    before, path = os.environ.get('TMPDIR'), os.environ['PATH']
 
     def end():
         tempfile.tempdir = None
         os.environ.pop('TMPDIR') if before is None else os.environ.update(TMPDIR=before)
+        os.environ['PATH'] = path
         shutil.rmtree(folder, ignore_errors=True)
 
     tempfile.tempdir, os.environ['TMPDIR'] = folder, folder  # the workers and what the tests start inherit it
+    if sys.platform == 'darwin':
+        plain_git(folder)
     config.add_cleanup(end)
+
+
+def plain_git(folder):
+    """git itself first in PATH, for the tests and what they start: a Mac's /usr/bin/git looks for it at every call, at a
+    third of the call's cost."""
+    found = subprocess.run(['/usr/bin/xcrun', '-f', 'git'], capture_output=True, text=True).stdout.strip()
+    if found and shutil.which('git') == '/usr/bin/git':
+        home = Path(folder) / 'git'
+        (home / 'bin').mkdir(parents=True)
+        (home / 'bin/git').symlink_to(found)
+        for rest in 'libexec', 'share':  # git looks for them beside itself
+            (home / rest).symlink_to(Path(found).parents[1] / rest)
+        os.environ['PATH'] = '%s/bin:%s' % (home, os.environ['PATH'])
 
 
 def pytest_configure(config):  # a conftest's runs before pytest-timeout's, which reads the setting

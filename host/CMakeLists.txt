@@ -110,12 +110,13 @@ xyf_doctest_sources(target/platform/copy.cpp target/platform/decimal.cpp target/
                     target/ui/menu_view.cpp native/ble_image.cpp native/hash.cpp)
 # FatFs with its format function, which only these tests use (to make a volume); the device build has none.
 xyf_doctest_sources(native/fat_volume.cpp)
+xyf_doctest_sources(host/sim/packet_engine.cpp)
 set_source_files_properties(${ROOT}/native/fat_volume.cpp PROPERTIES COMPILE_DEFINITIONS XYF_FAT_MKFS=1)
 
 add_library(firmware_sanitized OBJECT ${DOCTEST_FIRMWARE})
 set_target_properties(firmware_sanitized PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS ON)
 target_compile_options(firmware_sanitized PRIVATE ${WARN} ${SANITIZE})
-target_compile_definitions(firmware_sanitized PRIVATE XYF_BLE_PAGE=1)
+target_compile_definitions(firmware_sanitized PRIVATE XYF_BLE_PAGE=1 XYF_PACKET_ENGINE_MODEL=1)
 target_include_directories(firmware_sanitized PRIVATE ${ROOT}/native ${ROOT}/target)
 
 file(GLOB DOCTEST_CASES CONFIGURE_DEPENDS ${ROOT}/tests/native/*_test.cpp)

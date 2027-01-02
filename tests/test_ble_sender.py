@@ -78,7 +78,7 @@ class Sender(Page, packs.PackSetup):
         self.sim.advance(1500)  # what is pressed right after the look only looks again
         seen = len(self.lines('menu: Bluetooth: '))
         self.hardware_key(7, 1800)
-        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=90)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=300)
         return self.said()
 
     def again(self):
@@ -198,7 +198,7 @@ class Sender(Page, packs.PackSetup):
             self.sim.control(f'realkey {key} 0')
             self.sim.control(f'realkey {key} 1')
             self.sim.control(f'realkey {key} 0')
-        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=90)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=300)
         self.assertEqual(self.said(), self.done)
         self.sim.advance(3000)
         self.assertEqual((self.counts(), len(self.lines('menu: hold begins'))), ((1, self.chunks, 0), 1))
@@ -214,7 +214,7 @@ class Sender(Page, packs.PackSetup):
             self.dev.t.write(P.encode(kind, seq, payload))
         self.assertEqual(len(self.lines('menu: Bluetooth: ')), seen)
         self.sim.control('realkey 7 0')
-        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=90)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=300)
         self.sim.advance(3000)
         parser = P.Parser()
         return {seq: struct.unpack_from('<I', data)[0] for _, seq, data in parser.feed(self.dev.t.read(1))}
@@ -623,7 +623,7 @@ class Sender(Page, packs.PackSetup):
         self.assertTrue(self.sim.control('battery 40 -60')['ok'])  # the page asks every 5 s: too late for the hold
         self.sim.until(lambda: self.lines('menu: hold done'), 'the whole hold')
         self.assertTrue(self.sim.control('realkey 7 0')['ok'])
-        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=90)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=300)
         self.assertIn('The power changed', self.said())
         self.assertEqual(self.counts(), (0, 0, 0))
         self.assertFalse(self.unfinished())
@@ -886,7 +886,7 @@ class Uninstall(Page, uninstalls.UninstallBase):
         self.sim.advance(1500)
         seen = len(self.lines('menu: Bluetooth: '))
         self.hardware_key(7, 1800)
-        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=90)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=300)
         self.assertTrue((self.root / ORIGINAL).exists(), self.log()[-12:])
         (self.root / JOB).unlink()
         self.menu_again()

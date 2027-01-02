@@ -104,8 +104,14 @@ class UiModsTest(unittest.TestCase):
             shown = P.about(lib, text)
             self.assertLessEqual(len(shown), 255)
             drawn = self.drawn()
-            halves = range(lib.ui_framebuffer_halfwords())
-            outside = [i for i in halves if drawn[2 * i : 2 * i + 2] != moved[2 * i : 2 * i + 2]]
+            column = 2 * P.STRIDE  # bytes
+            differ = [at for at in range(0, len(moved), column) if drawn[at : at + column] != moved[at : at + column]]
+            outside = [
+                i
+                for at in differ
+                for i in range(at // 2, (at + column) // 2)
+                if drawn[2 * i : 2 * i + 2] != moved[2 * i : 2 * i + 2]
+            ]
             columns = [479 - i // P.STRIDE for i in outside]
             lines = [i % P.STRIDE for i in outside]
             self.assertTrue(min(columns) >= 314 and max(columns) <= 473 and max(lines) < 194, text[:20])
