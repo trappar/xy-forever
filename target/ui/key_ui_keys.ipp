@@ -146,6 +146,13 @@ bool uninstall_runs() {
     uint32_t done, total, unit;
     return xy_forever::usb_menu::uninstall_progress(done, total, unit) != 0;
 }
+bool bluetooth_installs() {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    return xyf::menu::bluetooth_runs(app);
+#else
+    return false;
+#endif
+}
 // the screen a frame shows (screen.hpp): leaving, set when the menu leaves for a boot (only the starting screen
 // from then on).
 volatile uint32_t leaving XYF_DATA = 0;

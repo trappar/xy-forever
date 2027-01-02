@@ -68,7 +68,7 @@ struct Display {
 volatile uint32_t presenting, trust_drawn;
 bool owed, waited; // a picture was put off; something waited for the display meanwhile
 // What runs and shows (key_ui_keys.ipp), as the pace asks for it.
-bool working, page_waiting, uninstalling, transferring, job, unseen; // working: a plan runs
+bool working, page_waiting, uninstalling, transferring, job, unseen, installing; // working: a plan runs
 bool lesson_over; // the tutorial covers that plan
 uint32_t measured, measured_pace, checking_for, pause_us;
 motion::Glide progress_way;
@@ -79,6 +79,7 @@ struct {
     bool on;
 } saver;
 bool uninstall_runs() { return uninstalling; }
+bool bluetooth_installs() { return installing; }
 bool plan_covers() { return working && !lesson_over; }
 bool tutorial_visible() { return lesson_over; }
 void owe_picture() { owed = true; }
@@ -177,7 +178,8 @@ void start() {
     display.kind = screen::menu;
     display.pace = motion::full;
     display.cost = 300;
-    working = owed = waited = page_waiting = uninstalling = transferring = job = unseen = lesson_over = false;
+    working = owed = waited = page_waiting = uninstalling = transferring = job = unseen = installing = lesson_over =
+        false;
     measured = measured_pace = checking_for = wait_pass = 0;
     pause_us = xy_forever::usb_menu::idle_pause_us;
     app.hold = saver.on = false;
@@ -321,6 +323,36 @@ TEST_CASE(
     wait_pass = 0;
     present(changed); // another page: until the other buffer has it too, its next picture costs a whole copy
     CHECK(!page_ready());
+}
+
+TEST_CASE("pace: a slow picture of an install puts the next ones off by what it took, and ends nothing") {
+    start();
+    present(must);
+    present(moves);
+    wait_pass = 1;
+    installing = true;
+    const auto next = [] { // the time until the next picture, drawn
+        const uint32_t from = display.now;
+        while (!frame_due(motion::full, true) && display.now - from < 60u * 390625u) display.now += 100;
+        const uint32_t gone = display.now - from;
+        display.place = uint16_t((display.place + 1) % 50);
+        present(moves);
+        return gone;
+    };
+    display.cost = 219; // what one takes on the OP-XY
+    for (int i = 0; i != 200; ++i) next();
+    uint32_t last = 0;
+    for (uint32_t slow : {1172u, 11720u, 117200u}) { // 3, 30, 300 ms
+        display.cost = slow;
+        next();
+        display.cost = 219;
+        const uint32_t gone = next(), share_of = slow * install_share;
+        INFO(slow, ": ", gone);
+        CHECK((gone > last && gone > share_of * 9 / 10 && gone < share_of * 12 / 10 + 4000));
+        last = gone;
+        for (int i = 0; i != 20; ++i) CHECK(next() < 2 * motion::tick); // and then as before
+    }
+    CHECK((!waited && !display.wrong));
 }
 
 TEST_CASE("present: nothing new on a moving screen sends nothing") {

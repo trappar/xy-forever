@@ -157,6 +157,8 @@ struct Port final {
         return !low;
     }
     void show(const char*) {} // the page has its own words
+    // Before a sum over the whole image (55 ms), with no answer awaited: the page's next picture.
+    void quiet() { screen::bluetooth_frame(0, 0); }
     // Four times a second at most, between an answer and the next frame: nothing is on the line then.
     void progress(U32 sent) {
         const U32 all = release(target).bytes;

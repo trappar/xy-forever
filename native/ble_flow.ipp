@@ -73,9 +73,14 @@ bool save(FlowPort& io, const Job& job, const Release& want, Byte* image) {
     Record r, check, expected;
     U32 got = 0;
     const U32 size = job.phase == complete || job.starts ? 0 : want.bytes;
-    return record(job, want, r) && io.replace(r, image, size) && io.load(check, image, got) == Load::present &&
-           got == size && same(r.bytes, check.bytes, sizeof(r.bytes)) && record(job, want, expected) &&
-           same(expected.bytes, check.bytes, sizeof(r.bytes)) && (!size || approved(image, want));
+    if (!record(job, want, r) || !io.replace(r, image, size) || io.load(check, image, got) != Load::present ||
+        got != size || !same(r.bytes, check.bytes, sizeof(r.bytes)) || !record(job, want, expected) ||
+        !same(expected.bytes, check.bytes, sizeof(r.bytes)))
+        return false;
+#if defined(XYF_BLE_SENDER_PORT)
+    if (size) io.quiet();
+#endif
+    return !size || approved(image, want);
 }
 
 // Only the legacy protocol harness infers an interrupted write from a damaged record with a tail.
@@ -148,6 +153,9 @@ struct Session : Serial<FlowPort> {
         // A type that arrived as 0xb1 erases the spare loader's record instead, and the application's stays.
         if (!holds(Version::none)) return false;
         const U32 check = crc16(image, want.bytes);
+#if defined(XYF_BLE_SENDER_PORT)
+        io.quiet(); // the gate does the same sum next
+#endif
         f.data[0] = 3;
         f.size = 65;
         be32(f.data + 1, 0xbeefcafe);

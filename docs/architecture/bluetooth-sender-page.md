@@ -54,9 +54,11 @@ press that opened the page or started the run is answered before the chip is ask
 
 Everything keeps its place from the hold to the end. The picture's waves go on until the result. Both
 screen buffers get the whole page before the serial port opens. From then on `bluetooth_frame` draws only the dots and the bar's
-new columns, where the sender finds nothing on the line, within the menu's 2 percent for pictures. The bar glides to what the chip
-has confirmed, never past it. The line comes first: a picture is left out while the display is busy, and if one takes more than 3 ms it is
-the install's last. So a display that stops doesn't stop an install.
+new columns, where the sender finds nothing on the line or is about to check the whole image, and waits for no answer. Pictures get 3
+percent of the time: a slow one puts the next ones off by 33 times what it took. The bar glides to what the chip has confirmed, never
+past it. The line comes first: a picture is left out while the display is busy. So a display that stops doesn't stop an install.
+In the emulator that is about 46 pictures a second. Each check of the whole image takes about 55 ms, and nothing moves during it: they all
+come before the first block.
 
 Before and during the run the title is "Install Bluetooth 1.0.x", then "Installing Bluetooth 1.0.x". At the end it is one
 of these:

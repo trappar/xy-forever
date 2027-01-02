@@ -388,14 +388,7 @@ bool mods_unknown() { return *xy_forever::mods_io::mod_switches() && !xy_forever
 // The install page's work: a look at the file and the chip, or after a whole hold one attempt. Nothing moves and every
 // key is dropped until it ends. While something else works the page waits for it.
 bool bluetooth_verify XYF_DATA = false;
-// The pictures of an install (bluetooth_frame): the bar's way. late: one took longer than the line may be left alone, so no
-// more are drawn.
-struct Pictures {
-    xyf::motion::Glide way;
-    bool late;
-};
-Pictures pictures XYF_DATA = {};
-const uint32_t picture_most = 1172; // 3 ms, in clock units
+xyf::motion::Glide bar_way XYF_DATA = {}; // an install's bar (bluetooth_frame)
 uint32_t bluetooth_power XYF_DATA = 0; // what the power readings said last: 1 waiting, 2 too low, 3 enough
 struct BluetoothSaid {
     const char *line, *next;
@@ -423,8 +416,8 @@ __attribute__((cold)) void bluetooth_work(bool confirm) {
         b.phase = Bluetooth::runs;
         b.offers = false;
         b.bar = 0;
-        pictures = {};
-        pictures.way.on = 1;
+        bar_way = {};
+        bar_way.on = 1;
         dirty = 0;
         ui_screen = 0;
         ui_status = " ";
@@ -907,15 +900,13 @@ void bluetooth_brought(uint32_t brought, const char* version) {
 #endif
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 void bluetooth_frame(uint32_t done, uint32_t all) {
-    if (!xyf::menu::bluetooth_runs(app) || pictures.late || presenting || key_polling || wait_pass) return;
+    if (!xyf::menu::bluetooth_runs(app) || presenting || key_polling || wait_pass) return;
     wait_pass = 1; // work: within its budget, and never in step with the display's pulse (key_ui_pace.ipp)
     if (frame_due(xyf::motion::full, true) && page_ready() && xyf::screen::kind(screen_facts()) == xyf::screen::menu) {
-        const uint32_t from = cycles_div1024(), now = xyf::clock::ms(),
-                       to = all ? xyf::ui::scale(xyf::ui::hold_full, done, all) : 0u;
-        if (to > pictures.way.to) xyf::motion::head_for(pictures.way, to, now, false);
-        app.bluetooth.bar = uint16_t(xyf::motion::place(pictures.way, now));
+        const uint32_t now = xyf::clock::ms(), to = all ? xyf::ui::scale(xyf::ui::hold_full, done, all) : 0u;
+        if (to > bar_way.to) xyf::motion::head_for(bar_way, to, now, false);
+        app.bluetooth.bar = uint16_t(xyf::motion::place(bar_way, now));
         present(moves);
-        pictures.late = cycles_div1024() - from > picture_most;
     }
     wait_pass = 0;
 }

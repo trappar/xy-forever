@@ -55,6 +55,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 - **All pictures together get 2 percent of its time**, plus 5 ms saved up before it: drawing, flushing, sending, and
   0.2 ms a picture for the memory the transfer reads. The next one waits until that is earned, so the pace falls by
   itself. A changed screen (a key, the next step) may go 10 ms into debt, which the moving pictures then wait for.
+- **The Bluetooth install gets 3 percent** (`install_share`): it mostly waits for the chip, and its pictures come in those waits.
 - **The tutorial is outside the limit** while visible. Its keys and its waiting page's picture take priority even over transfers and imports.
 - **"almost there" is outside the limit** (`picture_first`): its owner is on the way to the computer, and nobody waits
   for the setup. Once a computer says hello, or sends or reads files, the limit is back, with no debt.
