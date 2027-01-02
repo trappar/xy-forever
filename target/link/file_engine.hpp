@@ -1,6 +1,7 @@
 #ifndef XYF_FILE_ENGINE_HPP
 #define XYF_FILE_ENGINE_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 // The file engine's path policy and request decision (docs/architecture/link.md).
 // Pure and freestanding (no heap, no library calls), host-tested.
 //
@@ -72,8 +73,8 @@ static const uint32_t remove_marker = 0x564d4d52u; // "RMMV" (LE)
 // An access of exactly blob_folder with this argument word: A has yaffs load the names in it that it has not loaded since
 // the mount, for a slice of time (storage_server_blobs.ipp). The value: 1 more are left, 0 none.
 static const uint32_t load_blobs = 0x424c4d52u; // "RMLB" (LE)
-static const char blob_folder[] = "/yaffs2/xy-forever/blobs";
-static const char marker_name[] = "/yaffs2/bootloader.dev";
+XYF_SHARED_CONST const char* blob_folder = "/yaffs2/xy-forever/blobs";
+XYF_SHARED_CONST const char* marker_name = "/yaffs2/bootloader.dev";
 enum Operation : uint32_t {
     op_read = 1, // open for reading (flags 0)
     op_list, // open a folder

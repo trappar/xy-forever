@@ -61,7 +61,7 @@ struct ContentPage {
     U32 inbox_job;
 };
 extern ContentPage content;
-XYF_SHARED_CONST char pack_not_saved[] = "Can't save the pack change.";
+XYF_SHARED_CONST const char* pack_not_saved = "Can't save the pack change.";
 __attribute__((always_inline)) inline xpk::Actual& shown_packs() { return content.lists[content.front]; }
 __attribute__((always_inline)) inline ContentRow* shown_rows() { return tables().rows[content.front]; }
 // the page's own change left out on A (waiting): serial file requests answer busy (storage_held), MTP's wait

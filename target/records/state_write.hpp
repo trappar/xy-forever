@@ -19,8 +19,8 @@ static const uint32_t item_set_default_by_id = 0x64;
 // Processor a work area for the USB path (a's SDRAM; same layout as xyf_boot).
 static const uint32_t a_scan = 0x8b814000u;
 static const uint32_t a_plan = 0x8b820000u, a_readback = 0x8b822000u;
-XYF_SHARED_CONST char slot_a_path[] = "/yaffs2/xy-forever/state-a.json";
-XYF_SHARED_CONST char slot_b_path[] = "/yaffs2/xy-forever/state-b.json";
+XYF_SHARED_CONST const char* slot_a_path = "/yaffs2/xy-forever/state-a.json";
+XYF_SHARED_CONST const char* slot_b_path = "/yaffs2/xy-forever/state-b.json";
 enum Status : uint32_t {
     status_ok = 1,
     status_unusable = 3,

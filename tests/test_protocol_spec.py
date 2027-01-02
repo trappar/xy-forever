@@ -232,7 +232,7 @@ class GoldenFramesTest(unittest.TestCase):
         """(hello text, cmds) as the generated header composes them for a build with these switches: the
         preprocessor's expansion of its two macros (adjacent string literals, joined as C++ joins them)."""
         source = '#include "usb/usb_proto_ids.hpp"\n@hello XYF_USBP_HELLO_TEXT\n@cmds XYF_USBP_CMDS\n'
-        argv = ['/usr/bin/clang++', '-E', '-P', '-x', 'c++', '-std=c++11', '-I', str(ROOT / 'target')]
+        argv = ['/usr/bin/clang++', '-E', '-P', '-x', 'c++', '-std=c++17', '-I', str(ROOT / 'target')]
         argv += ['-DXYF_VERSION="%s"' % version, '-DXYF_BUILD_MODE="%s"' % mode] + ['-D%s=1' % s for s in switches]
         out = subprocess.run([*argv, '-'], input=source, check=True, capture_output=True, text=True).stdout
         found = dict(line[1:].split(' ', 1) for line in out.splitlines() if line.startswith('@'))

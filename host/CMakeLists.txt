@@ -3,8 +3,7 @@
 # both once; a C++ edit rebuilds only what it touched (pyproject.toml: cache-keys, build-dir; the build runs in
 # the project environment, not an isolated one, so the build folder survives between builds).
 #
-# Firmware-shared code compiles as it does for the firmware's language (gnu++11, -Wall -Wextra -Werror); the
-# binding glue and the doctest cases may use C++17.
+# Everything here is C++17, as the firmware is; firmware-shared code also builds with -Wall -Wextra -Werror.
 cmake_minimum_required(VERSION 3.20...3.31)
 project(xyf_hosttest LANGUAGES C CXX)
 
@@ -14,7 +13,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/ccache.cmake)
 find_package(Python 3.14 COMPONENTS Interpreter Development.Module REQUIRED)
 find_package(nanobind CONFIG REQUIRED)
 
-# Each firmware source compiles once (gnu++11) into one object library the extension links.
+# Each firmware source compiles once (gnu++17) into one object library the extension links.
 set(FIRMWARE_SOURCES)
 set(MODULES)
 # xyf_module(NAME SOURCES...): bind/NAME.cpp binds NAME (void bind_NAME(nanobind::module_&)), with the
@@ -62,7 +61,7 @@ xyf_module(ui target/platform/decimal.cpp target/ui/gfx.cpp target/ui/pages.cpp 
            target/ui/menu_view.cpp target/ui/tutorial.cpp target/ui/tutorial_view.cpp target/ui/mods.cpp target/ui/mods_view.cpp target/content/open_xy_mods.cpp native/ble_image.cpp native/hash.cpp)
 
 add_library(firmware OBJECT ${FIRMWARE_SOURCES})
-set_target_properties(firmware PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
+set_target_properties(firmware PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
 target_compile_options(firmware PRIVATE ${WARN})
 target_compile_definitions(firmware PUBLIC XYF_BLE_PAGE=1) # the menu with its Bluetooth pages
 target_include_directories(firmware PRIVATE ${ROOT}/native ${ROOT}/target)
@@ -85,7 +84,7 @@ install(TARGETS _native LIBRARY DESTINATION xyf_hosttest)
 
 # The doctest binary: every C++ unit test (tests/native/NAME_test.cpp), with address and undefined-behaviour
 # sanitizers; tests/test_doctest.py runs every case. xyf_doctest_sources(SOURCES...): the repository
-# sources the cases link, compiled once each (gnu++11, sanitized).
+# sources the cases link, compiled once each (gnu++17, sanitized).
 set(SANITIZE -fsanitize=address,undefined -fno-omit-frame-pointer)
 set(DOCTEST_FIRMWARE)
 function(xyf_doctest_sources)
@@ -114,7 +113,7 @@ xyf_doctest_sources(native/fat_volume.cpp)
 set_source_files_properties(${ROOT}/native/fat_volume.cpp PROPERTIES COMPILE_DEFINITIONS XYF_FAT_MKFS=1)
 
 add_library(firmware_sanitized OBJECT ${DOCTEST_FIRMWARE})
-set_target_properties(firmware_sanitized PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS ON)
+set_target_properties(firmware_sanitized PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS ON)
 target_compile_options(firmware_sanitized PRIVATE ${WARN} ${SANITIZE})
 target_compile_definitions(firmware_sanitized PRIVATE XYF_BLE_PAGE=1)
 target_include_directories(firmware_sanitized PRIVATE ${ROOT}/native ${ROOT}/target)
@@ -177,7 +176,7 @@ function(xyf_program name)
     add_executable(${name} ${sources})
     install(TARGETS ${name} RUNTIME DESTINATION xyf_hosttest/bin)
   endif()
-  set_target_properties(${name} PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS OFF PREFIX "")
+  set_target_properties(${name} PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF PREFIX "")
   target_compile_options(${name} PRIVATE -O0 -UNDEBUG ${P_OPTIONS})
   list(FILTER P_OPTIONS INCLUDE REGEX "^-f(no-)?sanitize")
   target_link_options(${name} PRIVATE ${P_OPTIONS})
@@ -218,7 +217,7 @@ xyf_program(zip_bridge_sanitized FORK_EACH OPTIONS -O1 ${STRICT} ${ASAN} INCLUDE
   SOURCES host/test/zip_bridge.cpp native/zip.cpp native/inflate.cpp target/platform/crc32.cpp)
 # zip and inflate as the freestanding firmware builds them: their objects call no runtime (test_native_zip.py).
 add_library(zip_freestanding STATIC ${ROOT}/native/zip.cpp ${ROOT}/native/inflate.cpp ${ROOT}/target/platform/crc32.cpp)
-set_target_properties(zip_freestanding PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS OFF PREFIX "")
+set_target_properties(zip_freestanding PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF PREFIX "")
 target_include_directories(zip_freestanding PRIVATE ${ROOT}/target)
 target_compile_options(zip_freestanding PRIVATE -O2 ${FREESTANDING} -fno-exceptions -fno-rtti -fno-stack-protector)
 install(TARGETS zip_freestanding ARCHIVE DESTINATION xyf_hosttest/bin)

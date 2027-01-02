@@ -50,7 +50,7 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // entry that starts there (mods_save.ipp version_step). The text, as an official package has it (the file: and a
 // newline): the entry's own version; OS 1.2.1's for an Open-XY build, which is made from it and shows its own label;
 // 0.0.0 when the entry has none (a custom firmware).
-XYF_SHARED_CONST char os_version_path[] = "/yaffs2/firmware.version";
+XYF_SHARED_CONST const char* os_version_path = "/yaffs2/firmware.version";
 static const uint32_t os_version_max = 12; // the OS reads no more
 static inline void os_version(char (&out)[os_version_max], uint32_t kind, const char* version) {
     const char* const from = kind == store::kind_open_xy ? "1.2.1" : version;
@@ -94,9 +94,9 @@ static inline uint32_t os_version_line(const char* text, char (&line)[os_version
 // (Actual::catalog_changed): the switch to the same target runs again. User firmware and the previous OS (their content
 // as found) are never checked; a read that fails is no doubt.
 // doubt_mods: the mods of a build tried once are in the place of the owner's (usb_menu_test_mods.cpp). B swaps them back.
-XYF_SHARED_CONST char mark_path[] = "/yaffs2/xy-forever/converged.json";
-XYF_SHARED_CONST char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
-XYF_SHARED_CONST char mark_schema[] = "xy-forever.converged";
+XYF_SHARED_CONST const char* mark_path = "/yaffs2/xy-forever/converged.json";
+XYF_SHARED_CONST const char* mark_old = "/yaffs2/xy-forever/converged.json.old";
+XYF_SHARED_CONST const char* mark_schema = "xy-forever.converged";
 static const uint32_t mark_max = 224;
 enum Doubt : uint32_t {
     doubt_mark = 1,
@@ -115,12 +115,12 @@ enum Doubt : uint32_t {
 // power_on is in settings.json, state "done". Written by the config job as config.json is (a cut leaves the
 // old text or the new one; a reader takes 0.5.0's .old when the file is absent). Absent: the setup never started.
 // Only XY Forever writes it: its readers compare the exact bytes.
-XYF_SHARED_CONST char setup_path[] = "/yaffs2/xy-forever/onboarding.json";
-XYF_SHARED_CONST char setup_old[] = "/yaffs2/xy-forever/onboarding.json.old";
+XYF_SHARED_CONST const char* setup_path = "/yaffs2/xy-forever/onboarding.json";
+XYF_SHARED_CONST const char* setup_old = "/yaffs2/xy-forever/onboarding.json.old";
 XYF_SHARED_CONST char setup_running_text[] =
-    "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"running\"}\n",
-                      setup_done_text[] =
-                          "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"done\"}\n";
+    "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"running\"}\n";
+XYF_SHARED_CONST const char* setup_done_text =
+    "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"done\"}\n";
 static const uint32_t setup_max = sizeof(setup_running_text) + 8;
 static inline bool mark_same(const char* want, uint32_t n, const uint8_t* stored, uint32_t length) {
     if (!n || n != length) return false;
@@ -154,10 +154,10 @@ static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* di
 // not converged): a plain power-on converges, the menu does not resume. So does a plan that could not delete a mod.
 XYF_SHARED_CONST char plan_running_text[] =
     "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"running\"}\n",
-                      plan_failed_text[] =
-                          "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"failed\"}\n",
                       plan_once_text[] =
                           "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"once\"}\n";
+XYF_SHARED_CONST const char* plan_failed_text =
+    "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"failed\"}\n";
 static inline bool plan_running(const uint8_t* text, uint32_t length) {
     return mark_same(plan_running_text, sizeof(plan_running_text) - 1, text, length);
 }

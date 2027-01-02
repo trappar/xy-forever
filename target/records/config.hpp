@@ -13,10 +13,10 @@
 // from when mods were built) are written empty and not read.
 // Save replaces it in one rename (replace.hpp); config.json.old is read for a cut in 0.5.0, whose Save moved it there.
 namespace xyf { namespace config {
-XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/config.json";
-XYF_SHARED_CONST char old_path[] = "/yaffs2/xy-forever/config.json.old";
-static const char* const names[] = {"config.json", "config.json.old"};
-static const char* const paths[] = {path, old_path};
+XYF_SHARED_CONST const char* path = "/yaffs2/xy-forever/config.json";
+XYF_SHARED_CONST const char* old_path = "/yaffs2/xy-forever/config.json.old";
+XYF_SHARED_CONST const char* names[] = {"config.json", "config.json.old"};
+XYF_SHARED_CONST const char* paths[] = {path, old_path};
 static const uint32_t path_count = sizeof(names) / sizeof(names[0]);
 enum State : uint32_t { unread = 0, none = 1, present = 2, failed = 3 };
 struct Record {

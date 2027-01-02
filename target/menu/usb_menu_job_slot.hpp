@@ -82,7 +82,7 @@ const U32 job_slot_bytes = 0x40000u, job_slice_ms = 20, job_say_ms = 1000;
 const U32 job_work_end = menu_log_area;
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
 using xyf::records::scratch_folder;
-XYF_SHARED_CONST char firmware_root[] = "/yaffs2/xy-forever/firmware";
+XYF_SHARED_CONST const char* firmware_root = "/yaffs2/xy-forever/firmware";
 bool resumable(const char* name, bool folder);
 const U32 uninstall_kind = 5;
 void uninstall_view(JobView& view);

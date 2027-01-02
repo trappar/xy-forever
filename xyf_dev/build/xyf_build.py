@@ -29,7 +29,6 @@ from xyf_dev.build.build_modules import (
     PACK_MODULES,
     TFW_CHECK_MODULES,
     TFW_TARGET_MODULES,
-    USB_MENU_FLAGS,
     USB_MENU_MODULES,
     USB_STORAGE_MODULES,
     compile_tfw,
@@ -1259,7 +1258,7 @@ CORE_MODULES = (
 
 
 def core_defines(name, mode):
-    return (hello_defines(mode) + USB_MENU_FLAGS + MTP_USB_DEFINES if name in USB_MENU_MODULES else ()) + (
+    return (hello_defines(mode) + MTP_USB_DEFINES if name in USB_MENU_MODULES else ()) + (
         CRASH_TRIGGER_DEFINES if mode == CRASH_TRIGGER_MODE and name in (*USB_MENU_MODULES, 'key_ui') else ()
     )
 

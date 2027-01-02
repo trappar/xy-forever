@@ -1,6 +1,7 @@
 #ifndef XYF_OPEN_XY_MODS_HPP
 #define XYF_OPEN_XY_MODS_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 // Open-XY's loadable mods as its files say, for the menu's Mods page: /yaffs2/open-xy/modules/<id>.xymod (each file's
 // header and manifest), settings.json (which are on), logs/status-*.json and state.json (what the last start did).
 // Open-XY owns the formats (its docs/loadable-standard.md, docs/loadable.md for the reasons); the rules are the
@@ -8,9 +9,9 @@
 // JSON is read in place, never copied into a tree: settings.json is changed by editing its text, so whatever else it
 // holds stays byte for byte, and a long status file needs no more memory than its text.
 namespace xyf { namespace open_xy {
-static const char settings_path[] = "/yaffs2/open-xy/settings.json";
+XYF_SHARED_CONST const char* settings_path = "/yaffs2/open-xy/settings.json";
 // The copy that Open-XY's own site keeps while it replaces that file: read when the file is missing or damaged.
-static const char previous_path[] = "/yaffs2/open-xy/settings.previous.json";
+XYF_SHARED_CONST const char* previous_path = "/yaffs2/open-xy/settings.previous.json";
 static const uint32_t header_bytes = 32, format = 4, max_manifest = 16 * 1024;
 // What Open-XY reads of settings.json: bytes, JSON values (keys included), nesting, mods turned on.
 static const uint32_t max_settings = 32 * 1024, max_values = 2048, max_depth = 16, max_enabled = 256;
@@ -51,8 +52,8 @@ struct Row {
 // What the Mods page lists: all, the mods that are on, those that are off, or one kind (filter_kinds + its place in the
 // order below).
 enum Filter : uint32_t { filter_all = 0, filter_on = 1, filter_off = 2, filter_kinds = 3, filters = 9 };
-static const char* const filter_names[filters] = {"all",      "on only", "off only", "synths",    "drums",
-                                                  "samplers", "effects", "players",  "extensions"};
+XYF_SHARED_CONST const char* filter_names[filters] = {"all",      "on only", "off only", "synths",    "drums",
+                                                      "samplers", "effects", "players",  "extensions"};
 // s_unread: it can't be read, or is far over the size Open-XY takes (nothing is changed then, as for s_newer).
 enum SettingsState : uint32_t { s_ok = 0, s_damaged, s_newer, s_unread };
 // Why every mod is paused; of several, the highest is said.
@@ -142,8 +143,9 @@ bool wants_state(const Table& t); // a mod was skipped after a crash and only st
 void read_state(Table& t, const char* text, uint32_t n);
 // A build tried once (xyf dev) runs on a set of its own in folder, the owner's kept in own_folder meanwhile, its
 // own in test_folder before and after (usb_menu_test_mods.cpp).
-static const char folder[] = "/yaffs2/open-xy", own_folder[] = "/yaffs2/xy-forever/open-xy-own",
-                  test_folder[] = "/yaffs2/xy-forever/open-xy-test";
+XYF_SHARED_CONST const char* folder = "/yaffs2/open-xy";
+XYF_SHARED_CONST const char* own_folder = "/yaffs2/xy-forever/open-xy-own";
+XYF_SHARED_CONST const char* test_folder = "/yaffs2/xy-forever/open-xy-test";
 // The owner's state.json after that: own's text, with test's entry (test: state.json as the test left it) for each mod
 // that own has no numbers for. One that holds a number of own's (the loader of the test had moved that) is left out, so
 // the owner's loader gives that mod new ones. Bytes in out; 0: own stays as it is (nothing to add; either is damaged or

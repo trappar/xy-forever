@@ -22,25 +22,25 @@
 namespace xyf { namespace content {
 // what the first start found: {"differs":true|false}, whether OS 1.2.1's content as found differs from official
 // (a file changed or missing: its list is not the official one; schema xy-forever.found).
-XYF_SHARED_CONST char found_note[] = "/yaffs2/xy-forever/found.json";
+XYF_SHARED_CONST const char* found_note = "/yaffs2/xy-forever/found.json";
 // the previous OS's entry. Its own files stay only in content/ (the first start copies none of them); a switch
 // away moves each into firmware/previous/content/ first (content_job.hpp st_keep).
-XYF_SHARED_CONST char previous_entry[] = "previous";
-XYF_SHARED_CONST char found_schema[] = "xy-forever.found";
-XYF_SHARED_CONST char record_path[] = "/yaffs2/xy-forever/content-state.json";
-XYF_SHARED_CONST char record_old[] =
+XYF_SHARED_CONST const char* previous_entry = "previous";
+XYF_SHARED_CONST const char* found_schema = "xy-forever.found";
+XYF_SHARED_CONST const char* record_path = "/yaffs2/xy-forever/content-state.json";
+XYF_SHARED_CONST const char* record_old =
     "/yaffs2/xy-forever/content-state.json.old"; // 0.5.0's, while it replaced the record
-XYF_SHARED_CONST char head_text[] = "{\"schema\":\"xy-forever.content-state\",\"schema_version\":1,\"state\":\"";
-XYF_SHARED_CONST char files_text[] = "\",\"files\":[\n";
-XYF_SHARED_CONST char saved_folder[] = "/yaffs2/xy-forever/content-official";
-XYF_SHARED_CONST char saved_list[] = "/yaffs2/xy-forever/content-official/content.sha256";
-XYF_SHARED_CONST char managed_list[] = "/yaffs2/xy-forever/content-official/managed.sha256";
-XYF_SHARED_CONST char original_list[] = "/yaffs2/xy-forever/firmware/opxy-121/content.sha256";
-XYF_SHARED_CONST char saved_catalog[] = "/yaffs2/xy-forever/content-official/op1_factory.json";
+XYF_SHARED_CONST const char* head_text = "{\"schema\":\"xy-forever.content-state\",\"schema_version\":1,\"state\":\"";
+XYF_SHARED_CONST const char* files_text = "\",\"files\":[\n";
+XYF_SHARED_CONST const char* saved_folder = "/yaffs2/xy-forever/content-official";
+XYF_SHARED_CONST const char* saved_list = "/yaffs2/xy-forever/content-official/content.sha256";
+XYF_SHARED_CONST const char* managed_list = "/yaffs2/xy-forever/content-official/managed.sha256";
+XYF_SHARED_CONST const char* original_list = "/yaffs2/xy-forever/firmware/opxy-121/content.sha256";
+XYF_SHARED_CONST const char* saved_catalog = "/yaffs2/xy-forever/content-official/op1_factory.json";
 // A stock restore began: its files are ordinary ones, as an owner's are, until the next switch has replaced them.
-XYF_SHARED_CONST char restored[] = "/yaffs2/xy-forever/recovery/restored";
+XYF_SHARED_CONST const char* restored = "/yaffs2/xy-forever/recovery/restored";
 XYF_SHARED_CONST char root[] = "/yaffs2/content/";         // the OS's content folder
-XYF_SHARED_CONST char catalog[] = "op1_factory.json";       // relative to root
+XYF_SHARED_CONST const char* catalog = "op1_factory.json"; // relative to root
 static const uint32_t root_bytes = sizeof(root) - 1;
 static const uint32_t max_path = 240;                   // bytes with the NUL (file_engine::max_path)
 static const uint32_t max_rel = 160;                    // a listed path (docs/storage/packages.md files.sha256)
@@ -247,7 +247,7 @@ static inline bool hash_equal(const uint8_t* hex, const uint8_t* digest) {
 }
 // the catalog's line in a list: files.sha256 names it as list_catalog, content.sha256 as catalog. A reads the
 // list in pieces (find_feed, any split): hex is the first well-formed LF-ended line with exactly that path's hash.
-XYF_SHARED_CONST char list_catalog[] = "content/op1_factory.json";
+XYF_SHARED_CONST const char* list_catalog = "content/op1_factory.json";
 struct LineFinder {
     const char* path;
     uint32_t column, length;

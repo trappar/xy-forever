@@ -64,11 +64,11 @@ namespace usb_service {
 // regular files only, a link stays), then each folder whose every entry went, deepest first (cs_folders: never content/
 // itself, nor a folder that was empty). Its detail is "tidy ID".
 namespace xa {
-XYF_SHARED_CONST char source[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.ldr";
+XYF_SHARED_CONST const char* source = "/yaffs2/upgrade/firmware/blackfin/bin/os.ldr";
 // the OS 1.2.1 entry's copies, in order: the first whose bytes are stock 1.2.1 is adopted, so the entry is made
 // when upgrade/firmware/blackfin/bin/os.ldr is missing (an uninstall, or its rehearsal, leaves stock 1.2.1 as the root
 // os.ldr).
-const char* const stock_sources[3] = {source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
+XYF_SHARED_CONST const char* stock_sources[3] = {source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
 const U32 stock_count = 3;
 // the previous entry's: previous-os.ldr (the install page moved the OS there), its copy a cut first start moved
 // into tmp/adopt-previous/ already, then the root os.ldr itself (an uninstall rehearsal leaves the OS it restored
@@ -76,20 +76,21 @@ const U32 stock_count = 3;
 // image) is moved in.
 // Last, with no OS 1.2.1 entry, upgrade/'s os.ldr (copied: upgrade/ is never changed), named as the upgrade entry is: the
 // developer's rule takes whatever OS file there is, and this one boots with the content as found.
-const char* const previous_sources[4] = {"/yaffs2/previous-os.ldr", "/yaffs2/xy-forever/tmp/adopt-previous/os.ldr",
-                                         "/yaffs2/os.ldr", source};
+XYF_SHARED_CONST const char* previous_sources[4] = {
+    "/yaffs2/previous-os.ldr", "/yaffs2/xy-forever/tmp/adopt-previous/os.ldr", "/yaffs2/os.ldr", source};
 const U32 previous_count = 4, previous_moved = 1, previous_upgrade = 3;
-XYF_SHARED_CONST char previous_source[] = "/yaffs2/previous-os.ldr", previous_id[] = "previous",
-                      stock_id[] = "opxy-121";
-XYF_SHARED_CONST char upgrade_id[] = "upgrade";
-const char* const check_manifests[] = {"/yaffs2/xy-forever/firmware/previous/manifest.json",
-                                       "/yaffs2/xy-forever/firmware/upgrade/manifest.json"};
+XYF_SHARED_CONST const char* previous_source = "/yaffs2/previous-os.ldr";
+XYF_SHARED_CONST const char* previous_id = "previous";
+XYF_SHARED_CONST const char* stock_id = "opxy-121";
+XYF_SHARED_CONST const char* upgrade_id = "upgrade";
+XYF_SHARED_CONST const char* check_manifests[] = {"/yaffs2/xy-forever/firmware/previous/manifest.json",
+                                                  "/yaffs2/xy-forever/firmware/upgrade/manifest.json"};
 // upgrade/'s os.ldr's own version text ("1.2.5+0@<commit>"), for the upgrade entry's name
-XYF_SHARED_CONST char upgrade_version[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.version";
-XYF_SHARED_CONST char root[] = "/yaffs2/xy-forever";
-const char* const names[3] = {"os.ldr", "manifest.json", "files.sha256"};
-XYF_SHARED_CONST char content[] = "/yaffs2/content";
-XYF_SHARED_CONST char live_catalog[] = "/yaffs2/content/op1_factory.json";
+XYF_SHARED_CONST const char* upgrade_version = "/yaffs2/upgrade/firmware/blackfin/bin/os.version";
+XYF_SHARED_CONST const char* root = "/yaffs2/xy-forever";
+XYF_SHARED_CONST const char* names[3] = {"os.ldr", "manifest.json", "files.sha256"};
+XYF_SHARED_CONST const char* content = "/yaffs2/content";
+XYF_SHARED_CONST const char* live_catalog = "/yaffs2/content/op1_factory.json";
 // The list's bounds (docs/storage/packages.md: files.sha256's 4096 entries of at most 160 path bytes). An entry's own
 // content: at most kept_max files beside op1_factory.json, manifest.json and os.ldr.
 const U32 max_files = 4096, max_folders = 1024, max_rel = 160, pool_bytes = 0x40000u, text_bytes = 0x100000u;

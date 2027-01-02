@@ -130,7 +130,7 @@ struct Job {
     uint8_t buffer[chunk];
     char path[max_path], part[max_path], key[max_path], folder[max_path];
 };
-static const char firmware[] = "/yaffs2/xy-forever/firmware/";
+XYF_SHARED_CONST const char* firmware = "/yaffs2/xy-forever/firmware/";
 enum Io_ : uint32_t { x_more = 0, x_done, x_missing, x_failed };
 
 static inline uint32_t phase(const Job& j) {

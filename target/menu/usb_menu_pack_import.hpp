@@ -12,9 +12,9 @@
 #include "../../native/ble_update.hpp"
 #endif
 namespace usb_service {
-XYF_SHARED_CONST char kept_packs[] = "/yaffs2/xy-forever/packs";
-XYF_SHARED_CONST char live_packs[] = "/yaffs2/content/dlc";
-XYF_SHARED_CONST char inbox_packs[] = "/yaffs2/xy-forever/inbox";
+XYF_SHARED_CONST const char* kept_packs = "/yaffs2/xy-forever/packs";
+XYF_SHARED_CONST const char* live_packs = "/yaffs2/content/dlc";
+XYF_SHARED_CONST const char* inbox_packs = "/yaffs2/xy-forever/inbox";
 enum PackPhase : U32 { pack_idle, pack_opening, pack_staging, pack_done, pack_failed };
 enum ImportStep {
     ps_admit,
