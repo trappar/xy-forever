@@ -38,11 +38,13 @@ const EpDesc kNotifyEp[1] = {{uint8_t(kNotifyIn), 3, 16, 0x10, 0x80, 0}};
 const EpDesc kDataEps[2] = {{uint8_t(kSerialOut), 2, uint16_t(kMaxPacket), 0, 0, 0},
                             {uint8_t(kSerialIn), 2, uint16_t(kMaxPacket), 0, 0x80, 0}};
 // The stock CDC's order (0x88a13370): header, union (master 0, slave 1), call management (caps 0, data 1),
-// ACM (caps 0x02: line coding and serial state requests). Writable: the stack's fill only reads them.
-CdcExtra g_cdc_extras[4] = {{0x24, 0x00, {0, 0}, {0}},
-                            {0x24, 0x06, {0, 0}, {kIfaceComm, kIfaceData}},
-                            {0x24, 0x01, {0, 0}, {0, kIfaceData}},
-                            {0x24, 0x02, {0, 0}, {0x02}}};
+// ACM (caps 0x02: line coding and serial state requests). The stack's fill only reads them.
+// Each is two words: type and subtype, then field[0] and field[1].
+CdcExtra g_cdc_extras[4] XYF_BOOT_ZERO = {};
+XYF_BOOT_HEAD(g_cdc_extras[0], 0x24 | 0x00 << 8, 0);
+XYF_BOOT_HEAD(g_cdc_extras[1], 0x24 | 0x06 << 8, kIfaceComm | kIfaceData << 8);
+XYF_BOOT_HEAD(g_cdc_extras[2], 0x24 | 0x01 << 8, 0 | kIfaceData << 8);
+XYF_BOOT_HEAD(g_cdc_extras[3], 0x24 | 0x02 << 8, 0x02);
 const AltDesc kCommAlt = {kSerialName, 0, 4, g_cdc_extras, 1, kNotifyEp};
 const AltDesc kDataAlt = {kDataName, 0, 0, 0, 2, kDataEps};
 const IfaceDesc kIfaces[3] = {{kSerialName, 2, 2, 1, 0, 1, &kCommAlt},   // CDC comm, ACM, AT (as stock)

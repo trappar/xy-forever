@@ -6,7 +6,8 @@
 // The USB service's command link (see menu_link.hpp).
 namespace xy_forever { namespace menu_link {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result XYF_DATA = {magic};
+Result result XYF_BOOT_ZERO = {};
+XYF_BOOT_HEAD(result, magic, 0);
 }}
 
 namespace {

@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import re
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +43,30 @@ class ProductLayoutTest(unittest.TestCase):
             bounds = dict(__boot_zero_start=dict(value=bad_at), __boot_zero_end=dict(value=bad_at + 16))
             with self.assertRaises(ValueError):
                 builder.check_boot_zero(section | dict(address=bad_at), bounds)
+
+    def test_boot_heads_write_only_cleared_words_each_once(self):
+        zero = builder.BOOT_ZERO_REGION[0]
+        symbols = dict(
+            __boot_zero_start=dict(value=zero),
+            __boot_zero_end=dict(value=zero + 64),
+            __boot_heads_start=dict(value=builder.MODULE + 4),
+            __boot_heads_end=dict(value=builder.MODULE + 28),
+        )
+
+        def check(*rows):
+            builder.check_boot_heads(struct.pack('<7I', 0, *rows[0], *rows[1]), symbols)
+
+        check((zero + 56, 7, 0), (zero, 5, 1))
+        for bad in (
+            (0, 5, 0),  # never filled in by the linker
+            (zero - 4, 5, 0),
+            (zero + 60, 5, 0),
+            (zero + 2, 5, 0),
+            (zero, 0, 5),
+            (zero + 52, 5, 0),  # over the other row's word
+        ):
+            with self.assertRaises(ValueError):
+                check((zero + 56, 7, 0), bad)
 
     def test_memory_map_audit(self):
         builder.check_memory_map()  # the real layout passes

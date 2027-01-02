@@ -10,6 +10,7 @@ test --xyf-crash-trigger.
 """
 
 import argparse
+import itertools
 import json
 import re
 import struct
@@ -811,6 +812,17 @@ def check_boot_zero(section, symbols):
     require(section['data'] == bytes(size), 'Nonzero initializer omitted from boot image')
 
 
+def check_boot_heads(module, symbols):
+    """The rows cold_run writes right after the clearing (native/boot_zero.hpp): {address, two words} each. Each lies
+    in .boot_zero, has something to write, and no two write the same word."""
+    start, end = (symbols[name]['value'] - MODULE for name in ('__boot_heads_start', '__boot_heads_end'))
+    zero, zero_end = (symbols[name]['value'] for name in ('__boot_zero_start', '__boot_zero_end'))
+    require(0 <= start < end <= len(module) and not start & 3 and not (end - start) % 12, 'Bad boot head table')
+    rows = sorted(struct.iter_unpack('<3I', module[start:end]))
+    require(all(zero <= at <= zero_end - 8 and not at & 3 and first for at, first, _ in rows), 'Bad boot head')
+    require(all(b[0] - a[0] >= 8 for a, b in itertools.pairwise(rows)), 'Boot heads overlap')
+
+
 def verify_elf(out):
     sections, symbols = elf32((out / 'module.elf').read_bytes())
     module = (out / 'module.bin').read_bytes()
@@ -833,6 +845,7 @@ def verify_elf(out):
         expected[at : at + section['size']] = section['data']
     require(bytes(expected) == module, 'ELF reconstruction differs')
     require(symbols['xy_forever_cold_entry']['value'] == MODULE, 'ELF entry differs')
+    check_boot_heads(module, symbols)
     return module, symbols
 
 

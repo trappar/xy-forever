@@ -4,8 +4,10 @@
 // Knob turns (knob_input.hpp). Reads only: the two index words and the slots between them.
 namespace xy_forever { namespace knob_input {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result XYF_DATA = {magic};
-InputLog input_log XYF_DATA = {log_magic, 1};
+Result result XYF_BOOT_ZERO = {};
+XYF_BOOT_HEAD(result, magic, 0);
+InputLog input_log XYF_BOOT_ZERO = {};
+XYF_BOOT_HEAD(input_log, log_magic, 1);
 
 void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms) {
     InputLog& l = input_log;

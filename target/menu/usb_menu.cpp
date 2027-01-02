@@ -8,7 +8,8 @@
 namespace xy_forever { namespace usb_menu {
 #if defined(__bfin__) || defined(XYF_SIM)
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result XYF_DATA = {magic};
+Result result XYF_BOOT_ZERO = {};
+XYF_BOOT_HEAD(result, magic, 0);
 #endif
 
 uint32_t identity() { // (after a hand-over USB has run since the restart)

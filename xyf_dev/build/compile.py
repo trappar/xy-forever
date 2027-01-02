@@ -113,6 +113,7 @@ class Jobs:
             if boot_zero is not None
             else ''
         )
+        heads = ' __boot_heads_start = .; KEEP(*(.boot_heads)) __boot_heads_end = .;' if boot_zero is not None else ''
         zero_assert = (
             'ASSERT(__boot_zero_end <= ' + hex(boot_zero[1]) + ', "Boot zero exceeds reservation")\n'
             if boot_zero is not None
@@ -122,7 +123,7 @@ class Jobs:
             'OUTPUT_FORMAT("elf32-bfin")\nENTRY(' + entry + ')\nSECTIONS {\n'
             ' . = ' + hex(base) + ';\n'
             ' .text : { KEEP(*(.text.entry)) *(.text*) }\n'
-            ' .rodata : ALIGN(4) { *(.rodata*) *(.data.rel.ro*) }\n'
+            ' .rodata : ALIGN(4) { *(.rodata*) *(.data.rel.ro*)' + heads + ' }\n'
             ' .data : ALIGN(4) { *(.data*) *(.sdata*) }\n'
             ' .bss (NOLOAD) : ALIGN(4) { *(.bss*) *(.sbss*) *(COMMON) }\n'
             ' __end = .;\n' + zero + ' /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) }\n}\n'

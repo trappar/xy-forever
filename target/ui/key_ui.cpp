@@ -46,7 +46,8 @@ extern "C" void xyf_crash_vector() __asm__("xyf_crash_vector");
 // mapped offline in private/xy-forever/analysis/bootloader-121-listing/FINDINGS.md.
 namespace xy_forever { namespace key_ui {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result XYF_DATA = {magic};
+Result result XYF_BOOT_ZERO = {};
+XYF_BOOT_HEAD(result, magic, 0);
 Frames frames XYF_DATA = {frames_magic, frames_version};
 }}
 
