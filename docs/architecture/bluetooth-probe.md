@@ -79,7 +79,7 @@ All of these, for the exact build that writes:
 - Both loaders in the official packages have updated to it in emulation.
 - Enough power, a warning not to switch off or unplug, and one hold for one attempt.
 - The [rehearsal](bluetooth-rehearsal.md) passed on the OP-XY (2027-01-01).
-- The [sender](bluetooth-sender.md) passed on the OP-XY with sending off.
+- The [sender](bluetooth-sender.md) passed on the OP-XY with sending off (2027-01-01).
 - It is shown to write only the Bluetooth application: neither loader, nor any other chip.
 - A repair build exists that doesn't depend on saved progress.
 - Someone independent reviewed it.

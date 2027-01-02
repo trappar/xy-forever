@@ -90,7 +90,8 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual(len(frames), 1 + int(re.search(r'frames sent \| (\d+)', log)[1]))  # the page's look, the run
         self.assertRegex(frames[0], r'^version \| \d+ ms$')
         self.assertRegex(frames[1], r'^version \| \d+ ms, damaged frames 1$')  # it opened in the middle of a greeting
-        self.assertFalse([line for line in frames if 'no answer' in line])
+        self.assertFalse([line for line in frames if 'no answer' in line or 'no greeting' in line])
+        self.assertEqual(frames.count('enter | session, quiet as expected'), 1)
 
     @pytest.mark.gate
     def test_a_host_key_starts_a_run_only_with_sending_off(self):

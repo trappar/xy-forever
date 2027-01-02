@@ -4,8 +4,8 @@
 // The Bluetooth update over the real serial port (docs/architecture/bluetooth-sender.md): the sender's two builds and
 // the simulator. Nothing runs by itself: look() asks the chip for its version, install() needs a finished hold.
 namespace xyf { namespace ble_sender {
-// The work area: the progress file's header, the image, this port's second copy of it.
-constexpr xyf_core::U32 work_bytes = xyf_core::ble::owner::header_bytes + 2 * xyf_core::ble::image_bytes;
+// The work area: the progress file's header, the image, the gate's copy of it, what the serial port received.
+constexpr xyf_core::U32 work_bytes = xyf_core::ble::owner::header_bytes + 2 * xyf_core::ble::image_bytes + 4096;
 // The result for the page: what happened, then what it means or what to do (null: nothing).
 struct Said {
     const char *line, *next;

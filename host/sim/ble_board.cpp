@@ -81,7 +81,8 @@ static_assert(sizeof(Chip) <= sizeof(Shared::ble_chip) && alignof(Chip) <= 4 && 
               "the chip's RAM in the board's shared memory");
 extern Model* peer;
 struct Board : Model {
-    xyf::ble_uart::Port port = {};
+    Byte room[xyf::ble_uart::batch_bytes];
+    xyf::ble_uart::Port port = {room};
     U32 now_ms() override { return port.writing ? port.now_ms() : Model::now_ms(); }
     bool send(const Wire& wire) override {
         if (shared->ble_owner) {

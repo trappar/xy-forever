@@ -62,7 +62,7 @@ U32 Port::marker() { return word(0x11b0128cu); }
 bool Port::powered() { return battery::probe_power(battery::state, now_ms(), menu::usb_resets()); }
 bool Port::open() {
     cleared = false;
-    return binding() && service() && stock<0x11a049aau, U32>(uart, 1u, 1000000u, 1u, "BLE") && byte(uart + 12);
+    return batch && binding() && service() && stock<0x11a049aau, U32>(uart, 1u, 1000000u, 1u, "BLE") && byte(uart + 12);
 }
 bool Port::end() {
     // Stock close spins on TX. Never enter it on a stuck queue.
@@ -102,7 +102,7 @@ bool Port::receive(Wire& wire, U32 timeout_ms) {
             stock<0x11a04b88u, void>(uart, &data, &count); // both outputs: raw bytes, never stock dispatch
             if (!count) continue;
             const U32 base = word(uart + 0x24), address = XYF_ADDR(U32, data);
-            if (count > sizeof(batch) || address < base || address - base > sizeof(batch) - count) return false;
+            if (count > batch_bytes || address < base || address - base > batch_bytes - count) return false;
             for (U32 i = 0; i < count; ++i) batch[i] = data[i];
         }
         while (at < count) {
@@ -128,7 +128,8 @@ const char* pass() {
     }
     if (now - since < 5000) return nullptr;
     armed = 0; // no automatic retry on any failure
-    static Port io XYF_DATA = {};
+    static Byte room[batch_bytes] XYF_DATA = {};
+    static Port io XYF_DATA = {room};
     Result result = Result::conflict;
     if (!io.marker() && boot::link_up() && boot::storage_start.phase == 2 && !menu::menu_busy() && menu::usb_quiet()) {
         if (!io.powered()) result = Result::battery;

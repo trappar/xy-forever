@@ -49,16 +49,16 @@ struct Port final {
     // The frame sent last, for its line in the menu log: its answer's time, and the damaged frames that came since.
     const char* what;
     U32 sent_at, took, damaged, data, data_answered, data_slowest;
-    bool asked, heard;
+    bool asked, heard, opens;
 
     bool open() { return wire.open(); }
     bool end() { return wire.end(); }
-    static U32 put(char* text, U32 n, const char* more) {
+    __attribute__((noinline)) static U32 put(char* text, U32 n, const char* more) {
         while (*more) text[n++] = *more++;
         return n;
     }
     // The last frame's line, or the image's frames in one. Never what an answer says.
-    void log_frame() {
+    __attribute__((noinline)) void log_frame() {
         if (!what) return;
         char text[64], count[11];
         U32 n = 0;
@@ -67,7 +67,11 @@ struct Port final {
             n = put(text, n, " answered, slowest ");
             n += xyf::decimal_text(text + n, data_slowest);
         } else if (heard) n = xyf::decimal_text(text, took);
-        n = put(text, n, data || heard ? " ms" : asked ? "no answer" : "no greeting");
+        n = put(text, n,
+                data || heard ? " ms" :
+                asked         ? "no answer" :
+                opens         ? "session, quiet as expected" :
+                                "no greeting");
         if (damaged) {
             n = put(text, n, ", damaged frames ");
             n += xyf::decimal_text(text + n, damaged);
@@ -78,7 +82,7 @@ struct Port final {
         what = nullptr;
         data = data_answered = data_slowest = damaged = 0;
     }
-    void sent(const Wire& out, bool image) {
+    __attribute__((noinline)) void sent(const Wire& out, bool image, bool session) {
         Frame f;
         if (!decode(out, f)) return; // the opening's zeros
         const U32 at = now();
@@ -95,9 +99,10 @@ struct Port final {
         if (image) ++data;
         asked = gate.waits();
         heard = false;
+        opens = session;
         sent_at = at;
     }
-    void got(const Wire& in, bool waited) {
+    __attribute__((noinline)) void got(const Wire& in, bool waited) {
         Frame f;
         if (in.size == 1) return;
         if (!decode(in, f)) {
@@ -115,12 +120,13 @@ struct Port final {
     // The one call that puts bytes on the line, and the gate right before it.
     __attribute__((noinline)) bool send(const Wire& out) {
         const U32 image = gate.chunks();
+        const bool session = gate.opened_session();
         if (!wire.ready() || !gate.admit(out, marker(), fresh_power())) return false;
         stock<0x11a04b42u, void>(uart, out.data, out.size, 0u);
-        sent(out, gate.chunks() != image);
+        sent(out, gate.chunks() != image, gate.opened_session() != session);
         return true;
     }
-    bool receive(Wire& in, U32 timeout_ms) {
+    __attribute__((noinline)) bool receive(Wire& in, U32 timeout_ms) {
         if (!wire.receive(in, timeout_ms)) return false;
         const bool waited = gate.waits();
         gate.hear(in);
@@ -230,6 +236,9 @@ Result session(Purpose purpose, Task task, Byte* image, const Byte* own, owner::
     port.damaged = port.data = port.data_answered = port.data_slowest = 0;
     port.drawn = port.percent = 0;
     port.next_percent = image_bytes / 100;
+    static_assert(xyf::ble_sender::work_bytes == owner::header_bytes + 2 * image_bytes + xyf::ble_uart::batch_bytes,
+                  "room for it");
+    port.wire.batch = image + 2 * image_bytes;
     port.wire.at = port.wire.count = 0;
     if (port.saved.size) port.gate.recognise(port.saved); // (a chip without an application can't say which one it is)
     port.mark(0);

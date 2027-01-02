@@ -2,9 +2,10 @@
 #define XYF_BLE_UART_HPP
 #include "../../native/ble_update.hpp"
 namespace xyf { namespace ble_uart {
-// One port per operation, zero-initialized. Keep the 4 KiB receive copy off the Blackfin stack.
+// One port per operation, zero-initialized. batch: batch_bytes of its user's memory, never the Blackfin stack.
+constexpr xyf_core::U32 batch_bytes = 4096;
 struct Port {
-    xyf_core::Byte batch[4096];
+    xyf_core::Byte* batch; // what was received and not read yet
     xyf_core::U32 at, count, sent;
     bool cleared; // since the opening (begin)
 #if defined(XYF_SIM)

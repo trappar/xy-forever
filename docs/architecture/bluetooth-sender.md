@@ -1,14 +1,14 @@
 # Bluetooth sender
 
 Part of [Bluetooth update recovery](bluetooth-update.md) for [#33](https://github.com/trappar/xy-forever/issues/33).
-Two test builds can carry out the update from 1.0.1 to 1.0.2 over UART1. They differ in one switch:
+Two test builds can carry out the update from 1.0.1 to 1.0.2 over UART1. One switch differs:
 
 | Build | Sending | Use |
 |---|---|---|
 | `--xyf-ble-sender` | off | everything up to the erase, then it stops, leaves the session and says so |
 | `--xyf-ble-sender-emulator` | on | the emulator's made-up chip only. `xyf-host install` refuses it |
 
-With sending on, any chip that isn't the emulator's is refused before a session opens. The product contains none of this.
+With sending on, any chip that isn't the emulator's is refused before a session opens.
 [What a first write needs](bluetooth-probe.md#before-considering-a-first-write) is not met by either build.
 
 ## The parts
@@ -16,20 +16,21 @@ With sending on, any chip that isn't the emulator's is refused before a session 
 - `native/ble_flow.ipp`: the updater, the same one the [rehearsal](bluetooth-rehearsal.md) and the simulator run.
 - `target/ui/ble_sender.cpp`: its port to UART1, the progress file and the page, and what follows a stop.
 - `native/ble_gate.hpp`: the last gate.
-- `target/ui/ble_uart.cpp`: opening, reading and closing UART1, shared with the [mode check](bluetooth-probe.md).
+- `target/ui/ble_uart.cpp`: UART1, shared with the [mode check](bluetooth-probe.md). Every opening first sends
+  [three zeros](bluetooth-line.md#opening).
 - `target/link/ble_journal.cpp`: the two files.
 
 ## The last gate
 
-`Port::send` holds the only call of the stock serial send, and the gate is asked right before it. The gate doesn't
-know what the updater thinks. It keeps its own place in the transfer, reads the chip's answers itself and has its own
+`Port::send` holds the only call of the stock serial send, and the gate is asked right before it. After an opening it
+lets the three zeros through, once. It keeps its own place in the transfer, reads the chip's answers itself and has its own
 copy of the image, checked against the pinned SHA-256 right before the erase. It builds the one frame allowed at that
-point and compares every byte of what is about to be sent, sequence and checksum included. Any difference refuses the
-frame and ends the run.
+point and compares every byte of what is about to be sent, sequence and checksum included. Any difference ends
+the run.
 
 Prepare, header, data and finish pass only through `Gate::programming`. Its first line is the sending switch. After that
 it needs the emulator's chip, the RAM marker, an open session, an unused hold and fresh power. Prepare names type 0xb0 and nothing
-else. The header needs the loader's word that the version record is empty. Each chunk needs the answer to the one before.
+else. The header needs the loader to say that it holds no application. Each chunk needs the answer to the one before.
 Finish needs the SHA-256 of the bytes that were sent. A greeting after prepare means that the chip restarted: nothing
 more is programmed.
 
@@ -49,8 +50,8 @@ stock calls, its state and the marker, and call only a reviewed list: no SPI, ke
 
 ## Saved progress
 
-Both files are in `/yaffs2/xy-forever/`. They are written under a temporary name, closed and renamed like a firmware
-import, then read back and compared. **This is not proof against a power cut**: nothing makes the card store its cache.
+Both files are in `/yaffs2/xy-forever/`. They are written under a temporary name, closed, renamed, then read back
+and compared. **Not proof against a power cut**: nothing makes the card store its cache.
 
 - `bluetooth-original.txt`: the original application's whole answer, saved before the first erase.
 - `bluetooth.job`: the progress, a digest that names the chip, and the image. The image is used if the staged file is
@@ -60,13 +61,13 @@ Both are removed after a verified run, or when the loader still says 1.0.1. It e
 was erased.
 
 If a save fails before the erase, the chip is unchanged. While `bluetooth.job` is there and not complete, or can't be
-read, XY Forever starts no OS and refuses installs and uninstall. The same gates as in the
-[simulator](bluetooth-update.md#while-an-update-is-unfinished) do this. Start-up only looks at the file. It sends the chip nothing.
+read, XY Forever starts no OS and refuses installs and uninstall.
+The [same gates](bluetooth-update.md#while-an-update-is-unfinished) do this. Start-up sends the chip nothing.
 
 ## The page
 
 Settings, About, button 2. A press reads the file, asks the chip for its version and sends nothing else. A hold is one
-attempt. The [power rule](../hardware/battery.md#bluetooth-update-power) applies when the hold starts and again right
+attempt. A host's key does both only in the build with sending off; verify checks that. The [power rule](../hardware/battery.md#bluetooth-update-power) applies when the hold starts and again right
 before prepare. During the run keys do nothing and USB requests wait. At its end those that only report are answered.
 Every other one that came meanwhile gets `busy` and is never carried out, key presses included. A session that an
 earlier restart left open is left by the same hold.
@@ -99,7 +100,7 @@ An unfinished update refuses installs. The way out:
 1. Delete `/yaffs2/xy-forever/bluetooth.job` over USB (`uv run xyf-host rm`).
 2. Switch off, then on with PLAY held. Without PLAY the startup firmware starts beside the unfinished chip.
    Check that the file is gone (`uv run xyf-host ls /yaffs2/xy-forever`). If it is back, delete it again and repeat
-   this step. In the emulator with the card's write cache on it came back. What a real card does isn't known.
+   this step. In the emulator with the card's write cache on it came back.
 3. Install as usual. Leave `bluetooth-original.txt`: with it the new build's page goes on.
 
 Or hold COM at power-on and [install with Track 5](../operating/at-the-device.md#dev-menu). Stock may then start the
@@ -116,7 +117,7 @@ unfinished application: switch off and on afterwards.
 
 ## Timing
 
-- Answers get 1 s, prepare and finish 5 s, a greeting 2.5 s.
+- Answers get 1 s, prepare and finish 5 s, a greeting 2.5 s ([measured times](bluetooth-line.md#times)).
 - A frame is at most 256 bytes and waits for an empty send buffer (0x2000 bytes), so it never holds two.
 - Files are written only before prepare and after finish. Outside a session the loader sends about 80 bytes a second,
   so the receive buffer (0x1000 bytes) holds about 50 s of it.
