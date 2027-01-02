@@ -91,4 +91,5 @@ SIM_SOURCES = (
     'stage2',
     'ble_model',
     'ble_board',
+    'packet_engine',
 )

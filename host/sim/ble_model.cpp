@@ -1,5 +1,6 @@
 #include "ble_model.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
@@ -21,16 +22,50 @@ namespace {
 constexpr U32 record_size = 16, page_size = 4096;
 const Byte magic[] = {0x19, 0xb6, 0x82, 0x5a};
 U32 big(const Byte* p) { return (U32(p[0]) << 24) | (U32(p[1]) << 16) | (U32(p[2]) << 8) | p[3]; }
-// The loader's own, apart from the updater's: an error in one must not agree with itself.
-U32 add_crc(U32 crc, const Byte* data, U32 size) {
-    for (U32 i = 0; i < size; ++i) {
-        crc = (crc >> 8 | crc << 8) & 0xffff;
-        crc ^= data[i];
-        crc ^= (crc & 0xff) >> 4;
-        crc ^= crc << 12 & 0xffff;
-        crc ^= (crc & 0xff) << 5;
+// The chip's own sums, apart from the updater's: an error in one must not agree with itself. By table: every byte of
+// every transfer passes here.
+struct Sums {
+    uint16_t word[256];
+    Byte byte[256];
+    Sums() {
+        for (U32 i = 0; i < 256; ++i) {
+            U32 w = i << 8, b = i;
+            for (U32 bit = 0; bit < 8; ++bit) {
+                w = w << 1 ^ (w & 0x8000 ? 0x11021 : 0);
+                b = b >> 1 ^ (b & 1 ? 0xb2 : 0);
+            }
+            word[i] = uint16_t(w);
+            byte[i] = Byte(b);
+        }
     }
+};
+const Sums sums;
+U32 add_crc(U32 crc, const Byte* data, U32 size) {
+    for (U32 i = 0; i < size; ++i) crc = (crc << 8 & 0xff00) ^ sums.word[(crc >> 8 ^ data[i]) & 0xff];
     return crc;
+}
+// A frame off the line: COBS up to its zero, then the sum over all but the last byte.
+bool hear(const Wire& wire, Frame& f) {
+    Byte raw[256];
+    if (wire.size < 7 || wire.size > sizeof(wire.data) ||
+        std::memchr(wire.data, 0, wire.size) != wire.data + wire.size - 1)
+        return false;
+    const U32 end = wire.size - 1;
+    U32 n = 0, at = 0;
+    while (at < end) {
+        const U32 block = wire.data[at++];
+        if (block - 1 > end - at) return false;
+        std::memcpy(raw + n, wire.data + at, block - 1);
+        n += block - 1;
+        at += block - 1;
+        if (block < 255 && at < end) raw[n++] = 0;
+    }
+    if (n < 5 || raw[3] + 5u != n) return false;
+    Byte check = 0;
+    for (U32 i = 0; i < n - 1; ++i) check = sums.byte[check ^ raw[i] ^ 0xa5];
+    if (check != raw[n - 1]) return false;
+    std::memcpy(&f, raw, n - 1);
+    return true;
 }
 }
 Media::Media() : flash(record_size + 60 * page_size) {
@@ -102,6 +137,16 @@ void Model::pass(U32 ms) {
         if (chip.application && !chip.runs && chip.millis == 10000) chip = {};
     }
 }
+U32 Model::quiet(U32 most) const {
+    const U32 at = chip.millis;
+    U32 next = most + 1;
+    const auto event = [&](U32 ms) { next = std::min(next, ms); };
+    if (chip.leaving) event(chip.leaving);
+    if (!chip.application && !chip.session && !chip.off) event(100 - at % 100);
+    if (chip.application && chip.runs) event(1000 - (at + 500) % 1000);
+    if (chip.application && !chip.runs && at < 10000) event(10000 - at);
+    return next - 1;
+}
 void Model::greet() {
     if (!chip.application && !chip.session && !chip.off && chip.millis == 100)
         emit(0x32, 3, reinterpret_cast<const Byte*>("BL: Reset 00000000\n"), 19);
@@ -149,7 +194,10 @@ bool Model::program_page(U32 number) {
         unsafe = true;
         return false;
     }
-    for (U32 i = 0; i < page_size; ++i) out[i] |= Byte(random());
+    for (U32 i = 0; i < page_size; i += 4) {
+        const U32 cells = random();
+        for (U32 k = 0; k < 4; ++k) out[i + k] |= Byte(cells >> 8 * k);
+    }
     point("erasing", number);
     std::memset(out, 255, page_size);
     point("erased", number);
@@ -342,7 +390,7 @@ void Model::progress(U32 bytes) {
 bool Model::send(const Wire& wire) {
     Frame f;
     // A reply that never came ends the session's work: nothing is sent after it, least of all an exit.
-    if (!decode(wire, f) || (f.route != 0x13 && (f.route & 0xcf) != 0x83) ||
+    if (!hear(wire, f) || (f.route != 0x13 && (f.route & 0xcf) != 0x83) ||
         (awaits && !(settles && (f.type == 9 || f.data[0] == 0x10)))) {
         unsafe = true;
         return false;

@@ -25,6 +25,12 @@ struct State {
 uint32_t selected = 0, role = 0;
 const uint32_t erase_block = 0x10000, cls_partition = 1, cls_sector = 2, cls_write = 3;
 std::vector<uint8_t> media[2];
+void blank_media() { // all zero; a vector's own way there is slow under the sanitizers
+    for (auto& m : media) {
+        m.resize(state.capacity);
+        memset(m.data(), 0, m.size());
+    }
+}
 struct Op {
     uint32_t partition, sector, count;
 };
@@ -84,8 +90,8 @@ bool sectors_io(bool write, uint32_t sector, uint32_t count, uint8_t* data) {
     return true;
 }
 bool trim(uint32_t block) {
-    std::vector<uint8_t> zero(erase_block);
-    return sectors_io(true, block * 128, 128, zero.data());
+    static uint8_t zero[erase_block];
+    return sectors_io(true, block * 128, 128, zero);
 }
 uint32_t local_select(uint32_t);
 uint32_t b_call(uint32_t cls, uint32_t op, uint32_t a0, uint32_t a1, uint32_t, const void* body, uint32_t bytes,
@@ -109,7 +115,6 @@ void reset(uint32_t r) {
     state.fail_select = state.fail_boot_read = state.wrong_boot_read = 0;
     selected = 0;
     role = r;
-    for (auto& m : media) m.clear();
     writes.clear();
     rpc = failed_write = fail_read = 0;
     corrupt_sector = -1;
@@ -121,7 +126,7 @@ void reset(uint32_t r) {
 
 void run(uint32_t r, const std::string& test) {
     reset(r);
-    for (auto& p : media) p.resize(shared->capacity);
+    blank_media();
     // An active old image. Its header version deliberately differs: writer tests active byte only.
     media[0][12] = 1;
     media[0][512] = 77;
@@ -236,7 +241,7 @@ int writer_io = 0;
 // the user partition. old_active: partition 1 holds an active image (the writer then takes partition 2).
 b_install::U32 install(uint32_t r, bool old_active, int32_t select_at, int io_at, uint32_t& written) {
     reset(r);
-    for (auto& m : media) m.resize(shared->capacity);
+    blank_media();
     if (old_active) {
         media[0][12] = 1;
         media[0][512] = 77;
@@ -345,7 +350,7 @@ TEST_CASE("B's look at the new partition before the writer commits it") {
             CAPTURE(encrypted);
             CAPTURE(kind);
             reset(1);
-            for (auto& m : media) m.resize(shared->capacity);
+            blank_media();
             media[0][12] = 1;
             wanted_body_writes = 2;
             std::vector<uint8_t> image(((long_size >> 9) + 1) * 512, 0x7b);
@@ -395,7 +400,7 @@ TEST_CASE("B's read-back of sector 0: only as the stock reader opens what the wr
 
 TEST_CASE("a sector 0 that can't be read is not an inactive one") {
     reset(1);
-    for (auto& m : media) m.resize(shared->capacity);
+    blank_media();
     REQUIRE(b_install::boot_partition() == b_install::boot_none);
     media[1][12] = 1;
     shared->fail_boot_read = b_install::boot_tries - 1;

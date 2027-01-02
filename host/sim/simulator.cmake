@@ -9,7 +9,7 @@ include(${CMAKE_BINARY_DIR}/sim-lists.cmake)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim_sources.py
              ${ROOT}/xyf_dev/sim.py ${ROOT}/xyf_dev/build/release.py ${ROOT}/xyf_dev/build/xyf_build.py)
 
-set(SIM_FLAGS -w -O2 -UNDEBUG -fno-strict-aliasing -pthread)
+set(SIM_FLAGS -w -O2 -UNDEBUG -fno-strict-aliasing -pthread -DXYF_PACKET_ENGINE_MODEL=1) # host/sim/packet_engine.cpp
 list(TRANSFORM XYF_SIM_NATIVE REPLACE "(.+)" "${ROOT}/native/\\1.cpp" OUTPUT_VARIABLE SIM_NATIVE_CPP)
 list(TRANSFORM XYF_SIM_TARGET REPLACE "(.+)" "${ROOT}/target/\\1.cpp" OUTPUT_VARIABLE SIM_TARGET_CPP)
 list(TRANSFORM XYF_SIM_HOST REPLACE "(.+)" "${ROOT}/host/sim/\\1.cpp" OUTPUT_VARIABLE SIM_HOST_CPP)

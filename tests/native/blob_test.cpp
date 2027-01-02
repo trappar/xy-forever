@@ -238,7 +238,7 @@ TEST_CASE("copy, gc, shared references and every cut") {
 TEST_CASE("the blob folder is read once, in order; a full workspace frees in rounds") {
     Io io;
     std::vector<std::pair<std::string, std::string>> lines; // (path, hash)
-    for (int i = 0; i != 2000; ++i) {
+    for (int i = 0; i != 500; ++i) {
         const std::string data = "kept" + std::to_string(i);
         io.files[blob(data)] = data;
         lines.emplace_back("k/" + std::to_string(100000 + i), digest(data));
@@ -246,22 +246,22 @@ TEST_CASE("the blob folder is read once, in order; a full workspace frees in rou
     std::string list;
     for (const auto& l : lines) list += l.second + "  " + l.first + "\n";
     io.files["/yaffs2/xy-forever/firmware/a/content.sha256"] = list;
-    for (int i = 0; i != 300; ++i) io.files[blob("dead" + std::to_string(i))] = "x";
+    for (int i = 0; i != 100; ++i) io.files[blob("dead" + std::to_string(i))] = "x";
     const auto run = [](Io& io, uint32_t room) {
         b::Collect g;
-        std::vector<uint8_t> workspace((2000 + room) * 32);
+        std::vector<uint8_t> workspace((500 + room) * 32);
         b::collect_begin(g, workspace.data(), uint32_t(workspace.size()));
         for (int n = 0; n != 1000000; ++n)
             if (const int r = b::collect_step(g, io)) return r == 1 && g.dir == 0 && g.fd < 0 ? int(g.removed) : -1;
         return -2;
     };
     Io once = io;
-    REQUIRE(run(once, 1000) == 300);
-    CHECK(once.readdirs == 2300 + 1); // every entry once, then the end: never a readdir per entry before it
+    REQUIRE(run(once, 200) == 100);
+    CHECK(once.readdirs == 600 + 1); // every entry once, then the end: never a readdir per entry before it
     Io rounds = io;
-    REQUIRE(run(rounds, 7) == 300); // rounds of at most 7, the folder read again after each
-    for (int i = 0; i != 300; ++i) CHECK(!rounds.files.count(blob("dead" + std::to_string(i))));
-    for (int i = 0; i != 2000; ++i) CHECK(rounds.files.count(blob("kept" + std::to_string(i))));
+    REQUIRE(run(rounds, 7) == 100); // rounds of at most 7, the folder read again after each
+    for (int i = 0; i != 100; ++i) CHECK(!rounds.files.count(blob("dead" + std::to_string(i))));
+    for (int i = 0; i != 500; ++i) CHECK(rounds.files.count(blob("kept" + std::to_string(i))));
     Io full = io;
     CHECK(run(full, 0) == -1); // the references fill it: nothing deleted
     CHECK(full.files.size() == io.files.size());

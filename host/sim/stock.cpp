@@ -36,6 +36,9 @@
 #include <unistd.h>
 #include <vector>
 
+namespace xyf { namespace packet_engine {
+extern volatile uint32_t started, stopped; // packet_engine.cpp
+}}
 namespace xyf_sim {
 namespace {
 template<class F> F* function(uint32_t address) { return reinterpret_cast<F*>(host(address)); }
@@ -112,6 +115,8 @@ int cdc_available() {
         cdc_resets_seen = shared->usb_bus_resets.load();
         cdc_close_client("unplugged (a bus reset)");
     }
+    pollfd p[2] = {{listener, POLLIN, 0}, {client, POLLIN, 0}};
+    if (ready(p, 2, 0) <= 0) return 0; // nothing new, as in most passes: one call, not two
     cdc_accept();
     if (client < 0) return 0;
     char probe;

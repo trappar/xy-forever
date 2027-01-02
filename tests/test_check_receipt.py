@@ -36,7 +36,7 @@ ENV = dict(
 
 
 def ok(name='ok'):
-    return C.step(name, [sys.executable, '-c', 'pass'], '.')
+    return C.step(name, ['true'], '.')
 
 
 def fails(name='bad'):
@@ -156,7 +156,7 @@ class CheckReceiptTests(unittest.TestCase):
     def test_confirm_prints_the_record(self):
         facts = C.step(
             'facts',
-            [sys.executable, '-c', 'pass'],
+            ['true'],
             '.',
             parse=lambda status, text: (
                 True,
