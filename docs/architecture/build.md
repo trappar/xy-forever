@@ -49,7 +49,7 @@ The stock writer erases whole blocks and writes 128 sectors at a time. Keeping t
 512 KiB saves an erase and a write on the OP-XY. Globals that start empty are marked `XYF_BOOT_ZERO`: the ELF's
 `.boot_zero` section at `0x8ad80000..0x8ad90000`, outside the module window and left out of the flat image. First thing
 on every start, a hand-over included, `xy_forever_cold_run` clears it on both processors, then writes the first two words
-of each object named by `XYF_BOOT_HEAD` (a magic number, a version) from a table. The verifier checks that every
+of each `XYF_BOOT_HEAD` object (magic number, version) from a table and makes the CRC-32 tables. The verifier checks that every
 initializer is zero, the bounds and the table's rows. Implicit BSS is still forbidden.
 
 ### Stage-2 image audit

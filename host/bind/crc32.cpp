@@ -24,6 +24,7 @@ template<class F> uint32_t at(nb::bytes data, unsigned offset, F f) {
 void bind_crc32(nb::module_ m) {
     // update(crc, data, offset): xyf::crc::update chained from crc; update_volatile likewise; zip(data, offset):
     // the zip CRC of data (xyf_core::zip::crc32_update from the initial state, finalized).
+    // entry(i): entry i of crc32.hpp's tables.
     m.def(
         "update",
         [](uint32_t crc, nb::bytes data, unsigned offset) {
@@ -45,4 +46,8 @@ void bind_crc32(nb::module_ m) {
             });
         },
         nb::arg("data"), nb::arg("offset") = 0);
+    m.def("entry", [](unsigned i) {
+        if (i >= sizeof(xyf::crc::tables.entry) / 4) throw nb::index_error("entry");
+        return xyf::crc::tables.entry[i];
+    });
 }

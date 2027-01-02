@@ -1,7 +1,7 @@
 """The assembly that only the device runs, in blackfin_run's interpreter: the read of the cycle counter
 (target/platform/hw.hpp XYF_CYCLES), and the hot loops against zlib: native/inflate_blackfin.s and target/platform/crc32_blackfin.s. The
 host and the simulator run the portable loops of inflate.cpp and crc32.cpp, so the assembly runs here, in
-blackfin_run's interpreter. For inflate this file plays the rest of inflate.cpp (block headers, look-up tables, the
+blackfin_run's interpreter, on the tables that the device's own crc32.cpp makes at start. For inflate this file plays the rest of inflate.cpp (block headers, look-up tables, the
 careful decoder) from RFC 1951; random and damaged streams must then end as they do in the C code."""
 
 import random
@@ -15,6 +15,7 @@ import pytest
 import xyf_hosttest
 from blackfin_run import Blackfin, symbols
 from conftest import blackfin
+from test_freestanding import FLAGS
 
 from xyf_dev.paths import REPO
 
@@ -246,8 +247,13 @@ class BlackfinAssemblyTests(unittest.TestCase):
             commands = [
                 ['as', '-mcpu=bf707', '-o', 'inflate.o', REPO / 'native/inflate_blackfin.s'],
                 ['as', '-mcpu=bf707', '-o', 'crc32.o', REPO / 'target/platform/crc32_blackfin.s'],
-                ['ld', '-Ttext', hex(CODE), '-e', hex(CODE), '-o', 'all.elf', 'inflate.o', 'crc32.o'],
-                ['objcopy', '-O', 'binary', 'all.elf', 'all.bin'],
+                ['g++', *FLAGS, '-I', REPO / 'target', '-S', REPO / 'target/platform/crc32.cpp', '-o', 'tables.s'],
+                ['as', '-mcpu=bf707', '-o', 'tables.o', 'tables.s'],
+                [
+                    *('ld', '-Ttext', hex(CODE), '--section-start=.boot_zero=' + hex(LITERALS), '-e', hex(CODE)),
+                    *('-o', 'all.elf', 'inflate.o', 'crc32.o', 'tables.o'),
+                ],
+                ['objcopy', '-R', '.boot_zero', '-O', 'binary', 'all.elf', 'all.bin'],
                 ['objdump', '-d', 'all.elf'],
             ]
             cls.listing = blackfin(cls('test_crc32'), commands, work)[-1][1]
@@ -266,18 +272,22 @@ class BlackfinAssemblyTests(unittest.TestCase):
 
     def test_crc32(self):
         cpu, data = self.cpu(), random.Random(32).randbytes(1024)
-        table = []
-        for value in range(256):
-            for _ in range(8):
-                value = value >> 1 ^ (0xEDB88320 if value & 1 else 0)
-            table.append(value)
-        cpu.mem[LITERALS : LITERALS + 1024] = struct.pack('<256I', *table)
+        tables = (LITERALS, LITERALS + 4 * 1024)
+        cpu.reads = cpu.writes = [tables]
+        cpu.call(symbols(self.listing)['__ZN3xyf3crc11make_tablesEv'])
+        wanted = [
+            zlib.crc32(bytes([byte, *bytes(zeros)]), 0xFFFFFFFF) ^ 0xFFFFFFFF
+            for zeros in range(4)
+            for byte in range(256)
+        ]
+        self.assertEqual(list(struct.unpack_from('<1024I', cpu.mem, LITERALS)), wanted)
+        cpu.writes = []
         cpu.mem[INPUT : INPUT + len(data)] = data
         rng, reference = random.Random(4), xyf_hosttest.module('crc32')
         for _ in range(60):
             first, words, start = rng.randrange(64), rng.randint(1, rng.choice((4, 192))), rng.getrandbits(32)
             entry, part = symbols(self.listing)['_xyf_crc32_words'], data[4 * first : 4 * (first + words)]
-            cpu.reads = [cpu.constants, (LITERALS, LITERALS + 1024), (INPUT + 4 * first, INPUT + 4 * (first + words))]
+            cpu.reads = [tables, (INPUT + 4 * first, INPUT + 4 * (first + words))]
             running = cpu.call(entry, start ^ 0xFFFFFFFF, INPUT + 4 * first, words, LITERALS) ^ 0xFFFFFFFF
             self.assertEqual(running, reference.update(start, part))
             self.assertEqual(running, zlib.crc32(part, start))

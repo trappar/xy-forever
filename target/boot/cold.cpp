@@ -1,5 +1,6 @@
 #include "boot/cold_layout.hpp"
 #include "platform/hw.hpp"
+#include "platform/crc32.hpp"
 #include "boot/cold.hpp"
 #include "spans/span_check.hpp"
 #include "platform/smmr.hpp"
@@ -134,6 +135,7 @@ void xy_forever_cold_run() {
         static_cast<volatile uint32_t*>(head->at)[0] = head->first;
         static_cast<volatile uint32_t*>(head->at)[1] = head->second;
     }
+    xyf::crc::make_tables(); // before anything takes a CRC; with wrong tables the three checks below stop here
     using namespace xy_forever::cold;
     const Descriptor& descriptor = xy_forever_cold_descriptor;
     // No embedded OS: the descriptor carries only the stock helper CRCs.
