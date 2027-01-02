@@ -1307,13 +1307,10 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.sim.until(lambda: log().count('saver: on at ') == 4, 'the saver again', 1000)
         self.assertTrue(self.sim.control('knob 1 2').get('ok'))  # a knob turn wakes it: moves nothing
         self.sim.until(lambda: 'woken by a knob turn' in log(), 'the knob wake', 2000)
-        # Settings (the last home row but one: knob 1 down, back one, its push), the screen saver (knob 1), knob 2 up to off
+        # Settings (the last home row: knob 1 down, its push), the screen saver (knob 1), knob 2 up to off
         # (the last value: a turn stops there), set at once.
         self.assertTrue(self.sim.control('knob 1 1 10').get('ok'))
-        self.sim.until(lambda: 'menu: screen 0 row 4' in log(), 'Device selected', 2000)
-        seen = log().count('menu: screen 0 row 3')  # (passed on the way down)
-        self.assertTrue(self.sim.control('knob 1 -2').get('ok'))
-        self.sim.until(lambda: log().count('menu: screen 0 row 3') > seen, 'Settings selected', 2000)
+        self.sim.until(lambda: 'menu: screen 0 row 3' in log(), 'Settings selected', 2000)
         key(10, 1, 'menu: screen 3 ')
         key(10, 0, 'menu: real key 10 released')
         for knob, line in (

@@ -82,8 +82,8 @@ const Trouble = ({ children }: { children: ReactNode }) => (
 const LINES = [
   [NAME.firmware, 'The software that runs your OP-XY. You can keep more than one.'],
   [NAME.packs, 'Official packs from teenage engineering. You can turn each one on or off.'],
-  [NAME.settings, 'When XY Forever opens, and the screen saver.'],
   [NAME.device, 'The Bluetooth version, this tutorial, and uninstall.'],
+  [NAME.settings, 'When XY Forever opens, and the screen saver.'],
 ] as const;
 // (Not device: the first canaries with this tutorial have no such line, and the step must still end there.)
 const sawAll = ({ seen }: Shown): boolean => LINES.every(([name]) => name === NAME.device || seen.includes(name));

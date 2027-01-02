@@ -42,7 +42,7 @@ what is going on, or why something can't be done.
 ## Home
 
 One row per part of your setup, with its value: **firmware** (the startup firmware), **sound packs** and **mods** (how many are
-on; mods only while the startup firmware can load them), then **settings** and **device**.
+on; mods only while the startup firmware can load them), then **device** and **settings**.
 
 After power-on, Home may say **checking storage, one moment** until it knows your packs. Once the firmware row has its value, you can
 boot anyway. After a power cut or a file transfer the check can take up to about 20 seconds; the screen shows it before
@@ -155,25 +155,6 @@ The next boot starts straight away.
 
 If the packs to unpack won't fit, m4 refuses and says how much space is missing: turn a pack off or delete one first.
 
-## Settings
-
-The dark grey knob picks the setting, the mid grey knob changes its value; **m3** goes to the next one. The text beside the list says what the
-selected value does. A change applies at once and is saved by itself; nothing restarts. The same settings
-can be changed from the website's [Settings page](website.md#settings) and with `xyf settings`; a change made there shows here at once.
-
-With **workspaces** on, switching firmware puts the current workspace (`projects/workspace.xy`, `workspace.oxy`
-and `workspace@players.oxy`) aside and brings back the one the other firmware last used, so stock and Open-XY
-never open each other's workspace. A firmware with none set aside yet starts with a fresh one. Your saved
-projects are shared by every firmware.
-
-| Setting | Values |
-|---|---|
-| menu at power-on | **play held** (default) or always |
-| USB mode | **MTP + serial** (default), MTP or serial |
-| ask before control | **off** (default): any computer controls it at once; on: a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
-| screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |
-| workspaces | **on** (default): each firmware reopens the project you left it on; off: every firmware opens the same project |
-
 ## Device
 
 Pick a row with the dark grey knob, then push it or press **m3** to open it.
@@ -196,3 +177,22 @@ hold m2 again.
 
 XY Forever saves a Bluetooth version when you add a firmware that has one. If the page asks you to add a firmware that you
 already have, you added it with an older XY Forever: add it again.
+
+## Settings
+
+The dark grey knob picks the setting, the mid grey knob changes its value; **m3** goes to the next one. The text beside the list says what the
+selected value does. A change applies at once and is saved by itself; nothing restarts. The same settings
+can be changed from the website's [Settings page](website.md#settings) and with `xyf settings`; a change made there shows here at once.
+
+With **workspaces** on, switching firmware puts the current workspace (`projects/workspace.xy`, `workspace.oxy`
+and `workspace@players.oxy`) aside and brings back the one the other firmware last used, so stock and Open-XY
+never open each other's workspace. A firmware with none set aside yet starts with a fresh one. Your saved
+projects are shared by every firmware.
+
+| Setting | Values |
+|---|---|
+| menu at power-on | **play held** (default) or always |
+| USB mode | **MTP + serial** (default), MTP or serial |
+| ask before control | **off** (default): any computer controls it at once; on: a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
+| screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |
+| workspaces | **on** (default): each firmware reopens the project you left it on; off: every firmware opens the same project |

@@ -24,8 +24,10 @@ class Page:
             self.sim.advance(ms if down else 150)
 
     def device(self):
-        """From Home to Device's first row, the chip's: Device is Home's last row. The chip answers there."""
+        """From Home to Device's first row, the chip's: Device is Home's last row but one. The chip answers there."""
         self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
+        self.sim.advance(200)
+        self.assertTrue(self.sim.control('knob 1 -2')['ok'])
         self.sim.advance(200)
         self.hardware_key(10)
         self.sim.advance(600)

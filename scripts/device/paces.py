@@ -42,7 +42,7 @@ SETTLE_S = 1.0  # after a key: the menu's redraw and anything it starts
 PLAN_S = 900.0  # a plan's bound (a content switch, a pack import)
 READ_BYTES = 4 << 20  # the transfer's read back
 HOME_ROWS = 5  # knob 1 back this often reaches home's first row (it stops there)
-TO_SETTINGS = ['knob1+'] * HOME_ROWS + ['knob1-']  # from there: the row before the last, Device
+TO_SETTINGS = ['knob1+'] * HOME_ROWS  # from there: the last row
 NEVER = {'m4', 'play', 'track4'}  # boot keys: never sent
 DEFAULT_OPS = (
     'page-firmware',
@@ -302,7 +302,7 @@ class Paces:
 
     # -- operations --------------------------------------------------------------------------------------------------
     def op_page(self, which):
-        """From home's first row: Firmware (that row), Sound packs (the next), Settings (the last but one): the push that
+        """From home's first row: Firmware (that row), Sound packs (the next), Settings (the last): the push that
         opens it timed."""
         self.home()
         before = {'page-firmware': [], 'page-content': ['knob1+'], 'page-settings': TO_SETTINGS}

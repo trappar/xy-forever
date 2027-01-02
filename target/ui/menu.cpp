@@ -89,15 +89,15 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     rows[n++] = item_firmware;
     rows[n++] = item_content;
     if (loads_mods(next_startup(s), s.mods)) rows[n++] = item_mods; // only while what starts next can load them
-    rows[n++] = item_settings;
     rows[n++] = item_device;
+    rows[n++] = item_settings;
     return n;
 }
 
 uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
     uint32_t at = 0; // a row gone (mods, another firmware picked): the one before it
     for (uint32_t i = 0; i != n; ++i)
-        if (rows[i] <= s.main_selected) at = i;
+        if (rows[i] <= s.main_selected && rows[at] != s.main_selected) at = i; // (settings comes after device)
     return at;
 }
 

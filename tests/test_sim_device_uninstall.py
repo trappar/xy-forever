@@ -189,9 +189,10 @@ class UninstallBase(AdoptBase):
         self.wait(lambda: len(self.lines(marker)) > seen, marker)
 
     def uninstall_page(self):
-        """home's last row (knob 1), Device (its push), uninstall (knob 1, its push): the Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
+        """home's last row and one back (knob 1), Device (its push), uninstall (knob 1, its push): the Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
         for marker, act in (
-            ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10')),
+            ('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10')),
+            ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 -2')),
             ('menu: screen 14 ', lambda: self.press(KNOB1)),
             ('menu: screen 14 row 4 setting 8', lambda: self.sim.control('knob 1 3 4')),
             (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1)),
@@ -859,8 +860,7 @@ class DeviceUninstall(UninstallBase):
         """m4 on home during a save boots once it is written, but not once home is left: it booted
         from any page, the Uninstall page too."""
         self.sim.set('hold_clock', 1)  # only the test's advances: a slow host would find the save over
-        self.until_more('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10'))
-        self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 -2'))  # Settings
+        self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10'))  # Settings
         self.boot_in_a_save()
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
         self.sim.set('a_slow_ms', 0)

@@ -22,7 +22,7 @@ class BluetoothPages(unittest.TestCase):
         self.lib.flow_start(1)
         self.lib.flow_storage(1)
         self.lib.flow_bluetooth(now, unfinished, sum(1 << v for v in have))
-        self.lib.flow_turn(1, 9)
+        self.lib.flow_turn(1, 2)
         self.lib.flow_key(KNOB1)
         self.at(DEVICE)
         self.lib.flow_turn(1, row)

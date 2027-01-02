@@ -8,7 +8,7 @@ from ui_preview import KNOB1, M3, SHIFT, shot
 
 NONE, REDRAW = 0, 1  # menu Action
 MAIN, SETTINGS, CONTENT, FIRMWARE_PAGE, UNINSTALL, MODS = 0, 3, 5, 9, 10, 11  # menu Screen
-FIRMWARE, CONTENT_ROW, DEVICE_ROW = 0, 1, 9  # home's rows (the last one)
+FIRMWARE, CONTENT_ROW, DEVICE_ROW, SETTINGS_ROW = 0, 1, 2, 9  # home's rows without mods (the last one)
 AMBER, RED, FG, GREY = 0xFDA6, 0xFB0C, 0xF79E, 0x9CF3  # frame.hpp tone
 
 
@@ -133,7 +133,7 @@ class UiFlowTest(unittest.TestCase):
             lib.flow_key(M3)
             lib.flow_uninstall_check(2)
 
-        pages = (lambda: self.open_row(FIRMWARE), lambda: self.open_row(2), uninstall)
+        pages = (lambda: self.open_row(FIRMWARE), lambda: self.open_row(SETTINGS_ROW), uninstall)
         for page, screen in zip(pages, (FIRMWARE_PAGE, SETTINGS, UNINSTALL), strict=True):
             lib.flow_start(1)
             page()
@@ -152,7 +152,7 @@ class UiFlowTest(unittest.TestCase):
         """m4's label on every page that has it: white, amber while the next boot changes something, dim when it can't
         happen (and the status box says why)."""
         lib, dim = self.lib, 0x5AEB
-        for opened in (None, FIRMWARE, CONTENT_ROW, 2, DEVICE_ROW):  # (2: settings)
+        for opened in (None, FIRMWARE, CONTENT_ROW, DEVICE_ROW, SETTINGS_ROW):
             for state, tone in ('plain', FG), ('changes', AMBER), ('full', dim):
                 lib.flow_start(1)
                 lib.flow_startup(1)

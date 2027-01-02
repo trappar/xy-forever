@@ -78,7 +78,12 @@ TEST_CASE("Home: knob 1 the rows, its push opens one, knob 2 the startup firmwar
     s.firmware = &cat.items[2];
     // the mods row only while an Open-XY that loads them starts next: a selection on it moves to the row before it
     uint32_t rows[menu::main_items];
-    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_settings && rows[3] == menu::item_device));
+    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_device && rows[3] == menu::item_settings));
+    for (uint32_t i = 0; i != 4; ++i) {
+        s.main_selected = rows[i];
+        REQUIRE(menu::home_index(s, rows, 4) == i);
+    }
+    s.main_selected = menu::item_firmware;
     cat.items[0].kind = store::kind_open_xy;
     cat.items[0].flags |= catalog::flag_loader;
     REQUIRE((turn(s, 2, -1) == Action::pick_startup && menu::home_rows(s, rows) == 5 && rows[2] == menu::item_mods));
@@ -110,7 +115,7 @@ TEST_CASE("Home: knob 1 the rows, its push opens one, knob 2 the startup firmwar
     s.main_selected = menu::item_firmware;
     cat.items[2].kind = store::kind_open_xy;
     cat.items[2].flags |= catalog::flag_loader;
-    for (uint32_t item : {menu::item_content, menu::item_mods, menu::item_settings, menu::item_device})
+    for (uint32_t item : {menu::item_content, menu::item_mods, menu::item_device, menu::item_settings})
         REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == item && turn(s, 2, -1) == Action::none));
     REQUIRE(turn(s, 1, 1) == Action::none);
     // SHIFT + m4 does nothing while the next boot changes nothing
@@ -284,7 +289,7 @@ TEST_CASE("Device: each row opens its page, and back leads to that row") {
     menu::start(s, &cat);
     s.storage = menu::storage_ready;
     s.settings_selected = settings::row_saver;
-    turn(s, 1, 9);
+    s.main_selected = menu::item_device;
     REQUIRE((press(s, knob1) == Action::redraw && s.screen == Screen::device && s.device_selected == 0));
     const Screen pages[] = {Screen::versions, Screen::device, Screen::about, Screen::uninstall};
     for (uint32_t row = 0; row != 4; ++row) {

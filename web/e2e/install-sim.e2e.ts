@@ -942,7 +942,7 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   unplugged = false;
   await page.clock.runFor(LOOK_MS);
   await expect(page.getByTestId('trouble')).toHaveCount(0);
-  await key(sim, KNOB_1); // on device still
+  await key(sim, KNOB_1); // on settings still
   await expect(page.getByTestId('trouble')).toContainText('Move to firmware first.');
   await turn(sim, 1, -3);
   await key(sim, KNOB_1);
@@ -1059,6 +1059,7 @@ test('opened on the OP-XY, the tutorial opens in the page too, from anywhere; on
   /** Device -> tutorial on the OP-XY. */
   const opens = async (): Promise<void> => {
     await turn(sim, 1, 3);
+    await turn(sim, 1, -1);
     await key(sim, KNOB_1);
     await turn(sim, 1, -8);
     await turn(sim, 1, 1);

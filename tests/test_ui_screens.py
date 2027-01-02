@@ -576,7 +576,7 @@ class FitTest(unittest.TestCase):
         fb = P.framebuffer(lib)
         lib.flow_start(1)
         lib.flow_settings_rows(0, 0, 0)
-        lib.flow_turn(1, 2)
+        lib.flow_turn(1, 9)
         lib.flow_key(P.KNOB1)
         seen = set()
         lib.ui_cuts(), lib.ui_touches()

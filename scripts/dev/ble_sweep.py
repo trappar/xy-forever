@@ -36,7 +36,9 @@ def from_menu(board, cut):
     if not board.control('power play')['ok']:
         raise RuntimeError('cannot start at the menu')
     board.advance(8000)
-    board.control('knob 1 2 6')  # Home's last row: Device
+    board.control('knob 1 2 6')
+    board.advance(200)
+    board.control('knob 1 -2')  # Home's last row but one: Device
     board.advance(200)
     press(10)  # on its first row: Bluetooth
     board.advance(600)

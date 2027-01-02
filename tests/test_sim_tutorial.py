@@ -34,7 +34,8 @@ class Tutorial(AdoptBase):
 
     def open_device(self, looks=False):
         """looks: another page of the website is there, and asks whether it is open."""
-        self.turn(1, 4)  # device, the last row
+        self.turn(1, 4)
+        self.turn(1, -1)  # device, the last row but one
         self.real_key(KNOB1)
         self.turn(1, -3)
         self.turn(1, 1)
@@ -103,7 +104,7 @@ class Tutorial(AdoptBase):
         self.assertEqual(self.told(), OPEN)
         self.begin_step(1)
         self.turn(1, 2)
-        self.assertEqual((self.asks()['seen'], self.asks()['uses']), (0b1011, 2))
+        self.assertEqual((self.asks()['seen'], self.asks()['uses']), (0b10011, 2))
         self.begin_step(2)
         self.turn(1, -2)
         for step, act in enumerate(self.acts(), 2):
