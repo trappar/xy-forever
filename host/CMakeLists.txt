@@ -46,7 +46,7 @@ xyf_module(tfw native/tfw.cpp native/aes.cpp native/hash.cpp)
 xyf_module(crc32 target/platform/crc32.cpp native/inflate.cpp)
 xyf_module(sound_pack_archive target/link/file_engine.cpp target/records/manifest.cpp native/zip.cpp native/inflate.cpp
            native/pack_manifest.cpp native/hash.cpp native/json.cpp)
-xyf_module(storage_server target/link/storage_server.cpp target/link/file_engine.cpp)
+xyf_module(storage_server target/spans/span_check.cpp target/link/storage_server.cpp target/link/file_engine.cpp)
 xyf_module(file_write target/link/storage_server.cpp target/link/file_engine.cpp)
 xyf_module(store target/records/store.cpp)
 xyf_module(state target/records/store.cpp target/platform/crc32.cpp target/records/state.cpp native/json.cpp)
@@ -103,7 +103,7 @@ xyf_doctest_sources(target/content/content.cpp target/content/blob.cpp target/co
 xyf_doctest_sources(target/records/store.cpp target/records/replace.cpp native/json.cpp target/records/manifest.cpp
                     target/records/package_record.cpp)
 xyf_doctest_sources(target/platform/boot_services.cpp target/platform/cold_heap.cpp target/boot/cold_storage.cpp target/platform/retained_lookup.cpp
-                    target/records/filelist.cpp target/platform/crc32.cpp target/boot/library.cpp target/records/state.cpp
+                    target/records/filelist.cpp target/spans/span_check.cpp target/platform/crc32.cpp target/boot/library.cpp target/records/state.cpp
                     target/boot/catalog.cpp target/boot/changes.cpp target/ui/menu.cpp target/records/state_write.cpp
                     target/usb/usb_proto.cpp)
 xyf_doctest_sources(target/platform/copy.cpp target/platform/decimal.cpp target/ui/frame.cpp target/ui/gfx.cpp target/ui/pages.cpp target/ui/tutorial.cpp

@@ -11,18 +11,13 @@ static inline uint32_t crc_at(uint32_t address, uint32_t bytes) {
     return crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), bytes);
 }
 // Bit i (mod 32) set: span i differs. 0: every span matches.
-template<class T> static uint32_t mismatch(const T (*spans)[3], uint32_t count) {
-    uint32_t bits = 0;
-    for (uint32_t i = 0; i != count; ++i)
-        if (crc_at(spans[i][0], spans[i][1]) != spans[i][2]) bits |= 1u << (i & 31u);
-    return bits;
+typedef uint32_t __attribute__((may_alias)) Row[3]; // a table's words are unsigned long in some files
+uint32_t mismatch(const Row* rows, uint32_t count);
+uint32_t mismatch(const Span* spans, uint32_t count);
+template<class T, unsigned N> static uint32_t mismatch(const T (&spans)[N][3]) {
+    static_assert(sizeof(T) == 4, "a row is three words");
+    return mismatch(reinterpret_cast<const Row*>(spans), N);
 }
-template<class T, unsigned N> static uint32_t mismatch(const T (&spans)[N][3]) { return mismatch(spans, N); }
-template<unsigned N> static uint32_t mismatch(const Span (&spans)[N]) {
-    uint32_t bits = 0;
-    for (uint32_t i = 0; i != N; ++i)
-        if (crc_at(spans[i].address(), spans[i].bytes()) != spans[i].crc) bits |= 1u << (i & 31u);
-    return bits;
-}
+template<unsigned N> static uint32_t mismatch(const Span (&spans)[N]) { return mismatch(spans, uint32_t(N)); }
 }}
 #endif
