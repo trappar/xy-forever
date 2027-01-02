@@ -554,8 +554,10 @@ void reap() {
             if (code == exit_reset) resetting(k);
             else if (code == exit_hand_over) start(k, false, true);
             else if (code == exit_halt) p.state = "halted";
-            else if (code == exit_os) p.state = "os";
-            else {
+            else if (code == exit_os) {
+                p.state = "os";
+                if (k == 0 && (shared->rw_open || shared->unsaved || shared->needs_repair)) ++shared->os_scans;
+            } else {
                 p.state = "crashed";
                 log("processor %s ended (status %d)", names[k], status);
             }

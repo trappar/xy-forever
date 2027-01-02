@@ -818,6 +818,8 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     mods_save('first-start-6.png')
     lib.mods_reset()
     # The full-screen states: starting the OS, a wait, the question, a fault no menu follows, B's crash, the screen saver.
+    lib.ui_render_starting(fb, b'')
+    keep('starting-logo.png')
     lib.ui_render_starting(fb, b'OP-XY 1.2.1')
     keep('starting.png')
     lib.ui_render_starting(fb, b'OP-XY 1.2.6', b'Open-XY 0.0.9')

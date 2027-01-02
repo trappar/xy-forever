@@ -8,6 +8,7 @@ The control port (its own setting, never derived from the endpoint's: `--control
 
 `status` reports A's `partition`; `boot_writes`, yaffs changes on a boot partition; `rw_open`/`unclean_mounts`,
 read-write mounts never unmounted, and mounts without a checkpoint (each a full scan on the device); `rw_at_reset`, `rw_open` as A's last reset found it (-1: none);
+`os_scans`, OS starts whose own mount finds no checkpoint;
 `to_a`, link messages relayed to A; `held`, `steps`, `work`, `idle`:
 the clock's state; `pid`: the board's; `led`: the side LED's last colour (r << 16 | g << 8 | b; -1: none sent).
 

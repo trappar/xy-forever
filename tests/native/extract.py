@@ -51,7 +51,7 @@ def lifecycle():
     in_place = in_place[: in_place.rindex('}\n#include')]
     bodies = in_place + '\n'.join(
         function(storage, 'Result Stock121ReadOnlySession::' + name)
-        for name in ('open_write_window(', 'close_write_window(', 'reopen_read_only(')
+        for name in ('open_write_window(', 'close_write_window(', 'reopen_read_only(', 'save_checkpoint(')
     )
     bodies = bodies.replace('XYF_SSYNC();', '')
     bodies = 'namespace cold_storage {\n' + bodies + '\n}\n'

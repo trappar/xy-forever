@@ -270,18 +270,26 @@ void a_check(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession
     s.timing = r.timing;
     s.power_on = power_on;
     s.converge = converge;
-    if (index < lib.count)
-        for (U32 i = 0; i != 31 && lib.entries[index].id[i]; ++i) s.id[i] = lib.entries[index].id[i];
+    if (index < lib.count) {
+        const xyf::library::Entry& e = lib.entries[index];
+        for (U32 i = 0; i != 31 && e.id[i]; ++i) s.id[i] = e.id[i];
+        xyf::menu::firmware_name(s.firmware, sizeof(s.firmware), e.info.name, e.info.version, e.info.kind);
+    }
     session.freeze_blob(XYF_PTR(const Byte*, xyf_boot::status_buffer), sizeof(s));
     session.touch(now());
 }
 
-// BOOT: the image (prepared by its CHECK, else now), the unmount, then the image frozen for B; refused if any failed.
+// BOOT: the image (prepared by its CHECK, else now), yaffs's checkpoint if the mount found none, the unmount, then the
+// image frozen for B; refused if any but the checkpoint failed.
 void a_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
             xyf::library::Library& lib, U32 index, U32& bytes, U32& crc) {
     Result& r = result;
     U32 reason = a_prepared == index ? U32(reason_ok) : a_prepare(storage, mounted, lib, index, bytes, crc);
     a_prepared = 0xffffffffu;
+    if (reason == reason_ok && mounted && !usb_menu::dry_run_requested()) { // the OS starts next
+        a_close_files(storage); // B's files, and the write window, whose close saves one too
+        storage.save_checkpoint(); // not saved: the OS scans the volume itself; the unmount decides whether it starts
+    }
     a_unmount(storage, mounted);
     r.storage_safe = storage.safe_to_handoff() && r.storage_end == U32(cold_storage::Result::ok);
     if (reason == reason_ok && !r.storage_safe) reason = reason_unmount;

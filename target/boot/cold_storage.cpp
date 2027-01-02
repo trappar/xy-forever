@@ -583,6 +583,14 @@ Result Stock121ReadOnlySession::reopen_read_only() {
     }
     return Result::ok;
 }
+// In place or not at all: never a mount here (without a checkpoint each one scans the volume). A save without room ends
+// in close_write_window's unmount, which can fail only while a handle is open (889fb0a2): looked at just before.
+Result Stock121ReadOnlySession::save_checkpoint() {
+    if (!fresh_ || !ready() || diagnostic_.handles) return Result::write_refused;
+    if (word(device_ + dev_checkpointed)) return Result::ok; // nothing to save: nothing written
+    if (!identity() || !direct_identity() || !write_identity()) return Result::identity;
+    return writable_in_place(device_, saved_) ? close_write_window() : Result::write_refused;
+}
 // After an unclean shutdown yaffs has no checkpoint and its mount repairs
 // (erases blocks, removes deleted objects); our read-only mount denies that and fails with
 // write_attempt on every power cycle until TE's dev menu mounts read-write. So XY Forever does that
@@ -691,6 +699,7 @@ Result Stock121ReadOnlySession::open_write_window(U32& step) {
 }
 Result Stock121ReadOnlySession::close_write_window() { return Result::unavailable; }
 Result Stock121ReadOnlySession::reopen_read_only() { return Result::unavailable; }
+Result Stock121ReadOnlySession::save_checkpoint() { return Result::unavailable; }
 Result Stock121ReadOnlySession::repair_fresh(U32& step) {
     step = 0;
     return Result::unavailable;

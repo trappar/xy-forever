@@ -79,8 +79,9 @@ struct CheckStatus {
     TimingInfo timing;
     uint32_t power_on;      // a check of the default: Menu at power-on (settings.hpp PowerOn; A's read)
     uint32_t converge;      // a check of the default: why B converges before it boots (converge.hpp Doubt)
+    char firmware[64];      // its name as the menu says it (firmware_name): a plain power-on has no catalog on B
 };
-static_assert(sizeof(CheckStatus) == 124, "CheckStatus layout");
+static_assert(sizeof(CheckStatus) == 188, "CheckStatus layout");
 // b: bound for a's answer to one command. a answers from its own loop, so this covers
 // whatever a is busy with: the mount and scan (5.1 s seen once, normally 0.1 s), an
 // image read, a hash.
@@ -149,6 +150,7 @@ bool menu_forced();
 // A's doubt at the power-on check of the default (converge.hpp Doubt; 0: none). The menu then converges first
 // (key_ui: the progress screen, then the default boots) and never times out. take_converge: the doubt, once per boot.
 uint32_t take_converge();
+bool converge_due(); // that doubt is there and not taken yet
 // b: the USB command plumbing on the file boot's session (menu_link delegates).
 bool link_value(uint32_t value);          // one tagged command (raw value), answered by a's loop
 bool link_up();

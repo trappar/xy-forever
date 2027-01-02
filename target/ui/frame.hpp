@@ -140,7 +140,7 @@ static const char checking_line[] = "This can take a moment after a power cut or
 void draw_waiting(uint16_t* fb, const Chrome* chrome);
 extern const char setup_title[];
 static const char waiting_line[] = "Go back to the install page and click Connect.", waiting_skip[] = "skip connecting";
-// the screen B leaves for the OS: the logo, "starting <what>" centred under it.
+// the screen B leaves for the OS: the logo, "starting <what>" centred under it ("": the logo alone, at the same place).
 void draw_starting(uint16_t* fb, const char* what, const char* stays); // stays: the startup firmware, not what starts
 // the logo alone in the middle at y (About, the starting screen).
 void big_logo(uint16_t* fb, int y);

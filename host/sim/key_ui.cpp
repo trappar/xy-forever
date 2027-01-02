@@ -67,6 +67,7 @@ void log_key(xyf::menu::Action action);
 namespace { // What the last frame showed: its screen (screen.hpp).
 xyf::screen::Kind drawn = xyf::screen::held;
 bool pulses = false; // the Bluetooth install page with its moving waves
+const char* frame_named = 0; // as the log names it: the starting screen without a name is "logo"
 }
 namespace xyf { namespace ui { // (no picture is drawn here: the screens that always have one that moves)
 bool moves() { return drawn == screen::ask || drawn == screen::waiting || drawn == screen::checking || pulses; }
@@ -250,8 +251,10 @@ void present(Picture picture) {
         return owe_picture();
     presenting = 1;
     home_kept = 0;
-    if (kind != drawn) xyf_sim::log("frame: %s at %u ms", xyf::screen::names[kind], device_ms());
+    const char* const name = kind == xyf::screen::starting && !*starting_what ? "logo" : xyf::screen::names[kind];
+    if (kind != drawn || name != frame_named) xyf_sim::log("frame: %s at %u ms", name, device_ms());
     drawn = kind;
+    frame_named = name;
     if (kind == xyf::screen::saver) ++saver_frames;
     if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
     if (kind == xyf::screen::starting) xyf_sim::log("menu: starting screen: %s | %s", starting_what, starting_stays);
@@ -462,7 +465,7 @@ void pass_pause(bool) {
 }
 
 bool display_checked() { return true; }
-void display_finish() {}
+void display_finish() { xyf_sim::log("display: the OS's"); }
 #include "../../target/ui/key_ui_menu.ipp"
 }
 

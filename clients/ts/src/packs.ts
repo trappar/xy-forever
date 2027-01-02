@@ -289,10 +289,10 @@ async function savePackInputs(
   client: Client,
   saved: SavedInputs,
   packs: PackInputs,
-  options: CallOptions & { untilWritten?: boolean } = {},
+  options: CallOptions & { untilWritten?: boolean; sent?: string | undefined } = {},
 ): Promise<void> {
-  const { untilWritten = true, ...call } = options;
-  const request = { unverified: saved.unverified, packs };
+  const { untilWritten = true, sent, ...call } = options;
+  const request = { unverified: saved.unverified, packs, sent };
   if (untilWritten) await configSet(client, request, call);
   else await configSend(client, request, call);
 }
@@ -363,10 +363,13 @@ export async function sendPack(
   const added: ContentPack = { id: fileName, name: fileName, where: 'inbox', source: fileName, bytes: data.length };
   // a pack imported from a file of this name and marked for deletion: the new copy keeps it (the mark goes), and the
   // next start finds the new copy is that pack (pack_plan.hpp duplicate) and removes it from the inbox
-  let inputs = saved.packs;
+  // read again: a pack switched on the OP-XY while this was sent stays as it is
+  const now = await configGet(client, call);
+  let inputs = now.packs;
   for (const pack of packs)
     if (pack.source === fileName && packMarked(pack, inputs)) inputs = changedInputs(inputs, packs, pack, 'keep');
-  await savePackInputs(client, saved, changedInputs(inputs, [...packs, added], added, 'on'), { ...call, untilWritten });
+  const on = changedInputs(inputs, [...packs, added], added, 'on');
+  await savePackInputs(client, now, on, { ...call, untilWritten, sent: fileName });
 }
 
 /** What the OP-XY made of a .tfw sendPack just sent: a new pack, imported at the next start; one on the OP-XY already

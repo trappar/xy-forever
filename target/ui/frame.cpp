@@ -524,6 +524,7 @@ void draw_waiting(uint16_t* fb, const Chrome* chrome) {
 void draw_starting(uint16_t* fb, const char* what, const char* stays) {
     page_start(fb);
     big_logo(fb, 70);
+    if (!*what) return;
     char line[64];
     const uint32_t at = add(line, 0, sizeof(line), "starting ", 9);
     add(line, at, sizeof(line), what, length(what));

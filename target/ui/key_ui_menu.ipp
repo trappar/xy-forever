@@ -12,7 +12,7 @@ struct Menu {
 enum Pass { pass_on = 0, pass_next, pass_leave };
 
 // The first picture, before the key link opens: Home as it is while storage answers, and why the menu opened, if there is
-// something to say. The simulator's too.
+// something to say. None when a plan runs first (screen_facts): the start's picture stays. The simulator's too.
 void first_picture() {
     static uint32_t first XYF_DATA = 1; // (a choice that could not boot comes here again)
     home_kept = first && xy_forever::hand_over::arrived() ? 1u : 0u;
@@ -844,12 +844,14 @@ void checking_wait(uint32_t ms) {
     else present(moves);
 }
 bool checking_shows() { return checking_for != 0; }
-void checking_done(bool boots) {
-    if (!checking_for) return;
-    checking_for = 0;
-    if (!boots) return; // the menu's first frame, or a fault's, replaces it
+void checking_done() { checking_for = 0; }
+void start_picture(const char* firmware) {
+    if (*starting_what || !display_checked()) return;
+    for (uint32_t i = 0; i + 1 != sizeof(starting_what) && firmware[i]; ++i) starting_what[i] = firmware[i];
     show(2, " ");
-    display_finish(); // as the menu leaves the display for the OS
+}
+void start_picture_stays() {
+    if (display_checked()) display_finish();
 }
 // a key event from the host (menu over USB), as if from the PSoC.
 void inject_key(uint32_t key, uint32_t pressed) {

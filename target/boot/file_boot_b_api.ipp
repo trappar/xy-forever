@@ -154,6 +154,7 @@ void choose_dev(uint32_t entry) {
     b_dev_once = 1;
 }
 bool menu_forced() { return b_failed != 0 || b_power_on != 0 || b_doubt != 0 || b_onboard != 0; }
+bool converge_due() { return b_doubt && !b_doubt_taken; }
 uint32_t take_converge() {
     if (b_doubt_taken) return 0;
     b_doubt_taken = 1;

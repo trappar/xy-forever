@@ -1073,8 +1073,10 @@ test('Mods: one deleted, on or damaged, asks first and goes with its setting; a 
     }
 
     // a switch that waits for the next boot goes with its mod
-    writeFileSync(at('dust'), dust);
-    await page.reload();
+    // (sent, not written into its folder: the menu takes a switch only for a mod it knows of)
+    await page.goto('about:blank'); // gives the link back
+    await onDevice((client) => sendMods(client, new Map([['dust', dust]])));
+    await page.goto(appUrl(`manage/mods/?sim=${simPort}`));
     await mods.getByRole('switch', { name: 'Dust on' }).click({ timeout: 20_000 });
     await expect.poll(waitingSwitches).toEqual(['+dust']);
     await press('Dust');

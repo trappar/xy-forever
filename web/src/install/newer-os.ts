@@ -44,6 +44,11 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
     changed();
   };
   const waits = (): void => to(file || queued ? 'ready' : 'ask');
+  /** The library is read, and it is not there. What the owner did during the read stands: skipped it, or chose a wrong
+   * file, whose reason shows. */
+  const known = (): void => {
+    if (state === 'unknown' || state === 'ready' || (state === 'ask' && queued)) waits();
+  };
   const moved = (now: number | null): void => {
     if (now === null || now <= (fraction ?? 0)) return; // it never goes back
     fraction = now;
@@ -103,7 +108,7 @@ export function newerOs(changed: () => void, sender: () => Promise<FileSender | 
       if (!setsUp) {
         try {
           if (await there(client, { awaitJobs: false })) to('over');
-          else if (state !== 'failed') waits();
+          else known();
           return true;
         } catch (error) {
           if (isXyfError(error, 'busy')) return false;

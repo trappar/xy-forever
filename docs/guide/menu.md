@@ -4,8 +4,8 @@
 
 ## Opening it
 
-- **Plain power-on:** your startup firmware starts, at close to stock speed. If a change you made isn't in place
-  yet (after a power cut, say), a progress screen finishes it first.
+- **Plain power-on:** the XY Forever logo shows, and your startup firmware starts, at close to stock speed. If a change you
+  made isn't in place yet (after a power cut, say), a progress screen finishes it first.
 - **Power on holding ▶ (PLAY):** the menu opens. Let go once you see it.
 - If the startup firmware is missing or fails its checks, the menu opens by itself and says why.
 

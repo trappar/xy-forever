@@ -3,7 +3,8 @@
 #include <stdint.h>
 // which screen B's menu draws (key_ui draw_screen; the simulator's frame log, host/sim/key_ui.cpp, from the same
 // facts). held: no frame at all, the screen stays as it is: a boot plan that is still being worked out (its progress
-// screen shows only once the plan is known and has work worth showing: mods_io progress_shown), and the menu leaving
+// screen shows only once the plan is known and has work worth showing: mods_io progress_shown; the start's picture stays
+// from power-on until then), and the menu leaving
 // for a boot (from then on only the starting screen is drawn, and none after a progress screen). So a boot goes from
 // home, or from its progress screen, straight to the OS. And kept: Home as the version before left it on the display, until
 // this one knows its values.

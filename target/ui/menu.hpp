@@ -373,6 +373,7 @@ uint32_t bases(const State& state, uint32_t* rows);
 // no version: its "version" is the first 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only
 // its name shows.
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
+const char* firmware_name(char* out, uint32_t bytes, const char* name, const char* version, uint32_t kind);
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 // Firmware's row under its list: a file for a version that the chip doesn't have, or an unfinished install.
 bool bluetooth_row(const State& state);

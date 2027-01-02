@@ -36,6 +36,10 @@ every user-facing decision.
 - **Plain power-on:** file-boot session → A checks the default library entry
   (manifest size/CRC, LDR policy) and the fingerprint (below) → serves it → both boot it.
   No USB, never waits for a computer. A default that can't boot opens the menu with the reason.
+  **On the display** (`key_ui::start_picture`): XY Forever's logo before the link opens, while B waits for A anyway; a storage
+  check's screen after 1 s; then "starting NAME" under the same logo, drawn while A unmounts and hashes the image. The name
+  comes with A's check (`CheckStatus.firmware`), as B has no catalog here. The OS writes its own text over that picture, so
+  B leaves it in the stock framebuffer ([display](../../hardware/display.md)). With PLAY, or a restart into the menu, no logo.
 - **PLAY at power-on:** the boot menu with USB on.
 - **USB service:** entered after XY Forever's own reboots (reboot marker at SDRAM
   `0x8bfff000`); host commands in [operating/host-tool.md](../../operating/host-tool.md).
