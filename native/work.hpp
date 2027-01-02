@@ -19,10 +19,9 @@ private:
     bool (*keep_going_)(void*);
     bool cancelled_;
 };
-// Keep the callback load beside the indirect call for the Blackfin call audit.
-// Local linkage keeps callers of this thunk from becoming register calls too.
+// The callback's call is in native/work.cpp, its load right beside it for the Blackfin call audit.
 namespace work_detail {
-static __attribute__((noinline, unused)) bool call(Work& work) { return work.checkpoint(); }
+bool call(Work& work);
 }
 static inline bool checkpoint(Work* work) { return !work || work_detail::call(*work); }
 inline bool cancelled(const Work* work) { return work && work->cancelled(); }

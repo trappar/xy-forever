@@ -31,7 +31,7 @@ endfunction()
 xyf_module(aes native/aes.cpp)
 xyf_module(hash native/hash.cpp)
 xyf_module(official_content native/hash.cpp)
-xyf_module(ldr native/ldr.cpp)
+xyf_module(ldr native/ldr.cpp native/work.cpp)
 xyf_module(policy native/package_policy.cpp native/text.cpp)
 xyf_module(p224 native/p224.cpp native/tfw_signature.cpp native/hash.cpp)
 xyf_module(json native/json.cpp)
@@ -98,7 +98,7 @@ endfunction()
 
 xyf_doctest_sources(native/text.cpp native/hash.cpp native/aes.cpp)
 xyf_doctest_sources(native/json.cpp)
-xyf_doctest_sources(native/zip.cpp native/inflate.cpp)
+xyf_doctest_sources(native/zip.cpp native/inflate.cpp native/work.cpp)
 xyf_doctest_sources(target/content/content.cpp target/content/blob.cpp target/content/pack_plan.cpp target/content/open_xy_mods.cpp)
 xyf_doctest_sources(target/records/store.cpp target/records/replace.cpp native/json.cpp target/records/manifest.cpp
                     target/records/package_record.cpp)
@@ -202,7 +202,7 @@ xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__
   -DXYF_HOST_CYCLES=1
   INCLUDES ${ROOT}/target
   SOURCES host/test/tfw_import_source_bridge.cpp target/content/tfw_device_check.cpp target/content/tfw_import_source.cpp
-          target/link/file_engine.cpp target/platform/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/tfw_signature.cpp
+          target/link/file_engine.cpp target/platform/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/work.cpp native/tfw_signature.cpp
           native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp target/platform/copy.cpp target/platform/crc32.cpp)
 xyf_program(clock LIBRARY OPTIONS ${STRICT} INCLUDES ${ROOT}/target SOURCES host/test/clock_bridge.cpp)
 # The composite USB driver against the stack model.
@@ -214,9 +214,9 @@ xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES
 # The device's memcpy family (native/memory.cpp) against libc, symbols renamed in the program.
 xyf_program(memory_check OPTIONS ${STRICT} INCLUDES ${ROOT}/native SOURCES host/test/memory_main.cpp)
 xyf_program(zip_bridge_sanitized FORK_EACH OPTIONS -O1 ${STRICT} ${ASAN} INCLUDES ${ROOT}/target
-  SOURCES host/test/zip_bridge.cpp native/zip.cpp native/inflate.cpp target/platform/crc32.cpp)
+  SOURCES host/test/zip_bridge.cpp native/zip.cpp native/inflate.cpp native/work.cpp target/platform/crc32.cpp)
 # zip and inflate as the freestanding firmware builds them: their objects call no runtime (test_native_zip.py).
-add_library(zip_freestanding STATIC ${ROOT}/native/zip.cpp ${ROOT}/native/inflate.cpp ${ROOT}/target/platform/crc32.cpp)
+add_library(zip_freestanding STATIC ${ROOT}/native/zip.cpp ${ROOT}/native/inflate.cpp ${ROOT}/native/work.cpp ${ROOT}/target/platform/crc32.cpp)
 set_target_properties(zip_freestanding PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF PREFIX "")
 target_include_directories(zip_freestanding PRIVATE ${ROOT}/target)
 target_compile_options(zip_freestanding PRIVATE -O2 ${FREESTANDING} -fno-exceptions -fno-rtti -fno-stack-protector)
@@ -224,7 +224,7 @@ install(TARGETS zip_freestanding ARCHIVE DESTINATION xyf_hosttest/bin)
 set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": \"$<TARGET_FILE_NAME:zip_freestanding>\"")
 
 # tfw_extract, with cold.cpp's ranges (target/boot/cold_policy.inc).
-set(EXTRACT_SOURCES host/tools/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
+set(EXTRACT_SOURCES host/tools/tfw_extract.cpp native/work.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
                     native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp native/inflate.cpp target/platform/crc32.cpp native/ldr.cpp
                     native/package_policy.cpp)
 foreach(variant "" _sanitized)

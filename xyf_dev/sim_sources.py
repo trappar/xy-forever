@@ -59,6 +59,7 @@ TARGET_SOURCES = (
 )
 NATIVE_SOURCES = (
     'text',
+    'work',
     'ble_wire',
     'ble_image',
     'ble_update',

@@ -1295,6 +1295,7 @@ def compile_module(jobs, mode):
     for name in MENU_STATE_MODULES:
         cpp(name, target_file(SOURCE, name + '.cpp'))
     cpp('text', SOURCE / 'native/text.cpp')
+    cpp('work', SOURCE / 'native/work.cpp')
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('packet_engine', SOURCE / 'target/platform/packet_engine.cpp')  # hash's and aes's hardware
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
@@ -1339,6 +1340,7 @@ MODULE_OBJECTS = (
     'ldr',
     'memory',
     'text',
+    'work',
     'cold_storage',
     'cold_heap',
     'copy',
