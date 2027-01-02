@@ -57,7 +57,7 @@ xyf_module(file_engine target/link/file_engine.cpp)
 xyf_module(stage2 target/boot/stage2.cpp target/platform/crc32.cpp native/hash.cpp)
 xyf_module(usb_menu target/usb/usb_proto.cpp target/platform/crc32.cpp target/menu/usb_menu.cpp target/link/storage_server.cpp)
 xyf_module(ui target/platform/decimal.cpp target/ui/gfx.cpp target/ui/pages.cpp target/ui/frame.cpp target/records/store.cpp native/json.cpp
-           target/boot/library.cpp target/records/state.cpp target/platform/crc32.cpp target/boot/catalog.cpp target/ui/menu.cpp
+           target/boot/library.cpp target/records/state.cpp target/platform/crc32.cpp target/boot/catalog.cpp target/boot/changes.cpp target/ui/menu.cpp
            target/ui/menu_view.cpp target/ui/tutorial.cpp target/ui/tutorial_view.cpp target/ui/mods.cpp target/ui/mods_view.cpp target/content/content.cpp target/content/open_xy_mods.cpp native/ble_image.cpp native/hash.cpp)
 
 add_library(firmware OBJECT ${FIRMWARE_SOURCES})
@@ -104,7 +104,7 @@ xyf_doctest_sources(target/records/store.cpp target/records/replace.cpp native/j
                     target/records/package_record.cpp)
 xyf_doctest_sources(target/platform/boot_services.cpp target/platform/cold_heap.cpp target/boot/cold_storage.cpp target/platform/retained_lookup.cpp
                     target/records/filelist.cpp target/platform/crc32.cpp target/boot/library.cpp target/records/state.cpp
-                    target/boot/catalog.cpp target/ui/menu.cpp target/records/state_write.cpp
+                    target/boot/catalog.cpp target/boot/changes.cpp target/ui/menu.cpp target/records/state_write.cpp
                     target/usb/usb_proto.cpp)
 xyf_doctest_sources(target/platform/copy.cpp target/platform/decimal.cpp target/ui/frame.cpp target/ui/gfx.cpp target/ui/pages.cpp target/ui/tutorial.cpp
                     target/ui/menu_view.cpp native/ble_image.cpp native/hash.cpp)
