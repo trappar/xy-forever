@@ -131,12 +131,7 @@ int pack_kind(ContentIo& io, const char* parent, const char* wanted);
 // encrypted name, the ZIP directory at the tail, which CBC lets decrypt on its own, and the manifest member): its
 // pack's name (its manifest.json), its folder (the pack's identity), its unpacked size (the
 // members'), the status it ended with. A peek is the Sound packs page's own reading: never shown as an import.
-struct PackPeek {
-    char tfw[file_client::max_name + 1];
-    char name[32], folder[xyf::packs::name_bytes];
-    U32 bytes, status, done;
-};
-extern PackPeek pack_peek;
+static inline PackPeek& pack_peek() { return slot().peek; } // (written by its start)
 void pack_peek_take(PackImportJob& j);
 U32 pack_import_start(const char* name, bool peek = false, const char* firmware_id = nullptr);
 bool pack_import_close(PackImportJob& j);

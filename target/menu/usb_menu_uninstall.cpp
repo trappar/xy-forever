@@ -58,13 +58,19 @@ static void uninstall_stage(UninstallStep next, const char* detail) {
     uninstall_job.detail = detail;
     uninstall_job.at = 0;
 }
-// head, the OS's name, tail: the step's line (in u.said, until the one after the next).
+static void uninstall_tree(const char* root) {
+    Tree& t = slot().uninstall.tree;
+    join(t.path, root, "");
+    t.root = xt::length(root);
+    t.at = t.left = t.single = 0;
+}
+// head, the OS's name, tail: the step's line (in JobSlot's said, until the one after the next).
 static const char* named(UninstallJob& u, const char* head, const char* tail = "") {
     const char* const parts[3] = {head, u.name, tail};
-    char* out = u.said[u.said_at ^= 1u];
+    char* out = slot().uninstall.said[u.said_at ^= 1u];
     U32 at = 0;
     for (const char* t : parts)
-        for (; *t && at + 1 < sizeof(u.said[0]); ++t) out[at++] = *t;
+        for (; *t && at + 1 < sizeof(slot().uninstall.said[0]); ++t) out[at++] = *t;
     out[at] = 0;
     return out;
 }
@@ -72,18 +78,18 @@ static const char* named(UninstallJob& u, const char* head, const char* tail = "
 static const char* space_detail(UninstallJob& u) {
     char size[16];
     xyf::size_text_up(size, xyf::packs::kib(restore_short));
-    char* const out = u.said[u.said_at ^= 1u];
+    char* const out = slot().uninstall.said[u.said_at ^= 1u];
     join(out, "Free ", size, " for stock files");
     return out;
 }
-// head, the OS's name, tail: a text of its end (in u.end).
+// head, the OS's name, tail: a text of its end (in JobSlot's end).
 static const char* end_text(UninstallJob& u, const char* head, const char* tail) {
     const char* const parts[3] = {head, u.name, tail};
     U32 at = 0;
     for (const char* t : parts)
-        for (; *t && at + 1 < sizeof(u.end); ++t) u.end[at++] = *t;
-    u.end[at] = 0;
-    return u.end;
+        for (; *t && at + 1 < sizeof(slot().uninstall.end); ++t) slot().uninstall.end[at++] = *t;
+    slot().uninstall.end[at] = 0;
+    return slot().uninstall.end;
 }
 // The end in an owner's words (UninstallJob::said_*), from the step and the code; the detail is the log's and the
 // wire's. Before un_restore nothing has changed; before un_flash the boot partition has not.
@@ -105,8 +111,8 @@ static void uninstall_says(UninstallJob& u, U32 code) {
     } else if (code == P::s_too_large) {
         char size[16];
         xyf::size_text_up(size, xyf::packs::kib(restore_short));
-        join(u.end, "Not enough space: free ", size, ".");
-        u.said_end = u.end;
+        join(slot().uninstall.end, "Not enough space: free ", size, ".");
+        u.said_end = slot().uninstall.end;
     } else if (content_unfinished()) {
         u.said_end =
             step < un_restore ? "The last content change isn't finished." : end_text(u, "Can't restore ", "'s files.");
@@ -219,8 +225,6 @@ bool uninstall_check_yield(const uint8_t* payload, U32 length) {
 void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = P::s_bad_request;
     if (uninstall_check_yield(payload, length)) {
-        uninstall_job.preview = false;
-        choice.job = choice.token = 0;
         code = P::s_ok;
     } else if ((length == 4 || length == 8) && P::get32(payload) == 1) {
         const U32 token = length == 8 ? P::get32(payload + 4) : 0;
@@ -260,7 +264,7 @@ U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
         unit = 2;
     } else if (u.step == un_fat_remove || u.step == un_count || u.step == un_remove) { // XY Forever's files
         done = u.removed;                                      // (the user drive's before the count)
-        total = u.step == un_remove ? u.walk.files : 0;
+        total = u.step == un_remove ? slot().uninstall.walk.files : 0;
         unit = 1;
     } else if (u.step == un_publish || u.step == un_leftovers || u.step == un_sync || u.step == un_done)
         done = total = 1; // the stage's end
@@ -603,13 +607,10 @@ static U32 uninstall_leftovers(UninstallJob& u) {
     case 0:
         if (!u.stock || !u.mods) break;
         if (u.mods != 2) code = tree_change(0x25u, open_xy_folder); // (a link: itself)
-        else {
-            join(u.tree.path, open_xy_folder, "");
-            u.tree.root = xt::length(open_xy_folder);
-        }
+        else { uninstall_tree(open_xy_folder); }
         break;
     case 1:
-        if (u.stock && u.mods == 2) step = tree_step(u.tree, files, true);
+        if (u.stock && u.mods == 2) step = tree_step(slot().uninstall.tree, files, true);
         u.skip = 0;
         break;
     case 2:
@@ -828,12 +829,12 @@ static void uninstall_step(UninstallJob& u) {
         u.step = un_root_read;
         return;
     case un_make: {
-        file_engine::upload_name(u.upload, u.bytes, u.crc);
+        file_engine::upload_name(slot().uninstall.upload, u.bytes, u.crc);
         U32 code = enter_writes();
         if (!code) code = file_client::mount_ready(mounted);
         if (code) return uninstall_fail(code, "Can't open storage for writes");
-        if (file_client::make_folders(u.upload, mounted) != P::s_ok || u.io.unlink(u.upload) < 0 ||
-            (u.fd = u.io.open(u.upload, true)) < 0)
+        if (file_client::make_folders(slot().uninstall.upload, mounted) != P::s_ok ||
+            u.io.unlink(slot().uninstall.upload) < 0 || (u.fd = u.io.open(slot().uninstall.upload, true)) < 0)
             return uninstall_fail(P::s_storage, "Can't create temporary OS");
         u.manager = true;
         uninstall_stage(un_copy, named(u, "Restoring "));
@@ -847,13 +848,13 @@ static void uninstall_step(UninstallJob& u) {
             u.at += n;
             return;
         }
-        if (!uninstall_close() || (u.fd = u.io.open(u.upload, false)) < 0)
+        if (!uninstall_close() || (u.fd = u.io.open(slot().uninstall.upload, false)) < 0)
             return uninstall_fail(P::s_storage, "Can't verify restored OS");
         uninstall_stage(un_back, named(u, "Verifying "));
         return;
     }
     case un_publish:
-        if (u.io.rename(u.upload, root_image_path, true) < 0)
+        if (u.io.rename(slot().uninstall.upload, root_image_path, true) < 0)
             return uninstall_fail(P::s_storage, "Can't publish root OS file");
         u.step = un_close;
         return;
@@ -916,8 +917,7 @@ static void uninstall_step(UninstallJob& u) {
                     const file_client::Reply st = file_client::stat(xw::parked_root, record);
                     if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
                     if (st.value == 0) {
-                        join(u.tree.path, xw::parked_root, "");
-                        u.tree.root = xt::length(xw::parked_root);
+                        uninstall_tree(xw::parked_root);
                         u.at = 1;
                         return;
                     }
@@ -926,7 +926,7 @@ static void uninstall_step(UninstallJob& u) {
             }
         }
         if (u.at == 1) {
-            const U32 step = tree_step(u.tree, files, true, &u.removed);
+            const U32 step = tree_step(slot().uninstall.tree, files, true, &u.removed);
             if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
             if (step == tree_done) u.at = 2;
             return;
@@ -939,23 +939,22 @@ static void uninstall_step(UninstallJob& u) {
                 tree_change(0x27u, xw::fat_root); // rmdir if empty; ignore non-empty
             u.at = 3;
         }
-        join(u.tree.path, xa::root, "");
-        u.tree.root = xt::length(xa::root);
-        walk_begin(u.walk, xa::root);
+        uninstall_tree(xa::root);
+        walk_begin(slot().uninstall.walk, xa::root);
         if (u.manager) {
             u.step = un_count;
         } else uninstall_stage(un_leftovers, u.detail);
         return;
     }
     case un_count: { // the files listed first, for the count (a list that fails: removed without one)
-        const U32 step = walk_step(u.walk, files, 0, true);
+        const U32 step = walk_step(slot().uninstall.walk, files, 0, true);
         if (step == tree_more) return;
-        u.walk.files = step == tree_failed ? 0 : u.walk.files + u.removed;
+        slot().uninstall.walk.files = step == tree_failed ? 0 : slot().uninstall.walk.files + u.removed;
         u.step = un_remove;
         return;
     }
     case un_remove: {
-        const U32 step = tree_step(u.tree, files, true, &u.removed);
+        const U32 step = tree_step(slot().uninstall.tree, files, true, &u.removed);
         if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
         if (step == tree_done) uninstall_stage(un_leftovers, u.detail);
         return;

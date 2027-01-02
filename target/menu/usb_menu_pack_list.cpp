@@ -292,10 +292,10 @@ bool content_read_tfw(U32 i) {
 void content_peeked() {
     ContentPage& c = content;
     c.peeking = false;
-    const U32 status = pack_peek.done ? pack_peek.status : U32(P::s_link);
+    const U32 status = pack_peek().done ? pack_peek().status : U32(P::s_link);
     const bool ok = !status, kept = ok || status == P::s_image || status == P::s_crc || status == P::s_unsupported;
     const xpk::Actual& a = shown_packs();
-    const bool same = c.peek_row < a.count && xt::same(a.packs[c.peek_row].id, pack_peek.tfw);
+    const bool same = c.peek_row < a.count && xt::same(a.packs[c.peek_row].id, pack_peek().tfw);
     if (kept && c.peek_keyed == 1) {
         InboxFact* f = inbox_find(c.peek_key, c.peek_file);
         if (!f) { // a free slot, else the next one in turn
@@ -305,13 +305,13 @@ void content_peeked() {
         }
         for (U32 k = 0; k != 8; ++k) f->key[k] = c.peek_key[k];
         f->file = c.peek_file;
-        xt::copy(f->folder, ok ? pack_peek.folder : "");
-        xt::copy(f->name, ok ? pack_peek.name : "");
-        f->bytes = ok ? pack_peek.bytes : 0;
+        xt::copy(f->folder, ok ? pack_peek().folder : "");
+        xt::copy(f->name, ok ? pack_peek().name : "");
+        f->bytes = ok ? pack_peek().bytes : 0;
         if (c.inbox == 1) c.inbox = 2;
-        if (same) content_fill(shown_rows()[c.peek_row], *f, pack_peek.tfw);
+        if (same) content_fill(shown_rows()[c.peek_row], *f, pack_peek().tfw);
     } else if (same) shown_rows()[c.peek_row].read = 2;
-    menu_log_event("content: read", pack_peek.tfw, ok ? pack_peek.folder : "cannot");
+    menu_log_event("content: read", pack_peek().tfw, ok ? pack_peek().folder : "cannot");
 }
 // "Not enough space: free 120 MiB more."
 void short_text(U32 short_kib) {
