@@ -2,8 +2,8 @@
 #define XYF_TEXT_HPP
 #include <stdint.h>
 // NUL-terminated ASCII text helpers for code without a C library (the device links none), shared by native/ and
-// target/. Strong external definitions live in native/text.cpp; tiny wrappers stay static inline (weak inline
-// functions emit register calls on Blackfin, which the builder's call audit rejects).
+// target/. The tiny ones are static inline: an inline (weak) function is a register call on Blackfin, which the
+// builder's call audit rejects.
 namespace xyf_core { namespace text {
 uint32_t length(const char* s);
 // Copy at most room - 1 bytes and keep the NUL. Leave any space after it alone.

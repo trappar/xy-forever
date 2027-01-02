@@ -12,7 +12,7 @@
 // so a plan stopped part-way lists only what is left). setup: the saved setup differs from what boots in a way
 // the rows cannot say: one row, "other changes" "apply"; a firmware change is its own row then too. Home's
 // count, the marks on the Firmware and Content rows and the undo of one row all read this list (mods_io
-// changes()). Pure and header-only: static functions (an inline, weak function is a
+// changes()). Pure; the functions here are static (an inline, weak function is a
 // register call on Blackfin).
 namespace xyf { namespace changes {
 enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k_base_import, k_mod, k_mod_delete };
