@@ -192,10 +192,10 @@ set(ASAN_STRICT -O1 -g ${ASAN} -fno-sanitize-recover=all)
 set(FREESTANDING -ffreestanding -fno-builtin)
 
 # Offline Bluetooth updater and power-cut driver. No serial port or device libraries.
-xyf_program(ble_cuts OPTIONS -O2 ${STRICT} INCLUDES ${ROOT}/host/sim ${ROOT}/native
-  SOURCES host/test/ble_cuts.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/ble_image.cpp native/ble_update.cpp native/hash.cpp)
-xyf_program(ble_gate OPTIONS -O2 ${STRICT} INCLUDES ${ROOT}/host/sim ${ROOT}/native
-  SOURCES host/test/ble_gate.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/hash.cpp)
+xyf_program(ble_cuts OPTIONS -O2 ${STRICT} -DXYF_PACKET_ENGINE_MODEL=1 INCLUDES ${ROOT}/host/sim ${ROOT}/native ${ROOT}/target
+  SOURCES host/sim/packet_engine.cpp host/test/ble_cuts.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/ble_image.cpp native/ble_update.cpp native/hash.cpp)
+xyf_program(ble_gate OPTIONS -O2 ${STRICT} -DXYF_PACKET_ENGINE_MODEL=1 INCLUDES ${ROOT}/host/sim ${ROOT}/native ${ROOT}/target
+  SOURCES host/sim/packet_engine.cpp host/test/ble_gate.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/hash.cpp)
 
 # tfw_import_source on the device's path (__bfin__).
 xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__bfin__=1
@@ -228,14 +228,16 @@ set(EXTRACT_SOURCES host/tools/tfw_extract.cpp native/work.cpp native/tfw_os.cpp
                     native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp native/inflate.cpp target/platform/crc32.cpp native/ldr.cpp
                     native/package_policy.cpp)
 foreach(variant "" _sanitized)
-  set(flags -O2)
+  set(flags -O2 -DXYF_PACKET_ENGINE_MODEL=1)
+  set(engine host/sim/packet_engine.cpp)
   set(each)
   if(variant)
     set(flags ${ASAN_STRICT})
+    set(engine)  # hash.cpp's own rounds, under the sanitizers
     set(each FORK_EACH)  # many runs for one sanitizer start (tests/fork_each.py)
   endif()
   xyf_program(tfw_extract${variant} ${each} OPTIONS ${flags} ${STRICT} INCLUDES ${ROOT}/target
-    SOURCES ${EXTRACT_SOURCES})
+    SOURCES ${EXTRACT_SOURCES} ${engine})
 endforeach()
 
 # The simulator variants the tests start (xyf_dev/sim.py VARIANTS); another one builds on demand (host/sim/).
