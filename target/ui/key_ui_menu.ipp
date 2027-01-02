@@ -313,6 +313,7 @@ bool bluetooth_sender(bool confirm) {
     const S::Said said = xy_forever::usb_menu::bluetooth_sender(confirm, app.bluetooth_verify);
     xy_forever::key_ui::bluetooth_pass(nullptr); // what was pressed meanwhile goes
     app.bluetooth_running = false;
+    xy_forever::usb_menu::bluetooth_ran();
     held = {};
     app.bluetooth_checked = !confirm && !said.line;
     if (app.bluetooth_checked) app.bluetooth_power = "Waiting for a battery reading";

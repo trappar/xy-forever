@@ -59,7 +59,9 @@ read, XY Forever starts no OS and refuses installs and uninstall. The same gates
 
 Settings, About, button 2. A press reads the file, asks the chip for its version and sends nothing else. A hold is one
 attempt. The [power rule](../hardware/battery.md#bluetooth-update-power) applies when the hold starts and again right
-before prepare. During the run keys do nothing and USB requests wait.
+before prepare. During the run keys do nothing and USB requests wait. At its end those that only report are answered.
+Every other one that came meanwhile gets `busy` and is never carried out, key presses included. A session that an
+earlier restart left open is left by the same hold.
 
 | Line | Meaning |
 |---|---|

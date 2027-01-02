@@ -16,6 +16,7 @@ const char* bluetooth_check(bool confirm); // the rehearsal's page
 #endif
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
 xyf::ble_sender::Said bluetooth_sender(bool confirm, bool& verify); // the sender's
+void bluetooth_ran(); // it ended: what the host asked meanwhile is refused
 #endif
 uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOOT
 // Role 0: set the library default to the entry whose id hashes to hash (the

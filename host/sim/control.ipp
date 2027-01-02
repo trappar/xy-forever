@@ -14,6 +14,10 @@ std::string command(const std::string& line, bool& quit, int client) {
                 shared->ble_store_hold.load(), shared->ble_off_pending.load());
             return text;
         }
+        if (!strcmp(name, "session")) {
+            ble_open_session();
+            return R"({"ok":true})";
+        }
         int task = !strcmp(name, "probe")    ? 1 :
                    !strcmp(name, "update")   ? 2 :
                    !strcmp(name, "official") ? 3 :

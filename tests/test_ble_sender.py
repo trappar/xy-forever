@@ -106,6 +106,55 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual((self.counts(), len(self.lines('menu: hold begins'))), ((1, 988, 0), 1))
         self.assertTrue(self.sim.status()['listening'])
 
+    def asked_during_the_transfer(self, requests):
+        """Each request's answers, sent while a hold's transfer runs (its end: the page's line)."""
+        self.sim.set('ble_fault', 0)
+        seen = len(self.lines('menu: Bluetooth: '))
+        self.assertTrue(self.sim.control('realkey 7 1')['ok'])
+        self.sim.until(lambda: self.lines('menu: Bluetooth shows: Updating Bluetooth: 1'), 'a transfer')
+        for seq, (kind, payload) in enumerate(requests, 200):
+            self.dev.t.write(P.encode(kind, seq, payload))
+        self.assertEqual(len(self.lines('menu: Bluetooth: ')), seen)
+        self.sim.control('realkey 7 0')
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=90)
+        self.sim.advance(3000)
+        parser = P.Parser()
+        return {seq: struct.unpack_from('<I', data)[0] for _, seq, data in parser.feed(self.dev.t.read(1))}
+
+    @pytest.mark.gate
+    def test_what_usb_asks_during_the_transfer_is_refused_and_not_done_later(self):
+        changes = [
+            (P.CONTINUE, struct.pack('<I', 0)),
+            (P.ids.LIBRARY_BOOT, b'opxy-121\0'),
+            (P.REBOOT, struct.pack('<I', 1)),
+            (P.ids.UNINSTALL, bytes(32)),
+            (P.ids.INSTALL, bytes(32)),
+            (P.ids.UNINSTALL_START, bytes(4)),
+            (P.ids.KEY, struct.pack('<II', 6, 1)),
+            (P.ids.KEY, struct.pack('<II', 6, 0)),
+        ]
+        self.start()
+        answers = self.asked_during_the_transfer([*changes, (P.ids.STATUS, b'')])
+        self.assertEqual(list(answers.values()), [P.ids.S_BUSY] * len(changes) + [P.ids.S_OK])
+        self.assertEqual(self.said(), 'Bluetooth 1.0.2 is running |')
+        self.assertEqual(self.counts(), (1, 988, 0))
+        self.assertTrue(self.sim.status()['listening'])
+        self.assertTrue(self.lines('menu: screen ')[-1].startswith('12 '))  # the Bluetooth page: no key left it
+        self.assertEqual(self.dev.call(P.ids.KEY, struct.pack('<II', 6, 0))[0], P.ids.S_OK)  # afterwards as ever
+
+    @pytest.mark.gate
+    def test_a_session_left_open_by_a_restart_is_left_in_the_first_hold(self):
+        for trial, end in [
+            (OFF, 'Stopped before the erase, as planned | ' + STILL_OLD),
+            (ON, 'Bluetooth 1.0.2 is running |'),
+        ]:
+            with self.subTest(trial=trial):
+                self.start(trial) if trial == OFF else self.sim.set('ble_trial', trial)
+                self.assertTrue(self.sim.control('ble session')['ok'])
+                self.assertEqual(self.again(), 'Ready, hold button 2 |')
+                self.assertEqual(self.hold(), end, self.log()[-12:])
+        self.assertEqual(self.counts(), (1, 988, 0))
+
     @pytest.mark.gate
     def test_another_chip_is_refused_before_a_session(self):
         self.start(OTHER_CHIP)

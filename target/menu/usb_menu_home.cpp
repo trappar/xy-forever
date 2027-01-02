@@ -392,6 +392,19 @@ static bool busy_for(U32 type, U32 gate, const uint8_t* payload, U32 length) {
     if (type == P::t_uninstall_start && uninstall_check_yield(payload, length)) return false;
     return busy_refuses(gate, P::saved_later(type, payload, length));
 }
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+// What the host sent while the Bluetooth page worked is read only afterwards, late for the host too. Until the input has
+// been quiet, or for a second under a host that never pauses, only what answers while busy is carried out (and no key).
+static const U32 ble_late_ms = 100, ble_late_most_ms = 1000;
+static volatile U32 ble_ran_ms XYF_DATA = 0; // now() | 1 at the work's end; 0: nothing late is left
+void bluetooth_ran() { ble_ran_ms = now() | 1u; }
+static void ble_late_end() {
+    if (!ble_ran_ms) return;
+    const U32 t = now(), since = t - ble_ran_ms;
+    if (cdc_available() || parser.have || since < ble_late_ms) return;
+    if (t - rx_quiet_from >= ble_late_ms || since >= ble_late_most_ms) ble_ran_ms = 0;
+}
+#endif
 static U32 home_receive() {
     answers_from = file_client::answered();
     host_serving = 1;
@@ -411,6 +424,9 @@ static U32 home_receive() {
         } else if (now() - moved >= serial_quiet_ms) break;
     }
     stream_settle(); // never left out past the serial requests
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    ble_late_end();
+#endif
     host_answered();
     host_serving = 0;
     return leave;
@@ -672,6 +688,9 @@ static U32 home_receive_chunk() {
         else if (!c && !stage2_loaded()) status_only(type, seq, P::s_unsupported); // busy or not
         else if (boot_refuses(type, answers)) status_only(type, seq, P::s_booting); // a boot runs
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // asks, or not allowed
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+        else if (ble_ran_ms && (!answers || type == P::t_key)) status_only(type, seq, P::s_busy);
+#endif
         else if (!answers && busy_for(type, gate, payload, length)) status_only(type, seq, P::s_busy);
         else if (c) {
             if (serial_change(gate) && gate != P::t_config_set && gate != t_prepare)

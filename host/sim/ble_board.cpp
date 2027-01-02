@@ -414,6 +414,11 @@ struct SenderChip : Model {
 Media sender_media;
 SenderChip* sender_chip = nullptr;
 }
+void ble_open_session() {
+    Chip& chip = *reinterpret_cast<Chip*>(shared->ble_chip);
+    chip = {};
+    chip.session = true;
+}
 bool ble_sender() { return shared->ble_trial >= 3; }
 bool ble_sending() { return shared->ble_trial >= 4; }
 // Exercise the same raw binding as Blackfin. Split every reply, even the greeting.

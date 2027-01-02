@@ -311,8 +311,14 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const hash::Dige
     if (capture) {
         // Start only a known version after the loader's own fresh reply. Never launch an
         // original just to recover a partial write. Recovery uses the saved answer instead.
+#if defined(XYF_BLE_SENDER_PORT)
+        // In a session that an earlier restart left open the loader never greets.
+        if (peer.loader && !link.greet(0xbb) && !link.leave()) return Result::unconfirmed;
+        if (peer.loader && link.launch(Version::original, false) != Start::running) return Result::unconfirmed;
+#else
         if (peer.loader && (!link.greet(0xbb) || link.launch(Version::original, false) != Start::running))
             return Result::unconfirmed;
+#endif
         if (!link.identity(*job.original, true)) return Result::identity;
         peer.loader = false;
     }
