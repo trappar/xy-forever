@@ -157,7 +157,7 @@ U32 identity() {
     U32 n = 0;
     for (const auto& span : xyf::usb_spans::table) {
         ++n;
-        if (crc_without(span[0], span[1]) != span[2]) return n;
+        if (crc_without(span.address(), span.bytes()) != span.crc) return n;
     }
     return 0;
 }

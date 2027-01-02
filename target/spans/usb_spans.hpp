@@ -1,6 +1,6 @@
 #ifndef XYF_USB_SPANS_HPP
 #define XYF_USB_SPANS_HPP
-#include <stdint.h>
+#include "spans/span.hpp"
 // Stock 1.2.1 code reached by the XY Forever USB service: smxUSBD start/stop
 // (88a35044 / 88a34fec), CDC serial read/write/status (88a1334a / 88a132f6 /
 // 88a13328 / 88a12c86), the USB ISRs (88a0bdd8 / 88a0bdea) and the boot
@@ -10,7 +10,7 @@
 // the builder re-checks every CRC against the authenticated bootloader.
 // Never L1 instruction memory.
 namespace xyf { namespace usb_spans {
-static const uint32_t table[][3] = {
+XYF_SHARED_CONST spans::Span table[] = {
     {0x0803c678u, 0x64u, 0xd04ed89bu},
     {0x0803c780u, 0x1a8u, 0x8e555970u},
     {0x0803cc2cu, 0x324u, 0x9526a5f1u},
@@ -105,6 +105,6 @@ static const uint32_t table[][3] = {
     {0x88a34f4cu, 0x24u, 0x3c0c921au},
     {0x88a34fb4u, 0x124u, 0x8daebb75u},
 };
-static const uint32_t count = sizeof(table) / sizeof(table[0]);
+XYF_SHARED_CONST uint32_t count = sizeof(table) / sizeof(table[0]);
 } }
 #endif

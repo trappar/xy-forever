@@ -10,6 +10,7 @@
 #include "spans/mtp_usb_spans.hpp"
 #include "spans/usb_spans.hpp"
 #include "platform/crc32.hpp"
+#include <vector>
 
 namespace g = xyf::mtp_usb_gate;
 namespace {
@@ -34,16 +35,12 @@ uint32_t crc_of(uint32_t address, uint32_t length, bool image) {
 uint32_t crc_now(uint32_t address, uint32_t length) { return crc_of(address, length, false); }
 // A real table's addresses and lengths, with the model image's CRCs.
 struct Table {
-    uint32_t rows[128][3];
+    std::vector<xyf::spans::Span> rows;
     g::Spans spans;
-    Table(const uint32_t (*real)[3], uint32_t count) {
-        REQUIRE_MESSAGE(count <= 128, "table fits");
-        for (uint32_t i = 0; i != count; ++i) {
-            rows[i][0] = real[i][0];
-            rows[i][1] = real[i][1];
-            rows[i][2] = crc_of(real[i][0], real[i][1], true);
-        }
-        spans.table = rows;
+    Table(const xyf::spans::Span* real, uint32_t count) {
+        for (uint32_t i = 0; i != count; ++i)
+            rows.emplace_back(real[i].address(), real[i].bytes(), crc_of(real[i].address(), real[i].bytes(), true));
+        spans.table = rows.data();
         spans.count = count;
     }
 };
@@ -70,13 +67,13 @@ TEST_CASE("the start gate against the span model") {
     REQUIRE_MESSAGE(g::passes<crc_now>(true, engine.spans, driver.spans), "census: start");
 
     // An MTP span differs (with the census words too): refused.
-    const uint32_t engine_word = (xyf::mtp_spans::table[40][0] + 4u) & ~3u;
+    const uint32_t engine_word = (xyf::mtp_spans::table[40].address() + 4u) & ~3u;
     const uint32_t with_engine[] = {census[0], census[1], census[2], census[3], census[4], engine_word};
     set_changes(with_engine, 6);
     REQUIRE_MESSAGE(!g::passes<crc_now>(true, engine.spans, driver.spans), "engine: refused");
 
     // The driver's own span differs: refused.
-    const uint32_t driver_word = xyf::mtp_usb_spans::table[0][0] + 0x10u;
+    const uint32_t driver_word = xyf::mtp_usb_spans::table[0].address() + 0x10u;
     const uint32_t with_driver[] = {census[0], census[1], census[2], census[3], census[4], driver_word};
     set_changes(with_driver, 6);
     REQUIRE_MESSAGE(g::match<crc_now>(engine.spans), "driver: outside every engine span");
@@ -85,4 +82,17 @@ TEST_CASE("the start gate against the span model") {
     // The boot-time identity() had failed: refused, even with nothing changed now.
     set_changes(0, 0);
     REQUIRE_MESSAGE(!g::passes<crc_now>(false, engine.spans, driver.spans), "boot failed: refused");
+}
+
+TEST_CASE("a span row keeps its address, length and CRC to the ends of both banks") {
+    const uint32_t rows[][3] = {{0x0803c000u, 4u, 0u},
+                                {0x080bbffcu, 0xfffcu, 0xffffffffu},
+                                {0x889e0000u, 4u, 0x80000001u},
+                                {0x88a5fffcu, 0xfffcu, 0x12345678u}};
+    for (const auto& r : rows) {
+        const xyf::spans::Span span(r[0], r[1], r[2]);
+        CHECK(span.address() == r[0]);
+        CHECK(span.bytes() == r[1]);
+        CHECK(span.crc == r[2]);
+    }
 }

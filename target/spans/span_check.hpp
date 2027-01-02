@@ -5,6 +5,7 @@
 // on Blackfin, which the builder's call audit rejects.
 #include "platform/crc32.hpp"
 #include "platform/hw.hpp"
+#include "spans/span.hpp"
 namespace xyf { namespace spans {
 static inline uint32_t crc_at(uint32_t address, uint32_t bytes) {
     return crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), bytes);
@@ -17,5 +18,11 @@ template<class T> static uint32_t mismatch(const T (*spans)[3], uint32_t count) 
     return bits;
 }
 template<class T, unsigned N> static uint32_t mismatch(const T (&spans)[N][3]) { return mismatch(spans, N); }
+template<unsigned N> static uint32_t mismatch(const Span (&spans)[N]) {
+    uint32_t bits = 0;
+    for (uint32_t i = 0; i != N; ++i)
+        if (crc_at(spans[i].address(), spans[i].bytes()) != spans[i].crc) bits |= 1u << (i & 31u);
+    return bits;
+}
 }}
 #endif
