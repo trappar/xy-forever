@@ -40,7 +40,7 @@ xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
     uint32_t at = checking_for ? checking_for : xyf::clock::ms(); // (the heartbeat from its start)
     bool stands = false, bar = app.hold;
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    stands = bluetooth_works != 0;
+    stands = bluetooth_works && !xyf::menu::bluetooth_runs(app);
     bar = bar || xyf::menu::bluetooth_runs(app);
     if (app.screen == xyf::menu::Screen::bluetooth) at -= bluetooth_since; // (the pulse too)
 #endif

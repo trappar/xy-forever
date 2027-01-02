@@ -56,7 +56,8 @@ uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1
 uint32_t device_ms() { return uint32_t(xyf_sim::device_cycles() / 400000u); } // the log's times (advance included)
 bool in_interrupt() { return false; } // device code runs in no interrupt here
 void poll_keys();
-bool dma_runs() { return false; } // no display
+bool dma_runs() { return xyf_sim::display_hangs(); } // no display; or one whose last picture never ends
+bool page_ready() { return true; }
 enum Picture { moves, changed, must };
 void present(Picture picture);
 void saver_key(uint32_t key);
@@ -260,8 +261,9 @@ void present(Picture picture) {
     if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
     if (kind == xyf::screen::starting) xyf_sim::log("menu: starting screen: %s | %s", starting_what, starting_stays);
     pulses = kind == xyf::screen::menu && app.screen == xyf::menu::Screen::bluetooth &&
-             app.bluetooth.phase == xyf::menu::Bluetooth::ready &&
-             app.bluetooth.unfinished == xyf::menu::Bluetooth::App::none;
+             (app.bluetooth.phase == xyf::menu::Bluetooth::runs ||
+              (app.bluetooth.phase == xyf::menu::Bluetooth::ready &&
+               app.bluetooth.unfinished == xyf::menu::Bluetooth::App::none));
     if (pulses) ++xyf_sim::pulse_frames;
     if (kind == xyf::screen::menu) {
         menu_drawn();

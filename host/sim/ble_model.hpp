@@ -69,7 +69,9 @@ enum class Fault {
     late_chunk, // the answer to chunk 494 takes longer than anyone waits (ble_board.cpp)
     lost_identity, // the new application's second answer, which names the chip
     lost_leave, // the exit or session command that leaves a session never arrives
-    lost_question // no answer until the port was opened once more (ble_board.cpp)
+    lost_question, // no answer until the port was opened once more (ble_board.cpp)
+    stuck_send, // what is sent never leaves the port once the chip has said its version: it can't close (ble_board.cpp)
+    stuck_later // the same, from the second opening on
 };
 
 class Model : public Platform {

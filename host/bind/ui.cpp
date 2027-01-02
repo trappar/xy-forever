@@ -372,13 +372,43 @@ void bind_flow(nb::module_ m) {
               b.powered = power == 2;
               b.low = power == 1;
               b.cable = cable;
-              b.percent = uint8_t(percent);
+              b.bar = uint16_t((percent * ui::hold_full + 99) / 100);
               b.title = kept(texts[0], title, false);
               b.line = kept(texts[1], line, false);
           });
+    m.def("flow_bluetooth_asks", [](CStr by, unsigned starts) { // the question after a firmware was added
+        menu::Bluetooth& b = flow_state.bluetooth;
+        uint32_t i = 0;
+        for (; by.p[i] && i + 1 != sizeof(b.by); ++i) b.by[i] = by.p[i];
+        b.by[i] = 0;
+        return unsigned(menu::bluetooth_offer(flow_state, menu::Bluetooth::App::v102, menu::Bluetooth::Start(starts)));
+    });
     m.def("flow_bluetooth_state", [] {
         const menu::Bluetooth& b = flow_state.bluetooth;
         return nb::make_tuple(unsigned(b.target), unsigned(b.selected), b.uninstalls);
+    });
+    // The install's bar at `bar` drawn over fb's last one, as the next picture does: the columns drawn, and whether the
+    // page is then as one drawn new.
+    static ui::Hold held_bar;
+    m.def("flow_bar_full", [] { return unsigned(ui::hold_full); });
+    m.def("flow_bar_columns", [](nb::handle to, unsigned bar) {
+        uint16_t* const fb = Frame(to);
+        flow_state.bluetooth.bar = uint16_t(bar);
+        const gfx::Span span = menu::draw_hold(fb, flow_state, held_bar);
+        return span.to < span.from ? 0 : span.to - span.from + 1;
+    });
+    m.def("flow_bar_same", [](nb::handle to, unsigned bar) {
+        uint16_t* const fb = Frame(to);
+        if (!bar) held_bar.on = 0;
+        flow_state.bluetooth.bar = uint16_t(bar);
+        menu::draw_hold(fb, flow_state, held_bar);
+        static uint16_t fresh[gfx::framebuffer_halfwords];
+        for (uint32_t i = 0; i != gfx::framebuffer_halfwords; ++i) fresh[i] = fb[i];
+        ui::Hold none = {};
+        menu::draw_hold(fresh, flow_state, none);
+        for (uint32_t i = 0; i != gfx::framebuffer_halfwords; ++i)
+            if (fresh[i] != fb[i]) return false;
+        return true;
     });
     m.def("flow_device", [] { return unsigned(flow_state.device_selected); });
     m.def("flow_base", [] { return unsigned(flow_state.base_selected); });

@@ -440,7 +440,7 @@ gfx::Span advance(uint16_t* fb, int left, int columns, int top, int rows, uint32
 }
 }
 gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h, Color c) {
-    uint32_t w = scale(472 * 16, held, total); // in 1/16 px
+    uint32_t w = scale(hold_full, held, total); // in 1/16 px
     if (w < 6 * 16) w = 6 * 16;
     if (h.on && w >> 4 >= h.full) return advance(fb, 4, 472, 171, 18, w, h, c);
     fill(fb, 2, 169, 476, 22, black); // (its last picture)
@@ -450,6 +450,20 @@ gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total
     h.full = h.part = 0;
     advance(fb, 4, 472, 171, 18, w, h, c);
     return gfx::whole;
+}
+gfx::Span hold_text(uint16_t* fb, const char* text, Hold& h, Color c) {
+    const int left = 12, wide = font::width("100%", font::body); // (the widest there is)
+    fill(fb, left, 171, wide, 18, black);
+    font::draw(fb, left, 186, text, font::body, tone::fg);
+    for (int x = left - 4; x != left - 4 + wide && x <= int(h.full); ++x) { // the bar over it, as far as it is
+        uint16_t* const column = fb + (width - 1 - 4 - x) * column_stride + 171;
+        for (int y = 0; y != 18; ++y) {
+            const Color now = column[y], over = covered(now, c);
+            if (x == int(h.full)) h.under[y] = now;
+            column[y] = x == int(h.full) ? blend_at(now, over, uint32_t(h.part) << 4) : over;
+        }
+    }
+    return {left, left + wide - 1, {0, 0}};
 }
 
 // ---- the pages that only say something --------------------------------------------------------------------------------

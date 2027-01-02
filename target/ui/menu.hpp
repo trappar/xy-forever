@@ -132,10 +132,19 @@ struct Bluetooth : BluetoothKnown {
     App target;
     uint32_t selected; // the versions' row
     bool uninstalls;
+    // offers: the page opened by itself and asks (bluetooth_offer), until its hold is complete. leads: back leads to origin
+    // instead, from that opening on. starts: the start that waits for the answer. brought: the newest version that came with a
+    // firmware since the last question, none: nothing to ask; by: that firmware ("OP-XY 1.2.6").
+    enum Start : uint8_t { no_start, start_default, start_once };
+    bool offers, leads;
+    Start starts;
+    Screen origin;
+    App brought;
+    char by[40];
     // The caller's, of the install page. low: the power is known and not enough. cable: on USB power.
     Phase phase;
     bool powered, low, cable;
-    uint8_t percent;
+    uint16_t bar; // how far it runs, of ui::hold_full
     const char *title, *line;
 };
 #endif
@@ -391,6 +400,10 @@ bool bluetooth_installs(const State& state, Bluetooth::App app);
 Bluetooth::App bluetooth_first(const State& state);
 // The install page for app opens.
 Action bluetooth_open(State& state, Bluetooth::App app);
+// The same as a question, over the page shown or before a start; and back from the page, its m1 (also the caller's, when
+// the look finds nothing to offer: said false).
+Action bluetooth_offer(State& state, Bluetooth::App app, Bluetooth::Start starts);
+Action bluetooth_back(State& state, bool said);
 inline bool bluetooth_runs(const State& s) {
     return s.screen == Screen::bluetooth && s.bluetooth.phase == Bluetooth::runs;
 }

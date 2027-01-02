@@ -11,6 +11,7 @@ const char note_hold[] = "Hold m2 to uninstall.", note_import[] = "To cancel, de
            note_packs_unread[] = "The sound packs are not read yet.";
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 static const char note_bluetooth_hold[] = "Hold the button until the bar is full.",
+                  note_bluetooth_later[] = "You can install it later under device.",
                   note_bluetooth_first[] = "Install Bluetooth again before you boot.";
 #endif
 
@@ -141,12 +142,41 @@ Bluetooth::App bluetooth_first(const State& s) {
 }
 __attribute__((cold)) Action bluetooth_open(State& s, Bluetooth::App app) {
     Bluetooth& b = s.bluetooth;
-    if (s.screen != Screen::bluetooth) b.uninstalls = s.screen == Screen::uninstall;
+    if (s.screen != Screen::bluetooth) {
+        b.uninstalls = s.screen == Screen::uninstall;
+        b.leads = false;
+        b.starts = Bluetooth::no_start;
+    }
+    b.offers = false;
     b.target = app;
     b.phase = Bluetooth::looks;
     b.title = b.line = 0;
     s.screen = Screen::bluetooth;
     return Action::bluetooth_check;
+}
+__attribute__((cold)) Action bluetooth_offer(State& s, Bluetooth::App app, Bluetooth::Start starts) {
+    Bluetooth& b = s.bluetooth;
+    b.origin = s.screen;
+    const Action look = bluetooth_open(s, app);
+    b.offers = b.leads = true;
+    b.starts = starts;
+    return look;
+}
+__attribute__((cold)) Action bluetooth_back(State& s, bool said) {
+    Bluetooth& b = s.bluetooth;
+    const bool offered = b.offers;
+    b.offers = false;
+    // (asks: XY Forever opened here by itself, and what the versions show is not known yet.)
+    s.screen = b.unfinished != Bluetooth::App::none ? Screen::main :
+               b.leads                              ? b.origin :
+               b.uninstalls                         ? Screen::uninstall :
+               b.asks                               ? Screen::main :
+                                                      Screen::versions;
+    if (!offered) return Action::redraw;
+    if (b.starts != Bluetooth::no_start) // what would have started without the question
+        return b.starts == Bluetooth::start_once ? Action::boot_applied : Action::continue_boot;
+    if (said) s.note = note_bluetooth_later;
+    return Action::redraw;
 }
 #endif
 namespace {
@@ -190,7 +220,7 @@ bool one_of(const char* line, const char* const* lines, uint32_t n) {
 }
 bool informs(const char* line) {
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (line == note_bluetooth_hold) return true;
+    if (line == note_bluetooth_hold || line == note_bluetooth_later) return true;
 #endif
     static const char* const lines[] = {note_hold,  note_import,       note_marked,  note_kept,
                                         note_stays, note_marked_first, note_applies, note_no_guide};
@@ -415,6 +445,8 @@ Action boot(State& s) {
         s.note = note_bluetooth_first;
         return Action::redraw;
     }
+    if (s.screen == Screen::bluetooth && s.bluetooth.starts == Bluetooth::start_once && !s.shift_held)
+        return Action::boot_applied; // the start that waited for the question
 #endif
     if (!s.shift_held && resumes(s)) {
         s.mods_resume = true;
@@ -521,15 +553,7 @@ Action back(State& s) {
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (s.screen == Screen::versions)
         s.device_selected = 0; // (also where XY Forever opened the install page by itself)
-    if (s.screen == Screen::bluetooth) {
-        const Bluetooth& b = s.bluetooth;
-        // (asks: XY Forever opened here by itself, and what the versions show is not known yet.)
-        s.screen = b.unfinished != Bluetooth::App::none ? Screen::main :
-                   b.uninstalls                         ? Screen::uninstall :
-                   b.asks                               ? Screen::main :
-                                                          Screen::versions;
-        return Action::redraw;
-    }
+    if (s.screen == Screen::bluetooth) return bluetooth_back(s, true);
 #endif
     s.screen = s.screen == Screen::about || s.screen == Screen::uninstall
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)

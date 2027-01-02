@@ -41,6 +41,8 @@ uint32_t presented_at XYF_DATA = 0; // when the last picture was sent (cycles_di
 // In clock units times `share`: full, what is saved up at most (5 ms of pictures); owed, how far a changed screen (a key,
 // the next step) may go into debt, which the moving ones then wait for.
 const uint32_t share = 50, sending_units = 78; // 0.2 ms: 15 ms of the transfer's reads slow B's own by about 1 percent
+// The Bluetooth install gets 3 percent: it mostly waits for the chip, and draws only then (key_ui_menu.ipp bluetooth_frame).
+const uint32_t install_share = 33;
 const int32_t purse_full = 97656, purse_owed = -195312;
 struct Purse {
     uint32_t at;
@@ -56,7 +58,7 @@ void purse_earns() {
 void picture_paid(uint32_t units, bool sent) {
     if (!operation() || picture_first()) return;
     purse_earns();
-    purse.credit -= int32_t((units + (sent ? sending_units : 0u)) * share);
+    purse.credit -= int32_t((units + (sent ? sending_units : 0u)) * (bluetooth_installs() ? install_share : share));
 }
 #if defined(XYF_DISPLAY_SYNC)
 // All full-rate animation can use the panel's pulse. Only the first-run screens get that time during work.

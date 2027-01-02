@@ -62,7 +62,8 @@ bool plan_covers() {
     return xy_forever::mods_io::converging() && !(lesson_shown() && xy_forever::mods_io::importing());
 }
 // Home after the tutorial, however that ended: a press that boots counts only once Home was on the display for a while, as an
-// answer to the USB question does (settings.hpp Gate; menu_drawn, read_keys).
+// answer to the USB question does (settings.hpp Gate; menu_drawn, read_keys). The Bluetooth question opens by itself: there
+// every press does (dispatch).
 xyf::settings::Gate home_gate XYF_DATA = {xyf::settings::idle, 0};
 bool home_waits() { return home_gate.state >= xyf::settings::unseen; }
 void lesson_changed() {
@@ -88,11 +89,20 @@ void lesson_start(bool offered) {
     firmware_drawn = 0; // m4 starts nothing until Home shows a firmware again
     lesson_changed();
 }
+// The start that comes next was asked for over USB (host_starts, an injected m4).
+bool start_hosted XYF_DATA = false;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+uint32_t keys_down[2] XYF_DATA = {}; // the real keys held now
+#endif
 uint32_t boot_waits XYF_DATA = 0; // a boot's action waiting for a save to be written
 void menu_drawn() { // each menu frame (present)
     using xyf::menu::Screen;
     xyf::settings::gate_sent(home_gate, xyf::clock::ms());
-    if (app.screen == Screen::main || app.screen == Screen::firmware || app.screen == Screen::changes)
+    if (app.screen == Screen::main || app.screen == Screen::firmware || app.screen == Screen::changes
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+        || (app.screen == Screen::bluetooth && app.bluetooth.starts) // the start that waits for its answer
+#endif
+    )
         firmware_drawn = app.firmware ? xyf::state_write::id_hash(app.firmware->id) : 0u;
 }
 // (saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
@@ -135,6 +145,13 @@ bool usb_view_changed() {
 bool uninstall_runs() {
     uint32_t done, total, unit;
     return xy_forever::usb_menu::uninstall_progress(done, total, unit) != 0;
+}
+bool bluetooth_installs() {
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    return xyf::menu::bluetooth_runs(app);
+#else
+    return false;
+#endif
 }
 // the screen a frame shows (screen.hpp): leaving, set when the menu leaves for a boot (only the starting screen
 // from then on).
@@ -200,7 +217,8 @@ bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever:
 
 void dispatch(uint32_t key, uint32_t pressed);
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-// The Bluetooth line may be open: no picture of dots moves. works_alone: and every key is dropped.
+// The Bluetooth line may be open: no picture of dots moves but the install's (bluetooth_frame). works_alone: and every key
+// is dropped.
 enum : uint32_t { works_asks = 1, works_alone };
 volatile uint32_t bluetooth_works XYF_DATA = 0;
 uint32_t bluetooth_since XYF_DATA = 0; // the install page's pulse begins
@@ -219,6 +237,10 @@ xyf::emmc_status::Question emmc_question XYF_DATA = {};
 #endif
 void on_key(uint32_t key, uint32_t pressed) {
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (!key_injected && key < 64) {
+        uint32_t& word = keys_down[key >> 5];
+        word = pressed ? word | 1u << (key & 31) : word & ~(1u << (key & 31));
+    }
     if (bluetooth_works == works_alone)
         return; // the chip is being written: every key is dropped, a held one's release too
 #endif
@@ -303,8 +325,9 @@ void dispatch(uint32_t key, uint32_t pressed) {
         return;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    // A host's keys cannot open the install page or confirm on it, only leave it. Where sending is off they can, and one
-    // press holds the button to the end.
+    // A host's keys cannot open the install page or confirm on it, only leave it (m1, also "not now" on its question). Where
+    // sending is off they can, and one press holds the button to the end.
+    if (home_waits() && app.screen == xyf::menu::Screen::bluetooth) return; // pressed before the question could be read
     const xyf::menu::Screen was = app.screen;
     bool refused = key_injected != 0;
 #if defined(XYF_SIM) || (defined(XYF_BLE_SENDER) && defined(XYF_BLE_HOST_STARTS))
@@ -339,6 +362,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
     else if (action != xyf::menu::Action::none && !(boots && (app_action || (waits && action != stay)))) {
         app_action = uint32_t(action);
         firmware_asked = firmware_drawn;
+        if (boots) start_hosted = key_injected != 0;
     }
 }
 
@@ -357,6 +381,7 @@ void turn_knobs(uint32_t now_ms) {
         return;
     }
     for (uint32_t k = 0; k != 4; ++k) {
+        if (moves[k]) last_key_ms = now_ms;
         const uint32_t step = xyf::menu::turn_key(k + 1, moves[k] > 0);
         for (int32_t i = moves[k] < 0 ? -moves[k] : moves[k]; i; --i) dispatch(step, 1);
     }

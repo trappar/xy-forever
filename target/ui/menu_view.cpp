@@ -547,7 +547,7 @@ __attribute__((cold)) void draw_versions(uint16_t* fb, const State& s, const ui:
     labels(fb, s, 0, 0, "install", bluetooth_installs(s, bluetooth_version(b.selected)) ? tone::fg : tone::dim);
 }
 // One version's install, one page from the hold to the end: the picture, the title, the line and the bar stay where they
-// are. The waves move only while the page waits for a hold: nothing but the bar is drawn while the chip is written.
+// are. The waves move from the page's first look to the end of the install, and stand still with what it says then.
 // first: Uninstall's step before it, in the same places, while the chip has another version than a stock OP-XY with
 // OP-XY 1.2.1.
 __attribute__((cold)) void draw_bluetooth(uint16_t* fb, const State& s, Bluetooth::App first,
@@ -564,12 +564,18 @@ __attribute__((cold)) void draw_bluetooth(uint16_t* fb, const State& s, Bluetoot
         what = runs ? "Installing Bluetooth " : "Install Bluetooth ";
         more = b.cable ? "Keep the USB cable connected." : "Keep your OP-XY on.";
         line = runs ? "" : again ? "Install it again before you boot. " : "This takes about 15 seconds. ";
-        if (before) picture = ready ? ui::picture_radio : ui::picture_radio_first;
+        picture = ready || runs ? ui::picture_radio : before ? ui::picture_radio_first : picture;
+    }
+    const bool asks = before && b.offers && !again;
+    if (asks) {
+        what = "Update Bluetooth to ";
+        line = "It comes with ";
+        more = " and takes about 15 seconds.";
     }
     if (again && (step || before)) what = "The Bluetooth installation did not finish";
     title.add(what);
     if (step || before || runs) {
-        if (runs || !again) title.add(r.name).add(step ? " first" : 0);
+        if (runs || !again) title.add(r.name).add(step ? " first" : asks ? "?" : 0);
     } else if (b.phase == Bluetooth::done && b.uninstalls) line = "You can uninstall XY Forever now.";
     if (again && !runs) picture = ui::picture_radio_wrong;
     Color line_c = tone::grey;
@@ -589,17 +595,19 @@ __attribute__((cold)) void draw_bluetooth(uint16_t* fb, const State& s, Bluetoot
     ui::head(fb, step ? "uninstall" : "bluetooth", 0, false, chrome, s.shift_held);
     ui::picture(fb, picture, 32);
     font::middle(fb, 240, 140, title.text, body, tone::fg, gfx::black, 464);
-    font::middle(fb, 240, 161, text.add(line).add(more).text, small, line_c, gfx::black, 464);
+    font::middle(fb, 240, 161, text.add(line).add(asks && !b.low ? b.by : 0).add(more).text, small, line_c, gfx::black,
+                 464);
     if (s.hold || runs) {
         ui::Hold h = {};
         draw_hold(fb, s, h);
     }
     if (runs || s.shift_held) return; // no button does anything then
     const bool done = !step && b.phase == Bluetooth::done;
-    ui::label(fb, 0, "back");
+    ui::label(fb, 0, asks ? "not now" : "back");
     if (!done)
         ui::label(fb, 1,
                   step   ? "continue" :
+                  asks   ? "hold to update" :
                   before ? "hold to install" :
                            "check again",
                   (step ? can : !before || (ready && b.powered)) ? tone::fg : tone::dim);
@@ -682,15 +690,18 @@ const char* status_line(const State& s, const char* status, const ui::Chrome* ch
 }
 gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (bluetooth_runs(s)) { // the same bar: how far the install is. Its text changes with it, so it is drawn whole
-        const uint16_t shown = uint16_t(s.bluetooth.percent + 2u);
-        if (h.on == shown) return gfx::nothing;
-        h.on = 0;
-        Text percent;
-        const gfx::Span span =
-            ui::hold_bar(fb, percent.add(s.bluetooth.percent).add("%").text, s.bluetooth.percent, 100, h, tone::band);
-        h.on = shown;
-        return span;
+    if (bluetooth_runs(s)) { // the same bar: how far the install is. on: the percent fb holds, from 2
+        const uint32_t bar = s.bluetooth.bar, percent = ui::scale(100, bar, ui::hold_full);
+        const uint16_t was = h.on, says = uint16_t(percent + 2u), full = h.full, part = h.part;
+        Text text;
+        text.add(percent).add("%");
+        gfx::Span span = gfx::nothing;
+        if (was && was != says) span = ui::hold_text(fb, text.text, h, tone::band);
+        const gfx::Span moved = ui::hold_bar(fb, text.text, bar, ui::hold_full, h, tone::band);
+        h.on = says;
+        if (was && full == h.full && part == h.part) return span; // (the digits alone, or nothing new)
+        if (gfx::empty(span)) return moved;
+        return {span.from < moved.from ? span.from : moved.from, span.to > moved.to ? span.to : moved.to, {0, 0}};
     }
     if (s.screen == Screen::bluetooth) return ui::hold_bar(fb, "keep holding", s.hold_for, hold_ms, h, tone::band);
 #endif

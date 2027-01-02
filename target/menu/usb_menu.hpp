@@ -63,7 +63,7 @@ static const uint32_t marker_reboot = 1, marker_active = 2, max_crash_restarts =
 // to the menu's own rules; the marker reason flag carries it across REBOOT.
 static const uint32_t marker_held = 0x100u;
 // REBOOT payload u32 target: 0 (or none) = back into the
-// USB service (as before), 1 = straight to the OS (no marker), 2 = the boot menu
+// USB service (as before), 1 = straight to the OS (marker_os without a flag's address), 2 = the boot menu
 // with USB (marker_menu; like PLAY at power-on). Also from the menu over USB.
 static const uint32_t marker_menu = 0x400u;
 // A good INSTALL came before this REBOOT: the menu it opens says so once (start_note). Older builds ignore it.

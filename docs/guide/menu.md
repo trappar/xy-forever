@@ -171,6 +171,9 @@ Pick a row with the dark grey knob, then push it or press **m3** to open it.
 The OP-XY's Bluetooth chip has a version of its own. OP-XY 1.2.5 and 1.2.6 bring 1.0.2; 1.1.33 and 1.2.1 bring 1.0.1.
 Starting another firmware doesn't change the chip.
 
+When you add a firmware with a newer Bluetooth version than your OP-XY has, XY Forever asks whether to update it. Hold **m2** to
+update, or press **m1** for not now: you can do it later here.
+
 Open the row, pick a version, then hold **m2** until the bar is full. Keep the OP-XY on until it says that the version is
 installed, about 15 seconds. If the installation stops halfway, the row says **install again**: do what its page says, then
 hold m2 again.

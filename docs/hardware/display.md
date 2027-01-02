@@ -55,6 +55,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 - **All pictures together get 2 percent of its time**, plus 5 ms saved up before it: drawing, flushing, sending, and
   0.2 ms a picture for the memory the transfer reads. The next one waits until that is earned, so the pace falls by
   itself. A changed screen (a key, the next step) may go 10 ms into debt, which the moving pictures then wait for.
+- **The Bluetooth install gets 3 percent** (`install_share`): it mostly waits for the chip, and its pictures come in those waits.
 - **The tutorial is outside the limit** while visible. Its keys and its waiting page's picture take priority even over transfers and imports.
 - **"almost there" is outside the limit** (`picture_first`): its owner is on the way to the computer, and nobody waits
   for the setup. Once a computer says hello, or sends or reads files, the limit is back, with no debt.
@@ -75,6 +76,7 @@ The work goes first (`key_ui_pace.ipp`; `operation` says when something runs):
 | the empty pages, the USB question | reading the packs, a computer's requests and transfers, saves | the menu loop, B's waits for A |
 | the hold on Uninstall | reading the packs, a save of settings, the menu log's write | the menu loop, B's waits for A |
 | the tutorial's waiting page | a computer's requests and transfers; a firmware's import a computer asked for; its own practice needs no storage | the menu loop, B's waits for A, the import's checkpoints |
+| the Bluetooth install | the sender, alone with the chip | `bluetooth_frame`, where the sender finds nothing on the line; no keys, no waits for the display ([page](../architecture/bluetooth-sender-page.md#the-page)) |
 | screen saver | the same as on the empty pages; a job, a plan or a computer's request ends it | the menu loop only |
 
 A works on a memory of its own, so a picture slows it only where it waits for B.

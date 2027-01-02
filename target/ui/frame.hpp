@@ -131,6 +131,9 @@ struct Hold {
     uint16_t under[24];       // that column without it
 };
 gfx::Span hold_bar(uint16_t* fb, const char* text, uint32_t held, uint32_t total, Hold& h, gfx::Color c = tone::red);
+static const uint32_t hold_full = 472 * 16; // the whole bar, in the 1/16 px it is drawn in
+// Another text in a bar that fb holds already: only its columns are drawn again. The columns it returns.
+gfx::Span hold_text(uint16_t* fb, const char* text, Hold& h, gfx::Color c);
 // A message as a page of its own: its title in the top bar, back and yes: m1's and m4's labels (0: none).
 void draw_message(uint16_t* fb, const char* heading, Picture p, const char* title, const char* why, const char* next,
                   const Chrome* chrome, const char* back, const char* yes = 0);

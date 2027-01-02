@@ -107,7 +107,7 @@ unfinished application: switch off and on afterwards.
 - A frame is at most 256 bytes and waits for an empty send buffer (0x2000 bytes), so it never holds two.
 - Files are written only before prepare and after finish. Outside a session the loader sends about 80 bytes a second,
   so the receive buffer (0x1000 bytes) holds about 50 s of it.
-- Every wait keeps processor A's link alive. The page is drawn four times a second at most.
+- Every wait keeps processor A's link alive. [The page](bluetooth-sender-page.md#the-page) draws only while nothing is there to read.
 
 ## Tests
 

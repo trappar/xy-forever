@@ -5,7 +5,7 @@ import re
 import struct
 
 from .build_formats import require
-from .otp_audit import function_bodies
+from .otp_audit import ASSIGN, LOADED, function_bodies
 
 BLE = '__ZN8xyf_core3ble'
 CLOCK = '__ZN3xyf5clock2msEv'
@@ -39,6 +39,8 @@ HELPERS = {
     '__ZN8xyf_core4hash6Sha2566updateEPKhj',
     '__ZN8xyf_core4hash6Sha2566finishERNS0_6DigestE',
     '__ZN10xy_forever6key_ui14bluetooth_passEPKc',
+    # The page's next picture, where nothing is there to read: it only draws (key_ui_menu.ipp), 3 ms at most.
+    '__ZN10xy_forever6key_ui15bluetooth_frameEmm',
     '__ZN10xy_forever8usb_menu14menu_log_eventEPKcS2_S2_S2_',
     '__ZN10xy_forever9menu_link11usb_commandEm',
     '__ZN10xy_forever11file_engine11upload_nameEPcmm',
@@ -110,6 +112,65 @@ def unapproved(lines):
             if not code.startswith('RTS'):
                 todo.append((i + 1, None))
     return met
+
+
+# An instruction that reads and writes only the registers it names, each by itself: numbers, brackets and these words.
+# No jump, call, return, pair, push of several, LINK or parallel instruction.
+PLAIN = re.compile(r'(?:\b(?:r[0-7]|p[0-5]|fp|sp)(?:\.[hlb])?\b|\b(?:cc|[bwxz]|0x[0-9a-f]+|[0-9]+)\b|[\s\[\]()=+,;-])+')
+LEAVES = re.compile(r'\b(?:jump|call|rts|rti)\b')
+DIRECT = re.compile(r'(?:if !?cc )?jump(?:\.[sl])? 0x[0-9a-f]+(?: <[^>]*>)?(?: \(bp\))?;')
+LOOP_SET = re.compile(r'\bl[bt][01]\b[^=;\n]*=')  # a loop's end or start written by hand, also from the stack
+
+
+def only_passing(lines, address, listing):
+    """Whether address is nothing but a value on the way to another, each time these lines build it: the compiler changes
+    an address in a register to the next one half by half, and between the halves the register holds neither. Only
+    where the other half is overwritten before anything can use the register. In doubt the address counts.
+    A direct jump may lead to the half that builds it: what follows is the same. A loop's end may not be there: the loop's
+    start follows."""
+    steps = [(int(m[1], 16), m[2].lower()) if m else (None, '') for m in map(STEP.match, lines)]
+    # Every number in an instruction is a possible target of a jump or a loop, and a jump through a register goes anywhere.
+    targets, loops = set(), set()  # loops: named by anything but a direct jump
+    for m in filter(None, map(STEP.match, listing.splitlines())):
+        named = {int(n, 16) for n in re.findall(r'0x([0-9a-f]+)', m[2].lower())}
+        targets |= named
+        if not DIRECT.fullmatch(m[2].lower()):
+            loops |= named
+    if any(re.search(r'\bjump(?:\.\w+)?\s*\(', code) for _, code in steps):
+        return False
+    # Such a loop's end is no number in the listing, and the registers stay set across functions.
+    if LOOP_SET.search(listing.lower()):
+        return False
+
+    def passes(i, reg, half):
+        if steps[i][0] in loops or not LOADED.fullmatch(steps[i][1]):
+            return False
+        for at, code in steps[i + 1 :]:
+            if at in targets:
+                return False
+            load = LOADED.fullmatch(code)
+            if load and load[1] == reg and load[2] != half:
+                return True
+            if re.search(rf'\b{reg}\b', code) or not PLAIN.fullmatch(code):
+                return False
+        return False
+
+    found, halves = False, {}
+    for i, (_, code) in enumerate(steps):  # as loaded_values, which reported the address, but place by place
+        load = LOADED.search(code)
+        if LEAVES.search(code):
+            halves = {}
+        elif load:
+            known = halves.setdefault(load[1], {})
+            known[load[2]] = int(load[3], 16) & 0xFFFF
+            if known == {'h': address >> 16, 'l': address & 0xFFFF}:
+                found = True
+                if not passes(i, load[1], load[2]):
+                    return False
+        else:
+            for reg in ASSIGN.findall(code):
+                halves.pop(reg, None)
+    return found
 
 
 def only(names, start, what):
@@ -189,6 +250,7 @@ def check_sender(raw, symbols, base, end, call_targets, on, boot_zero=None):
                 base <= address < end
                 or (boot_zero is not None and boot_zero[0] <= address < boot_zero[1])
                 or address in SENDER_NAMES
-                or UART_STATE[0] <= address < UART_STATE[1],
+                or UART_STATE[0] <= address < UART_STATE[1]
+                or all(only_passing(bodies[name], address, raw.text) for name in users.intersection(bodies)),
                 f'Bluetooth sender address: {address:#x}',
             )
