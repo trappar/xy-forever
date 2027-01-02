@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from conftest import blackfin
 
+from xyf_dev.build.compile import size_flags
+
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     'records/store',
@@ -98,6 +100,7 @@ def compiled(test, folder, names, tmp, include=False, assemble=()):
         [
             'g++',
             *FLAGS,
+            *size_flags(Path(name).name),
             *(['-I', ROOT / 'target'] if include else []),
             '-S',
             ROOT / folder / (name + '.cpp'),

@@ -12,6 +12,25 @@ from .toolchain import CXX_FLAGS, authenticate
 
 SOURCE = Path(__file__).resolve().parents[2]
 
+# What -Os leaves larger than it could be: registers kept for what a loop could compute again, one-time functions copied
+# into their caller, and registers saved around calls.
+SMALLER = ('-fno-move-loop-invariants', '-fno-tree-loop-im', '-fno-inline-functions-called-once', '-fno-caller-saves')
+# The units that go without, as their loops take time that shows: drawing (frame.cpp unpacks the font and shapes too),
+# every byte of a file or an image (sums, ciphers, inflating, copies, text), and transfers (USB, the link, storage).
+TIMED_UNITS = frozenset(
+    (
+        *('gfx', 'frame', 'key_ui'),
+        *('crc32', 'hash', 'aes', 'p224', 'packet_engine', 'inflate', 'zip', 'tfw', 'ldr', 'memory', 'copy', 'text'),
+        *('usb_proto', 'usb_menu_transport', 'usb_menu_stream', 'usb_menu_files', 'usb_menu_file_write'),
+        *('mtp_usb', 'mtp_usb_stock', 'mtp_session', 'mtp_responder'),
+        *('peer_boot', 'peer_services', 'file_client', 'file_engine', 'storage_server', 'fat_volume'),
+    )
+)
+
+
+def size_flags(name):
+    return () if name in TIMED_UNITS else SMALLER
+
 
 def sha(data):
     return sha256_hex(data)
@@ -50,7 +69,15 @@ def compile_core(out, compiler, tools, commands, names=('ldr',), subdirectory='n
     flags = [f for f in CXX_FLAGS if f != '-O2'] + ['-Os', '-fstack-usage']
     for name in names:
         invoke(
-            [compiler['cxx'], *flags, '-S', SOURCE / subdirectory / (name + '.cpp'), '-o', out / (name + '.s')],
+            [
+                compiler['cxx'],
+                *flags,
+                *size_flags(name),
+                '-S',
+                SOURCE / subdirectory / (name + '.cpp'),
+                '-o',
+                out / (name + '.s'),
+            ],
             commands,
         )
         invoke([tools['as'], '-mcpu=bf707', '-o', out / (name + '.o'), out / (name + '.s')], commands)
@@ -72,6 +99,7 @@ class Jobs:
             [
                 self.compiler['cxx'],
                 *self.flags,
+                *size_flags(name),
                 *defines,
                 '-I',
                 SOURCE / 'target',

@@ -2,7 +2,8 @@
 
 import unittest
 
-from xyf_dev.build.compile import align_functions
+from xyf_dev.build.compile import TIMED_UNITS, align_functions
+from xyf_dev.build.xyf_build import MODULE_OBJECTS
 
 
 def function(section, bind='.global _f;\n'):
@@ -32,3 +33,8 @@ class AlignFunctions(unittest.TestCase):
             '\t.section\t.text._f,"ax",@progbits\n_f:\n\tNOP;\n\t.p2align 3\n\t.align 4\n.type _g, STT_FUNC;\n_g:\n',
         ):
             self.assertEqual(align_functions(text), text)
+
+
+class TimedUnits(unittest.TestCase):
+    def test_every_name_is_a_unit(self):
+        self.assertEqual(TIMED_UNITS - set(MODULE_OBJECTS), set())
