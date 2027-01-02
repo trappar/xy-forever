@@ -620,7 +620,7 @@ __attribute__((cold)) void bluetooth_known() {
     k.now = App::v101;
     k.unfinished = App::none;
     k.answered = k.have[2] = true;
-    k.have[0] = k.have[1] = false;
+    k.have[0] = k.have[1] = k.either = false;
     k.asks = !bluetooth_asked;
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
     const xyf::ble_sender::Chip& c = xyf::ble_sender::chip();
@@ -634,11 +634,12 @@ __attribute__((cold)) void bluetooth_known() {
         k.have[1] = c.have[1];
         k.have[2] = c.have[2];
         // (Which version it was can be lost with its file: the newest one that is here.)
+        k.either = c.unfinished && c.target == App::none;
         if (c.unfinished)
             k.unfinished = c.target != App::none ? c.target : c.have[2] || !c.have[1] ? App::v102 : App::v101;
     }
 #endif
-    static_assert(sizeof(k) == 7, "bytes");
+    static_assert(sizeof(k) == 8, "bytes");
     xyf::menu::BluetoothKnown& known = app.bluetooth;
     for (uint32_t i = 0; i != sizeof(k); ++i) {
         uint8_t& was = reinterpret_cast<uint8_t*>(&known)[i];

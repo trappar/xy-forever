@@ -1,15 +1,21 @@
 # Bluetooth sender
 
 Part of [Bluetooth update recovery](bluetooth-update.md) for [#33](https://github.com/trappar/xy-forever/issues/33).
-Two test builds can install Bluetooth 1.0.2 over 1.0.1, and 1.0.1 over 1.0.2, through UART1. One switch differs:
+Two test builds install Bluetooth 1.0.2 over 1.0.1, and 1.0.1 over 1.0.2, through UART1. One switch differs:
 
 | Build | Sending | Use |
 |---|---|---|
 | `--xyf-ble-sender` | off | everything up to the erase, then it stops, leaves the session and says so |
-| `--xyf-ble-sender-emulator` | on | the emulator's made-up chip only. `xyf-host install` refuses it |
+| `--xyf-ble-writer` | on | erases and programs the chip. `xyf-host install` takes it only with `--writes-bluetooth` |
 
-With sending on, any chip that isn't the emulator's is refused before a session opens.
-[What a first write needs](bluetooth-probe.md#before-considering-a-first-write) is not met by either build.
+Releases and Canary are made of the product build alone. Only a hold on the OP-XY starts a run of the writer, and it needs
+[all of this](bluetooth-probe.md#before-considering-a-first-write) first.
+
+## Only the application is written
+
+- The gate lets one prepare through: type 0xb0, the application. 0xb1, a loader, is refused like any other byte.
+- Verify holds the linked sender to UART1's four stock calls. SPI, the keyboard and the power controller are out of its reach.
+- After each case the emulator bench compares every flash page of the chip, and the OP-XY's SPI flash.
 
 ## The parts
 
@@ -36,7 +42,7 @@ point and compares every byte of what is about to be sent, sequence and checksum
 the run.
 
 Prepare, header, data and finish pass only through `Gate::programming`. Its first line is the sending switch. After that
-it needs the emulator's chip, the RAM marker, an open session, an unused hold and fresh power. Prepare names type 0xb0 and nothing
+it needs the RAM marker, an open session, an unused hold and fresh power. Prepare names type 0xb0 and nothing
 else. The header needs the loader to say that it holds no application. Each chunk needs the answer to the one before.
 Finish needs the SHA-256 of the bytes that were sent. A greeting after prepare means that the chip restarted: nothing
 more is programmed.
@@ -44,15 +50,14 @@ more is programmed.
 After a stop only frames that leave a session pass. The exit command passes only if the loader just confirmed a whole
 application: the new version, or the earlier one when no prepare was sent. Otherwise the session command restarts the loader.
 
-A session opens over the earlier version, over no application, or over a new one that doesn't start. For the last the gate
+A session opens over the earlier version, once it ran and gave an OP-XY's whole answer, over no application, or over a new
+one that doesn't start. For the last the gate
 must have seen it in this run: the loader greets and names it, the exit goes out, nothing comes from the application,
 then the loader names it again.
 
-A loader can't say which chip it is. Then the gate takes the digest from either saved file.
-
 Verify (`xyf_dev/build/ble_audit.py`) checks the linked image: the serial send has one caller, every path in it gets
 a yes from the gate first and each answer is tested. With sending off, `programming` must be a plain refusal with no
-call in it and the frame comparison must have no other callers. The sender's code may name only UART1's four
+call in it and the frame comparison must have no other callers. A run has one way in: the page's hold. The sender's code may name only UART1's four
 stock calls, its state and the marker, and call only a reviewed list: no SPI, keyboard or power controller firmware.
 
 ## Saved progress
@@ -70,7 +75,10 @@ so then nothing was erased.
 If a save fails before the erase, the chip is unchanged. While `bluetooth.job` is there and not complete, or can't be
 read, XY Forever starts no OS and refuses installs and uninstall. It is finished as the version it began with.
 Without `bluetooth.job` the saved answer still tells: the install is unfinished if the loader has no application, or the
-other version and never ran it. With a damaged record, a hold goes on only if the saved answer names the same chip. `examine()` decides this for the page and for the question.
+other version and never ran it. A damaged record counts as none: only the saved answer then names the chip.
+
+A loader can't say which chip it is, and with both files gone nothing can. Without an application a hold then installs
+either version, and the log says that the chip wasn't compared. `examine()` decides this for the page and for the question.
 The [same gates](bluetooth-update.md#while-an-update-is-unfinished) do this. Start-up sends the chip nothing.
 
 The version question, the uninstall's rule and the page's lines: [bluetooth-sender-page.md](bluetooth-sender-page.md).
@@ -92,7 +100,7 @@ unfinished application: switch off and on afterwards.
 
 - A version that runs but never says anything keeps its watchdog fed. It is not written again.
 - Nor is one that greets and then crashes.
-- With both files lost after the erase there is no repair: nothing says which chip it is.
+- With both files lost after the erase a start with the startup firmware isn't held back: only the page asks the chip.
 - A repair saves first: full or failing storage blocks it.
 - A damaged version record (“Unknown Bluetooth version”) is refused, though the loader could be written.
 - If a send never drains, UART1 stays open and only the page's text holds back an OS.

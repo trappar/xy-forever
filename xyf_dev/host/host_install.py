@@ -21,16 +21,21 @@ USB_MODES = (
     'xyf-hand-over-faults',
     'xyf-ble-probe',
     'xyf-ble-sender',
+    'xyf-ble-writer',
     'xyf-emmc-probe',
     'xyf-emmc-status',
 )
 # The Bluetooth sender with sending on: in the manifest, and in the image's own text.
-EMULATOR_ONLY = b'ble-sender-emulator'
-NOT_FOR_AN_OPXY = "this build can program a Bluetooth chip: it is for the emulator's only, never an OP-XY"
+BLE_WRITER = b'mode=ble-writer'
+WRITES_BLUETOOTH = (
+    "this build can erase and program the OP-XY's Bluetooth chip, after a hold on its Bluetooth page. "
+    'A failed install can leave the OP-XY without Bluetooth'
+)
 
 
-def load_build(target):
-    """Returns (image bytes, description lines). Raises ValueError on any doubt."""
+def load_build(target, writes_bluetooth=False):
+    """Returns (image bytes, description lines). Raises ValueError on any doubt. writes_bluetooth: the caller was told
+    to install the build that programs the Bluetooth chip."""
     path = Path(target)
     notes = []
     if path.is_dir():
@@ -41,8 +46,10 @@ def load_build(target):
         data = (path / 'candidate.ldr').read_bytes()
         if sha256_hex(data) != manifest['candidate_sha256']:
             raise ValueError('candidate.ldr does not match its manifest SHA-256')
-        if manifest.get('mode') == 'xyf-' + EMULATOR_ONLY.decode() or EMULATOR_ONLY in data:
-            raise ValueError(NOT_FOR_AN_OPXY)
+        if manifest.get('mode') == 'xyf-ble-writer' or BLE_WRITER in data:
+            if not writes_bluetooth:
+                raise ValueError(WRITES_BLUETOOTH + '. To install it anyway, add --writes-bluetooth')
+            notes.append('WARNING: ' + WRITES_BLUETOOTH)
         if manifest.get('mode') not in USB_MODES:
             # Installing a build without this USB service would end host access
             # until a dev-menu install (product builds keep it).

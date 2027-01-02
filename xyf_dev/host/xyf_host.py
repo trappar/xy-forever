@@ -251,6 +251,9 @@ def build_parser():
     inst = sub.add_parser('install')
     inst.add_argument('build')
     inst.add_argument('--yes-install', action='store_true')
+    inst.add_argument(
+        '--writes-bluetooth', action='store_true', help='allow the build that can program the Bluetooth chip'
+    )
     reboot = sub.add_parser('reboot')
     reboot.add_argument('--yes-reboot', action='store_true')
     reboot.add_argument(
@@ -484,7 +487,11 @@ def write_boot(session, data, command, done, again):
 
 
 def cmd_install(args, session):
-    data, notes = load_build(args.build)
+    try:
+        data, notes = load_build(args.build, args.writes_bluetooth)
+    except ValueError as error:
+        print('refused: %s' % error)
+        return 2
     print('\n'.join(notes))
     print('Plan: stage %d bytes on processor b (CRC + SHA-256), then the device validates it,' % len(data))
     print('      writes the NAND boot partition with the stock commit-last writer (88a06a7e),')

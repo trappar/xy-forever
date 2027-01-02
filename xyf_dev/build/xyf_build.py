@@ -10,7 +10,6 @@ test --xyf-crash-trigger.
 """
 
 import argparse
-import hashlib
 import json
 import re
 import struct
@@ -64,9 +63,9 @@ MODES = (
     # The failure test of the start without a restart (HAND_OVER_FAULTS_MODE).
     'xyf-hand-over-faults',
     'xyf-ble-probe',
-    # The Bluetooth sender over UART1: sending off, and on for the emulator's chip alone (BLE_SENDER_IN).
+    # The Bluetooth sender over UART1: sending off, and on (BLE_SENDER_IN). The second programs the Bluetooth chip.
     'xyf-ble-sender',
-    'xyf-ble-sender-emulator',
+    'xyf-ble-writer',
     'xyf-emmc-probe',
     'xyf-emmc-status',
 )
@@ -319,9 +318,8 @@ def check_mtp_usb(boot, targets):
 EMMC_PROBE_MODE = 'xyf-emmc-probe'
 EMMC_STATUS_MODE = 'xyf-emmc-status'
 BLE_PROBE_MODE = 'xyf-ble-probe'
-BLE_SENDER_MODE, BLE_EMULATOR_MODE = 'xyf-ble-sender', 'xyf-ble-sender-emulator'
-BLE_SENDER_IN = (BLE_SENDER_MODE, BLE_EMULATOR_MODE)
-BENCH_UNIT = b'mac:C0_00_00_00_00_01;serial:DRY-RUN1;product_serial:FAKE0001;name:OP-XY;sku:TE033AS001'
+BLE_SENDER_MODE, BLE_WRITER_MODE = 'xyf-ble-sender', 'xyf-ble-writer'
+BLE_SENDER_IN = (BLE_SENDER_MODE, BLE_WRITER_MODE)
 BLE_SENDER_OBJECTS = ('ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender')
 BLE_UART_CALLS = {'11a049aa', '11a04b42', '11a04b88', '11a04c80'}
 BLE_PROBE_OBJECTS = ('ble_uart', 'ble_wire')
@@ -932,11 +930,9 @@ def verify(out, boot):
     else:
         require(not targets & BLE_UART_CALLS, 'Bluetooth UART outside diagnostic')
     if sender:
-        on = mode == BLE_EMULATOR_MODE
+        on = mode == BLE_WRITER_MODE
         check_sender(raw, symbols, MODULE, WIDE_STACK, call_targets, on)  # (its state lies past the image)
         check_releases(module, symbols, MODULE)
-        # The digest of the emulator chip's answer (native/ble_gate.hpp): only in the build for it.
-        require((hashlib.sha256(BENCH_UNIT).digest() in module) == on, "Bluetooth sender: the emulator chip's digest")
     allowed_targets |= set(HAND_OVER_TARGETS)
     rom.discard('04000008')  # its stub alone
     require(
@@ -1209,8 +1205,8 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, *REHEARSAL_DEFINES]
     if mode in BLE_SENDER_IN:
         flags = [*flags, '-DXYF_BLE_SENDER=1', '-DXYF_BLE_PAGE=1']
-    if mode == BLE_EMULATOR_MODE:
-        flags = [*flags, '-DXYF_BLE_SENDER_EMULATOR=1']
+    if mode == BLE_WRITER_MODE:
+        flags = [*flags, '-DXYF_BLE_WRITER=1']
     if mode == EMMC_PROBE_MODE:
         flags = [*flags, '-DXYF_EMMC_PROBE=1']
     if mode == EMMC_STATUS_MODE:
@@ -1499,11 +1495,11 @@ def main():
         help='Bluetooth update over UART1 with sending off: it stops before the erase',
     )
     modes.add_argument(
-        '--xyf-ble-sender-emulator',
+        '--xyf-ble-writer',
         dest='mode',
         action='store_const',
-        const=BLE_EMULATOR_MODE,
-        help="the same with sending on, for the emulator's chip only: never install it",
+        const=BLE_WRITER_MODE,
+        help='the same with sending on: after a hold on its page it erases and programs the Bluetooth chip',
     )
     modes.add_argument(
         '--xyf-emmc-probe',

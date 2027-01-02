@@ -16,7 +16,7 @@ enum class Page : xyf_core::Byte { none, test, update };
 bool saved_image(xyf_core::Byte* image, xyf_core::ble::App target);
 // Whether a host's key may open the page and start a run, as the hold does. Only where sending is off: the build with
 // sending on doesn't have this at all, and the image's check looks for that.
-#if defined(XYF_SIM) || !defined(XYF_BLE_SENDER_EMULATOR)
+#if defined(XYF_SIM) || !defined(XYF_BLE_WRITER)
 #define XYF_BLE_HOST_STARTS 1
 bool host_starts();
 #endif

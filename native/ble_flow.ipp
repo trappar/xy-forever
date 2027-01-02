@@ -268,14 +268,17 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const Release& w
     Stored stored = recall(io, want, task == Task::startup ? image : nullptr, job);
     if (job.has_owner()) {
         if (job.original->size && job.original->size != sizeof(hash::Digest)) return Result::identity;
-        if (!job.original->size && (stored == Stored::unfinished || stored == Stored::done)) return Result::degraded;
+        if (!owned && !job.original->size && (stored == Stored::unfinished || stored == Stored::done))
+            return Result::degraded;
 #if defined(XYF_BLE_SENDER_PORT)
-        const bool witnessed = io.witnessed() && (stored == Stored::damaged || stored == Stored::alone);
+        // A damaged record says nothing, its digest of the chip neither: without the saved answer there is none.
+        const bool spoilt = stored == Stored::damaged || stored == Stored::alone;
+        if (spoilt && !io.witnessed()) job.original->size = 0;
 #else
-        constexpr bool witnessed = false;
+        constexpr bool spoilt = false;
 #endif
-        if ((stored == Stored::done && !io.corroborates_receipt()) ||
-            (job.original->size && (stored == Stored::none || stored == Stored::unreadable)) || witnessed) {
+        if ((stored == Stored::done && !io.corroborates_receipt()) || (job.original->size && stored == Stored::none) ||
+            ((owned || job.original->size) && stored == Stored::unreadable) || spoilt) {
             // An independent identity backup survives deletion of the public job. A new
             // owner decision may check a target, but no boot may infer a completed update.
             stored = Stored::private_only;
@@ -318,6 +321,11 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const Release& w
     }
     if (!known) return link.heard ? Result::peer : Result::power_cycle;
     const bool bound = unfinished || stored == Stored::done || stored == Stored::private_only;
+    // With both files gone nothing says which chip it is. Only the version that the install replaces has to be running and
+    // say so itself: without an application there is nothing left to compare, and a target is started, not written.
+    const auto identified = [&](Version holds) {
+        return job.original->size != 0 || (owned && (absent(holds) || holds == target));
+    };
     bool owner_write = false;
     if (job.has_owner()) {
         if (!bound && job.original->size) return Result::identity;
@@ -326,7 +334,7 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const Release& w
         // A new install must still see the version presented for the hold.
         if (installing && peer.version != original) return Result::conflict;
         const auto action = owner::decide(observed_version(peer.version, want), evidence(stored, job), fresh,
-                                          job.original->size != 0, job.starts);
+                                          identified(peer.version), job.starts);
         if (action == owner::Action::review)
             return peer.version == Version::unknown ? Result::conflict : Result::identity;
         if (action == owner::Action::idle) return peer.version == target && bound ? Result::current : Result::identity;
@@ -364,7 +372,7 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const Release& w
     if (capture && peer.version != original) return Result::conflict;
     if (job.has_owner()) {
         const auto action = owner::decide(observed_version(peer.version, want), evidence(stored, job), fresh,
-                                          job.original->size != 0, job.starts);
+                                          identified(peer.version), job.starts);
         if (action == owner::Action::verify && bound) {
             if (!verifying) return Result::launch_confirmation;
             if (job.starts == attempts) job.starts = 0;
@@ -380,7 +388,7 @@ Result run_flow(FlowPort& io, Task task, Byte* image, U32 size, const Release& w
         }
         // A transition from a running target into a loader exposing a missing application
         // must stop for a new physical decision. A restart or replay never authorizes an erase.
-        if (!dead && (!owner_write || action != owner::Action::write || job.original->size != sizeof(hash::Digest)))
+        if (!dead && (!owner_write || action != owner::Action::write || !identified(peer.version)))
             return Result::confirmation;
         if (peer.version == original && !capture) return Result::conflict;
     }

@@ -189,7 +189,6 @@ class BluetoothPages(unittest.TestCase):
         cycle = b'Turn the OP-XY off and on, then open this page.'
         for title, line in (
             (b'The test stopped before the erase', b'Bluetooth is still 1.0.1.'),
-            (b'This build is for the emulator only', b''),
             (b'The power changed', power),
             (b"XY Forever can't save the progress", b'Bluetooth is still 1.0.1.'),
             (b'Bluetooth 1.0.2 does not start', b'Install it again.'),
@@ -199,7 +198,6 @@ class BluetoothPages(unittest.TestCase):
             (b'Bluetooth gave a wrong answer', cycle),
             (b'XY Forever stopped the installation', b'Install it again before you boot.'),
             (b'The Bluetooth installation did not finish', b'Install 1.0.1 again first.'),
-            (b"XY Forever can't repair Bluetooth", b'It has no record of this chip.'),
         ):
             with self.subTest(title=title):
                 self.page(STOPPED, title=title, line=line)

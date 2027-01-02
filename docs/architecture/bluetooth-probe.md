@@ -77,7 +77,7 @@ All of these, for the exact build that writes:
 - Enough power, a warning not to switch off or unplug, and one hold for one attempt.
 - The [sender](bluetooth-sender.md) passed on the OP-XY with sending off (2027-01-01).
 - It is shown to write only the Bluetooth application: neither loader, nor any other chip.
-- A repair build exists that doesn't depend on saved progress.
+- It can repair a chip without an application, also with nothing saved.
 - Someone independent reviewed it.
 - The maintainer says yes right before it.
 

@@ -1,9 +1,16 @@
 """XY Forever product build (--xyf-product): the wide cold layout, the product mode's features,
 the host's build checks and the payload-free outer stream. No device access."""
 
+import hashlib
+import io
+import json
+import re
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from xyf_dev import paths
 from xyf_dev.build import xyf_build as builder
 from xyf_dev.paths import DECRYPTED
 
@@ -83,15 +90,11 @@ class FrameLogSwitchTest(unittest.TestCase):
 
 class HostInstallTest(unittest.TestCase):
     def test_host_installs_only_builds_with_the_usb_menu(self):
-        import hashlib
-        import json
-        import tempfile
-
         from xyf_dev.host import xyf_host as host
 
         self.assertEqual(
             host.USB_MODES,
-            ('xyf-usb', *(m for m in builder.MODES if m != builder.BLE_EMULATOR_MODE)),
+            ('xyf-usb', *builder.MODES),
         )
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
@@ -103,17 +106,42 @@ class HostInstallTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, 'no USB service'):
                 host.load_build(d)
-            # The Bluetooth sender with sending on, by its manifest or by what the image says.
+            # The build that programs the Bluetooth chip, by its manifest or by what the image says.
             for mode, image in (
-                (builder.BLE_EMULATOR_MODE, data),
-                ('xyf-product', data + b'mode=ble-sender-emulator '),
+                (builder.BLE_WRITER_MODE, data),
+                ('xyf-product', data + b'mode=ble-writer '),
             ):
                 (d / 'candidate.ldr').write_bytes(image)
                 (d / 'manifest.json').write_text(
                     json.dumps(dict(mode=mode, candidate_sha256=hashlib.sha256(image).hexdigest()))
                 )
-                with self.assertRaisesRegex(ValueError, 'never an OP-XY'):
+                with self.assertRaisesRegex(ValueError, 'program the OP-XY.s Bluetooth chip.*--writes-bluetooth'):
                     host.load_build(d)
+                with mock.patch('sys.stdout', io.StringIO()) as out:
+                    self.assertEqual(host.main(['install', tmp, '--yes-install']), 2)
+                self.assertIn('--writes-bluetooth', out.getvalue())
+                with self.assertRaisesRegex(ValueError, 'cold descriptor'):  # allowed: on to the next check
+                    host.load_build(d, writes_bluetooth=True)
+
+    def test_what_publishes_a_build_takes_the_product_alone(self):
+        """A release and a Canary come from a product build: the workflow makes no other, and both scripts refuse one."""
+        import web_canary
+        import web_release
+
+        action = (paths.REPO / '.github/actions/build-firmware/action.yml').read_text()
+        self.assertEqual(set(re.findall(r'--xyf-[a-z-]+', action)), {'--xyf-product'})
+        for mode in set(builder.MODES) - {'xyf-product'}:
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                sha = hashlib.sha256(b'image').hexdigest()
+                for name in 'os.ldr', 'candidate.ldr':
+                    (d / name).write_bytes(b'image')
+                (d / 'verification.json').write_text(json.dumps(dict(passed=True, mode=mode)))
+                (d / 'manifest.json').write_text(json.dumps(dict(mode=mode, image=sha[:8], candidate_sha256=sha)))
+                with self.assertRaisesRegex(ValueError, 'not the product build'):
+                    web_canary.built(d)
+                with self.assertRaisesRegex(ValueError, 'not a verified product build'):
+                    web_release.stage(d, d / 'pin.json', d / 'staged')
 
 
 class PlainImageTest(unittest.TestCase):

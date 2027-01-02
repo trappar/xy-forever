@@ -111,10 +111,11 @@ inline bool storage_waits(uint32_t view) {
 // The Bluetooth chip's pages (docs/architecture/bluetooth-sender.md, "The page"): Firmware's row under its list, the
 // versions, the install page, and Uninstall's step before it while the chip has another version than the stock OP-XY's.
 // The caller's, every pass: what the chip has (none: no application), the version whose install did not finish (none: no
-// such), whether the chip answered, which versions have a file, by App; whether Uninstall waits for the chip's answer.
+// such), whether the chip answered, which versions have a file, by App; whether Uninstall waits for the chip's answer;
+// either: nothing says which version did not finish, so each can be installed.
 struct BluetoothKnown {
     xyf_core::ble::App now, unfinished;
-    bool answered, have[3], asks;
+    bool answered, have[3], asks, either;
 };
 struct Bluetooth : BluetoothKnown {
     using App = xyf_core::ble::App;

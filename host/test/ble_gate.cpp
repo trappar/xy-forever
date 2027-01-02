@@ -246,15 +246,31 @@ void holds_and_units() {
     CHECK(!low.send(r[9]) && low.gate.why() == Stop::power && !low.gate.erased());
     b.hold->consume();
     CHECK(!b.send(r[9]) && b.gate.why() == Stop::decision && !b.gate.erased());
-    Bench other; // another unit: refused before its session
-    other.go(r, 0, 4);
-    Turn named = r[4];
-    named.reply.replace(named.reply.find("FAKE"), 4, "REAL");
-    other.go({named}, 0, 1);
-    CHECK(!other.send(r[5]) && other.gate.why() == Stop::unit);
-    Bench empty; // no application to say whose it is, and nothing saved
-    empty.go({ask(boot("0.0.0"))}, 0, 1);
-    CHECK(!empty.send(r[7]) && empty.gate.why() == Stop::unit);
+    for (const char* changed : {"FAKE", "DRY-", "C0_00"}) { // any OP-XY's chip, by its whole answer
+        Bench other;
+        other.go(r, 0, 4);
+        Turn named = r[4];
+        named.reply[named.reply.find(changed)] = 'B';
+        other.go({named, r[5]}, 0, 2);
+    }
+    for (const char* missing :
+         {";serial:DRY-RUN1", ";sku:TE033AS001", "mac:C0_00_00_00_00_01;"}) { // not an OP-XY's answer
+        Bench other;
+        other.go(r, 0, 4);
+        Turn named = r[4];
+        named.reply.erase(named.reply.find(missing), std::strlen(missing));
+        other.go({named}, 0, 1);
+        CHECK(!other.send(r[5]));
+    }
+    Bench unheard; // the earlier version in its loader: it has to run and say whose it is first
+    unheard.go(r, 0, 2);
+    CHECK(!unheard.send(r[7]));
+    for (const char* none : {"0.0.0+0", "1.0.65535+65535"}) { // no application: nothing to compare, and nothing to lose
+        Bench empty;
+        empty.go({ask("mode:bootloader;product:OP-XY;sw_version:" + std::string(none) + loader)}, 0, 1);
+        empty.go(r, 7, last + 1);
+        CHECK(empty.gate.chunks() == chunks && empty.gate.erased() && !empty.hold->consume());
+    }
     Bench query(Purpose::query);
     for (U32 code = 0; code != 256; ++code) {
         Gate g = query.gate;
@@ -283,14 +299,8 @@ void leaving() {
 void rewriting() {
     const Run r = whole();
     const Turn there = ask(boot(now)), start = op(0x18, "");
-    Original own = {}, other;
-    const std::string line = app(was);
-    CHECK(identity_digest(reinterpret_cast<const Byte*>(line.data()), U32(line.size()), other_way(), own));
-    other = own;
-    other.bytes[31] ^= 1;
-    const auto fresh = [&](const Original& saved) {
+    const auto fresh = [&] {
         Bench b;
-        b.gate.recognise(saved);
         b.greet(0xbb);
         b.go({there}, 0, 1);
         return b;
@@ -298,7 +308,6 @@ void rewriting() {
     // An exit in a session that nobody noticed, or in one that is closing, is no start.
     for (const std::string& state : {std::string(), open, ok + char(0)}) {
         Bench quiet;
-        quiet.gate.recognise(own);
         if (!state.empty()) {
             quiet.greet(0xbb); // from before the session
             quiet.go({op(0x10, state)}, 0, 1);
@@ -311,7 +320,7 @@ void rewriting() {
         quiet.go({start, there}, 0, 2);
         CHECK(!quiet.gate.unstarted() && !quiet.gate.dead() && !quiet.send(r[7]));
     }
-    Bench b = fresh(own);
+    Bench b = fresh();
     CHECK(!Bench(b).send(r[7])); // no start yet
     CHECK(b.send(start) && b.gate.unstarted() && !b.gate.dead());
     CHECK(!Bench(b).send(r[7])); // nothing heard after it
@@ -333,13 +342,7 @@ void rewriting() {
     b.go(r, 7, 9);
     b.go(r, 9, last + 1); // the one erase and the whole transfer
     CHECK(b.gate.chunks() == chunks && !b.hold->consume());
-    for (const Original& saved : {other, Original{}}) { // whose chip it is, from a file: another's, or nobody's
-        Bench wrong = fresh(saved);
-        wrong.go({start, there}, 0, 2);
-        CHECK(!wrong.send(r[7]) && wrong.gate.why() == Stop::unit);
-    }
     Bench check(Purpose::verify); // a check never writes, whatever it saw
-    check.gate.recognise(own);
     check.greet(0xbb);
     check.go({there, start, there}, 0, 3);
     CHECK(check.gate.dead() && !check.send(r[7]));
@@ -382,9 +385,6 @@ void another_target() {
         for (Purpose p : {Purpose::write, Purpose::verify})
             for (const char* v : {was, now, "0.0.0"}) {
                 Bench none(p, true, target);
-                Original own = {};
-                identity_digest(reinterpret_cast<const Byte*>(app(was).data()), U32(app(was).size()), other_way(), own);
-                none.gate.recognise(own);
                 none.greet(0xbb);
                 none.go({ask(boot(v))}, 0, 1);
                 CHECK(!Bench(none).send(op(0x18, "")));

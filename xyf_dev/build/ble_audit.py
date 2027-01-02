@@ -1,5 +1,6 @@
 """What the linked Bluetooth sender may call and name (docs/architecture/bluetooth-sender.md)."""
 
+import itertools
 import re
 import struct
 
@@ -18,6 +19,14 @@ GATE = BLE + '12_GLOBAL__N_14Gate'
 # right after an opening.
 ASK, ONE, PROGRAMMING, EXACT, CLEARS = (GATE + name for name in ('3ask', '3one', '11programming', '5exact', '6clears'))
 HOST_STARTS = '__ZN3xyf10ble_sender11host_startsEv'  # lets a host's key start a run
+# The one way to a run: the page's pass, its work after a whole hold, the menu's part, the sender. No USB request, file or
+# start is on it. A host's keys end at the page, unless HOST_STARTS is there.
+WAY_IN = (
+    '_xy_forever_key_ui',
+    '__ZN12_GLOBAL__N_114bluetooth_workEb',
+    '__ZN10xy_forever8usb_menu16bluetooth_senderEN8xyf_core3ble3AppEbRb',
+    '__ZN3xyf10ble_sender7installEPhN8xyf_core3ble3AppERNS3_5owner10OneAttemptE',
+)
 FILES = '__ZN10xy_forever11file_client'
 HELPERS = {
     '_memcpy',
@@ -132,6 +141,8 @@ def check_sender(raw, symbols, base, end, call_targets, on):
     everything = function_bodies(raw.text)
     bodies = {name: lines for name, lines in everything.items() if name.startswith(SENDER)}
     require((HOST_STARTS in everything) != on, "Bluetooth sender: a host's key can start a run only with sending off")
+    for caller, called in itertools.pairwise(WAY_IN):
+        require(raw.referencing_symbols(called) == {caller}, 'Bluetooth sender: another way to a run: ' + called)
     send = only(bodies, PORT_SEND, 'send')
     stock = {name for name in everything if 'stockILj%dE' % int(BLE_SEND, 16) in name}
     require(len(stock) == 1 and raw.loaders.get(int(BLE_SEND, 16)) == stock, 'Bluetooth sender: another serial send')

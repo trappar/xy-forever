@@ -1,5 +1,7 @@
 """The sender's build audit: one way to UART1's send, the gate right before it, and a refusal that is really there."""
 
+import itertools
+
 import pytest
 
 from xyf_dev.build import ble_audit as audit
@@ -27,6 +29,8 @@ PARTS = {
     audit.ASK + 'E': [f'CALL 0x0 <{audit.EXACT}E>;', 'RTS;'],
     audit.ONE + 'E': [f'CALL 0x0 <{audit.EXACT}E>;', 'RTS;'],
     audit.HOST_STARTS: ['R0 = 0x1 (X);', 'RTS;'],
+    **{caller: [f'CALL 0x0 <{called}>;', 'RTS;'] for caller, called in itertools.pairwise(audit.WAY_IN)},
+    audit.WAY_IN[-1]: ['RTS;'],
 }
 
 
@@ -75,6 +79,10 @@ def drop(name, first, last):
     'change, why',
     [
         (lambda p: p.update(other=[f'CALL 0x0 <{STOCK}>;']), 'outside the gate'),
+        *(
+            (lambda p, name=name: p.update(usb=[f'CALL 0x0 <{name}>;']), 'another way to a run')
+            for name in audit.WAY_IN[1:]
+        ),
         (lambda p: p.update(other=[f'CALL 0x0 <{audit.PROGRAMMING}E>;']), 'called elsewhere'),
         (lambda p: p.update(other=['P1.H = 0x11a0;', 'P1.L = 0x4b42;', 'CALL (P1);']), 'another serial send'),
         (lambda p: p[SEND].__setitem__(0, f'CALL 0x0 <{STOCK}>;'), 'avoids the gate'),

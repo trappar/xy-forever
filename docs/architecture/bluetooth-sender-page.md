@@ -6,7 +6,7 @@ Part of the [Bluetooth sender](bluetooth-sender.md).
 
 Firmware has a row for the chip under its list: its version, or "install it again" after an install that did not finish. It
 is there if an install is unfinished, or if the chip answered and there is a file for the version it doesn't have. It opens
-the two versions. One without a file says which OP-XY version to add. From there, or from Uninstall, the install page opens.
+the two versions, or the install page of the one that did not finish, if a file says which. One without a file says which OP-XY version to add. From there, or from Uninstall, the install page opens.
 
 After an unfinished install XY Forever opens on that page by itself, if a saved file tells and it was not
 open in this start. Every way to an OS stays closed.
@@ -45,7 +45,6 @@ of these:
 |---|---|
 | Bluetooth 1.0.x is installed | the loader, then the application confirmed it and the same chip |
 | The test stopped before the erase | sending is off |
-| This build is for the emulator only | another chip, before a session |
 | The power changed | the power rule failed after the hold. Before it, the same advice stands under the title |
 | XY Forever can't save the progress | a file could not be written or read back |
 | Bluetooth does not answer | no usable answer |

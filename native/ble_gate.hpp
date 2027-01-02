@@ -9,9 +9,9 @@
 // byte. Anything else ends the run: from then on only the frames that leave a session pass (leave()).
 namespace xyf_core { namespace ble { namespace {
 // The sending switch, in this one place. Off: no prepare, header, data or finish leaves this processor, whatever asks.
-// On is for the emulator's synthetic chip alone (bench_unit). Tests on a computer set it as they run.
+// On in the build that writes (XYF_BLE_WRITER). Tests on a computer set it as they run.
 #if defined(__bfin__) || defined(__ADSPBLACKFIN__)
-#if defined(XYF_BLE_SENDER_EMULATOR)
+#if defined(XYF_BLE_WRITER)
 constexpr bool sending = true;
 #else
 constexpr bool sending = false;
@@ -19,20 +19,12 @@ constexpr bool sending = false;
 #else
 bool sending = false;
 #endif
-// The digest (identity_digest) of the emulator chip's answer: mac:C0_00_00_00_00_01;serial:DRY-RUN1;
-// product_serial:FAKE0001;name:OP-XY;sku:TE033AS001. No OP-XY has this one.
-#if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
-const hash::Digest bench_unit = {{0x8a, 0xd6, 0x66, 0x39, 0x7d, 0x79, 0xe8, 0x67, 0x09, 0xd3, 0x3d,
-                                  0xc2, 0x74, 0x48, 0x70, 0x96, 0x3d, 0x22, 0xa5, 0x24, 0x87, 0x61,
-                                  0x92, 0xdb, 0x97, 0x1c, 0x9a, 0xef, 0x24, 0x13, 0x31, 0x2e}};
-#endif
 
 enum class Purpose : Byte { query, verify, write };
 enum class Stop : Byte {
     none,
     frame, // not the frame allowed here
     off,   // sending is switched off
-    unit,  // not the emulator's chip
     power,
     decision // no unused hold
 };
@@ -69,6 +61,7 @@ class Gate {
     bool tried, spoke,
         returned; // the last start: its exit left, the application was heard, the loader says the same version again
     Version version;
+    // unit: the running application gave an answer that identity_digest takes as an OP-XY's.
 
     bool stop(Stop why) {
         if (stopped == Stop::none) stopped = why;
@@ -126,7 +119,6 @@ class Gate {
     // Everything that can change the chip's flash passes here and nowhere else.
     __attribute__((noinline)) bool programming(const Wire& wire, U32 marker, bool powered) {
         if (!sending) return stop(Stop::off);
-        if (!unit) return stop(Stop::unit);
         if (purpose != Purpose::write || marker != pending || !started || !image || !want->bytes)
             return stop(Stop::frame);
         Frame f = {};
@@ -184,8 +176,7 @@ class Gate {
         if (purpose == Purpose::query) return false;
         if (op == 0x10) return one(wire, op, true);
         if (op == 0xee && reply) { // the application to its loader
-            if (!fresh || !at_app()) return false;
-            if (sending && !unit) return stop(Stop::unit);
+            if (!fresh || !at_app() || !unit) return false;
             greeted = 0;
             return one(wire, op, true);
         }
@@ -196,8 +187,9 @@ class Gate {
         }
         if (op == 0xee) {
             if (purpose != Purpose::write || marker != pending || !known || app) return false;
-            if (!is_original() && !absent(version) && !(is_target() && dead())) return false;
-            if (sending && !unit) return stop(Stop::unit);
+            // Over no application, over a target that this gate saw fail to start, or over the other version once it ran and
+            // gave an OP-XY's whole answer in this run.
+            if (!absent(version) && !(is_original() && unit) && !(is_target() && dead())) return false;
             if (!one(wire, op, false)) return false;
             started = true;
             step = opened;
@@ -263,16 +255,6 @@ public:
         purpose = why;
         opening = true; // all else is no, none or unknown
     }
-    // Whose chip it is, by its digest: of the application's live answer (hear), of the saved one, or the one that the
-    // progress file names the chip by.
-    void recognise(const Original& saved) {
-#if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
-        unit = saved.size == sizeof(bench_unit);
-        for (U32 i = 0; i != sizeof(bench_unit); ++i) unit = unit && saved.bytes[i] == bench_unit.bytes[i];
-#else
-        (void)saved;
-#endif
-    }
     // marker and powered as they are now. True: send exactly this.
     bool admit(const Wire& wire, U32 marker, bool powered) {
         Frame f;
@@ -308,11 +290,8 @@ public:
             version = known ? peer.version : Version::unknown;
             if (app) {
                 spoke = true;
-#if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
                 Original own;
-                if (!identity_digest(f.data, f.size, app_of(version), own)) own.size = 0;
-                recognise(own);
-#endif
+                unit = identity_digest(f.data, f.size, app_of(version), own);
             }
             if (tried && at_loader() && is_target()) returned = true;
         } else if (reply_op == 0x10) {

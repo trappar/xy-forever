@@ -253,11 +253,100 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual(self.counts(), (1, self.chunks, 0))
 
     @pytest.mark.gate
-    def test_another_chip_is_refused_before_a_session(self):
+    def test_any_op_xys_chip_is_installed(self):
         self.start(OTHER_CHIP)
-        self.assertEqual(self.hold(), 'This build is for the emulator only |')
-        self.assertEqual(self.counts()[:2], (0, 0))
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
+        self.assertEqual(self.counts(), (1, self.chunks, 0))
+
+    def nothing_saved(self):
+        """Both files gone after a stop, and the OP-XY started again: nothing says what happened or which chip it is."""
+        (self.root / JOB).unlink()
+        (self.root / ORIGINAL).unlink()
+        self.sim.set('ble_fault', 0)
+        self.menu_again(startup_ready=True)
+        self.dev = self.connect(startup_ready=True)
+        self.page()
+        self.assertEqual(self.said(), READY)
+        self.assertEqual(self.dev.call(P.CONTINUE, struct.pack('<I', 0))[0], P.ids.S_REFUSED)
+
+    @pytest.mark.gate
+    def test_a_chip_without_an_application_is_repaired_with_nothing_saved(self):
+        self.stops(8, WRONG, POWER)
+        self.nothing_saved()
+        self.assertEqual(self.hold(8), f'{WRONG} | {POWER}')  # and stopped once more: the progress file is enough
+        self.assertTrue(self.unfinished())
+        self.assertFalse((self.root / ORIGINAL).exists())
+        self.restarts()
+        self.assertEqual(self.said(), READY)
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
         self.assertFalse(self.unfinished())
+        self.dev = self.connect(startup_ready=True)
+        log = menu_log.live(self.dev)[3]
+        self.assertTrue([line for line in log if 'Bluetooth chip | not compared: nothing was saved' in line], log[-12:])
+
+    @pytest.mark.gate
+    def test_with_nothing_saved_a_failed_save_still_holds_back_every_os(self):
+        self.stops(8, WRONG, POWER)
+        self.nothing_saved()
+        erased = self.counts()
+        for stage in 102, 104:
+            self.sim.set('ble_store_fail', stage)
+            self.assertEqual(self.hold(), f'{NOT_SAVED} | {AGAIN}')
+            self.assertFalse(self.unfinished())
+            self.assertEqual(self.dev.call(P.CONTINUE, struct.pack('<I', 0))[0], P.ids.S_REFUSED)
+            self.assertEqual(self.again(), READY)
+        self.assertEqual(self.counts(), erased)
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
+
+    @pytest.mark.gate
+    def test_with_nothing_saved_a_version_that_never_starts_is_written_again(self):
+        self.stops(8, WRONG, POWER)
+        self.nothing_saved()
+        self.assertEqual(self.hold(20), f'{self.no_start} | Install it again.')
+        self.again()
+        self.assertEqual(self.hold(), f'{self.no_start} | Install it again.')
+        self.assertIn('installs it again', self.again())
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
+        self.assertEqual(self.counts()[0], 3)
+
+    @pytest.mark.gate
+    def test_a_damaged_record_alone_is_as_good_as_none(self):
+        for at in 0, 70:  # its mark, the chip's digest
+            with self.subTest(at=at):
+                self.sim.set('ble_fresh', int(self.old[-1]))
+                (self.root.parent / 'bootpart.bin.ble-chip').unlink(missing_ok=True)
+                if at:
+                    self.menu_again(startup_ready=True)
+                    self.dev = self.connect(startup_ready=True)
+                self.stops(8, WRONG, POWER, prepares=self.counts()[0] + 1)
+                (self.root / ORIGINAL).unlink()
+                self.damage(at)
+                self.restarts()
+                self.assertEqual(self.said(), READY)
+                self.assertEqual(self.hold(), self.done, self.log()[-12:])
+                self.assertFalse(self.unfinished())
+
+    @pytest.mark.gate
+    def test_the_log_keeps_the_whole_run_over_a_power_cycle_and_no_address(self):
+        self.start()
+        self.assertEqual(self.hold(), self.done)
+        kept = self.root / 'xy-forever/log/menu.txt'
+        self.sim.until(lambda: 'Bluetooth slowest answer' in kept.read_text(), 'the log in its file', most=30)
+        self.assertTrue(self.sim.control('power play')['ok'])
+        text = kept.read_text()
+        for line in (
+            rf'Bluetooth holds \| {re.escape(self.old)} \| in its loader',
+            r'Bluetooth sent \| prepare \| \d+ ms',
+            rf'Bluetooth sent \| image \| {self.chunks} \| {self.chunks} answered, slowest \d+ ms',
+            r'Bluetooth sent \| finish \| \d+ ms',
+            rf'Bluetooth holds \| {re.escape(self.new)} \| running',
+            r'Bluetooth erase \| sent \| \d+ \| ms',
+            r'Bluetooth frames received damaged \| \d+ \| repeated \| 0',
+            r'Bluetooth slowest answer \| \d+ \| ms',
+            r'Bluetooth chip \| the same as before',
+        ):
+            self.assertRegex(text, r'b\d+ [\d.]+ ' + line)
+        self.assertNotRegex(text, r'(?i)C0.00.00|DRY-RUN|FAKE0001')
 
     def stops(self, fault, line, then, prepares=1):
         """A failure with the power on: said, no retry by itself, no OS, and a new hold finishes, also after a
@@ -560,7 +649,11 @@ class SenderBack(Sender):
         'test_a_version_that_runs_is_never_written_again',
         'test_after_the_page_opened_by_itself_firmware_still_offers_the_other_version',
         'test_an_open_page_and_usb_change_nothing_during_the_transfer',
-        'test_another_chip_is_refused_before_a_session',
+        'test_a_damaged_record_alone_is_as_good_as_none',
+        'test_any_op_xys_chip_is_installed',
+        'test_with_nothing_saved_a_failed_save_still_holds_back_every_os',
+        'test_with_nothing_saved_a_version_that_never_starts_is_written_again',
+        'test_the_log_keeps_the_whole_run_over_a_power_cycle_and_no_address',
         'test_another_product',
         'test_back_from_a_failed_install_stays_on_home',
         'test_no_os_starts_beside_an_unfinished_update',
@@ -617,6 +710,27 @@ class BothWays(Page, packs.PackSetup):
     @pytest.mark.gate
     def test_back_then_up(self):
         self.there_and_back(1)
+
+    @pytest.mark.gate
+    def test_with_nothing_saved_either_version_can_be_chosen(self):
+        for begun in 2, 1:
+            with self.subTest(begun=begun):
+                (self.root.parent / 'bootpart.bin.ble-chip').unlink(missing_ok=True)
+                self.sim.set('ble_fresh', 3 - begun)
+                self.sim.set('ble_trial', ON)
+                for name, image in (CANDIDATE, IMAGE), (CANDIDATE_101, IMAGE_101):
+                    (self.root / name).write_bytes(image.read_bytes())
+                self.menu_again(startup_ready=True)
+                self.dev = self.connect(startup_ready=True)
+                self.page()
+                self.assertIn(WRONG, self.hold(8))
+                for name in JOB, ORIGINAL:
+                    (self.root / name).unlink()
+                self.sim.set('ble_fault', 0)
+                self.menu_again(startup_ready=True)
+                self.page(turn=begun - 1)  # the other one than it was
+                self.assertEqual(self.said(), READY)
+                self.assertEqual(self.hold(), f'Bluetooth 1.0.{3 - begun} is installed |', self.log()[-15:])
 
     @pytest.mark.gate
     def test_nothing_is_asked_without_a_file_or_an_unfinished_install(self):

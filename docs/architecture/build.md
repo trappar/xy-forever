@@ -32,7 +32,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--xyf-uninstall-rehearsal` | device test: the product whose uninstall skips the stock boot write (`scripts/device/uninstall_rehearsal.py`) | that test only |
 | `--xyf-hand-over-faults` | device test: the product plus `diag.hand_over_fault` (0x66), a step of the [start after an install](boot/hand-over.md) that fails (`scripts/device/start_without_restart.py`) | that test only |
 | `--xyf-ble-probe` | [Bluetooth mode check](bluetooth-probe.md) | that test only |
-| `--xyf-ble-sender`, `…-emulator` | [Bluetooth sender](bluetooth-sender.md), sending off or on | that test only |
+| `--xyf-ble-sender`, `--xyf-ble-writer` | [Bluetooth sender](bluetooth-sender.md), sending off or on | that test only. `xyf-host install` takes the writer only with `--writes-bluetooth` |
 | `--xyf-emmc-probe` | [Passive eMMC snapshot](emmc-probe.md) on PLAY + STOP at startup | that test only |
 | `--xyf-emmc-status` | [One terminal CMD13](emmc-status.md) with physical confirmation | diagnostic only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |

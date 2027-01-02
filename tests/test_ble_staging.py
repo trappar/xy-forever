@@ -23,8 +23,9 @@ class Page:
             self.assertTrue(self.sim.control(f'realkey {key} {down}')['ok'])
             self.sim.advance(ms if down else 150)
 
-    def page(self):
-        """From Home: knob 1's push opens Firmware, its last row is the chip's, then the versions and 1.0.2's page. After
+    def page(self, turn=0):
+        """From Home: knob 1's push opens Firmware, its last row is the chip's, then the versions and the page
+        of the one that is offered first. After
         an install that did not finish XY Forever opens on the page by itself."""
         self.sim.advance(6500)
         log = self.log()
@@ -38,6 +39,9 @@ class Page:
             self.hardware_key(10)
             if not self.lines('menu: Bluetooth: ')[seen:]:  # (an unfinished install: its page at once)
                 self.assertTrue(self.lines('menu: screen 13 '), self.log()[-15:])
+                if turn:  # the versions' next row
+                    self.assertTrue(self.sim.control(f'knob 1 {2 * turn} 1')['ok'])
+                    self.sim.advance(200)
                 self.hardware_key(10)
             self.sim.until(lambda: self.lines('menu: Bluetooth: ')[seen:], 'the look at the chip', most=50)
 

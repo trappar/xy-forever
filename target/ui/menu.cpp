@@ -146,8 +146,8 @@ bool bluetooth_installs(const State& s, Bluetooth::App app) {
 }
 Bluetooth::App bluetooth_first(const State& s) {
     const Bluetooth& b = s.bluetooth;
-    if (b.unfinished != Bluetooth::App::none) return b.unfinished;
-    return b.now == Bluetooth::App::v102 ? Bluetooth::App::v101 : Bluetooth::App::none;
+    if (b.unfinished != Bluetooth::App::none && !b.either) return b.unfinished;
+    return b.now == Bluetooth::App::v102 || b.either ? Bluetooth::App::v101 : Bluetooth::App::none;
 }
 __attribute__((cold)) Action bluetooth_open(State& s, Bluetooth::App app) {
     Bluetooth& b = s.bluetooth;
@@ -325,9 +325,10 @@ Action firmware_key(State& s, uint32_t k) {
     const bool row = bluetooth_row(s);
     if (turned(k) == 1) return browse(s, s.base_selected, row ? n + 1 : n, k);
     if (row && s.base_selected == n && !s.shift_held && (k == m3 || k == key_knob1)) { // the chip's row
-        if (s.bluetooth.unfinished != Bluetooth::App::none) return bluetooth_open(s, s.bluetooth.unfinished);
+        if (s.bluetooth.unfinished != Bluetooth::App::none && !s.bluetooth.either)
+            return bluetooth_open(s, s.bluetooth.unfinished);
         s.bluetooth.seen = true;
-        s.bluetooth.selected = s.bluetooth.now == Bluetooth::App::v102; // the one that it doesn't have
+        s.bluetooth.selected = !bluetooth_installs(s, Bluetooth::App::v102); // one that it doesn't have
         s.screen = Screen::versions;
         return Action::redraw;
     }

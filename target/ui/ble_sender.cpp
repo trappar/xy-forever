@@ -51,6 +51,7 @@ struct Port final {
     // The frame sent last, for its line in the menu log: its answer's time, and the damaged frames that came since.
     const char* what;
     U32 sent_at, took, damaged, data, data_answered, data_slowest;
+    U32 slowest, all_damaged, repeated, last; // of the whole run. last: the frame received last, by its first words
     bool asked, heard, opens;
 
     bool open() { return wire.open(); }
@@ -109,11 +110,16 @@ struct Port final {
         if (in.size == 1) return;
         if (!decode(in, f)) {
             ++damaged;
+            ++all_damaged;
             return;
         }
+        const U32 is = U32(f.sequence) << 24 | U32(f.type) << 16 | U32(f.size) << 8 | f.data[0];
+        if (is == last) ++repeated;
+        last = is;
         if (heard || !(asked ? waited && !gate.waits() : f.route == 0x31 && f.type == 5)) return;
         heard = true;
         took = now() - sent_at;
+        if (asked && took > slowest) slowest = took;
         if (!data) return;
         ++data_answered;
         if (took > data_slowest) data_slowest = took;
@@ -187,7 +193,7 @@ struct Port final {
         receipt = false;
         const Load got = files::load(record, image, size, &whose);
         if (got != Load::present) return got;
-        if (!saved.size || !equal(whose, saved)) return Load::failed;
+        if (!equal(whose, saved)) return Load::failed; // (both none: an install that began with nothing saved)
         receipt = record.bytes[5] == 3;
         return got;
     }
@@ -212,12 +218,18 @@ App wanted XYF_DATA = App::none; // look's, for the hold after it
 enum class Next : Byte { none, install, update, verify, rewrite };
 Next next XYF_DATA = Next::none;
 
-// What the last run heard of the version, for the pages (chip()).
+// What the last run heard of the version, for the pages (chip()) and the log.
 void note() {
     const Version holds = port.gate.holds();
     known.asked = true;
     known.answered = port.gate.answered();
     known.now = app_of(holds);
+    menu::menu_log_event("Bluetooth holds",
+                         known.now != App::none ? release(known.now).name :
+                         absent(holds)          ? "no application" :
+                         known.answered         ? "another version" :
+                                                  "no answer",
+                         port.gate.application() ? "running" : "in its loader");
 }
 // A stop can leave the chip in a session, where its loader waits for ever. Leave it there for nobody: with a whole
 // application by its exit, else by the session command, which restarts the loader whatever the flash holds. Then ask.
@@ -247,12 +259,13 @@ Result session(Purpose purpose, Task task, App target, Byte* image, const Byte* 
     port.receipt = port.save_failed = port.low = port.stuck = false;
     port.what = nullptr;
     port.damaged = port.data = port.data_answered = port.data_slowest = 0;
+    port.slowest = port.all_damaged = port.repeated = 0;
+    port.last = ~0u;
     port.drawn = port.percent = 0;
     static_assert(xyf::ble_sender::work_bytes == owner::header_bytes + 2 * image_room + xyf::ble_uart::batch_bytes,
                   "room for it");
     port.wire.batch = image + 2 * image_room;
     port.wire.at = port.wire.count = 0;
-    if (port.saved.size) port.gate.recognise(port.saved); // (a chip without an application can't say which one it is)
     port.mark(0);
     if (!xyf::ble_uart::begin(port)) return Result::power_cycle;
     Result result = run_flow(port, task, image, release(target).bytes, release(target), 0);
@@ -328,7 +341,6 @@ Said damaged(App app) {
 Said stopped(Result result) {
     const Stop stop = port.gate.why();
     if (stop == Stop::off) return {"The test stopped before the erase", rest()};
-    if (stop == Stop::unit) return {"This build is for the emulator only", nullptr};
     if (stop == Stop::power || port.low) return xyf::ble_sender::power_changed();
     if (port.save_failed || result == Result::media) return {"XY Forever can't save the progress", rest()};
     if (stop != Stop::none) return {"XY Forever stopped the installation", rest()};
@@ -337,7 +349,7 @@ Said stopped(Result result) {
         return {by(port.target, "Bluetooth 1.0.1 does not start", "Bluetooth 1.0.2 does not start"),
                 from_loader(port.target) ? "Install it again." : power_cycle};
     if (result == Result::corrupt) return damaged(port.target);
-    if (result == Result::identity) return {"The installation began on a different chip", nullptr};
+    if (result == Result::identity && port.saved.size) return {"The installation began on a different chip", nullptr};
     if (port.gate.answered()) return {"Bluetooth gave a wrong answer", power_cycle};
     return no_answer;
 }
@@ -382,19 +394,13 @@ void startup() {
 namespace {
 // Asks the chip for its version, then decides what the saved files mean with that answer. ask() and look() both go by
 // this alone, and it is the only place where a question changes whether an install is unfinished.
-enum class Found { silent, clean, unsaved, unknown, strange, open };
+enum class Found { silent, clean, unsaved, unknown, open };
 Found examine(const Story& s, App target, Byte* work) {
     port.saved = s.whose;
     port.answer = s.history;
     session(Purpose::query, Task::inventory, App::none, work + owner::header_bytes, nullptr, nullptr);
     const Version holds = port.gate.holds();
     const App app = app_of(holds);
-    xy_forever::usb_menu::menu_log_event("Bluetooth holds",
-                                         app != App::none     ? release(app).name :
-                                         absent(holds)        ? "no application" :
-                                         port.gate.answered() ? "another version" :
-                                                                "no answer",
-                                         port.gate.application() ? "running" : "in its loader");
     if (!port.gate.answered()) return Found::silent;
     // The saved answer goes after a verified run. There without a progress file, nobody saw the new version run.
     const bool history = s.job == Load::missing && s.history && (absent(holds) || from_loader(other(s.before)));
@@ -412,7 +418,6 @@ Found examine(const Story& s, App target, Byte* work) {
         return Found::clean;
     }
     if (holds == Version::unknown) return Found::unknown;
-    if (!port.saved.size) return Found::strange;
     kept = unfinished;
     began = which;
     return Found::open;
@@ -439,7 +444,6 @@ Said look(Byte* work, App target, bool& verify) {
     if (found == Found::silent) return no_answer;
     if (found == Found::unsaved) return {"XY Forever can't save the progress", rest()};
     if (found == Found::unknown) return {"Unknown Bluetooth version", nullptr};
-    if (found == Found::strange) return {"XY Forever can't repair Bluetooth", "It has no record of this chip."};
     if (found == Found::clean) {
         if (app == target) return {by(app, "Bluetooth 1.0.1 is installed", "Bluetooth 1.0.2 is installed"), nullptr};
         wanted = target;
@@ -483,8 +487,15 @@ Said install(Byte* work, App target, owner::OneAttempt& hold) {
     decimal_text(chunks, port.gate.chunks());
     xy_forever::usb_menu::menu_log_event("Bluetooth frames sent", frames, "of them image", chunks);
     xy_forever::usb_menu::menu_log_event("Bluetooth erase", port.gate.erased() ? "sent" : "not sent", elapsed, "ms");
+    decimal_text(frames, port.all_damaged);
+    decimal_text(chunks, port.repeated);
+    decimal_text(elapsed, port.slowest);
+    xy_forever::usb_menu::menu_log_event("Bluetooth frames received damaged", frames, "repeated", chunks);
+    xy_forever::usb_menu::menu_log_event("Bluetooth slowest answer", elapsed, "ms");
     Said end;
     if (result == Result::verified) {
+        xy_forever::usb_menu::menu_log_event("Bluetooth chip", port.saved.size ? "the same as before" :
+                                                                                 "not compared: nothing was saved");
         // The progress file says complete: if it can't go, it blocks nothing.
         files::forget(true);
         kept = nullptr;
@@ -492,7 +503,10 @@ Said install(Byte* work, App target, owner::OneAttempt& hold) {
     } else {
         // The loader's own word, after the run: the earlier version means that nothing was erased.
         if (from_loader(other(target))) files::forget(true);
+        const char* const was = kept;
         startup();
+        // An install that began with nothing saved, and has still saved nothing: no file says that it is unfinished.
+        if (!kept && app_of(port.gate.holds()) == App::none) kept = was;
         end = result == Result::power_cycle && port.gate.why() == Stop::none && !port.low ? no_answer : stopped(result);
     }
     xy_forever::usb_menu::menu_log_event("Bluetooth:", end.line, end.next ? end.next : "");
