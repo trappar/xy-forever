@@ -436,8 +436,6 @@ uint64_t late = 0; // the line says nothing before this device time
 U32 offset = 0;
 bool stray = false; // a byte in the chip's receiver since the last close
 }
-bool ble_rehearsal() { return shared->ble_trial != 0; }
-bool ble_storage_trial() { return shared->ble_trial == 2; }
 const char* ble_inventory() {
     if (shared->ble_harness) return "Protocol harness active";
     if (blocked) return offered ? nullptr : blocked;
@@ -452,7 +450,7 @@ const char* ble_inventory() {
 }
 bool ble_needs_launch() { return offered && shared->ble_result == int(Result::launch_confirmation); }
 const char* ble_install(const uint8_t* data, owner::OneAttempt& hold) {
-    if (shared->ble_harness || ble_uncertain() || ble_rehearsal() || shared->rw_open || shared->partition ||
+    if (shared->ble_harness || ble_uncertain() || ble_sender() || shared->rw_open || shared->partition ||
         !approved(data, release(App::v102).pin))
         return "Bluetooth update refused";
     if (blocked && !offered) return blocked;
@@ -608,7 +606,7 @@ const char* ble_blocked() {
 }
 const char* ble_repair() {
     if (!offered || ble_uncertain()) return blocked;
-    if (!shared->ble_harness || shared->ble_owner || (ble_adapter() && shared->ble_trial)) return blocked;
+    if (!shared->ble_harness || shared->ble_owner || ble_sender()) return blocked;
     blocked = nullptr;
     w32(address, 0); // set by this boot's own try
     work(repair);

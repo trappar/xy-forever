@@ -5,9 +5,6 @@ qualified this build.** This is a procedure for review with the maintainer prese
 approve the mode change at the time of the test. Programming needs a separate decision and a different
 build. The [safety rules](../SAFETY.md) always apply.
 
-The [transfer rehearsal](bluetooth-rehearsal.md) is a separate, transmit-free test. Use it first
-to check the package and storage path without any mode change.
-
 ## What can run
 
 Only `--xyf-ble-probe` and the two [sender](bluetooth-sender.md) builds link the UART1 binding. The product has no Bluetooth update code.
@@ -78,7 +75,6 @@ All of these, for the exact build that writes:
 - The chip's application and loader versions are confirmed on that OP-XY.
 - Both loaders in the official packages have updated to it in emulation.
 - Enough power, a warning not to switch off or unplug, and one hold for one attempt.
-- The [rehearsal](bluetooth-rehearsal.md) passed on the OP-XY (2027-01-01).
 - The [sender](bluetooth-sender.md) passed on the OP-XY with sending off (2027-01-01).
 - It is shown to write only the Bluetooth application: neither loader, nor any other chip.
 - A repair build exists that doesn't depend on saved progress.

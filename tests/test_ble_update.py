@@ -27,7 +27,6 @@ def test_each_bluetooth_build_links_its_own_parts_and_none_the_simulator_writer(
     assert builder.BLE_PROBE_MODE in builder.MODES
     parts = {
         builder.BLE_PROBE_MODE: {'ble_wire', 'ble_uart'},
-        builder.BLE_REHEARSAL_MODE: {'ble_image', 'ble_wire', 'ble_rehearsal'},
         builder.BLE_SENDER_MODE: {'ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender'},
         builder.BLE_EMULATOR_MODE: {'ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender'},
     }

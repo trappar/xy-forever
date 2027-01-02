@@ -6,7 +6,6 @@ import pytest
 import test_sim_firmware_import as imports
 import test_sim_pack_import as packs
 
-from xy_forever import menu_log
 from xyf_dev import paths, sim
 
 MEMBER = 'firmware/ble/bin/ble.bin'
@@ -82,31 +81,6 @@ class BluetoothImport(Page, packs.PackSetup):
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
-    def test_owner_rehearses_a_verified_copy_without_transmitting(self):
-        self.sim.set('ble_trial', 1)
-        target = self.root / CANDIDATE
-        target.write_bytes(IMAGE.read_bytes())
-        self.page()
-        self.assertIn('File verified', self.checked())
-        self.hardware_key(7, 300)
-        self.assertFalse(self.lines('menu: hold done'))
-        self.key(7, 1)
-        self.sim.advance(1600)
-        self.key(7, 0)
-        self.assertFalse(self.lines('menu: hold done'))
-        self.hardware_key(7, 1600)
-        self.sim.advance(12000)
-        self.assertIn('Rehearsal passed', self.checked(), self.log()[-15:])
-        log = '\n'.join(menu_log.live(self.dev)[3])
-        self.assertIn('Bluetooth rehearsal | passed | 988 | chunks', log)
-        self.assertIn('Simulated 1.0.2 verified | chip unchanged', log)
-        self.assertFalse((self.root / 'xy-forever/bluetooth.trial').exists())
-        self.assertFalse((self.root / 'xy-forever/bluetooth.job').exists())
-        self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
-        self.assertEqual(target.read_bytes(), IMAGE.read_bytes())
-
-    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
-    @pytest.mark.gate
     def test_confirmation_rechecks_file_and_power(self):
         target = self.root / CANDIDATE
         data = IMAGE.read_bytes()
@@ -127,7 +101,6 @@ class BluetoothImport(Page, packs.PackSetup):
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
     def test_bluetooth_power_refreshes_without_timing_the_hold_or_leaving_the_page(self):
-        self.sim.set('ble_trial', 1)
         (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
         self.page()
         for state, allowed in (
@@ -148,7 +121,7 @@ class BluetoothImport(Page, packs.PackSetup):
         self.sim.advance(15500)
         self.hardware_key(7, 1600)
         self.sim.advance(12000)
-        self.assertIn('Rehearsal passed', self.checked(), self.log()[-15:])
+        self.assertIn('1.0.2 is running', self.checked(), self.log()[-15:])
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
@@ -531,30 +504,3 @@ class BluetoothImport(Page, packs.PackSetup):
         result = self.confirm('verify')
         self.assertEqual((result['result'], result['prepares'], result['chunks']), (2, 0, 0))
         self.assertEqual(self.backup.read_bytes(), original)
-
-    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
-    @pytest.mark.gate
-    def test_storage_test_requires_space_before_a_write(self):
-        self.sim.set('ble_trial', 2)
-        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
-        self.page()
-        for name, value in (('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1)):
-            self.sim.set(name, value)
-        self.hardware_key(7, 1600)
-        self.assertIn('Rehearsal stopped', self.checked())
-        self.assertFalse((self.root / 'xy-forever/tmp/put-0003bcb0-54534554').exists())
-        self.assertFalse((self.root / 'xy-forever/bluetooth.trial').exists())
-        self.assertFalse(self.sim.status()['rw_open'])
-
-    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
-    @pytest.mark.gate
-    def test_storage_test_preserves_an_existing_trial(self):
-        self.sim.set('ble_trial', 2)
-        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
-        trial = self.root / 'xy-forever/bluetooth.trial'
-        trial.write_bytes(b'previous trial')
-        self.page()
-        self.hardware_key(7, 1600)
-        self.assertIn('Rehearsal stopped', self.checked())
-        self.assertEqual(trial.read_bytes(), b'previous trial')
-        self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())

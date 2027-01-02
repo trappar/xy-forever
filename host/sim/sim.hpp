@@ -17,8 +17,6 @@ void emmc_write(uint32_t address, uint32_t value);
 uint32_t emmc_read(uint32_t address);
 void ble_startup();
 bool ble_adapter();
-bool ble_rehearsal();
-bool ble_storage_trial();
 bool ble_sender(); // the sender's own code on the simulated chip (set ble_trial 3: sending off, 4: on, 5: on, and the
 bool ble_sending(); // chip isn't the emulator's)
 void ble_open_session(); // as a restart of ours can leave the sender's chip: its loader waiting in a session

@@ -44,7 +44,7 @@ one it is untested.
 
 ## Bluetooth update power
 
-The rehearsal and simulated update require two settled readings under ten seconds old.
+The sender and the simulated update require two settled readings under ten seconds old.
 Above 50% battery the unit can run on battery alone, including while discharging.
 At or below 50%, require positive current into the battery, a nonzero input limit
 and no export. A limit alone cannot distinguish receiving power from an unplugged unit.
@@ -52,7 +52,7 @@ The Bluetooth page refreshes its readings every five seconds while ready and on 
 hold. A USB change cancels a hold. Check again after reading the file and before
 the erase. The [sender](../architecture/bluetooth-sender.md) asks for both readings again right before it.
 
-For the rehearsal, reject malformed replies: presence other than 1 or 2, a gauge above 100, no voltage,
+Reject malformed replies: presence other than 1 or 2, a gauge above 100, no voltage,
 a direction other than 0 or 1, or a wrong length. Backplane 1.0.7 and 1.0.8 answer with seven bytes
 (`2dd2`) and presence 0 (`6374`) or 1 (`63ce–63d0`), whether charging or not, and with two bytes of
 power. Stock's bootloader (`88a1ca86`) takes 0 as no battery and 2 as charging, so 2 is accepted as well.

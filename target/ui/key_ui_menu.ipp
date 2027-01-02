@@ -392,11 +392,11 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         app.bluetooth_power = nullptr;
         // Refresh both readings without cutting short the settling period after a role change.
         if (!confirm && !xyf::battery::state.again) xyf::battery::state.asked = 0;
-        XYF_SIM_ONLY(app.bluetooth_simulated = !xyf_sim::ble_rehearsal());
+        XYF_SIM_ONLY(app.bluetooth_simulated = true);
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
         if (bluetooth_sender(confirm)) return pass_next;
 #endif
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM)
 #if defined(XYF_SIM)
         app.bluetooth_verify = app.bluetooth_simulated && xyf_sim::ble_needs_launch();
 #endif

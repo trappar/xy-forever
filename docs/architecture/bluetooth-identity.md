@@ -8,8 +8,7 @@ identity capture described here run on the simulator only. **No physical writer 
 In About, a completed physical m2 hold creates one local decision. Host keys cannot supply it.
 The final send path spends it before sending prepare, even if delivery or acknowledgement fails.
 The decision cannot be copied or saved. A restart always loses it. A clean candidate and power
-are checked again at confirmation. The [transfer rehearsal](bluetooth-rehearsal.md) runs the
-same checks on inert data and exercises the refusal of a second use without a new hold.
+are checked again at confirmation.
 
 A loader reporting no application after a cut can require another hold to repair, but only
 with an independently preserved original. The menu offers a distinct action for an installed
@@ -103,6 +102,6 @@ also issue a launch before XY Forever gets control.
 
 Before a real attempt, establish independently protected backup and comparison storage,
 a demonstrated identity-preserving recovery path, card durability and safe handling of an
-interrupted launch on expendable hardware. Neither a status reply nor a clean storage trial
+interrupted launch on expendable hardware. Neither a status reply nor a clean test of the storage
 establishes any of those conditions. Do not write OTP, SPI, bootloader metadata or an
 unqualified partition for this purpose.

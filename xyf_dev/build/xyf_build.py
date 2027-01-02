@@ -19,7 +19,7 @@ from xy_forever import usb_proto
 from xy_forever.common import sha256_hex
 from xyf_dev.build import release, stock_facts
 from xyf_dev.build import xyf_stage2 as S2
-from xyf_dev.build.ble_audit import BLE_SEND, check_rehearsal, check_sender
+from xyf_dev.build.ble_audit import BLE_SEND, check_sender
 from xyf_dev.build.build_formats import Firmware, elf32, require
 from xyf_dev.build.build_modules import (
     GC_MODULES,
@@ -63,7 +63,6 @@ MODES = (
     # The failure test of the start without a restart (HAND_OVER_FAULTS_MODE).
     'xyf-hand-over-faults',
     'xyf-ble-probe',
-    'xyf-ble-rehearsal',
     # The Bluetooth sender over UART1: sending off, and on for the emulator's chip alone (BLE_SENDER_IN).
     'xyf-ble-sender',
     'xyf-ble-sender-emulator',
@@ -319,7 +318,6 @@ def check_mtp_usb(boot, targets):
 EMMC_PROBE_MODE = 'xyf-emmc-probe'
 EMMC_STATUS_MODE = 'xyf-emmc-status'
 BLE_PROBE_MODE = 'xyf-ble-probe'
-BLE_REHEARSAL_MODE = 'xyf-ble-rehearsal'
 BLE_SENDER_MODE, BLE_EMULATOR_MODE = 'xyf-ble-sender', 'xyf-ble-sender-emulator'
 BLE_SENDER_IN = (BLE_SENDER_MODE, BLE_EMULATOR_MODE)
 BLE_SENDER_OBJECTS = ('ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender')
@@ -919,15 +917,10 @@ def verify(out, boot):
     probe = mode == BLE_PROBE_MODE
     sender = mode in BLE_SENDER_IN
     require(has('ble_uart') == (probe or sender), 'Wrong Bluetooth diagnostic linkage')
-    rehearsal = mode == BLE_REHEARSAL_MODE
     require(not has('xyf_core3ble3run'), 'Bluetooth writer linked')
     require(has('ble_journal') == sender and has('ble_sender') == sender, 'Wrong Bluetooth sender linkage')
-    require(has('xyf_core3ble7release') == (rehearsal or sender), 'Wrong Bluetooth staging linkage')
-    require(has('xyf_core3ble8rehearse') == rehearsal, 'Wrong Bluetooth rehearsal linkage')
-    require(has('9rehearsal4Peer') == rehearsal, 'Wrong Bluetooth rehearsal peer')
-    if rehearsal:
-        check_rehearsal(raw, symbols, MODULE, MODULE + len(module), call_targets)
-    require(has('xyf_core3ble6encode') == (probe or rehearsal or sender), 'Wrong Bluetooth wire linkage')
+    require(has('xyf_core3ble7release') == sender, 'Wrong Bluetooth staging linkage')
+    require(has('xyf_core3ble6encode') == (probe or sender), 'Wrong Bluetooth wire linkage')
     if probe or sender:
         check_spans(boot, parse_spans(target_source('ble_uart.cpp'), 7, 'Bluetooth UART'), 'Bluetooth UART')
         require(BLE_UART_CALLS <= targets, 'Incomplete Bluetooth serial binding')
@@ -1172,10 +1165,6 @@ def build(out, boot, mode):
     if mode == BLE_PROBE_MODE:
         jobs.cpp('ble_uart', SOURCE / 'target/ui/ble_uart.cpp')
         jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
-    if mode == BLE_REHEARSAL_MODE:
-        jobs.cpp('ble_image', SOURCE / 'native/ble_image.cpp')
-        jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
-        jobs.cpp('ble_rehearsal', SOURCE / 'target/ui/ble_rehearsal.cpp')
     if mode in BLE_SENDER_IN:
         for name, source in zip(
             BLE_SENDER_OBJECTS,
@@ -1214,8 +1203,6 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, *(SIGNAL_DEFINES if mode == SIGNAL_MODE else FRAMES_DEFINES)]
     if mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
-    if mode == BLE_REHEARSAL_MODE:
-        flags = [*flags, '-DXYF_BLE_REHEARSAL=1', '-DXYF_BLE_PAGE=1']
     if mode in BLE_SENDER_IN:
         flags = [*flags, '-DXYF_BLE_SENDER=1', '-DXYF_BLE_PAGE=1']
     if mode == BLE_EMULATOR_MODE:
@@ -1381,8 +1368,6 @@ def module_objects(mode):
         return (*MODULE_OBJECTS, 'emmc_probe')
     if mode == EMMC_STATUS_MODE:
         return (*MODULE_OBJECTS, 'emmc_status')
-    if mode == BLE_REHEARSAL_MODE:
-        return (*MODULE_OBJECTS, 'ble_image', 'ble_wire', 'ble_rehearsal')
     if mode in BLE_SENDER_IN:
         return (*MODULE_OBJECTS, *BLE_SENDER_OBJECTS)
     return MODULE_OBJECTS + (BLE_PROBE_OBJECTS if mode == BLE_PROBE_MODE else ())
@@ -1501,13 +1486,6 @@ def main():
         action='store_const',
         const=BLE_PROBE_MODE,
         help='Supervised Bluetooth mode check on PLAY + SHIFT at power-on, no writer',
-    )
-    modes.add_argument(
-        '--xyf-ble-rehearsal',
-        dest='mode',
-        action='store_const',
-        const=BLE_REHEARSAL_MODE,
-        help='Bluetooth transfer rehearsal with a RAM peer only, no UART1 or physical programming',
     )
     modes.add_argument(
         '--xyf-ble-sender',

@@ -51,12 +51,6 @@ struct PackImportJob {
     xyf::firmware_inbox::Preview firmware{};
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     U32 ble_index = ~0u;
-    bool trial_duplicate() const {
-#if defined(XYF_SIM)
-        if (!xyf_sim::ble_rehearsal()) return false;
-#endif
-        return installed && (xt::same(firmware.id, "opxy-125") || xt::same(firmware.id, "opxy-126"));
-    }
 #endif
     U32 os_index = 0, buffered = 0;
     bool stock = false, repair = false; // verified 1.2.1 image; keep the existing library entry intact

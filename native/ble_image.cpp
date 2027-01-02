@@ -1,6 +1,5 @@
 #include "ble_update.hpp"
 
-// Image validation is also used by the rehearsal, which only exchanges frames in RAM.
 namespace xyf_core { namespace ble {
 namespace {
 // 1.0.1: the same in the official OP-XY 1.1.33 and 1.2.1 packages. 1.0.2: in 1.2.5 and 1.2.6.

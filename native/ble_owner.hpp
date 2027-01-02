@@ -2,7 +2,7 @@
 #define XYF_BLE_OWNER_HPP
 #include "ble_update.hpp"
 
-// Usable by a transmit-free rehearsal. No serial or storage operations.
+// No serial or storage operations.
 namespace xyf_core { namespace ble {
 static inline bool take(const Byte* line, U32 size, U32& at, const char* key) {
     for (; *key; ++at, ++key)

@@ -12,7 +12,7 @@ struct Buffers;
 namespace xy_forever { namespace usb_menu {
 #if defined(__bfin__) || defined(XYF_SIM)
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-const char* bluetooth_check(bool confirm); // the rehearsal's page
+const char* bluetooth_check(bool confirm); // the simulator's owner model
 #endif
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
 // The sender's pages (ui/ble_sender.hpp). bluetooth_ask, for the first page of a start that shows the chip's version:

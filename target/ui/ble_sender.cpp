@@ -9,7 +9,7 @@
 #include "menu/usb_menu.hpp"
 #include "../../native/ble_gate.hpp"
 
-#if (!defined(XYF_BLE_SENDER) && !defined(XYF_SIM)) || defined(XYF_BLE_PROBE) || defined(XYF_BLE_REHEARSAL)
+#if (!defined(XYF_BLE_SENDER) && !defined(XYF_SIM)) || defined(XYF_BLE_PROBE)
 #error The port that can program the Bluetooth chip is only for the sender builds and the simulator.
 #endif
 

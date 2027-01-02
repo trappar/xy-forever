@@ -1,5 +1,5 @@
-#if defined(XYF_EMMC_STATUS) && (defined(XYF_EMMC_PROBE) || defined(XYF_BLE_PROBE) || defined(XYF_BLE_REHEARSAL) ||    \
-                                 defined(XYF_EMMC_OFFLINE_TEST) || defined(XYF_SIM))
+#if defined(XYF_EMMC_STATUS) &&                                                                                        \
+    (defined(XYF_EMMC_PROBE) || defined(XYF_BLE_PROBE) || defined(XYF_EMMC_OFFLINE_TEST) || defined(XYF_SIM))
 #error The terminal CMD13 diagnostic is a separate build.
 #endif
 #if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)

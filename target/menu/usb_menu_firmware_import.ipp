@@ -716,9 +716,6 @@ static U32 firmware_relink(PackImportJob& j) {
 // The end of an installed firmware's import (code: how it went). What a failed one brought back goes live too: its
 // upload may be set aside now.
 static U32 firmware_repaired(PackImportJob& j, U32 code) {
-#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (j.trial_duplicate()) return code; // a partial upload can include adjacent bytes: never relink live content
-#endif
     if (!(j.installed || j.repair || j.replace) || !j.firmware.id[0] || !j.refs || code == P::s_cancelled ||
         j.io.lost())
         return code;

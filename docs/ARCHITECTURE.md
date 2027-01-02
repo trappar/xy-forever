@@ -13,7 +13,6 @@ device-tested), **planned**.
 - [The link between the processors](architecture/link.md): the stock SPI request protocol, reopened at cold time
 - [Simulator](architecture/simulator.md): the offline simulator
 - [Simulator control](architecture/simulator-control.md): the simulator's control port: faults, power, device time, status
-- [Bluetooth transfer rehearsal](architecture/bluetooth-rehearsal.md) covers package staging and confirming an update without a physical chip write.
 - [Bluetooth sender](architecture/bluetooth-sender.md) covers the two builds for an update over UART1, their last gate and every line on the page.
 - [The line to the Bluetooth chip](architecture/bluetooth-line.md) has what was measured on a real OP-XY: a reopened port and the chip's times.
 - [Bluetooth identity and owner decisions](architecture/bluetooth-identity.md) describes single-use holds, backups and interrupted first starts.

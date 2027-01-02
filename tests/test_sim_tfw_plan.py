@@ -2,7 +2,6 @@
 it does the whole package."""
 
 import contextlib
-import io
 import random
 import struct
 import unittest
@@ -17,7 +16,6 @@ from test_sim_stock_recovery import ArchiveSetup, OfficialSetup
 
 from xy_forever import firmware_tfw, host_write, package_store, tfw_parts
 from xy_forever.usb_proto import ids
-from xyf_dev.host import xyf_host
 
 HUGE = 'samples/huge.wav'
 
@@ -75,59 +73,6 @@ class Parts(held.Held):
         self.assertIn('missing or damaged', self.send())
         self.start()
         self.assertEqual(target.read_bytes(), image)
-
-    @unittest.skipUnless(bluetooth.IMAGE.is_file(), 'private Bluetooth application absent')
-    @pytest.mark.gate  # a first install, then the host command on its clean menu
-    def test_rehearsal_imports_only_the_installed_release_and_stays_in_the_menu(self):
-        self.wanted[HUGE] = random.Random(2).randbytes(512 << 10)  # the requested parts fit in half
-        self.package = held.archive(self.wanted)
-        self.queue()
-        self.assertEqual(self.pick('opxy-121'), ids.S_OK)
-        self.written('opxy-121')
-        self.start()
-        self.menu_again(startup_ready=True)
-        self.sim.set('ble_trial', 1)
-        target = self.root / bluetooth.CANDIDATE
-        self.assertFalse(target.exists())
-        self.assertFalse(self.queued.exists())
-        config = (self.base / 'config.json').read_bytes()
-        before = self.sim.status()['boot_writes']
-        path = self.root.parent / 'duplicate.tfw'
-        image = bluetooth.IMAGE.read_bytes()
-        path.write_bytes(held.archive(self.wanted, others=[(bluetooth.MEMBER, image)]))
-        self.dev.t.close()
-        args = ['--sim', self.sim.address, 'library-import', str(path), '--yes-write', '--ble-rehearsal']
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            result = xyf_host.main(args)
-        self.assertEqual(result, 0, out.getvalue())
-        self.sim.settle()
-        self.assertIn('candidate staged', out.getvalue())
-        self.assertEqual(self.sim.status()['a'], 'running')
-        self.assertTrue(self.sim.status()['listening'])
-        self.assertEqual(self.sim.status()['boot_writes'], before)
-        self.assertFalse(self.sim.status()['rw_open'])
-        self.assertEqual((self.base / 'config.json').read_bytes(), config)
-        self.entry('opxy-126', self.wanted)
-        self.assertEqual(target.read_bytes(), image)
-        self.assertFalse(self.queued.exists())
-        self.assertFalse((self.base / 'bluetooth.job').exists())
-        self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
-
-    @unittest.skipUnless(bluetooth.IMAGE.is_file(), 'private Bluetooth application absent')
-    @pytest.mark.gate
-    def test_rehearsal_refuses_a_baseline_save_or_a_factory_repair_before_upload(self):
-        self.running()
-        self.sim.set('ble_trial', 1)
-        baseline = self.base / 'content-official/managed.sha256'
-        saved = baseline.read_bytes()
-        baseline.unlink()
-        package = held.archive(self.wanted, others=[(bluetooth.MEMBER, bluetooth.IMAGE.read_bytes())])
-        self.assertEqual(tfw_parts.planned(self.dev, package), (None, None))
-        baseline.write_bytes(saved)
-        self.damage('samples/new.wav')
-        self.assertEqual(tfw_parts.planned(self.dev, package), (None, None))
-        self.assertFalse(self.queued.exists())
-        self.assertFalse((self.root / bluetooth.CANDIDATE).exists())
 
     def test_only_the_parts_it_needs_are_sent(self):
         self.assertIn('queued', self.queue())

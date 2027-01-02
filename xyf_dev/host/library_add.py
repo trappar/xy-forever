@@ -37,57 +37,12 @@ def configure(sub):
     queue = sub.add_parser('library-import', help='queue a firmware .tfw for the next start')
     queue.add_argument('archive', type=Path)
     queue.add_argument('--yes-write', action='store_true')
-    queue.add_argument(
-        '--ble-rehearsal',
-        action='store_true',
-        help='Bluetooth rehearsal only: stage the candidate from an installed version at the menu',
-    )
     add_arguments(sub.add_parser('library-add', help='atomically add a checked firmware package'))
     remove = sub.add_parser('library-remove', help='atomically remove a firmware package and collect unused blobs')
     remove.add_argument('id')
     remove.add_argument('--yes-write', action='store_true')
     gc = sub.add_parser('library-gc', help='collect content blobs no kept firmware entry names')
     gc.add_argument('--yes-write', action='store_true')
-
-
-def rehearse_import(dev, entry, data):
-    """One installed release at the menu. No full-upload fallback, startup choice or boot plan."""
-    from xy_forever import firmware_tfw, host_write, tfw_parts
-    from xy_forever.common import Refused
-    from xy_forever.transport import TcpPort
-    from xyf_dev.host import host_inventory
-
-    if dev.hello_info.keys.get('mode') not in ('ble-rehearsal', 'ble-sender') and not isinstance(dev.t, TcpPort):
-        raise Refused('expected the Bluetooth rehearsal build')
-    if entry.id not in ('opxy-125', 'opxy-126'):
-        raise Refused('expected OP-XY 1.2.5 or 1.2.6')
-    missing, parts = tfw_parts.planned(dev, data)
-    if not missing or not parts:
-        raise Refused('expected a partial upload for an installed firmware')
-    # Leave room for the candidate and import metadata without asking for cleanup.
-    if host_inventory.free_bytes(dev) < len(parts) + (8 << 20):
-        raise Refused('Bluetooth rehearsal needs the upload size plus 8 MiB free')
-    with package_store.Session(dev, sweep=False) as store:
-        if store.entries(firmware_tfw.INBOX):
-            raise Refused('expected an empty inbox')
-        if any(name.lower().startswith(b'bluetooth') for _, _, name in store.entries(package_store.ROOT)):
-            raise Refused('a Bluetooth file already exists')
-        if any(name.lower().startswith((b'put-', b'pkg-r-')) for _, _, name in store.entries(package_store.TMP)):
-            raise Refused('unfinished upload in tmp')
-        code = host_write.put(dev, parts, entry.path)
-        package_store.check(code, 'upload ' + entry.path)
-    ready, why, _ = firmware_tfw._unpack(dev, entry.id)
-    if not ready:
-        raise Refused(why or 'the menu did not start the import')
-    code, entries = package_store.unless_busy(dev, lambda: dev.list_dir(package_store.ROOT))
-    package_store.check(code, 'check the Bluetooth candidate')
-    if (0, 244816, b'bluetooth-102.bin') not in entries:
-        raise Refused('Bluetooth image missing after import')
-    code, entries = package_store.unless_busy(dev, lambda: dev.list_dir(firmware_tfw.INBOX))
-    package_store.check(code, 'check the inbox')
-    if entries:
-        raise Refused('inbox not empty after import')
-    print(f'{entry.name}: Bluetooth candidate staged. Verify it on the Bluetooth rehearsal page.')
 
 
 def add_arguments(parser):

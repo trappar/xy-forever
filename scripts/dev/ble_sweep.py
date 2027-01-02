@@ -70,14 +70,6 @@ def packages():
                     raise RuntimeError('firmware import failed to stage the pinned application')
                 if chip.exists() or job.exists():
                     raise RuntimeError('an import started an update')
-                board.set('ble_trial', 1)
-                from_menu(board, 0)
-                board.advance(12000)
-                if 'Rehearsal passed, chip unchanged' not in log.read_text(errors='replace'):
-                    raise RuntimeError('transfer rehearsal did not complete')
-                if chip.exists() or job.exists() or (base / 'bluetooth.trial').exists():
-                    raise RuntimeError('a rehearsal touched the chip or left a job')
-                board.set('ble_trial', 0)
                 from_menu(board, 0)
                 board.advance(12000)
                 result = board.control('ble status')
@@ -90,7 +82,7 @@ def packages():
                     raise RuntimeError(f'owner update failed: {result}')
                 if chip.read_bytes()[16 : 16 + len(image)] != image or job.read_bytes()[4:6] != bytes((2, 3)):
                     raise RuntimeError('wrong simulated application or missing receipt')
-            print(f'{source.name} passed import, transfer rehearsal and simulated update', flush=True)
+            print(f'{source.name} passed import and simulated update', flush=True)
 
 
 def sweep(folder, official, cuts, adapter=False, owner=False):

@@ -46,7 +46,6 @@ TARGET_SOURCES = (
     'ui/menu_view',  # the menu's pages, drawn for a test that asks (host/sim/key_ui.cpp)
     'ui/knob_input',  # the knob reader
     'ui/ble_uart',
-    'ui/ble_rehearsal',
     'ui/ble_sender',
     'ui/battery',  # the battery's readings and the LED
     'usb/mtp_session',

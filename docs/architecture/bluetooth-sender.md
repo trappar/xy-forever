@@ -13,7 +13,7 @@ With sending on, any chip that isn't the emulator's is refused before a session 
 
 ## The parts
 
-- `native/ble_flow.ipp`: the updater, the same one the [rehearsal](bluetooth-rehearsal.md) and the simulator run.
+- `native/ble_flow.ipp`: the updater, the same one the simulator runs.
 - `target/ui/ble_sender.cpp`: its port to UART1, the progress file and the page, and what follows a stop.
 - `native/ble_gate.hpp`: the last gate.
 - `target/ui/ble_uart.cpp`: UART1, shared with the [mode check](bluetooth-probe.md). Every opening first sends

@@ -18,7 +18,6 @@
 #include "menu/usb_menu_pack_import.hpp"
 #include "ui/battery.hpp"
 #include "platform/decimal.hpp"
-#include "ui/ble_rehearsal.hpp"
 #include "ui/ble_sender.hpp"
 #endif
 namespace xy_forever { namespace usb_menu {
@@ -38,7 +37,7 @@ bool bluetooth_close_window(bool wrote) {
     return !r.outcome && r.value == (wrote ? 3 : 1);
 }
 }
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM)
 #include "menu/usb_menu_bluetooth.ipp"
 #endif
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)

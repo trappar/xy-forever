@@ -1,6 +1,6 @@
 #include "ble_session.hpp"
 #include "ble_owner.hpp"
-#if defined(__bfin__) || defined(__ADSPBLACKFIN__) || defined(XYF_BLE_PROBE) || defined(XYF_BLE_REHEARSAL)
+#if defined(__bfin__) || defined(__ADSPBLACKFIN__) || defined(XYF_BLE_PROBE)
 #error No device build may link the Bluetooth writer.
 #endif
 

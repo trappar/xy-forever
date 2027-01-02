@@ -15,7 +15,7 @@ The controls below run only on the simulator's control port. Each `ble` action i
   `--all 0 1`; `--case N`: one of the recovery cases). A sweep throws away its virtual chip and journal between cases.
   It keeps both across a cut.
 - `uv run python scripts/dev/ble_sweep.py --packages` imports the complete private 1.2.5 and 1.2.6
-  packages on fresh boards, then exercises the [rehearsal](bluetooth-rehearsal.md) and the simulated
+  packages on fresh boards, then runs the simulated
   update from About. `mise run test tests/test_ble_staging.py` covers file changes, power and confirmation.
 - `uv run python scripts/dev/ble_sweep.py --owner` requires the pinned image and a simulated
   button hold for every erase or interrupted launch. Unknown versions stay blocked.
@@ -35,7 +35,7 @@ The operation is synchronous at the next simulated boot. Advance the clock befor
 | Line | What it does |
 |---|---|
 | `ble probe` | Require loader 1.0.1+0, enter, query, exit once and verify the loader again. No prepare, flash operation or journal. |
-| `set ble_trial 1` | About rehearses the transfer without changing the chip. 2 selects the storage test. The default 0 selects the simulated owner update. |
+| `set ble_trial N` | 0, the default: the page updates the simulated chip by the owner flow. 3: the [sender](bluetooth-sender.md)'s own code, sending off. 4: on. 5: on, with another chip than the emulator's. |
 | `ble uart` | Supply the diagnostic boot chord and exercise the target driver with split UART replies. |
 | `ble adapter` | Simulate an update through the target file client, storage server and UART with the synthetic image. |
 | `ble staged` | Same path with the pinned official input from `ble official`. |
