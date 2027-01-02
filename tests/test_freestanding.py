@@ -25,6 +25,12 @@ MODULES = (
     'platform/crc32',
     'platform/copy',
     'platform/decimal',
+    'content/content',
+    'content/blob',
+    'content/pack_plan',
+    'records/replace',
+    'boot/changes',
+    'spans/span_check',
     'records/state',
     'records/state_write',
     'boot/stage2',
@@ -59,6 +65,7 @@ FLAGS = [
 # native/memory.cpp supplies; the extractor itself calls nothing outside xyf_core.
 EXTRACTOR = (
     'text',
+    'work',
     'tfw_os',
     'tfw',
     'tfw_check',
