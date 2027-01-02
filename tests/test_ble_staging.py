@@ -6,6 +6,7 @@ import pytest
 import test_sim_firmware_import as imports
 import test_sim_pack_import as packs
 
+from xy_forever import menu_log
 from xyf_dev import paths, sim
 
 MEMBER = 'firmware/ble/bin/ble.bin'
@@ -90,7 +91,11 @@ class BluetoothImport(packs.PackSetup):
         self.key(7, 0)
         self.assertFalse(self.lines('menu: hold done'))
         self.hardware_key(7, 1600)
-        self.assertIn('Storage checked', self.checked(), self.log()[-15:])
+        self.sim.advance(12000)
+        self.assertIn('Rehearsal passed', self.checked(), self.log()[-15:])
+        log = '\n'.join(menu_log.live(self.dev)[3])
+        self.assertIn('Bluetooth rehearsal | passed | 988 | chunks', log)
+        self.assertIn('Simulated 1.0.2 verified | chip unchanged', log)
         self.assertFalse((self.root / 'xy-forever/bluetooth.trial').exists())
         self.assertFalse((self.root / 'xy-forever/bluetooth.job').exists())
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
@@ -108,11 +113,59 @@ class BluetoothImport(packs.PackSetup):
         self.hardware_key(7, 1600)
         self.assertIn('did not check', self.checked())
         target.write_bytes(data)
-        self.sim.control('battery 29 600')
+        self.sim.control('battery 50 -1')
         self.hardware_key(7)
+        self.sim.advance(3500)  # role negotiation and both replies
+        self.assertIn('Charge above 50%', self.lines('menu: Bluetooth power: ')[-1])
         self.hardware_key(7, 1600)
-        self.assertIn('charge', self.checked())
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_bluetooth_power_refreshes_without_timing_the_hold_or_leaving_the_page(self):
+        self.sim.set('ble_trial', 1)
+        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        self.page()
+        for state, allowed in (
+            ('50 0', False),
+            ('50 -60', False),
+            ('49 200 1', False),
+            ('49 200 0 0', False),
+            ('49 200', True),
+            ('none', False),
+            ('51 -300 0 0', True),
+        ):
+            with self.subTest(state=state):
+                self.assertTrue(self.sim.control('battery ' + state)['ok'])
+                self.sim.advance(3600)
+                self.assertEqual('ready' in self.lines('menu: Bluetooth power: ')[-1], allowed)
+                self.hardware_key(7, 300)  # a short physical touch can never confirm
+                self.assertFalse(self.lines('menu: hold done'))
+        self.sim.advance(15500)
+        self.hardware_key(7, 1600)
+        self.sim.advance(12000)
+        self.assertIn('Rehearsal passed', self.checked(), self.log()[-15:])
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_usb_change_during_hold_cancels_then_low_battery_can_use_charging(self):
+        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        self.page()
+        self.assertTrue(self.sim.control('realkey 7 1')['ok'])
+        self.sim.advance(800)
+        self.assertTrue(self.sim.control('battery 50 -50')['ok'])
+        self.sim.advance(600)
+        self.assertTrue(self.sim.control('realkey 7 0')['ok'])
+        self.sim.advance(2900)
+        self.assertFalse(self.lines('menu: hold done'))
+        self.assertIn('Charge above 50%', self.lines('menu: Bluetooth power: ')[-1])
+        self.assertFalse(self.job.exists())
+        self.assertTrue(self.sim.control('battery 50 100 0 250')['ok'])
+        self.sim.advance(3500)
+        self.hardware_key(7, 1800)
+        self.sim.advance(12000)
+        self.assertIn('1.0.2 is running', self.checked(), self.log()[-15:])
+        self.assertEqual(self.sim.control('ble status')['prepares'], 1)
 
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
@@ -478,13 +531,13 @@ class BluetoothImport(packs.PackSetup):
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
     def test_storage_test_requires_space_before_a_write(self):
-        self.sim.set('ble_trial', 1)
+        self.sim.set('ble_trial', 2)
         (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
         self.page()
         for name, value in (('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1)):
             self.sim.set(name, value)
         self.hardware_key(7, 1600)
-        self.assertIn('test stopped', self.checked())
+        self.assertIn('Rehearsal stopped', self.checked())
         self.assertFalse((self.root / 'xy-forever/tmp/put-0003bcb0-54534554').exists())
         self.assertFalse((self.root / 'xy-forever/bluetooth.trial').exists())
         self.assertFalse(self.sim.status()['rw_open'])
@@ -492,12 +545,12 @@ class BluetoothImport(packs.PackSetup):
     @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
     def test_storage_test_preserves_an_existing_trial(self):
-        self.sim.set('ble_trial', 1)
+        self.sim.set('ble_trial', 2)
         (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
         trial = self.root / 'xy-forever/bluetooth.trial'
         trial.write_bytes(b'previous trial')
         self.page()
         self.hardware_key(7, 1600)
-        self.assertIn('test stopped', self.checked())
+        self.assertIn('Rehearsal stopped', self.checked())
         self.assertEqual(trial.read_bytes(), b'previous trial')
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())

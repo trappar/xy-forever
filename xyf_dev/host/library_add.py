@@ -37,7 +37,11 @@ def configure(sub):
     queue = sub.add_parser('library-import', help='queue a firmware .tfw for the next start')
     queue.add_argument('archive', type=Path)
     queue.add_argument('--yes-write', action='store_true')
-    queue.add_argument('--ble-rehearsal', action='store_true', help='storage test only: import a duplicate at the menu')
+    queue.add_argument(
+        '--ble-rehearsal',
+        action='store_true',
+        help='Bluetooth rehearsal only: stage the candidate from an installed version at the menu',
+    )
     add_arguments(sub.add_parser('library-add', help='atomically add a checked firmware package'))
     remove = sub.add_parser('library-remove', help='atomically remove a firmware package and collect unused blobs')
     remove.add_argument('id')
@@ -54,15 +58,15 @@ def rehearse_import(dev, entry, data):
     from xyf_dev.host import host_inventory
 
     if dev.hello_info.keys.get('mode') != 'ble-rehearsal' and not isinstance(dev.t, TcpPort):
-        raise Refused('expected the Bluetooth storage rehearsal build')
+        raise Refused('expected the Bluetooth rehearsal build')
     if entry.id not in ('opxy-125', 'opxy-126'):
         raise Refused('expected OP-XY 1.2.5 or 1.2.6')
     missing, parts = tfw_parts.planned(dev, data)
     if not missing or not parts:
         raise Refused('expected a partial upload for an installed firmware')
-    # Leave room for the candidate, trial and import metadata without asking for cleanup.
+    # Leave room for the candidate and import metadata without asking for cleanup.
     if host_inventory.free_bytes(dev) < len(parts) + (8 << 20):
-        raise Refused('storage rehearsal needs the upload size plus 8 MiB free')
+        raise Refused('Bluetooth rehearsal needs the upload size plus 8 MiB free')
     with package_store.Session(dev, sweep=False) as store:
         if store.entries(firmware_tfw.INBOX):
             raise Refused('expected an empty inbox')
@@ -83,7 +87,7 @@ def rehearse_import(dev, entry, data):
     package_store.check(code, 'check the inbox')
     if entries:
         raise Refused('inbox not empty after import')
-    print(f'{entry.name}: Bluetooth candidate staged. Verify it on the storage test page.')
+    print(f'{entry.name}: Bluetooth candidate staged. Verify it on the Bluetooth rehearsal page.')
 
 
 def add_arguments(parser):

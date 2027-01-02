@@ -1,9 +1,32 @@
-# Bluetooth storage rehearsal
+# Bluetooth transfer rehearsal
 
 Part of [Bluetooth update recovery](bluetooth-update.md) for [#33](https://github.com/trappar/xy-forever/issues/33).
 **No Blackfin build can program the chip.** The separate `--xyf-ble-rehearsal` build exercises import, power,
-the confirmation page and storage without UART1. The [mode check](bluetooth-probe.md) is a different build
-and requires separate approval. The shipping product contains neither.
+the physical confirmation and a complete transfer to a simulated chip. All Bluetooth frames stay in RAM and
+the real chip receives nothing. The [mode check](bluetooth-probe.md) is a different build and requires
+separate approval. The shipping product contains neither.
+
+## What runs after the hold
+
+`native/ble_flow.ipp` is the updater, the same one the simulator runs. Only the simulator links its general
+`Platform` entry. On Blackfin it is private to `target/ui/ble_rehearsal.cpp` and bound at compile time to the
+simulated chip there (`Peer`). The menu can only request one install of the pinned official application: no
+caller chooses a port, an action, a pin or a revision.
+
+`Peer` accepts exactly 1,008 requests, in order: check the original 1.0.1, save its made-up identity, enter
+the loader, one prepare, one header, all 988 chunks (40 bytes in the last), finish, both exits, and the same
+identity under 1.0.2. Prepare needs fresh power and spends the hold's decision. Every frame passes the
+regular codec in both directions. `Peer` checks each one's sequence, route, command and payload, copies the
+chunks into simulated flash and compares the resulting 244,816 bytes with the pinned SHA-256. The journal and
+the marker are its own variables. Input, journal payload and simulated flash are three separate spans of
+the import scratch. Every 32 requests and at the end it checks the processor link and a limit of five seconds.
+
+The build's verify (`xyf_dev/build/ble_audit.py`) requires that only the menu enters, that the codec is called
+from the rehearsal alone, that the clock is the only call by register and that direct calls stay within a
+reviewed list. UART1, the general updater, the live journal and stock's installer stay forbidden.
+
+A pass covers the frame sequence and the data. It says nothing about wire timing, flash, power loss or
+the real chip.
 
 ## What the import saves
 
@@ -23,20 +46,15 @@ B borrows the OS buffer after storing the OS, closes the archive, then uses the 
 read-back and rename as the firmware importer. The result is `/yaffs2/xy-forever/bluetooth-102.bin`.
 It is owner-writable. It is checked from scratch both on opening the page and after confirmation.
 
-## First supervised storage test
+## Running it on an OP-XY
 
-Observe [device safety](../SAFETY.md) and the [device lease](../operating/device-lease.md).
-Get independent review and approval for this experimental install with the maintainer present.
-Use the same known-good build, dev-menu kit, stock 1.2.1 and powered conditions as the
-[mode-check preflight](bluetooth-probe.md#before-touching-the-op-xy). Record the current image,
-startup, saved packs and free space. Require a clean inbox, no pending changes, a saved factory list
-and an installed official 1.2.5 or 1.2.6 with its stored files intact. Check these names under
-`/yaffs2/xy-forever/` before installing, since startup can sweep `tmp/put-*` files. Stop on any existing
-candidate, trial, job, unfinished upload or import. Preserve what was there.
+Observe [device safety](../SAFETY.md) and the [device lease](../operating/device-lease.md), with the maintainer
+present and their approval for this install. Record the current image, startup, saved packs and free space.
+Require no pending changes, a saved factory list and an installed official 1.2.5 or 1.2.6 with its stored files
+intact. Stop if one of these exists under `/yaffs2/xy-forever/`, and leave it alone:
 
 - `bluetooth-102.bin`, `bluetooth.trial`, `bluetooth.job`
-- `tmp/put-0003bc50-b10bcace` (candidate staging), `tmp/put-0003bcb0-54534554` (trial staging)
-- `tmp/pkg-r-*` and `inbox/opxy-125.tfw` or `inbox/opxy-126.tfw`
+- `tmp/put-0003bc50-b10bcace` (candidate staging), `tmp/pkg-r-*`, anything in `inbox/`
 
 1. From the checked commit, build, verify and inspect the plan offline. Use a fresh output directory.
 
@@ -46,50 +64,31 @@ candidate, trial, job, unfinished upload or import. Preserve what was there.
    XYF_NO_DEVICE=1 uv run scripts/device/device_pass.py --plan --stages read --install build/ble-rehearsal
    ```
 
-2. Confirm manifest mode `xyf-ble-rehearsal` and the candidate SHA-256. Follow
-   [build and install](../operating/build-install.md). Require successful install read-back and check
-   HELLO for the exact image and `mode=ble-rehearsal`. Use the official archive for the installed version.
+2. Follow [build and install](../operating/build-install.md). Require a successful read-back and check HELLO
+   for the exact image and `mode=ble-rehearsal`. Stage the file from the official archive of the installed version:
 
    ```sh
    uv run xyf-host library-import FILE.tfw --ble-rehearsal --yes-write
    ```
 
-   This requires a partial upload plus 8 MiB free. Only this build and the simulator with
-   `set ble_trial 1` let `menu.converge` mode 4 unpack that duplicate in the menu. The normal client
-   leaves it queued for the next start. The rehearsal checks the OS and factory list and skips
-   repairs and live relinking. Expect “Bluetooth candidate staged”, an empty inbox, unchanged
-   startup and packs and the menu still open. Stop on any discrepancy. Never boot to finish this test.
-3. Open Settings, About, then button 2 (bluetooth). Expect “storage test” and “The chip stays unchanged.”
-   Stop on a different page, an unrecognized build, or a missing or invalid file. A host key cannot confirm.
-4. Release button 2 early once. No test should run. Hold it again for 1.2 seconds. B requires both
-   settled power replies, each under ten seconds old, at least 30% charge, a nonnegative battery
-   current and at least 500 mA input with no export. Keep the device on. Leave host traffic idle
-   until the result. The three write closes can each block USB for up to 45 seconds.
-5. Expect “Storage checked, chip unchanged”. Under the lease, collect `xyf-host menu-log` and look
-   for “Bluetooth storage test” with elapsed milliseconds. The test writes an inert 96-byte TEST
-   header (record and synthetic identity digest) and the image to `tmp/put-0003bcb0-54534554` below `/yaffs2/xy-forever/`. It closes
-   the window, renames to `bluetooth.trial`, closes again, reopens and checks the complete CRC
-   and image SHA-256, then deletes that trial and closes. Both scratch names must have been absent.
-   Neither can resume a live job. No `bluetooth.job` should be created.
-6. Failure ends the run. Preserve any unexpected file for inspection. Stop on suspected hangs and
-   request a manual power cycle. After a clean run remove only the candidate this test created,
-   restore the original verified build, check its install read-back, HELLO, startup, packs and
-   dry-run boot, end hold and the lease,
-   and record the evidence privately. The storage test measures time and read-back only.
+   This needs the partial upload plus 8 MiB free. Only this build and the simulator with `set ble_trial 1`
+   let `menu.converge` mode 4 unpack that duplicate in the menu. Expect “Bluetooth candidate staged”, an
+   empty inbox, unchanged startup and packs and the menu still open. Never boot an OS to finish this.
+3. Open Settings, About, then button 2 (bluetooth). Expect “rehearsal”, “The chip stays unchanged.”, “Do not switch
+   off or unplug USB.” and “File verified, hold button 2”. There is no time limit. If the screen saver is on, the
+   first press only ends it.
+4. Hold button 2 until the bar is full. A host key cannot do it. The [power rule](../hardware/battery.md#bluetooth-update-power)
+   applies as the hold starts and again right before the simulated erase. One hold gives one attempt.
+5. Expect “Rehearsal passed, chip unchanged”. `xyf-host menu-log` then has “Bluetooth rehearsal | passed | 988 |
+   chunks” and “Simulated 1.0.2 verified”. Nothing was written: no `bluetooth.trial`, no `bluetooth.job`.
+6. Any other line ends the run. Keep unexpected files for inspection and ask for a power cycle on a suspected
+   hang. After a clean run remove only the candidate this test staged.
 
-## What the simulator does after the hold
+## In the simulator
 
-In the simulator `set ble_trial 1` selects the storage test. Otherwise About uses the simulated chip.
-It asks for the installed version before offering an update, refuses an unknown peer and leaves an
-already-current chip alone. For a fresh update, it requires the official pin and original version,
-checks the original application's identity, then returns to the loader and asks again before prepare.
-Only an intact response from the known loader can authorize the original application's launch.
-These actions are absent from the Blackfin rehearsal.
-
-The storage rehearsal uses the same single-use decision and 96-byte public evidence
-layout as the simulator. It exercises the decision a second time after read-back and
-requires the second attempt to need fresh confirmation. The synthetic digest represents
-no actual identity. TEST cannot resume an update.
+`set ble_trial 1` selects this rehearsal. `2` selects the older storage test, which exists only there: it writes an
+inert record and the image to a scratch file, reads them back and deletes them. Otherwise About updates the
+simulated chip: it asks for the installed version, refuses an unknown one and leaves a current one alone.
 
 Only the simulator implements [owner recovery](bluetooth-update.md#owner-recovery-through-about).
 The [recovery evidence](bluetooth-identity.md) can hold an unsafe start for review.

@@ -1,8 +1,9 @@
-// Rehearse the same file sizes, upload, rename and two closes as an update. No live journal, no
-// Bluetooth commands and no claim that a normal close flushes the eMMC cache. Refuse pre-existing names.
+// All rehearsal frames, the trial journal, marker and synthetic identities stay in RAM.
+// The old inert storage-only exercise remains available separately in the host simulator.
 namespace {
 namespace fc = xy_forever::file_client;
 namespace bt = xyf_core::ble;
+namespace own = bt::owner;
 const char trial_path[] = "/yaffs2/xy-forever/bluetooth.trial";
 bool absent(const char* path) {
     // Check the name itself too. A stat alone can follow a dangling link.
@@ -14,10 +15,10 @@ bool close_window(bool wrote) {
     mounted = r.outcome ? fc::mounted_stale : 0;
     return !r.outcome && r.value == (wrote ? 3 : 1);
 }
+#if defined(XYF_SIM)
 bool writing() { return menu_link::usb_command(storage_server::file_write_item) && !fc::mount_ready(mounted); }
 // An inert record and synthetic digest, with the same layout as the owner's public evidence.
 // Never sample a real identity or manufacture a live job in the Blackfin rehearsal.
-namespace own = bt::owner;
 bool trial_header(uint8_t* data, bool check) {
     bt::Record r = {};
     r.bytes[0] = 'T';
@@ -75,6 +76,7 @@ bool storage_test(uint8_t* data, own::OneAttempt& hold) {
     const bool removed = !fc::change(0x25, trial_path, error, mounted);
     return close_window(true) && removed;
 }
+#endif
 }
 
 const char* bluetooth_check(bool confirm) {
@@ -83,6 +85,7 @@ const char* bluetooth_check(bool confirm) {
     pack_scan_end();
     if (pack_import_free()) return "Bluetooth files unavailable";
     // The import scratch and the file client's mount are exclusively ours until this call returns.
+    static_assert(firmware_buffer_bytes >= own::header_bytes + bt::rehearsal_bytes, "room for RAM-only transfer");
     uint8_t* const data = firmware_buffer() + own::header_bytes;
     uint32_t bytes = 0;
     const U32 code = file_client::read_file(bt::candidate, 0, false, data, bt::image_bytes, bytes, mounted);
@@ -90,6 +93,12 @@ const char* bluetooth_check(bool confirm) {
                       code || bytes != bt::image_bytes || !bt::approved(data, bt::official_102) ?
                                                "Bluetooth image did not check" :
                                                nullptr;
+    bool rehearsal = true;
+#if defined(XYF_SIM)
+    rehearsal = xyf_sim::ble_rehearsal() && !xyf_sim::ble_storage_trial();
+#endif
+    if (rehearsal && confirm && !why && (!absent(trial_path) || !absent("/yaffs2/xy-forever/bluetooth.job")))
+        why = "Rehearsal stopped";
     if (mounted && !close_window(false)) return "Storage did not close";
 #if defined(XYF_SIM)
     if (!why && !confirm && !xyf_sim::ble_rehearsal()) return xyf_sim::ble_inventory();
@@ -97,15 +106,22 @@ const char* bluetooth_check(bool confirm) {
     if (why || !confirm) return why;
     own::OneAttempt hold(confirm); // local to this completed physical hold, never serialized
     if (!xyf::battery::update_power(xyf::battery::state, xyf::clock::ms(), usb_resets()))
-        return "Check USB power and charge to 30%";
+        return "Check power, then try again";
 #if defined(XYF_SIM)
     if (!xyf_sim::ble_rehearsal()) return xyf_sim::ble_install(data, hold);
+    if (xyf_sim::ble_storage_trial()) {
+        bool passed = a_serving() && !file_client::mount_ready(mounted) && storage_test(firmware_buffer(), hold);
+        if (mounted && !close_window(false)) passed = false;
+        return passed ? "Storage checked, chip unchanged" : "Rehearsal stopped";
+    }
 #endif
     const U32 start = xyf_boot::clock_ms();
-    bool passed = a_serving() && !file_client::mount_ready(mounted) && storage_test(firmware_buffer(), hold);
-    if (mounted && !close_window(false)) passed = false;
-    char elapsed[11];
+    U32 chunks = 0;
+    const bool passed = a_serving() && bt::rehearse(data, hold, chunks);
+    char elapsed[11], count[11];
     xyf::decimal_text(elapsed, xyf_boot::clock_ms() - start);
-    menu_log_event("Bluetooth storage test", passed ? "passed" : "stopped", elapsed, "ms");
-    return passed ? "Storage checked, chip unchanged" : "Storage test stopped";
+    xyf::decimal_text(count, chunks);
+    menu_log_event("Bluetooth rehearsal", passed ? "passed" : "stopped", count, "chunks");
+    if (passed) menu_log_event("Simulated 1.0.2 verified", "chip unchanged", elapsed, "ms");
+    return passed ? "Rehearsal passed, chip unchanged" : "Rehearsal stopped";
 }

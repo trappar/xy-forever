@@ -526,16 +526,19 @@ void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
 void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::head(fb, "bluetooth", 0, false, chrome, s.shift_held);
-    font::draw(fb, 12, 53, s.bluetooth_simulated ? "simulated update" : "storage test", small, tone::grey);
-    font::draw(fb, 12, 82, "Bluetooth 1.0.2", body, tone::fg);
-    font::draw(fb, 12, 109,
+    font::draw(fb, 12, 40, s.bluetooth_simulated ? "simulated update" : "rehearsal", small, tone::grey);
+    font::draw(fb, 12, 63, "Bluetooth 1.0.1 to 1.0.2", body, tone::fg);
+    font::draw(fb, 12, 85,
 #if defined(XYF_SIM)
                s.bluetooth_verify ? "First start can change identity." :
 #endif
                s.bluetooth_simulated ? "One hold allows one erase attempt." :
                                        "The chip stays unchanged.",
                body, tone::grey);
-    if (s.bluetooth_line) font::draw(fb, 12, 146, s.bluetooth_line, body, tone::fg, gfx::black, 455);
+    if (s.bluetooth_checked || s.bluetooth_running)
+        font::draw(fb, 12, 107, "Do not switch off or unplug USB.", body, tone::amber);
+    const char* line = s.bluetooth_power ? s.bluetooth_power : s.bluetooth_line;
+    if (line) font::draw(fb, 12, 141, line, body, tone::fg, gfx::black, 455);
     if (s.hold) {
         ui::Hold h = {};
         draw_hold(fb, s, h);
@@ -654,7 +657,7 @@ gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
                             s.bluetooth_verify ? "start and verify? keep holding" :
 #endif
                             s.bluetooth_simulated ? "simulate update? keep holding" :
-                                                    "test storage? keep holding",
+                                                    "rehearsal? keep holding",
                             s.hold_for, hold_ms, h);
 #endif
     return ui::hold_bar(fb, "uninstall XY Forever? keep holding", s.hold_for, hold_ms, h);

@@ -29,9 +29,9 @@ def test_only_the_diagnostic_build_links_the_raw_port_and_none_link_the_writer()
         objects = set(builder.module_objects(mode))
         assert ('ble_image' in objects) == (mode == builder.BLE_REHEARSAL_MODE)
         assert not objects.intersection({'ble_update', 'ble_journal'})
-        assert objects.intersection({'ble_wire', 'ble_uart'}) == (
-            {'ble_wire', 'ble_uart'} if mode == builder.BLE_PROBE_MODE else set()
-        )
+        assert ('ble_rehearsal' in objects) == (mode == builder.BLE_REHEARSAL_MODE)
+        assert ('ble_wire' in objects) == (mode in (builder.BLE_REHEARSAL_MODE, builder.BLE_PROBE_MODE))
+        assert ('ble_uart' in objects) == (mode == builder.BLE_PROBE_MODE)
     assert {'88a23a28', '88a2366a', '88a2411a', '88a3561e'} <= builder.FORBIDDEN_TARGETS
 
 

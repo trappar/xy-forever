@@ -18,6 +18,7 @@ uint32_t emmc_read(uint32_t address);
 void ble_startup();
 bool ble_adapter();
 bool ble_rehearsal();
+bool ble_storage_trial();
 const char* ble_inventory();
 bool ble_needs_launch();
 const char* ble_install(const uint8_t* data, xyf_core::ble::owner::OneAttempt& hold);

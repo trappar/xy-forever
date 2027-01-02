@@ -451,7 +451,8 @@ Action key(State& s, uint32_t k, bool pressed) {
     if (s.screen == Screen::about && pressed && k == m2 && !s.shift_held && !s.band) {
         s.screen = Screen::bluetooth;
         s.bluetooth_line = "Checking the update file...";
-        s.bluetooth_ready = false;
+        s.bluetooth_checked = s.bluetooth_ready = false;
+        s.bluetooth_power = nullptr;
         return Action::bluetooth_check;
     }
     if (s.screen == Screen::bluetooth) {

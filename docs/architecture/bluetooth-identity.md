@@ -8,7 +8,7 @@ identity capture described here run on the simulator only. **No physical writer 
 In About, a completed physical m2 hold creates one local decision. Host keys cannot supply it.
 The final send path spends it before sending prepare, even if delivery or acknowledgement fails.
 The decision cannot be copied or saved. A restart always loses it. A clean candidate and power
-are checked again at confirmation. The [storage rehearsal](bluetooth-rehearsal.md) runs the
+are checked again at confirmation. The [transfer rehearsal](bluetooth-rehearsal.md) runs the
 same checks on inert data and exercises the refusal of a second use without a new hold.
 
 A loader reporting no application after a cut can require another hold to repair, but only

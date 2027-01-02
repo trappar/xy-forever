@@ -393,6 +393,7 @@ Wire incoming;
 U32 offset = 0;
 }
 bool ble_rehearsal() { return shared->ble_trial != 0; }
+bool ble_storage_trial() { return shared->ble_trial == 2; }
 const char* ble_inventory() {
     if (shared->ble_harness) return "Protocol harness active";
     if (blocked) return offered ? nullptr : blocked;

@@ -25,7 +25,7 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host cp -r /yaffs2/xy-forever/firmware/a /yaffs2/xy-forever/firmware/b   copy (-r: a folder)
   uv run xyf-host recovery [FILE] [--yes-write]   check stock recovery or supply a 1.2.1 .tfw or .ldr
   uv run xyf-host library-import FILE.tfw [--yes-write]   queue firmware for the next start
-    --ble-rehearsal   only on the storage test build, import an installed 1.2.5 or 1.2.6 again at the menu
+    --ble-rehearsal   only on the Bluetooth rehearsal build, import an installed 1.2.5 or 1.2.6 again at the menu
   uv run xyf-host library-add ID OS_LDR --name NAME --version VER [--content DIR]   DRY RUN: plan
   uv run xyf-host library-add ID OS_LDR --name NAME --version VER --content DIR --yes-write
                                                firmware/ID/{os.ldr,manifest.json}, from DIR (official

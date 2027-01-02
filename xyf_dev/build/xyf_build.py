@@ -19,6 +19,7 @@ from xy_forever import usb_proto
 from xy_forever.common import sha256_hex
 from xyf_dev.build import release, stock_facts
 from xyf_dev.build import xyf_stage2 as S2
+from xyf_dev.build.ble_audit import check_rehearsal
 from xyf_dev.build.build_formats import Firmware, elf32, require
 from xyf_dev.build.build_modules import (
     GC_MODULES,
@@ -914,7 +915,11 @@ def verify(out, boot):
     rehearsal = mode == BLE_REHEARSAL_MODE
     require(not has('xyf_core3ble3run') and not has('ble_journal'), 'Bluetooth writer linked')
     require(has('official_102') == rehearsal, 'Wrong Bluetooth staging linkage')
-    require(has('xyf_core3ble6encode') == probe, 'Wrong Bluetooth wire linkage')
+    require(has('xyf_core3ble8rehearse') == rehearsal, 'Wrong Bluetooth rehearsal linkage')
+    require(has('9rehearsal4Peer') == rehearsal, 'Wrong Bluetooth rehearsal peer')
+    if rehearsal:
+        check_rehearsal(raw, symbols, MODULE, MODULE + len(module), call_targets)
+    require(has('xyf_core3ble6encode') == (probe or rehearsal), 'Wrong Bluetooth wire linkage')
     if probe:
         check_spans(boot, parse_spans(target_source('ble_uart.cpp'), 7, 'Bluetooth UART'), 'Bluetooth UART')
         require(BLE_UART_CALLS <= targets, 'Incomplete Bluetooth serial binding')
@@ -1156,6 +1161,8 @@ def build(out, boot, mode):
         jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
     if mode == BLE_REHEARSAL_MODE:
         jobs.cpp('ble_image', SOURCE / 'native/ble_image.cpp')
+        jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
+        jobs.cpp('ble_rehearsal', SOURCE / 'target/ui/ble_rehearsal.cpp')
     jobs.link('module', MODULE, WIDE_STACK, 'xy_forever_cold_entry', module_objects(mode))
     module, _ = verify_elf(out)
     build_stage2(jobs)
@@ -1345,7 +1352,7 @@ def module_objects(mode):
     if mode == EMMC_STATUS_MODE:
         return (*MODULE_OBJECTS, 'emmc_status')
     if mode == BLE_REHEARSAL_MODE:
-        return (*MODULE_OBJECTS, 'ble_image')
+        return (*MODULE_OBJECTS, 'ble_image', 'ble_wire', 'ble_rehearsal')
     return MODULE_OBJECTS + (BLE_PROBE_OBJECTS if mode == BLE_PROBE_MODE else ())
 
 
@@ -1468,7 +1475,7 @@ def main():
         dest='mode',
         action='store_const',
         const=BLE_REHEARSAL_MODE,
-        help='Bluetooth storage and menu rehearsal only, no UART1 or programming',
+        help='Bluetooth transfer rehearsal with a RAM peer only, no UART1 or physical programming',
     )
     modes.add_argument(
         '--xyf-emmc-probe',

@@ -15,7 +15,7 @@ The controls below run only on the simulator's control port. Each `ble` action i
   `--all 0 1`; `--case N`: one of the recovery cases). A sweep throws away its virtual chip and journal between cases.
   It keeps both across a cut.
 - `uv run python scripts/dev/ble_sweep.py --packages` imports the complete private 1.2.5 and 1.2.6
-  packages on fresh boards, then exercises the [storage test](bluetooth-rehearsal.md) and the simulated
+  packages on fresh boards, then exercises the [rehearsal](bluetooth-rehearsal.md) and the simulated
   update from About. `mise run test tests/test_ble_staging.py` covers file changes, power and confirmation.
 - `uv run python scripts/dev/ble_sweep.py --owner` requires the pinned image and a simulated
   button hold for every erase or interrupted launch. Unknown versions stay blocked.
@@ -35,7 +35,7 @@ The operation is synchronous at the next simulated boot. Advance the clock befor
 | Line | What it does |
 |---|---|
 | `ble probe` | Require loader 1.0.1+0, enter, query, exit once and verify the loader again. No prepare, flash operation or journal. |
-| `set ble_trial 1` | About uses the storage rehearsal. The default 0 selects the simulated owner update. |
+| `set ble_trial 1` | About rehearses the transfer without changing the chip. 2 selects the storage test. The default 0 selects the simulated owner update. |
 | `ble uart` | Supply the diagnostic boot chord and exercise the target driver with split UART replies. |
 | `ble adapter` | Simulate an update through the target file client, storage server and UART with the synthetic image. |
 | `ble staged` | Same path with the pinned official input from `ble official`. |
@@ -63,8 +63,8 @@ Faults 7, 8 and 9 lose the prepare, chunk 494 and finish replies. Fault 6 restar
 sends one more greeting just as the session opens, and with fault 20 one flash bit never programs. With faults 21 and 22
 the session command is lost or arrives twice. Fault 23 addresses the spare loader and fault 24 changes the
 reported serial after the update.
-The virtual power check requires a battery reading at least 30%, nonnegative charge current, power input
-limit at least 500 mA and no power export. These thresholds are simulation choices.
+The [update power check](../hardware/battery.md#bluetooth-update-power) differs from the
+[mode diagnostic](bluetooth-probe.md), which retains its own thresholds.
 
 Negative cuts in order from -1 through -23 select the following boundaries (the table in
 `host/sim/ble_board.cpp`).
