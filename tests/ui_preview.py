@@ -572,6 +572,8 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_uninstall_check(7)
     lib.flow_uninstall_says(b"The last content change isn't finished.", b'Boot first, then uninstall.')
     save('uninstall-error-switch.png')
+    lib.flow_uninstall_says(b'Bluetooth does not answer.', CYCLE)
+    save('uninstall-error-bluetooth.png')
     lib.flow_uninstall_check(3)
     lib.flow_uninstall_note(b'Damaged files found, nothing changed.')
     save('uninstall-damaged.png')

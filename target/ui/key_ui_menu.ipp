@@ -107,17 +107,26 @@ void held_step(Result& r) {
         else if (held != xyf::menu::Action::none) dirty = 1;
     }
     {
-        bool shown = app.screen == xyf::menu::Screen::uninstall, asks = false;
+        bool shown = app.screen == xyf::menu::Screen::uninstall, asks = false, silent = false;
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
         // The chip's version first: with another than the stock OP-XY's there is nothing to check yet.
         asks = shown && app.bluetooth.asks;
         shown = shown && !asks && xyf::menu::bluetooth_first(app) == xyf::menu::Bluetooth::App::none;
+        // (bluetooth_uninstall's rule: no answer, and the saved one says that an install was open)
+        silent = shown && !xyf::ble_sender::chip().answered && xyf::ble_sender::chip().saved;
+        shown = shown && !silent;
 #endif
-        const uint32_t checked = xy_forever::usb_menu::uninstall_check(shown), os = asks ? 1u : checked;
+        const uint32_t checked = xy_forever::usb_menu::uninstall_check(shown), os = asks ? 1u : silent ? 7u : checked;
         if (os != app.uninstall_os) {
             XYF_SIM_LOG("menu: uninstall restores: %u", os);
             app.uninstall_next = 0;
             app.uninstall_why = xy_forever::usb_menu::uninstall_check_end(app.uninstall_next);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+            if (silent) {
+                app.uninstall_why = "Bluetooth does not answer.";
+                app.uninstall_next = xyf::ble_sender::power_cycle;
+            }
+#endif
             if (app.uninstall_why)
                 XYF_SIM_LOG("menu: uninstall check: %s | %s", app.uninstall_why,
                             app.uninstall_next ? app.uninstall_next : "");

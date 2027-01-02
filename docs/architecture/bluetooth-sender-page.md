@@ -23,7 +23,8 @@ running, and 1.0 s if it doesn't answer.
 OS 1.2.1 has Bluetooth 1.0.1. An uninstall is refused, for a host and for the page, while the chip has another version or
 an install is unfinished. The page then offers that install first, and back leads to Uninstall. `boot.uninstall`
 (`xyf-host write-stock-os`) has the same rule. If the chip doesn't answer, it goes on and logs that, unless
-`bluetooth-original.txt` is there: an uninstall would remove what a repair needs.
+`bluetooth-original.txt` is there: an uninstall would remove what a repair needs. The page then says so and asks for a
+power cycle.
 
 ## The page
 
