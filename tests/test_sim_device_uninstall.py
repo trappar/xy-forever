@@ -988,8 +988,10 @@ class DeviceUninstall(UninstallBase):
     def test_a_failure_after_the_os_was_written_says_that_it_is_installed(self):
         """Kept: that end read "uninstall failed", with the OS in place."""
         self.start_job()
+        self.sim.set('hold_clock', 1)  # only the test's advances: a slow host would find the disk closed already
         self.wait(lambda: self.lines('menu: usb line: Removing XY Forever files'), 'the OS written')
         self.sim.set('fail_unmount', 1)
+        self.sim.set('hold_clock', 0)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
         self.assertEqual(self.job()[1]['detail'], 'OP-XY 1.2.1 written; close fail'[:31])
         self.wait(lambda: self.lines('menu: uninstall end: '), 'its end on the screen')

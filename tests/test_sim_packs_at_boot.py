@@ -150,6 +150,8 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(count('trust: answer'), 0)
         press(M1, M1)
         self.until(lambda: count('trust: answer refused'), 'the answer', 5)
+        # Drawn in the same pass, after the answer's line: the log may be read between the two.
+        self.sim.until(lambda: count('frame: progress') > 1, 'the progress screen back', limit_ms=50)
         self.assertEqual((count('frame: progress'), count('progress: key 6')), (2, 0))
         self.sim.set('a_slow_ms', 0)
         self.until(lambda: self.live.exists(), 'the import', 100)
