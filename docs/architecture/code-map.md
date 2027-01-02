@@ -34,4 +34,4 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 | `tests/` | the suite, under pytest (`mise run test`; tiers and budgets: [checks](../operating/checks.md)): Python, and C++ through the host-built bridges |
 | `host/` | the host-built C++, one CMake build `uv sync` runs: the tests' nanobind extension (`xyf_hosttest._native`, a submodule per `bind/NAME.cpp`), the doctest binary of `tests/native/`, the tests' programs (`test/`), host tools (`tools/`: the `.tfw` extractor) and the simulator (`sim/`) |
 | `web/` | the web app (Chrome, Web Serial): firmware manager and file manager; `web/README.md` |
-| `third_party/` | vendored C++ with its licences: doctest (the C++ unit tests), tiny-json, micro-ecc (`p224`), rijndael-alg-fst (`aes`), FatFs (`/fat32`: `native/fat_volume.cpp` over `native/fat_region.hpp`) |
+| `third_party/` | vendored C++ with its licences: doctest (the C++ unit tests), tiny-json, micro-ecc (`p224`), FatFs (`/fat32`: `native/fat_volume.cpp` over `native/fat_region.hpp`) |

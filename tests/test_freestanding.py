@@ -60,7 +60,7 @@ EXTRACTOR = ('tfw_os', 'tfw', 'tfw_check', 'tfw_signature', 'p224', 'aes', 'hash
 SUPPLIED = {'_memcpy', '_memset'}
 # the hot loops in assembly beside their file
 ASSEMBLY = {'inflate': {'_xyf_inflate_run'}, 'platform/crc32': {'_xyf_crc32_words'}}
-SELF_CONTAINED = {'tfw_os', 'tfw_signature', 'p224'}  # no calls outside xyf_core at all
+SELF_CONTAINED = {'tfw_os', 'tfw_signature', 'p224', 'aes'}  # no calls outside xyf_core at all
 # The signature check: its whole call tree, and the bound on its stack.
 SIGNATURE = ('tfw_signature', 'p224', 'hash')
 SIGNATURE_STACK = 3072

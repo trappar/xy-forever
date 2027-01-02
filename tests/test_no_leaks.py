@@ -35,9 +35,6 @@ EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}')
 EMAILS_OK = {
     'noreply@anthropic.com',  # commit attribution
     'git@github.com',  # GitHub's SSH clone user
-    'vincent.rijmen@esat.kuleuven.ac.be',  # third_party/rijndael-fst: the authors in its public-domain header
-    'antoon.bosselaers@esat.kuleuven.ac.be',
-    'paulo.barreto@terra.com.br',
 }
 EXAMPLE_DOMAINS = re.compile(r'@(.+\.)?example\.(com|org|net)$', re.I)
 PLAYERS_PART = re.compile(r'@players\.o?xy$')  # a file name (docs/hardware/fat32.md); neither ending is a domain

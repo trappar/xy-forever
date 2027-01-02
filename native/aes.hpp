@@ -3,8 +3,8 @@
 #include <stdint.h>
 #include "ldr.hpp"
 namespace xyf_core { namespace crypto {
-// AES-256 decryption, FIPS 197: the packet engine, or rijndael-alg-fst (native/aes.cpp). Key and schedule are
-// transient and explicitly erased.
+// AES-256 decryption, FIPS 197: the packet engine, or code (native/aes.cpp). Key and schedule are transient
+// and explicitly erased.
 class Aes256 {
 public:
     Aes256();
