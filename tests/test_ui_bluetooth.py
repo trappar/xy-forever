@@ -174,6 +174,15 @@ class BluetoothPages(unittest.TestCase):
         self.firmware(OLD)
         self.assertNotEqual(bare, row())
 
+    def test_from_the_page_it_opened_on_back_leads_home(self):
+        """After an install that did not finish XY Forever opens on its page before it asked for the files: the versions are
+        not known, also once the look found that nothing had been erased."""
+        self.firmware(OLD, unfinished=NEW)
+        self.lib.flow_key(KNOB1)
+        self.lib.flow_bluetooth(OLD, 0, 0, True)
+        self.lib.flow_key(M1)
+        self.at(MAIN)
+
     def test_every_end_fits(self):
         self.install()
         power = b'Connect USB power, or charge the battery to more than 50%.'

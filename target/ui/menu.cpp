@@ -537,8 +537,10 @@ Action back(State& s) {
     }
     if (s.screen == Screen::bluetooth) {
         const Bluetooth& b = s.bluetooth;
+        // (asks: XY Forever opened here by itself, and what the versions show is not known yet.)
         s.screen = b.unfinished != Bluetooth::App::none ? Screen::main :
                    b.uninstalls                         ? Screen::uninstall :
+                   b.asks                               ? Screen::main :
                                                           Screen::versions;
         return Action::redraw;
     }

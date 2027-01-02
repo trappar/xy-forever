@@ -349,14 +349,18 @@ void bind_flow(nb::module_ m) {
         return a;
     });
     // the Bluetooth chip: its version (0 none, 1, 2), the version of an unfinished install, which files are there (bits)
-    m.def("flow_bluetooth", [](unsigned now, unsigned unfinished, unsigned have) {
-        using App = menu::Bluetooth::App;
-        menu::Bluetooth& b = flow_state.bluetooth;
-        b.now = App(now);
-        b.unfinished = App(unfinished);
-        b.answered = now != 0;
-        for (unsigned i = 0; i != 3; ++i) b.have[i] = have >> i & 1;
-    });
+    m.def(
+        "flow_bluetooth",
+        [](unsigned now, unsigned unfinished, unsigned have, bool asks) {
+            using App = menu::Bluetooth::App;
+            menu::Bluetooth& b = flow_state.bluetooth;
+            b.now = App(now);
+            b.unfinished = App(unfinished);
+            b.answered = now != 0;
+            for (unsigned i = 0; i != 3; ++i) b.have[i] = have >> i & 1;
+            b.asks = asks;
+        },
+        nb::arg(), nb::arg(), nb::arg(), nb::arg() = false);
     // the install page: its phase (menu.hpp Bluetooth::Phase), the power (0 not read, 1 too low, 2 enough), USB power
     m.def("flow_bluetooth_page",
           [](unsigned phase, unsigned power, bool cable, unsigned percent, CStr title, CStr line) {
