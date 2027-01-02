@@ -160,4 +160,8 @@ test('the saved pack lists: read in pieces and changed by name from protocol 1.6
   expect(sent.length).toBe(4);
   expect(Math.max(...sent.map((s) => s.length))).toBeLessThan(3000);
   expect(packEdits({ on: null, deleted: [] }, { on: [], deleted: [] })).toEqual(['packs=\n']);
+  // a .tfw just sent: named though saved on already, so the OP-XY reads its packs again
+  const on = { on: ['a', 'b.tfw'], deleted: [] };
+  expect(packEdits(on, on)).toEqual([]);
+  expect(packEdits(on, on, 'b.tfw')).toEqual(['packs=+b.tfw\n']);
 });

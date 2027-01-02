@@ -289,10 +289,10 @@ async function savePackInputs(
   client: Client,
   saved: SavedInputs,
   packs: PackInputs,
-  options: CallOptions & { untilWritten?: boolean } = {},
+  options: CallOptions & { untilWritten?: boolean; sent?: string | undefined } = {},
 ): Promise<void> {
-  const { untilWritten = true, ...call } = options;
-  const request = { unverified: saved.unverified, packs };
+  const { untilWritten = true, sent, ...call } = options;
+  const request = { unverified: saved.unverified, packs, sent };
   if (untilWritten) await configSet(client, request, call);
   else await configSend(client, request, call);
 }
@@ -366,7 +366,8 @@ export async function sendPack(
   let inputs = saved.packs;
   for (const pack of packs)
     if (pack.source === fileName && packMarked(pack, inputs)) inputs = changedInputs(inputs, packs, pack, 'keep');
-  await savePackInputs(client, saved, changedInputs(inputs, [...packs, added], added, 'on'), { ...call, untilWritten });
+  const on = changedInputs(inputs, [...packs, added], added, 'on');
+  await savePackInputs(client, saved, on, { ...call, untilWritten, sent: fileName });
 }
 
 /** What the OP-XY made of a .tfw sendPack just sent: a new pack, imported at the next start; one on the OP-XY already
