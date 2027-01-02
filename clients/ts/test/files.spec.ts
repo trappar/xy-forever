@@ -874,6 +874,32 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('a pack turned on while another is being sent stays on', async () => {
+    const data = new Uint8Array(512);
+    data.set([0xba, 0xbe, 0xca, 0xfe]);
+    data.set([0xbe, 0xef, 0xca, 0xfe, 6], 64);
+    const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'dc.tfw', runs_on: 'official', bytes: 5 };
+    seed('/yaffs2/xy-forever/packs/dc/manifest.json', JSON.stringify({ name: 'Douglas Carr' }));
+    seed('/yaffs2/xy-forever/pack-records/dc/xyf-pack.json', JSON.stringify(record));
+    try {
+      const packs = await listPacks(client);
+      const dc = packs.find((p) => p.id === 'dc')!;
+      await savePackChange(client, dc, 'off', packs);
+      const sender: FileSender = {
+        send: async (path, bytes) => {
+          await savePackChange(client, dc, 'on', packs); // (at the OP-XY, or by its menu removing a copy of it)
+          seed(path, bytes.slice());
+        },
+      };
+      await sendPack(client, data, 'next.tfw', packs, { sender });
+      const { on } = (await configGet(client)).packs!;
+      expect(on).toEqual(expect.arrayContaining(['dc', 'next.tfw']));
+    } finally {
+      for (const path of ['xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])
+        rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
+    }
+  });
+
   test('multiple pending firmware packages, counted separately and never selected by upload', async () => {
     const data = new Uint8Array(512);
     data.set([0xba, 0xbe, 0xca, 0xfe]);
