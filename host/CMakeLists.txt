@@ -100,7 +100,7 @@ xyf_doctest_sources(native/text.cpp native/hash.cpp native/aes.cpp)
 xyf_doctest_sources(native/json.cpp)
 xyf_doctest_sources(native/zip.cpp native/inflate.cpp)
 xyf_doctest_sources(target/content/content.cpp target/content/blob.cpp target/content/pack_plan.cpp target/content/open_xy_mods.cpp)
-xyf_doctest_sources(target/records/store.cpp native/json.cpp target/records/manifest.cpp
+xyf_doctest_sources(target/records/store.cpp target/records/replace.cpp native/json.cpp target/records/manifest.cpp
                     target/records/package_record.cpp)
 xyf_doctest_sources(target/platform/boot_services.cpp target/platform/cold_heap.cpp target/boot/cold_storage.cpp target/platform/retained_lookup.cpp
                     target/records/filelist.cpp target/platform/crc32.cpp target/boot/library.cpp target/records/state.cpp
