@@ -32,7 +32,8 @@ It reads the file, then asks. A hold is one attempt, for the version the page sh
 ("Open this page again."). A host's key starts a run only in the build with sending off; verify checks that. The
 [power rule](../hardware/battery.md#bluetooth-update-power) applies when the hold starts and again right before prepare.
 During the run keys do nothing and USB requests wait. At its end those that only report are answered. Every other one gets
-`busy` and is never carried out, key presses included. A session that an earlier restart left open is left by the same hold.
+`busy` and is never carried out, key presses included. Only the release of a key that was pressed before is taken: the
+press that opened the page or started the run is answered before the chip is asked, and its release normally too. A session that an earlier restart left open is left by the same hold.
 
 Everything keeps its place from the hold to the end. The picture's waves move only before the hold is complete. Both
 screen buffers get the whole page before the serial port opens, then only the bar is drawn, four times a second at most.

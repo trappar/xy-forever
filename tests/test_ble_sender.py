@@ -127,6 +127,26 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual(self.counts(), (0, 0, 0))
 
     @pytest.mark.gate
+    def test_a_host_click_that_opens_the_page_is_answered_ok(self):
+        """Its release comes during the look at the chip or in the quiet time after it."""
+        key = lambda number, down: self.dev.call(P.ids.KEY, struct.pack('<II', number, down))[0]
+        self.start(OFF)
+        for pause in 0, 60:
+            self.hardware_key(6)
+            self.sim.advance(1500)
+            seen = len(self.lines('menu: Bluetooth: '))
+            self.assertEqual(key(10, 1), P.ids.S_OK)
+            self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'the look at the chip', most=5)
+            self.sim.advance(pause)
+            self.assertEqual(key(10, 0), P.ids.S_OK)
+            # Every other key is still refused, and the same release a second time.
+            self.assertEqual([key(7, 1), key(7, 0), key(10, 0)], [P.ids.S_BUSY] * 3)
+            self.sim.advance(3000)
+            self.assertEqual(len(self.lines('menu: Bluetooth: ')), seen + 1)
+        self.assertEqual(self.said(), READY)
+        self.assertEqual(self.counts(), (0, 0, 0))
+
+    @pytest.mark.gate
     def test_sending_on_installs_the_other_version(self):
         self.start()
         self.assertEqual(self.hold(), self.done, self.log()[-20:])
@@ -534,6 +554,7 @@ class SenderBack(Sender):
         'test_a_chip_that_stays_in_its_session_is_said',
         'test_a_damaged_answer',
         'test_a_failed_save_before_the_erase_changes_nothing',
+        'test_a_host_click_that_opens_the_page_is_answered_ok',
         'test_a_host_key_starts_a_run_only_with_sending_off',
         'test_a_silent_chip',
         'test_a_version_that_runs_is_never_written_again',
