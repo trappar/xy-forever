@@ -11,11 +11,12 @@ Byte step(Byte c, Byte b) {
 // COBS with a terminal zero. The longest raw frame is 254 bytes including the CRC.
 bool encode(const Frame& f, Wire& wire) {
     if (f.size > sizeof(f.data)) return false;
-    const Byte head[] = {f.route, f.sequence, f.type, f.size};
+    static_assert(sizeof(Frame) == 4 + sizeof(f.data), "a frame's bytes in the line's order");
+    const Byte* const raw = reinterpret_cast<const Byte*>(&f);
     Byte check = 0;
     U32 code = 0, end = 1;
     for (U32 i = 0; i < 5u + f.size; ++i) {
-        const Byte b = i < 4 ? head[i] : i == 4u + f.size ? check : f.data[i - 4];
+        const Byte b = i == 4u + f.size ? check : raw[i];
         check = step(check, b);
         if (b) wire.data[end++] = b;
         else {
@@ -47,11 +48,7 @@ bool decode(const Wire& wire, Frame& f) {
     Byte check = 0;
     for (U32 i = 0; i < n - 1; ++i) check = step(check, raw[i]);
     if (check != raw[n - 1]) return false;
-    f.route = raw[0];
-    f.sequence = raw[1];
-    f.type = raw[2];
-    f.size = raw[3];
-    for (U32 i = 0; i < f.size; ++i) f.data[i] = raw[4 + i];
+    for (U32 i = 0; i < n - 1; ++i) reinterpret_cast<Byte*>(&f)[i] = raw[i];
     return true;
 }
 U32 crc16(const Byte* data, U32 size) {

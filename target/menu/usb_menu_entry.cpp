@@ -19,6 +19,7 @@
 #include "ui/battery.hpp"
 #include "platform/decimal.hpp"
 #include "ui/ble_sender.hpp"
+#include "link/ble_journal.hpp"
 #endif
 namespace xy_forever { namespace usb_menu {
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
@@ -60,6 +61,11 @@ const char* menu_uninstall() {
     const U32 code = check_id ? uninstall_begin(false, check_id) : U32(P::s_refused);
 #if defined(XYF_BLE_GATED)
     if (code == P::s_refused && xyf::ble_sender::no_start()) return xyf::ble_sender::no_start();
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_sender())
+#endif
+        if (code == P::s_refused && xyf::ble_sender::chip().now != xyf_core::ble::App::v101)
+            return "Install Bluetooth 1.0.1 first.";
 #endif
     if (code == P::s_ok) {
         uninstall_job.page = true;

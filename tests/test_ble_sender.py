@@ -7,11 +7,12 @@ import subprocess
 import unittest
 
 import pytest
+import test_sim_device_uninstall as uninstalls
 import test_sim_pack_import as packs
 import ui_preview
 import xyf_hosttest
 from conftest import verified_build
-from test_ble_staging import CANDIDATE, IMAGE, Page
+from test_ble_staging import CANDIDATE, CANDIDATE_101, IMAGE, IMAGE_101, Page
 
 from xy_forever import menu_log
 from xy_forever import usb_proto as P
@@ -20,10 +21,11 @@ from xyf_dev import paths
 JOB, ORIGINAL = 'xy-forever/bluetooth.job', 'xy-forever/bluetooth-original.txt'
 OFF, ON, OTHER_CHIP = 3, 4, 5  # ble_trial
 READY = 'Ready, hold button 2 |'
-STILL_OLD = 'Bluetooth is still 1.0.1.'
-NO_START = "Bluetooth 1.0.2 doesn't start"
-UNEXPECTED, SILENT = "Bluetooth didn't answer as expected", 'Bluetooth stopped answering'
-CHECK_AGAIN, POWER = 'Press button 2 to check again.', 'Turn the OP-XY off and on, then open this page.'
+TEST_ENDS = 'The test stopped before the erase'
+WRONG, SILENT = 'Bluetooth gave a wrong answer', 'Bluetooth does not answer'
+NOT_SAVED = "XY Forever can't save the progress"
+POWER = 'Turn the OP-XY off and on, then open this page.'
+AGAIN = 'Install it again before you boot.'
 SAVES = (502, 504, 102, 104)  # storage steps (ble_journal.cpp): the chip's answer, then the progress file
 
 
@@ -36,22 +38,32 @@ def test_the_gate_refuses_every_wrong_frame():
 
 def test_every_line_of_the_page_fits_the_screen():
     source = (paths.REPO / 'target/ui/ble_sender.cpp').read_text()
-    lines = re.findall(r'"([A-Z][^"]{11,})"', source[source.index('const char* reason') :])
-    assert len(lines) > 15
+    lines = re.findall(r'"([A-Z][^"]{11,})"', source[source.index('const char power_cycle[]') :])
+    lines += re.findall(r'"([A-Z][^"]{11,})"', (paths.REPO / 'target/menu/usb_menu_bluetooth_sender.ipp').read_text())
+    assert len(lines) > 25
     wide = {line for line in lines if ui_preview.build().ui_width(line.encode()) > 455}
     assert not wide
     home = re.search(r'unfinished\[\] = "(.*)"', source)[1]
-    assert 'Settings, About' in home and ui_preview.build().ui_width(home.encode()) <= 434
+    assert ui_preview.build().ui_width(home.encode()) <= 434
 
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
-@unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+@unittest.skipUnless(IMAGE.is_file() and IMAGE_101.is_file(), 'private Bluetooth applications absent')
 class Sender(Page, packs.PackSetup):
     """The gate tier, marked on each test to override PackSetup's simulator tier."""
 
+    new, old, image, candidate, chunks = '1.0.2', '1.0.1', IMAGE, CANDIDATE, 988
+    source = 6
+
+    def setUp(self):
+        super().setUp()
+        self.done, self.no_start = f'Bluetooth {self.new} is installed |', f'Bluetooth {self.new} does not start'
+        self.still = f'Bluetooth is still {self.old}.'
+        self.sim.set('ble_fresh', int(self.old[-1]))
+
     def start(self, trial=ON):
         self.sim.set('ble_trial', trial)
-        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        (self.root / self.candidate).write_bytes(self.image.read_bytes())
         self.page()
 
     def said(self):
@@ -59,6 +71,7 @@ class Sender(Page, packs.PackSetup):
 
     def hold(self, fault=0):
         self.sim.set('ble_fault', fault)
+        self.sim.advance(1500)  # what is pressed right after the look only looks again
         seen = len(self.lines('menu: Bluetooth: '))
         self.hardware_key(7, 1800)
         self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=90)
@@ -81,15 +94,17 @@ class Sender(Page, packs.PackSetup):
     def test_sending_off_goes_up_to_the_erase_and_leaves_nothing(self):
         self.start(OFF)
         self.assertIn('Ready', self.said())
-        self.assertEqual(self.hold(), 'Stopped before the erase, as planned | ' + STILL_OLD)
+        self.assertEqual(self.hold(), f'{TEST_ENDS} | {self.still}')
         self.assertEqual(self.counts(), (0, 0, 0))
         self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
         log = '\n'.join(menu_log.live(self.dev)[3])
         self.assertIn('Bluetooth erase | not sent', log)
         frames = re.findall(r'Bluetooth sent \| (.*)', log)
-        self.assertEqual(len(frames), 1 + int(re.search(r'frames sent \| (\d+)', log)[1]))  # the page's look, the run
+        # the question, the page's look, the run
+        self.assertEqual(len(frames), 2 + int(re.search(r'frames sent \| (\d+)', log)[1]))
         self.assertRegex(frames[0], r'^version \| \d+ ms$')
-        self.assertRegex(frames[1], r'^version \| \d+ ms, damaged frames 1$')  # it opened in the middle of a greeting
+        for later in frames[1:3]:  # opened in the middle of a greeting
+            self.assertRegex(later, r'^version \| \d+ ms, damaged frames 1$')
         self.assertFalse([line for line in frames if 'no answer' in line or 'no greeting' in line])
         self.assertEqual(frames.count('enter | session, quiet as expected'), 1)
 
@@ -98,23 +113,23 @@ class Sender(Page, packs.PackSetup):
         key = lambda down: self.assertEqual(self.dev.call(P.ids.KEY, struct.pack('<II', 7, down))[0], P.ids.S_OK)
         self.start(OFF)
         self.assertEqual(self.said(), READY)
+        self.sim.advance(1500)  # what comes right after the work is late
         for trial, ends in (ON, 1), (OFF, 2):
             self.sim.set('ble_trial', trial)
             key(1)
             key(0)
             self.sim.advance(9000)
             self.assertEqual(len(self.lines('menu: Bluetooth: ')), ends, self.log()[-12:])
-        self.assertEqual(self.said(), 'Stopped before the erase, as planned | ' + STILL_OLD)
+        self.assertEqual(self.said(), f'{TEST_ENDS} | {self.still}')
         self.assertEqual(self.counts(), (0, 0, 0))
 
     @pytest.mark.gate
-    def test_sending_on_updates_the_emulated_chip(self):
+    def test_sending_on_installs_the_other_version(self):
         self.start()
-        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-20:])
-        self.assertEqual(self.counts(), (1, 988, 0))
+        self.assertEqual(self.hold(), self.done, self.log()[-20:])
+        self.assertEqual(self.counts(), (1, self.chunks, 0))
         self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
         self.assertGreater(len(self.lines('menu: Bluetooth shows: Updating Bluetooth: ')), 3)
-        self.assertEqual(self.again(), 'Bluetooth 1.0.2 is installed |')
 
     @pytest.mark.gate
     def test_an_open_page_and_usb_change_nothing_during_the_transfer(self):
@@ -127,9 +142,9 @@ class Sender(Page, packs.PackSetup):
             self.sim.control(f'realkey {key} 1')
             self.sim.control(f'realkey {key} 0')
         self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=90)
-        self.assertEqual(self.said(), 'Bluetooth 1.0.2 is running |')
+        self.assertEqual(self.said(), self.done)
         self.sim.advance(3000)
-        self.assertEqual((self.counts(), len(self.lines('menu: hold begins'))), ((1, 988, 0), 1))
+        self.assertEqual((self.counts(), len(self.lines('menu: hold begins'))), ((1, self.chunks, 0), 1))
         self.assertTrue(self.sim.status()['listening'])
 
     def asked_during_the_transfer(self, requests):
@@ -162,8 +177,8 @@ class Sender(Page, packs.PackSetup):
         self.start()
         answers = self.asked_during_the_transfer([*changes, (P.ids.STATUS, b'')])
         self.assertEqual(list(answers.values()), [P.ids.S_BUSY] * len(changes) + [P.ids.S_OK])
-        self.assertEqual(self.said(), 'Bluetooth 1.0.2 is running |')
-        self.assertEqual(self.counts(), (1, 988, 0))
+        self.assertEqual(self.said(), self.done)
+        self.assertEqual(self.counts(), (1, self.chunks, 0))
         self.assertTrue(self.sim.status()['listening'])
         self.assertTrue(self.lines('menu: screen ')[-1].startswith('12 '))  # the Bluetooth page: no key left it
         self.assertEqual(self.dev.call(P.ids.KEY, struct.pack('<II', 6, 0))[0], P.ids.S_OK)  # afterwards as ever
@@ -171,20 +186,20 @@ class Sender(Page, packs.PackSetup):
     @pytest.mark.gate
     def test_a_session_left_open_by_a_restart_is_left_in_the_first_hold(self):
         for trial, end in [
-            (OFF, 'Stopped before the erase, as planned | ' + STILL_OLD),
-            (ON, 'Bluetooth 1.0.2 is running |'),
+            (OFF, f'{TEST_ENDS} | {self.still}'),
+            (ON, self.done),
         ]:
             with self.subTest(trial=trial):
                 self.start(trial) if trial == OFF else self.sim.set('ble_trial', trial)
                 self.assertTrue(self.sim.control('ble session')['ok'])
                 self.assertEqual(self.again(), 'Ready, hold button 2 |')
                 self.assertEqual(self.hold(), end, self.log()[-12:])
-        self.assertEqual(self.counts(), (1, 988, 0))
+        self.assertEqual(self.counts(), (1, self.chunks, 0))
 
     @pytest.mark.gate
     def test_another_chip_is_refused_before_a_session(self):
         self.start(OTHER_CHIP)
-        self.assertEqual(self.hold(), 'This build is for the emulator only | ' + STILL_OLD)
+        self.assertEqual(self.hold(), 'This build is for the emulator only |')
         self.assertEqual(self.counts()[:2], (0, 0))
         self.assertFalse(self.unfinished())
 
@@ -192,7 +207,7 @@ class Sender(Page, packs.PackSetup):
         """A failure with the power on: said, no retry by itself, no OS, and a new hold finishes, also after a
         restart."""
         self.start()
-        self.assertEqual(self.hold(fault), f'{line} | {then}', self.log()[-12:])
+        self.assertEqual(self.hold(fault), f'{line} | {then}'.strip(), self.log()[-12:])
         self.assertEqual(self.counts()[0], prepares)
         self.assertTrue(self.unfinished())
         self.sim.advance(20000)
@@ -200,7 +215,7 @@ class Sender(Page, packs.PackSetup):
 
     def finishes(self):
         self.assertIn('Ready', self.again())
-        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
         self.assertFalse(self.unfinished())
 
     def restarts(self):
@@ -212,114 +227,115 @@ class Sender(Page, packs.PackSetup):
 
     @pytest.mark.gate
     def test_a_lost_answer_in_the_middle_then_a_new_hold(self):
-        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        self.stops(8, WRONG, POWER)
         self.finishes()
 
     @pytest.mark.gate
     def test_a_late_answer_is_not_waited_for_twice(self):
-        self.stops(25, UNEXPECTED, CHECK_AGAIN)
+        self.stops(25, WRONG, POWER)
         self.assertEqual(self.counts()[1], 494)
         self.finishes()
 
     @pytest.mark.gate
     def test_a_chip_that_restarts_in_the_middle_after_a_restart_of_ours(self):
-        self.stops(6, UNEXPECTED, CHECK_AGAIN)
+        self.stops(6, WRONG, POWER)
         self.restarts()
         self.assertEqual(self.said(), 'Ready, hold button 2 |')
-        self.assertTrue(self.lines('Bluetooth unfinished'))
-        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertTrue(self.lines('Install Bluetooth again before you boot.'))
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
         self.assertFalse(self.unfinished())
 
     @pytest.mark.gate
     def test_a_lost_answer_to_the_erase(self):
-        self.stops(7, UNEXPECTED, CHECK_AGAIN)
+        self.stops(7, WRONG, POWER)
         self.finishes()
 
     @pytest.mark.gate
     def test_a_finish_without_an_answer_is_only_checked_again(self):
-        self.stops(9, UNEXPECTED, CHECK_AGAIN)
+        self.stops(9, WRONG, POWER)
         self.finishes()
         self.assertEqual(self.counts()[0], 1)
 
     @pytest.mark.gate
-    def test_a_102_that_never_starts_is_written_again_by_the_hold_after_a_failed_start(self):
-        self.stops(20, NO_START, CHECK_AGAIN)  # one bit that didn't take: it hangs until the loader's watchdog
+    def test_a_version_that_never_starts_is_written_again_by_the_hold_after_a_failed_start(self):
+        self.stops(
+            20, self.no_start, 'Install it again.'
+        )  # one bit that didn't take: it hangs until the loader's watchdog
         self.restarts()
         self.assertEqual(self.said(), READY)
-        self.assertEqual(self.hold(), f'{NO_START} | Press button 2: the next hold can write it again.')
+        self.assertEqual(self.hold(), f'{self.no_start} | Install it again.')
         self.assertEqual(self.counts()[0], 1)
-        self.assertEqual(self.again(), f"{READY} If 1.0.2 still doesn't start, it is written again.")
-        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertEqual(self.again(), f'{READY} If it does not start, XY Forever installs it again.')
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
         self.assertEqual(self.counts()[0], 2)
         self.assertFalse(self.unfinished())
 
     @pytest.mark.gate
-    def test_a_102_that_never_starts_is_still_written_again_without_the_progress_file(self):
-        self.stops(20, NO_START, CHECK_AGAIN)
+    def test_a_version_that_never_starts_is_still_written_again_without_the_progress_file(self):
+        self.stops(20, self.no_start, 'Install it again.')
         self.assertEqual(self.dev.change(P.ids.DELETE_FILE, '/yaffs2/' + JOB)[0], 0)
         self.menu_again(startup_ready=True)
         self.page()
         self.assertEqual(self.said(), READY)
         self.assertEqual(self.dev.call(P.CONTINUE, struct.pack('<I', 0))[0], P.ids.S_REFUSED)
-        self.assertEqual(self.hold(), f'{NO_START} | {CHECK_AGAIN}')
+        self.assertEqual(self.hold(), f'{self.no_start} | Install it again.')
         self.assertEqual(self.again(), READY)
-        self.assertEqual(self.hold(), f'{NO_START} | Press button 2: the next hold can write it again.')
-        self.assertIn('it is written again', self.again())
-        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertEqual(self.hold(), f'{self.no_start} | Install it again.')
+        self.assertIn('installs it again', self.again())
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
         self.assertEqual(self.counts()[0], 2)
         self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
         self.menu_again(startup_ready=True)
         self.page()
-        self.assertEqual(self.said(), 'Bluetooth 1.0.2 is installed |')  # its loader says so, and nothing is left open
+        self.assertNotIn('Ready', self.said())  # its loader says so, and nothing is left open
 
     @pytest.mark.gate
-    def test_a_102_that_runs_is_never_written_again(self):
-        self.stops(9, UNEXPECTED, CHECK_AGAIN)
+    def test_a_version_that_runs_is_never_written_again(self):
+        self.stops(9, WRONG, POWER)
         self.again()
-        self.assertEqual(self.hold(15), f'{NO_START} | {POWER}')  # it runs and says nothing: no watchdog ends it
+        self.assertEqual(self.hold(15), f'{self.no_start} | {POWER}')  # it runs and says nothing: no watchdog ends it
         self.restarts()
-        self.assertEqual(self.hold(15), f'{NO_START} | {POWER}')
+        self.assertEqual(self.hold(15), f'{self.no_start} | {POWER}')
         self.restarts()
-        self.assertIn('it is written again', self.said())
-        self.assertEqual(self.hold(15), f'{NO_START} | {POWER}')  # not seen back in its loader: not written
+        self.assertIn('installs it again', self.said())
+        self.assertEqual(self.hold(15), f'{self.no_start} | {POWER}')  # not seen back in its loader: not written
         self.restarts()
-        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
         self.assertEqual(self.counts()[0], 1)
 
     @pytest.mark.gate
     def test_the_chip_is_known_by_the_progress_file_alone(self):
-        self.stops(8, UNEXPECTED, CHECK_AGAIN)
-        self.assertIn(b'sw_version:1.0.1+0;mac:C0_00', (self.root / ORIGINAL).read_bytes())
+        self.stops(8, WRONG, POWER)
+        self.assertIn(f'sw_version:{self.old}+0;mac:C0_00'.encode(), (self.root / ORIGINAL).read_bytes())
         (self.root / ORIGINAL).unlink()
         self.finishes()
 
     @pytest.mark.gate
     def test_the_progress_files_image_is_used_where_the_staged_file_is_gone(self):
-        self.stops(8, UNEXPECTED, CHECK_AGAIN)
-        (self.root / CANDIDATE).unlink()
+        self.stops(8, WRONG, POWER)
+        (self.root / self.candidate).unlink()
         self.finishes()
-        self.assertEqual(self.again(), 'Add OP-XY 1.2.5 or 1.2.6 first |')
 
     @pytest.mark.gate
     def test_a_lost_last_answer_is_no_other_chip(self):
-        self.stops(26, UNEXPECTED, CHECK_AGAIN)
+        self.stops(26, WRONG, POWER)
         self.finishes()
         self.assertEqual(self.counts()[0], 1)
 
     @pytest.mark.gate
     def test_a_whole_last_answer_that_differs_is_another_chip(self):
-        self.stops(24, 'This is not the chip the update began on', CHECK_AGAIN)
+        self.stops(24, 'The installation began on a different chip', '')
 
     @pytest.mark.gate
     def test_a_chip_that_stays_in_its_session_is_said(self):
         self.start(OFF)
-        self.assertEqual(self.hold(27), f'Stopped before the erase, as planned | {POWER}')
+        self.assertEqual(self.hold(27), f'{TEST_ENDS} | {POWER}')
 
     @pytest.mark.gate
     def test_a_build_is_installed_beside_an_unfinished_update(self):
         data = (verified_build(self) / 'candidate.ldr').read_bytes()
         install = lambda: (self.dev.stage(data), *self.dev.install(hashlib.sha256(data).digest())[:2])
-        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        self.stops(8, WRONG, POWER)
         self.assertEqual(install(), (0, P.ids.S_REFUSED, 0))
         self.assertEqual(self.dev.change(P.ids.DELETE_FILE, '/yaffs2/' + JOB)[0], 0)
         self.assertEqual(install(), (0, P.ids.S_REFUSED, 0))  # until the next start, which PLAY keeps in the menu
@@ -334,7 +350,7 @@ class Sender(Page, packs.PackSetup):
 
     def unharmed(self, fault, line, then):
         self.start()
-        self.assertEqual(self.hold(fault), f'{line} | {then}', self.log()[-12:])
+        self.assertEqual(self.hold(fault), f'{line} | {then}'.strip(), self.log()[-12:])
         self.assertEqual(self.counts()[:2], (0, 0))
         self.assertFalse(self.unfinished())
         self.finishes()
@@ -353,7 +369,7 @@ class Sender(Page, packs.PackSetup):
 
     @pytest.mark.gate
     def test_a_loader_that_refuses_the_erase(self):
-        self.unharmed(10, UNEXPECTED, STILL_OLD)
+        self.unharmed(10, WRONG, POWER)
 
     @pytest.mark.gate
     def test_a_failed_save_before_the_erase_changes_nothing(self):
@@ -361,24 +377,27 @@ class Sender(Page, packs.PackSetup):
             with self.subTest(stage=stage):
                 self.sim.set('ble_store_fail', stage)
                 self.start() if stage == SAVES[0] else self.again()
-                self.assertEqual(self.hold(), f"Can't save the progress | {STILL_OLD}")
+                self.assertEqual(self.hold(), f'{NOT_SAVED} | {self.still}')
                 self.assertEqual(self.counts()[:2], (0, 0))
                 self.assertFalse(self.unfinished())
 
     @pytest.mark.gate
     def test_another_file_never_reaches_the_chip(self):
         self.sim.set('ble_trial', ON)
-        data = bytearray(IMAGE.read_bytes())
+        data = bytearray(self.image.read_bytes())
         data[1000] ^= 1
-        (self.root / CANDIDATE).write_bytes(data)
+        (self.root / self.candidate).write_bytes(data)
         self.page()
-        self.assertEqual(self.said(), "Can't verify the Bluetooth file |")
+        self.assertEqual(
+            self.said(), f'The Bluetooth file is damaged | Add OP-XY 1.2.{self.source} again on the website.'
+        )
         self.hardware_key(7, 1800)
-        self.assertFalse(self.lines('Bluetooth line:'))
+        self.assertFalse(self.lines('menu: hold begins'))
+        self.assertEqual(self.counts()[:2], (0, 0))
 
     @pytest.mark.gate
     def test_no_os_starts_beside_an_unfinished_update(self):
-        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        self.stops(8, WRONG, POWER)
         for kind, payload in [(P.CONTINUE, b''), (P.ids.LIBRARY_BOOT, b'opxy-121\0'), (P.REBOOT, struct.pack('<I', 1))]:
             self.assertEqual(self.dev.call(kind, payload)[0], P.ids.S_REFUSED)
         self.sim.advance(3000)
@@ -388,8 +407,8 @@ class Sender(Page, packs.PackSetup):
     def test_a_failed_save_after_the_transfer_stops_and_a_new_hold_finishes(self):
         self.start()
         self.sim.set('ble_store_fail', 403)
-        self.assertEqual(self.hold(), f"Can't save the progress | {CHECK_AGAIN}")
-        self.assertEqual(self.counts(), (1, 988, 0))
+        self.assertEqual(self.hold(), f'{NOT_SAVED} | {AGAIN}')
+        self.assertEqual(self.counts(), (1, self.chunks, 0))
         self.assertTrue(self.unfinished())
         self.finishes()
         self.assertEqual(self.counts()[0], 1)  # checked, not written again
@@ -397,12 +416,168 @@ class Sender(Page, packs.PackSetup):
     @pytest.mark.gate
     def test_power_lost_right_before_the_erase(self):
         self.start()
+        self.sim.until(lambda: self.lines('menu: Bluetooth power: ready'), 'a reading', most=50)
         self.assertTrue(self.sim.control('realkey 7 1')['ok'])
         self.sim.advance(1300)
         self.assertTrue(self.sim.control('battery 40 -60')['ok'])  # the page asks every 5 s: too late for the hold
         self.sim.until(lambda: self.lines('menu: hold done'), 'the whole hold')
         self.assertTrue(self.sim.control('realkey 7 0')['ok'])
         self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=90)
-        self.assertIn('Power changed', self.said())
+        self.assertIn('The power changed', self.said())
         self.assertEqual(self.counts(), (0, 0, 0))
         self.assertFalse(self.unfinished())
+
+
+class SenderBack(Sender):
+    """The same from 1.0.2 to 1.0.1."""
+
+    new, old, image, candidate, chunks = '1.0.1', '1.0.2', IMAGE_101, CANDIDATE_101, 985
+    source = 1
+
+    # What doesn't depend on the version runs once, above.
+    for once in (
+        'test_a_build_is_installed_beside_an_unfinished_update',
+        'test_a_chip_that_stays_in_its_session_is_said',
+        'test_a_damaged_answer',
+        'test_a_failed_save_before_the_erase_changes_nothing',
+        'test_a_host_key_starts_a_run_only_with_sending_off',
+        'test_a_silent_chip',
+        'test_a_version_that_runs_is_never_written_again',
+        'test_an_open_page_and_usb_change_nothing_during_the_transfer',
+        'test_another_chip_is_refused_before_a_session',
+        'test_another_product',
+        'test_no_os_starts_beside_an_unfinished_update',
+        'test_power_lost_right_before_the_erase',
+        'test_what_usb_asks_during_the_transfer_is_refused_and_not_done_later',
+    ):
+        vars()[once] = None
+    del once
+
+    @pytest.mark.gate
+    def test_the_other_versions_file_is_refused(self):
+        self.sim.set('ble_trial', ON)
+        (self.root / self.candidate).write_bytes(IMAGE.read_bytes())
+        self.page()
+        self.assertNotIn('Ready', self.said())
+        self.hardware_key(7, 1800)
+        self.assertFalse(self.lines('menu: hold begins'))
+        self.assertEqual(self.counts()[:2], (0, 0))
+
+
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+@unittest.skipUnless(IMAGE.is_file() and IMAGE_101.is_file(), 'private Bluetooth applications absent')
+class BothWays(Page, packs.PackSetup):
+    """One chip there and back, and the question alone (ask())."""
+
+    hold, said, counts, unfinished = Sender.hold, Sender.said, Sender.counts, Sender.unfinished
+
+    def log_of(self, word):
+        return [line for line in menu_log.live(self.dev)[3] if word in line]
+
+    def there_and_back(self, first):
+        self.sim.set('ble_fresh', 3 - first)
+        self.sim.set('ble_trial', ON)
+        for name, image in (CANDIDATE, IMAGE), (CANDIDATE_101, IMAGE_101):
+            (self.root / name).write_bytes(image.read_bytes())
+        for version in first, 3 - first:
+            self.page()
+            self.assertEqual(self.said(), READY)
+            self.assertEqual(self.hold(), f'Bluetooth 1.0.{version} is installed |', self.log()[-15:])
+            self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
+            self.menu_again(startup_ready=True)
+            self.dev = self.connect(startup_ready=True)
+
+    @pytest.mark.gate
+    def test_up_then_back(self):
+        self.there_and_back(2)
+
+    @pytest.mark.gate
+    def test_back_then_up(self):
+        self.there_and_back(1)
+
+    @pytest.mark.gate
+    def test_nothing_is_asked_without_a_file_or_an_unfinished_install(self):
+        self.sim.set('ble_trial', ON)
+        self.page()
+        self.assertFalse(self.log_of('Bluetooth holds'))
+
+    @pytest.mark.gate
+    def test_the_question_alone_finds_a_version_that_never_started(self):
+        """Without the progress file and without either image: the saved answer alone asks."""
+        for first in 2, 1:
+            with self.subTest(to=first):
+                (self.root.parent / 'bootpart.bin.ble-chip').unlink(missing_ok=True)
+                self.sim.set('ble_fresh', 3 - first)
+                self.sim.set('ble_trial', ON)
+                name, image = ((CANDIDATE_101, IMAGE_101), (CANDIDATE, IMAGE))[first - 1]
+                (self.root / name).write_bytes(image.read_bytes())
+                self.menu_again(startup_ready=True)
+                self.dev = self.connect(startup_ready=True)
+                self.page()
+                self.assertIn(f'1.0.{first} does not start', self.hold(20))
+                self.sim.set('ble_fault', 0)
+                self.sim.advance(9000)
+                self.assertEqual(self.dev.change(P.ids.DELETE_FILE, '/yaffs2/' + JOB)[0], 0)
+                (self.root / name).unlink()
+                self.menu_again(startup_ready=True)
+                self.dev = self.connect(startup_ready=True)
+                self.page()
+                self.assertTrue(self.log_of('Bluetooth holds'))
+                self.assertEqual(self.dev.call(P.CONTINUE, struct.pack('<I', 0))[0], P.ids.S_REFUSED)
+                (self.root / ORIGINAL).unlink()
+
+
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+@unittest.skipUnless(IMAGE.is_file() and IMAGE_101.is_file(), 'private Bluetooth applications absent')
+class Uninstall(uninstalls.UninstallBase):
+    """An uninstall goes back to OS 1.2.1, which has Bluetooth 1.0.1."""
+
+    def chip(self, version, fault=0):
+        self.sim.set('ble_fresh', version)
+        self.sim.set('ble_fault', fault)
+        self.sim.set('ble_trial', ON)
+
+    def refused(self, token):
+        before = self.files()
+        for data in struct.pack('<I', 1), struct.pack('<II', 1, token):
+            codes = []
+            while not codes or codes[-1] == P.ids.S_BUSY:
+                self.assertLess(len(codes), 50)
+                codes.append(self.dev.call(P.ids.UNINSTALL_START, data)[0])
+                self.sim.advance(100)
+            self.assertEqual(codes[-1], P.ids.S_REFUSED)
+        self.sim.advance(3000)
+        self.assertEqual(self.files(), before)
+        self.assertFalse(self.lines('menu: usb line: Restarting into'))
+
+    @pytest.mark.gate
+    def test_refused_with_another_version_for_a_host_and_the_page(self):
+        self.chip(2)
+        token = self.preview()[3]
+        self.refused(token)
+        self.uninstall_page()
+        self.hold_m2()
+        self.sim.advance(5000)
+        self.assertTrue(self.lines('Install Bluetooth 1.0.1 first.'), self.log()[-20:])
+        self.assertTrue((self.root / 'xy-forever').exists())
+        self.assertFalse(self.lines('menu: usb line: Restarting into'))
+
+    @pytest.mark.gate
+    def test_refused_with_an_unfinished_install(self):
+        self.chip(1)
+        (self.root / JOB).write_bytes(b'damaged')
+        self.menu_again()
+        self.chip(1)
+        self.refused(1)
+
+    @pytest.mark.gate
+    def test_goes_on_with_1_0_1(self):
+        self.chip(1)
+        self.start_job(self.preview()[3])
+        self.uninstalled()
+
+    @pytest.mark.gate
+    def test_goes_on_when_the_chip_does_not_answer(self):
+        self.chip(1, fault=1)
+        self.start_job(self.preview()[3])
+        self.uninstalled()

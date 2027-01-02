@@ -13,7 +13,7 @@
 #include "content/stock_recovery.hpp"
 #include "ui/pages.hpp"
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-#include "../../native/ble_update.hpp"
+#include "ui/ble_sender.hpp"
 #endif
 namespace usb_service {
 static U32 pack_import_member(PackImportJob& j) {

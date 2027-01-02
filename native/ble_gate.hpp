@@ -19,9 +19,12 @@ constexpr bool sending = false;
 #else
 bool sending = false;
 #endif
-// The emulator chip's answer after its version. No OP-XY has this one.
+// The digest (identity_digest) of the emulator chip's answer: mac:C0_00_00_00_00_01;serial:DRY-RUN1;
+// product_serial:FAKE0001;name:OP-XY;sku:TE033AS001. No OP-XY has this one.
 #if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
-const char bench_unit[] = "mac:C0_00_00_00_00_01;serial:DRY-RUN1;product_serial:FAKE0001;name:OP-XY;sku:TE033AS001";
+const hash::Digest bench_unit = {{0x8a, 0xd6, 0x66, 0x39, 0x7d, 0x79, 0xe8, 0x67, 0x09, 0xd3, 0x3d,
+                                  0xc2, 0x74, 0x48, 0x70, 0x96, 0x3d, 0x22, 0xa5, 0x24, 0x87, 0x61,
+                                  0x92, 0xdb, 0x97, 0x1c, 0x9a, 0xef, 0x24, 0x13, 0x31, 0x2e}};
 #endif
 
 enum class Purpose : Byte { query, verify, write };
@@ -52,7 +55,8 @@ class Gate {
         compare,
         done
     };
-    const Byte* image; // this gate's own copy
+    const Byte* image;   // this gate's own copy
+    const Release* want; // the version to write or start, straight from the table
     owner::OneAttempt* hold;
     hash::Sha256 sent_hash;
     U32 count, asks, offset, chunk_count;
@@ -63,15 +67,18 @@ class Gate {
     bool opening; // the line was just opened: the zeros that clear the chip's receiver come first (ble_uart.hpp begin)
     bool awaits, accepted, fresh, known, app, in_session, started, jumped, erases, leaves, left, unit, broken;
     bool tried, spoke,
-        returned; // 1.0.2's last start: its exit left, the application was heard, the loader says 1.0.2 again
+        returned; // the last start: its exit left, the application was heard, the loader says the same version again
     Version version;
 
     bool stop(Stop why) {
         if (stopped == Stop::none) stopped = why;
         return false;
     }
-    bool at_loader(Version v) const { return fresh && known && !app && version == v; }
-    bool at_app() const { return known && app && (version == Version::original || version == Version::target); }
+    // Without a version to write nothing is ever one of these two.
+    bool is_target() const { return want->bytes && version == version_of(want->app); }
+    bool is_original() const { return want->bytes && version == version_of(other(want->app)); }
+    bool at_loader() const { return fresh && known && !app; }
+    bool at_app() const { return known && app && (is_original() || is_target()); }
     // The one frame: the same bytes on the line, from the zero before it to the one after.
     bool exact(const Wire& wire, Frame& want, bool reply) {
         want.sequence = Byte(count);
@@ -87,7 +94,7 @@ class Gate {
         ++count;
         return true;
     }
-    // A start of 1.0.2. What this gate hears after it says whether the application runs. It counts only after the
+    // A start of the version to write. What this gate hears after it says whether the application runs. It counts only after the
     // loader's greeting: in a session, open or closing, the loader never greets and the exit starts nothing.
     // Inline: the build's audit follows every path from the send to one().
     __attribute__((always_inline)) bool start(const Wire& wire) {
@@ -120,44 +127,51 @@ class Gate {
     __attribute__((noinline)) bool programming(const Wire& wire, U32 marker, bool powered) {
         if (!sending) return stop(Stop::off);
         if (!unit) return stop(Stop::unit);
-        if (purpose != Purpose::write || marker != pending || !started || !image) return stop(Stop::frame);
+        if (purpose != Purpose::write || marker != pending || !started || !image || !want->bytes)
+            return stop(Stop::frame);
         Frame f = {};
         f.type = 13;
         if (step == prepare) {
-            // Type 0xb0, the application, 1.0.2, product 0x84000.
-            static const Byte only[] = {2, 0, 1, 0, 0, 0, 2, 0, 0, 0xb0, 0, 8, 0x40, 0};
+            // The version, type 0xb0, the application, product 0x84000.
+            static const Byte only[] = {2, 0, 1, 0, 0, 0, 0, 0, 0, 0xb0, 0, 8, 0x40, 0};
             if (!in_session) return stop(Stop::frame);
             if (!powered) return stop(Stop::power);
-            if (!approved(image, release(App::v102).pin)) return stop(Stop::frame);
+            if (!approved(image, *want)) return stop(Stop::frame);
             f.size = sizeof(only);
             for (U32 i = 0; i < sizeof(only); ++i) f.data[i] = only[i];
+            f.data[6] = want->patch;
             if (!exact(wire, f, true)) return stop(Stop::frame);
             if (!hold || !hold->consume()) return stop(Stop::decision); // spent even if the chip never hears it
             erases = true;
             step = emptied;
         } else if (step == header) {
-            const U32 crc = crc16(image, image_bytes);
-            static const Byte start[] = {3, 0xbe, 0xef, 0xca, 0xfe, 3, 0, 3, 0xbc, 0x50, 0, 0, 0,    1,
-                                         0, 0,    0,    2,    0,    0, 0, 1, 0xf0, 0,    0, 8, 0x40, 0};
+            // The size, the image's CRC and the version come in below.
+            static const Byte start[] = {3, 0xbe, 0xef, 0xca, 0xfe, 3, 0, 0, 0,    0, 0, 0, 0,    1,
+                                         0, 0,    0,    0,    0,    0, 0, 1, 0xf0, 0, 0, 8, 0x40, 0};
+            const U32 crc = crc16(image, want->bytes);
             if (!known || app || version != Version::none) return stop(Stop::frame);
             f.size = 65;
             for (U32 i = 0; i < sizeof(start); ++i) f.data[i] = start[i];
+            f.data[7] = Byte(want->bytes >> 16);
+            f.data[8] = Byte(want->bytes >> 8);
+            f.data[9] = Byte(want->bytes);
             f.data[10] = Byte(crc >> 8);
             f.data[11] = Byte(crc);
+            f.data[17] = want->patch;
             if (!exact(wire, f, true)) return stop(Stop::frame);
             step = data;
-        } else if (step == data && accepted && offset < image_bytes) {
-            const U32 n = image_bytes - offset < chunk_bytes ? image_bytes - offset : chunk_bytes;
+        } else if (step == data && accepted && offset < want->bytes) {
+            const U32 left = want->bytes - offset, n = left < chunk_bytes ? left : chunk_bytes;
             f.size = Byte(n + 1);
             f.data[0] = 3;
             for (U32 i = 0; i < n; ++i) f.data[i + 1] = image[offset + i];
             if (!exact(wire, f, true) || !sent_hash.update(f.data + 1, n)) return stop(Stop::frame);
             offset += n;
             ++chunk_count;
-            if (offset == image_bytes) step = close;
-        } else if (step == close && accepted && offset == image_bytes) {
+            if (offset == want->bytes) step = close;
+        } else if (step == close && accepted && offset == want->bytes) {
             hash::Digest digest; // of the bytes that left, not of the copy
-            if (!sent_hash.finish(digest) || !hash::equal(digest, release(App::v102).pin) || !one(wire, 5, true))
+            if (!sent_hash.finish(digest) || !hash::equal(digest, want->pin) || !one(wire, 5, true))
                 return stop(Stop::frame);
             step = ended;
         } else return stop(Stop::frame);
@@ -182,8 +196,7 @@ class Gate {
         }
         if (op == 0xee) {
             if (purpose != Purpose::write || marker != pending || !known || app) return false;
-            if (version != Version::original && !absent(version) && !(version == Version::target && dead()))
-                return false;
+            if (!is_original() && !absent(version) && !(is_target() && dead())) return false;
             if (sending && !unit) return stop(Stop::unit);
             if (!one(wire, op, false)) return false;
             started = true;
@@ -191,14 +204,15 @@ class Gate {
             return true;
         }
         if (op != 0x18 || jumped || in_session) return false;
-        const bool target = at_loader(Version::target);
-        if (!target && !(purpose == Purpose::write && at_loader(Version::original))) return false;
+        const bool target = at_loader() && is_target();
+        if (!target && !(purpose == Purpose::write && at_loader() && is_original())) return false;
         jumped = true;
         if (target) return start(wire);
         greeted = 0;
         return one(wire, op, false);
     }
-    // After the finish, one order only: still in the session, 1.0.2, out of it, 1.0.2, its start, its two answers.
+    // After the finish, one order only: still in the session, the new version, out of it, the same again, its start, its two
+    // answers.
     bool after(const Wire& wire, Byte op) {
         bool yes = false;
         switch (step) {
@@ -208,12 +222,12 @@ class Gate {
         case whole: yes = op == 9 && in_session && ask(wire); break;
         case exit:
         case jump:
-            yes = op == 0x18 && at_loader(Version::target) && (step == jump ? start(wire) : one(wire, op, false));
+            yes = op == 0x18 && at_loader() && is_target() && (step == jump ? start(wire) : one(wire, op, false));
             greeted = 0;
             break;
         case loader: yes = op == 9 && greeted == 0xbb && ask(wire); break;
         case runs: yes = op == 9 && greeted == 0xaa && ask(wire); break;
-        case compare: yes = op == 9 && at_app() && version == Version::target && ask(wire); break;
+        case compare: yes = op == 9 && at_app() && is_target() && ask(wire); break;
         default: break;
         }
         if (yes) step = Step(step + 1);
@@ -230,7 +244,7 @@ class Gate {
             return one(wire, op, true);
         }
         if (!in_session || left) return false;
-        if (op == 0x18 && !at_loader(Version::target) && (erases || !at_loader(Version::original))) return false;
+        if (op == 0x18 && !(at_loader() && (is_target() || (is_original() && !erases)))) return false;
         if (op != 0x18 && op != 0xee) return false;
         left = true;
         in_session = false;
@@ -238,42 +252,23 @@ class Gate {
     }
 
 public:
-    // For one opening of the line. own: this gate's copy of the image, null for a query or a check.
-    void arm(Purpose why, const Byte* own, owner::OneAttempt* decision) {
+    // For one opening of the line. target: what may be written or started, none for a query. Its bytes, size and version
+    // come from the table alone. own: this gate's copy of the image, null for a query or a check.
+    void arm(Purpose why, App target, const Byte* own, owner::OneAttempt* decision) {
+        for (U32 i = 0; i != sizeof(*this); ++i) reinterpret_cast<volatile Byte*>(this)[i] = 0;
         image = own;
+        want = &release(target);
         hold = decision;
         sent_hash = hash::Sha256();
-        count = asks = offset = chunk_count = 0;
         purpose = why;
-        step = approach;
-        stopped = Stop::none;
-        reply_route = reply_type = reply_op = greeted = 0;
-        awaits = accepted = fresh = known = app = in_session = started = jumped = erases = leaves = left = unit =
-            broken = tried = spoke = returned = false;
-        version = Version::unknown;
-        opening = true;
+        opening = true; // all else is no, none or unknown
     }
-    // Whose chip it is: the application's answer, live (hear) or saved before an earlier erase.
-    void recognise(const Byte* line, U32 size) {
-#if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
-        constexpr U32 head = sizeof("mode:normal;product:OP-XY;sw_version:1.0.1+0;") - 1, n = sizeof(bench_unit) - 1;
-        unit = size == head + n;
-        for (U32 i = 0; unit && i < n; ++i) unit = line[head + i] == Byte(bench_unit[i]);
-#else
-        (void)line;
-        (void)size;
-#endif
-    }
-    // The same from the digest in a file: of the saved answer, or the one that the progress file names the chip by.
+    // Whose chip it is, by its digest: of the application's live answer (hear), of the saved one, or the one that the
+    // progress file names the chip by.
     void recognise(const Original& saved) {
 #if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
-        const char head[] = "mode:normal;product:OP-XY;sw_version:1.0.1+0;";
-        Byte line[sizeof(head) + sizeof(bench_unit) - 2];
-        for (U32 i = 0; i != sizeof(head) - 1; ++i) line[i] = Byte(head[i]);
-        for (U32 i = 0; i != sizeof(bench_unit) - 1; ++i) line[sizeof(head) - 1 + i] = Byte(bench_unit[i]);
-        Original own = {};
-        unit = identity_digest(line, sizeof(line), true, own) && saved.size == own.size;
-        for (U32 i = 0; unit && i != own.size; ++i) unit = saved.bytes[i] == own.bytes[i];
+        unit = saved.size == sizeof(bench_unit);
+        for (U32 i = 0; i != sizeof(bench_unit); ++i) unit = unit && saved.bytes[i] == bench_unit.bytes[i];
 #else
         (void)saved;
 #endif
@@ -313,9 +308,13 @@ public:
             version = known ? peer.version : Version::unknown;
             if (app) {
                 spoke = true;
-                recognise(f.data, f.size);
+#if defined(XYF_BLE_SENDER_EMULATOR) || !(defined(__bfin__) || defined(__ADSPBLACKFIN__))
+                Original own;
+                if (!identity_digest(f.data, f.size, app_of(version), own)) own.size = 0;
+                recognise(own);
+#endif
             }
-            if (tried && at_loader(Version::target)) returned = true;
+            if (tried && at_loader() && is_target()) returned = true;
         } else if (reply_op == 0x10) {
             in_session = f.size == 2 && f.data[0] == 0x54 && f.data[1] == 1;
             greeted = 0; // an older one: only a session, open or closing, answers this
@@ -327,7 +326,7 @@ public:
         broken = awaits = known = fresh = in_session = false;
         asks = 0;
     }
-    // 1.0.2 was started and nothing came from it. dead: and the loader, asked afterwards, says 1.0.2 again.
+    // It was started and nothing came from it. dead: and the loader, asked afterwards, says its version again.
     bool unstarted() const { return tried && !spoke; }
     bool dead() const { return unstarted() && returned; }
     Stop why() const { return stopped; }

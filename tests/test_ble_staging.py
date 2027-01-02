@@ -11,6 +11,8 @@ from xyf_dev import paths, sim
 MEMBER = 'firmware/ble/bin/ble.bin'
 IMAGE = paths.DECRYPTED / 'opxy_firmware_1_2_5/firmware/ble/bin/ble.bin'
 CANDIDATE = 'xy-forever/bluetooth-102.bin'
+IMAGE_101 = paths.DECRYPTED / 'opxy_firmware_1_2_1/extracted/firmware/ble/bin/ble.bin'
+CANDIDATE_101 = 'xy-forever/bluetooth-101.bin'
 
 
 class Page:
@@ -30,8 +32,9 @@ class Page:
             else:
                 self.hardware_key(10)
         self.assertTrue(self.lines('menu: screen 8 '), self.log()[-15:])
+        seen = len(self.lines('menu: Bluetooth: '))
         self.hardware_key(7)
-        self.assertTrue(self.lines('menu: Bluetooth: '), self.log()[-16:])
+        self.sim.until(lambda: self.lines('menu: Bluetooth: ')[seen:], 'the look at the chip', most=50)
 
     def checked(self):
         return self.lines('menu: Bluetooth: ')[-1]
@@ -70,6 +73,25 @@ class BluetoothImport(Page, packs.PackSetup):
         self.assertEqual(target.read_bytes(), data)
         self.add(data[:-1] + bytes([data[-1] ^ 1]))
         self.assertEqual(target.read_bytes(), data)
+
+    @unittest.skipUnless(IMAGE_101.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_the_older_firmwares_bring_1_0_1(self):
+        data = IMAGE_101.read_bytes()
+        target = self.root / CANDIDATE_101
+        for version in (1, 2, 4, 0), (1, 2, 1, 0), (1, 1, 33, 0):
+            with self.subTest(version=version):
+                target.unlink(missing_ok=True)
+                if version[2] == 1:  # (a repair of the entry there wants the original OS)
+                    (self.root / 'xy-forever/firmware/opxy-121').rename(self.root / 'outside-library')
+                package = imports.firmware(version, extra=[(MEMBER, data)])
+                (self.inbox / 'opxy.tfw').write_bytes(package)
+                self.menu_again(startup_ready=True)
+                self.boot()
+                self.assertEqual(target.exists(), version[2] != 4)
+                if target.exists():
+                    self.assertEqual(target.read_bytes(), data)
+        self.assertFalse((self.root / CANDIDATE).exists())
 
     @pytest.mark.gate
     def test_missing_image_cannot_begin_a_hold(self):
@@ -157,6 +179,39 @@ class BluetoothImport(Page, packs.PackSetup):
         self.assertEqual((status['result'], status['prepares'], status['chunks'], status['marker']), (2, 1, 988, 0))
         self.assertEqual((self.root / 'xy-forever/bluetooth.job').read_bytes()[5], 3)
         self.assertEqual(self.sim.status()['boot_writes'], 0)
+
+    def updater(self, data):
+        folder = self.root / 'upgrade' / MEMBER
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        folder.write_bytes(data)
+        self.sim.set('ble_trial', 3)
+        self.menu_again(startup_ready=True)
+        self.sim.set('ble_trial', 3)
+        self.sim.advance(40000)  # no host for a while
+        self.assertEqual(folder.read_bytes(), data)  # only read
+
+    @unittest.skipUnless(IMAGE.is_file() and IMAGE_101.is_file(), 'private Bluetooth applications absent')
+    @pytest.mark.gate
+    def test_the_stock_updaters_file_is_copied_by_an_idle_menu(self):
+        for name, image in (CANDIDATE, IMAGE), (CANDIDATE_101, IMAGE_101):
+            self.updater(image.read_bytes())
+            self.assertEqual((self.root / name).read_bytes(), image.read_bytes())
+        there = bytes(IMAGE.stat().st_size)  # the import's own copy is never replaced
+        (self.root / CANDIDATE).write_bytes(there)
+        self.updater(IMAGE.read_bytes())
+        self.assertEqual((self.root / CANDIDATE).read_bytes(), there)
+
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_another_file_or_full_storage_copies_nothing(self):
+        data = bytearray(IMAGE.read_bytes())
+        data[5000] ^= 1
+        self.updater(data)
+        self.assertFalse((self.root / CANDIDATE).exists())
+        self.sim.set('space', 200 << 10)
+        self.updater(IMAGE.read_bytes())
+        self.assertFalse((self.root / CANDIDATE).exists())
+        self.sim.set('space', -1)
 
     def install_from_menu(self, fault=0, cut=0):
         (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())

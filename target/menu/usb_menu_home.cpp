@@ -349,6 +349,9 @@ uint32_t home_pump() {
         if (uninstall_turn()) home_reboot(uninstall_restart);
         XYF_LAP(lap_uninstall);
     }
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    bluetooth_turn(); // the stock updater's Bluetooth file, once
+#endif
     boot_sweep_turn(); // leftover tmp/ folders, a step per pass
     XYF_LAP(lap_sweep);
     stream_turn(); // a streamed write left without data

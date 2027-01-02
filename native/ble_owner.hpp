@@ -4,51 +4,43 @@
 
 // No serial or storage operations.
 namespace xyf_core { namespace ble {
-static inline bool take(const Byte* line, U32 size, U32& at, const char* key) {
-    for (; *key; ++at, ++key)
-        if (at >= size || line[at] != Byte(*key)) return false;
+// text comes next in the line. In text \1 is a hex digit, \2 a separator of an address, \3 a printable character but ';'
+// and \4 the version's last digit.
+static __attribute__((noinline, unused)) bool take(const Byte* line, U32 size, U32& at, const char* text,
+                                                   App app = App::none) {
+    for (; *text; ++text, ++at) {
+        if (at >= size) return false;
+        const Byte c = line[at], want = Byte(*text);
+        const bool ok = want == 1 ? Byte(c - '0') < 10 || Byte((c | 32) - 'a') < 6 :
+                        want == 2 ? c == ':' || c == '_' || c == '-' :
+                        want == 3 ? c > 0x20 && c < 0x7f && c != ';' :
+                        want == 4 ? c == '0' + Byte(app) :
+                                    c == want;
+        if (!ok) return false;
+    }
     return true;
 }
 // The unescaped name can contain field delimiters. Require the exact fixed header, then
 // compare the entire suffix, including any additional fields, without splitting it.
-static inline bool identity_digest(const Byte* line, U32 size, bool original, Original& out) {
-    const char* header =
-        original ? "mode:normal;product:OP-XY;sw_version:1.0.1+0;" : "mode:normal;product:OP-XY;sw_version:1.0.2+0;";
+// The digest leaves the version out: it is the same under both.
+static __attribute__((noinline, unused)) bool identity_digest(const Byte* line, U32 size, App app, Original& out) {
     constexpr U32 prefix = sizeof("mode:normal;product:OP-XY;sw_version:1.0.1+0;") - 1;
     U32 at = 0;
-    if (!line || size > sizeof(Frame::data) || !take(line, size, at, header) || !take(line, size, at, "mac:"))
+    if (other(app) == App::none || !line || size > sizeof(Frame::data) ||
+        !take(line, size, at,
+              "mode:normal;product:OP-XY;sw_version:1.0.\4+0;"
+              "mac:\1\1\2\1\1\2\1\1\2\1\1\2\1\1\2\1\1;serial:\3",
+              app))
         return false;
-    for (U32 i = 0, separator = 2; i != 17; ++i) {
-        if (at >= size) return false;
-        const Byte c = line[at++];
-        if (i == separator) {
-            separator += 3; // no division runtime on Blackfin
-            if (c != ':' && c != '_' && c != '-') return false;
-        } else if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') && !(c >= 'A' && c <= 'F')) return false;
-    }
-    if (!take(line, size, at, ";serial:")) return false;
-    const U32 serial = at;
-    while (at < size && line[at] != ';') {
-        if (line[at] <= 0x20 || line[at] >= 0x7f) return false;
-        ++at;
-    }
-    if (at == serial) return false;
+    while (take(line, size, at, "\3")) {}
     // Both application versions can include the eight-byte product serial before the name.
     // It never substitutes for the module serial. Keep the whole field in the hashed suffix.
     U32 value = at;
-    if (take(line, size, value, ";product_serial:")) {
-        at = value;
-        for (U32 i = 0; i != 8; ++i) {
-            if (at >= size || line[at] <= 0x20 || line[at] >= 0x7f || line[at] == ';') return false;
-            ++at;
-        }
-    }
+    if (take(line, size, value, ";product_serial:\3\3\3\3\3\3\3\3")) at = value;
     if (!take(line, size, at, ";name:") || size - at <= 15) return false;
     // The name itself is unescaped. Check the fixed trailing field from the end.
     at = size - 15;
-    if (!take(line, size, at, ";sku:")) return false;
-    for (; at < size; ++at)
-        if (line[at] <= 0x20 || line[at] >= 0x7f || line[at] == ';') return false;
+    if (!take(line, size, at, ";sku:\3\3\3\3\3\3\3\3\3\3")) return false;
     hash::Sha256 sha;
     hash::Digest digest;
     if (!sha.update(line + prefix, size - prefix) || !sha.finish(digest)) return false;
@@ -57,6 +49,7 @@ static inline bool identity_digest(const Byte* line, U32 size, bool original, Or
     return true;
 }
 namespace owner {
+// target: the version to install. original: the other one, which the chip had before.
 enum class Version { unknown, original, target, absent };
 enum class Evidence { none, writing, checking, failed, complete, damaged };
 enum class Action { idle, review, confirm, verify, write, capture };

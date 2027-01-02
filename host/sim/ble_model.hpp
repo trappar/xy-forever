@@ -8,15 +8,21 @@ namespace xyf_sim { namespace bluetooth {
 using namespace xyf_core;
 using namespace xyf_core::ble;
 using Bytes = std::vector<Byte>;
-extern const hash::Digest fixture;
-Bytes sample();
+extern const hash::Digest fixtures[2]; // the SHA-256 of sample(), 1.0.1's then 1.0.2's
+static inline Release synthetic(App app = App::v102) { // the table's row, for sample()
+    Release r = release(app);
+    r.pin = fixtures[app == App::v102];
+    return r;
+}
+Bytes sample(App app = App::v102); // synthetic, of its size
+extern App factory; // what a new Media holds: 1.0.1 unless a test goes the other way
 
 // These survive cutting both processors. The Nordic keeps only a validity record and
 // programmed bytes, not the RAM page buffer, its current session, or the host offset.
 struct Media {
     Bytes journal;
     Bytes flash; // the record, then the application's 60 pages
-    Media(); // 1.0.1, whole
+    Media(); // the version in factory, whole
 };
 // The Nordic's RAM. Only its own power-on clears it: a Blackfin restart leaves an open session open. All zero: the
 // loader at power-on.
@@ -74,6 +80,7 @@ public:
     Chip own = {};
     Chip& chip;
     Fault fault = Fault::none;
+    App target = other(factory); // the version being installed
     U32 millis = 0, flag = 0, prepares = 0, chunks = 0, finishes = 0, exits = 0, writes = 0, commands = 0;
     U32 named = 0; // the new application's answers
     U32 changes = 0; // commands other than a query
@@ -103,18 +110,21 @@ public:
     // What the loader does on exit, whoever sends it: stock does without asking.
     void leave();
     bool valid() const;
-    bool updated() const; // the loader says 1.0.2+0
+    bool updated() const; // the loader says the target's version
     bool unsafe = false; // the updater did what it never may
 
 protected:
     virtual bool persist_flash() { return true; }
     virtual bool whole(const Byte*) const { return false; } // the new application, every byte
+    virtual bool earlier(const Byte* application) const; // the other one
 
 private:
     Byte awaits = 0; // the route of a reply not read yet
     bool asked = false; // the last command was a query, answered
     U32 noise = 0x2545f491;
     U32 random();
+    Byte newer() const { return release(target).patch; }
+    bool ours(const Byte* words) const; // the target's version, as four u16s
     void emit(Byte route, Byte type, const Byte* data, U32 size);
     void greet();
     bool program_page(U32 number);

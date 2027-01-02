@@ -24,9 +24,11 @@ const Release releases[] = {
 };
 }
 const Release& release(App app) { return releases[app == App::v101 ? 1 : app == App::v102 ? 2 : 0]; }
-bool approved(const Byte* image, const hash::Digest& pin) {
+bool image_size(U32 bytes) { return bytes == releases[1].bytes || bytes == releases[2].bytes; }
+bool approved(const Byte* image, const Release& want) {
     hash::Sha256 sha;
     hash::Digest got;
-    return image && sha.update(image, image_bytes) && sha.finish(got) && hash::equal(got, pin);
+    return image && want.bytes && want.bytes <= image_room && sha.update(image, want.bytes) && sha.finish(got) &&
+           hash::equal(got, want.pin);
 }
 }}

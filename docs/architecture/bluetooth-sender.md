@@ -1,7 +1,7 @@
 # Bluetooth sender
 
 Part of [Bluetooth update recovery](bluetooth-update.md) for [#33](https://github.com/trappar/xy-forever/issues/33).
-Two test builds can carry out the update from 1.0.1 to 1.0.2 over UART1. One switch differs:
+Two test builds can install Bluetooth 1.0.2 over 1.0.1, and 1.0.1 over 1.0.2, through UART1. One switch differs:
 
 | Build | Sending | Use |
 |---|---|---|
@@ -18,13 +18,20 @@ With sending on, any chip that isn't the emulator's is refused before a session 
 - `native/ble_gate.hpp`: the last gate.
 - `target/ui/ble_uart.cpp`: UART1, shared with the [mode check](bluetooth-probe.md). Every opening first sends
   [three zeros](bluetooth-line.md#opening).
-- `target/link/ble_journal.cpp`: the two files.
+- `target/link/ble_journal.cpp`: the saved files.
+- `native/ble_image.cpp`: the two versions: size, SHA-256, file. Nothing else can be installed.
+
+## The image files
+
+`/yaffs2/xy-forever/bluetooth-101.bin` and `-102.bin`. Adding OP-XY 1.1.33 or 1.2.1 saves the first, 1.2.5 or 1.2.6 the
+second. An idle menu also copies the stock updater's `/yaffs2/upgrade/firmware/ble/bin/ble.bin`, once a start, if it is
+one of the two and ours is missing. It never changes that file. With full storage it only writes a log line.
 
 ## The last gate
 
 `Port::send` holds the only call of the stock serial send, and the gate is asked right before it. After an opening it
 lets the three zeros through, once. It keeps its own place in the transfer, reads the chip's answers itself and has its own
-copy of the image, checked against the pinned SHA-256 right before the erase. It builds the one frame allowed at that
+copy of the image. What may be sent comes from its own table, by the version chosen: never from the caller. The image is checked against the pinned SHA-256 right before the erase. It builds the one frame allowed at that
 point and compares every byte of what is about to be sent, sequence and checksum included. Any difference ends
 the run.
 
@@ -35,11 +42,11 @@ Finish needs the SHA-256 of the bytes that were sent. A greeting after prepare m
 more is programmed.
 
 After a stop only frames that leave a session pass. The exit command passes only if the loader just confirmed a whole
-application: 1.0.2, or 1.0.1 when no prepare was sent. Otherwise the session command restarts the loader.
+application: the new version, or the earlier one when no prepare was sent. Otherwise the session command restarts the loader.
 
-A session opens over 1.0.1, over no application, or over a 1.0.2 that doesn't start. For the last the gate must have seen
-it in this run: the loader greets and says 1.0.2, the exit goes out, nothing comes from the application, then the loader
-says 1.0.2 again.
+A session opens over the earlier version, over no application, or over a new one that doesn't start. For the last the gate
+must have seen it in this run: the loader greets and names it, the exit goes out, nothing comes from the application,
+then the loader names it again.
 
 A loader can't say which chip it is. Then the gate takes the digest from either saved file.
 
@@ -54,44 +61,19 @@ Both files are in `/yaffs2/xy-forever/`. They are written under a temporary name
 and compared. **Not proof against a power cut**: nothing makes the card store its cache.
 
 - `bluetooth-original.txt`: the original application's whole answer, saved before the first erase.
-- `bluetooth.job`: the progress, a digest that names the chip, and the image. The image is used if the staged file is
+- `bluetooth.job`: the progress, the version being installed, a digest that names the chip, and the image. The image is used if the staged file is
   gone. After the transfer it holds none.
 
-Both are removed after a verified run, or when the loader still says 1.0.1. It erases that version first, so then nothing
-was erased.
+Both are removed after a verified run, or when the loader still names the earlier version. It erases that version first,
+so then nothing was erased.
 
 If a save fails before the erase, the chip is unchanged. While `bluetooth.job` is there and not complete, or can't be
-read, XY Forever starts no OS and refuses installs and uninstall.
+read, XY Forever starts no OS and refuses installs and uninstall. It is finished as the version it began with.
+Without `bluetooth.job` the saved answer still tells: the install is unfinished if the loader has no application, or the
+other version and never ran it. `examine()` decides this for the page and for the question.
 The [same gates](bluetooth-update.md#while-an-update-is-unfinished) do this. Start-up sends the chip nothing.
 
-## The page
-
-Settings, About, button 2. A press reads the file, asks the chip for its version and sends nothing else. A hold is one
-attempt. A host's key does both only in the build with sending off; verify checks that. The [power rule](../hardware/battery.md#bluetooth-update-power) applies when the hold starts and again right
-before prepare. During the run keys do nothing and USB requests wait. At its end those that only report are answered.
-Every other one that came meanwhile gets `busy` and is never carried out, key presses included. A session that an
-earlier restart left open is left by the same hold.
-
-| Line | Meaning |
-|---|---|
-| Ready, hold button 2 | the file and the chip's version are right |
-| Stopped before the erase, as planned | sending is off |
-| Bluetooth 1.0.2 is running | the loader, then the application confirmed 1.0.2 and the same chip |
-| This build is for the emulator only | another chip, before a session |
-| Power changed: check it, then try again | the power rule failed after the hold |
-| Can't save the progress | a file could not be written or read back |
-| Bluetooth stopped answering | no usable answer |
-| Bluetooth didn't answer as expected | a wrong, late or missing answer during the update |
-| Bluetooth 1.0.2 doesn't start | its loader started it and nothing came |
-| This is not the chip the update began on | a whole answer that differs from the saved one |
-| Stopped by the last check | the gate refused a frame |
-
-The second line says what is next: “Bluetooth is still 1.0.1.”, “Press button 2 to check again.” or “Turn the OP-XY off and
-on, then open this page.” The last also comes when the loader didn't leave its session. Nothing is tried again by itself.
-A new hold, also after a restart, starts over if the loader has no application.
-
-If the loader has 1.0.2 and either file is there, a hold starts and checks it. After two failed starts the next hold
-tries once more, then writes 1.0.2 again. An application that hangs ends after 10 s, by the loader's watchdog.
+The version question, the uninstall's rule and the page's lines: [bluetooth-sender-page.md](bluetooth-sender-page.md).
 
 ## Installing another build meanwhile
 
@@ -108,8 +90,8 @@ unfinished application: switch off and on afterwards.
 
 ## Limits
 
-- A 1.0.2 that runs but never says anything keeps its watchdog fed. It is not written again.
-- Nor is a 1.0.2 that greets and then crashes.
+- A version that runs but never says anything keeps its watchdog fed. It is not written again.
+- Nor is one that greets and then crashes.
 - With both files lost after the erase there is no repair: nothing says which chip it is.
 - A repair saves first: full or failing storage blocks it.
 - A damaged version record (“Unknown Bluetooth version”) is refused, though the loader could be written.

@@ -221,6 +221,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"emmc_status", &shared->emmc_status},
                       {"emmc_keys", &shared->emmc_keys},
                       {"ble_trial", &shared->ble_trial},
+                      {"ble_fresh", &shared->ble_fresh}, // 2: the sender's new chip has 1.0.2
                       {"ble_fault", &shared->ble_fault},
                       {"ble_cut", &shared->ble_cut},
                       {"battery_turns", &shared->battery_turns}};

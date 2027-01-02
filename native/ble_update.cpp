@@ -34,7 +34,7 @@ bool repairable(Result r) {
            r == Result::broken || r == Result::confirmation || r == Result::launch_confirmation;
 }
 #include "ble_flow.ipp"
-Result run(Platform& io, Task task, Byte* image, U32 size, const hash::Digest& pin, U32 revision) {
-    return run_flow(io, task, image, size, pin, revision);
+Result run(Platform& io, Task task, Byte* image, U32 size, const Release& want, U32 revision) {
+    return run_flow(io, task, image, size, want, revision);
 }
 }}

@@ -1,54 +1,49 @@
 #ifndef XYF_BLE_SESSION_HPP
 #define XYF_BLE_SESSION_HPP
-#include "ble_update.hpp"
+#include "ble_owner.hpp"
 
 // Shared with the isolated mode check. This header contains no image transfer or application-start sequence.
 // Internal linkage keeps Blackfin calls direct.
 namespace xyf_core { namespace ble { namespace {
 // none: the loader says that it holds no application. ones: its record is there, with the versions erased, which is no
 // application either. unknown: a newer one, or a record that a power cut tore.
-enum class Version { unknown, original, target, none, ones };
+enum class Version { unknown, v101, v102, none, ones }; // the first three as App
 static inline bool absent(Version v) { return v == Version::none || v == Version::ones; }
+static inline Version version_of(App app) { return app > App::v102 ? Version::unknown : Version(app); }
+static inline App app_of(Version v) { return v > Version::v102 ? App::none : App(v); }
 struct Identity {
     bool loader;
     Version version;
 };
-bool equals(const Byte* p, U32 n, const char* text) {
+__attribute__((noinline)) bool equals(const Byte* p, U32 n, const char* text) {
     for (U32 i = 0; i < n; ++i)
         if (!text[i] || p[i] != Byte(text[i])) return false;
     return !text[n];
 }
 Version version(const Byte* p, U32 n) {
-    if (equals(p, n, "1.0.1+0")) return Version::original;
-    if (equals(p, n, "1.0.2+0")) return Version::target;
-    if (equals(p, n, "0.0.0+0")) return Version::none;
-    if (equals(p, n, "65535.65535.65535+65535") || equals(p, n, "1.0.65535+65535")) return Version::ones;
+    static const char texts[][24] = {"1.0.1+0", "1.0.2+0", "0.0.0+0", "65535.65535.65535+65535", "1.0.65535+65535"};
+    static const Version versions[] = {Version::v101, Version::v102, Version::none, Version::ones, Version::ones};
+    for (U32 i = 0; i != sizeof(texts) / sizeof(*texts); ++i)
+        if (equals(p, n, texts[i])) return versions[i];
     return Version::unknown;
-}
-// The value behind this key, which must come next: up to the next ';' or the end.
-bool field(const Frame& f, U32& at, const char* key, const Byte*& value, U32& size) {
-    for (; *key; ++key, ++at)
-        if (at >= f.size || f.data[at] != Byte(*key)) return false;
-    value = f.data + at;
-    for (size = 0; at < f.size && f.data[at] != ';'; ++at) ++size;
-    ++at;
-    return true;
 }
 // Every official application and loader starts its answer with these keys, in this order. What the owner can set (the
 // name) and what may be erased (the serial) comes after them, unescaped. So only the start counts: nothing behind it
 // can add to these keys, change or hide them, and an answer that starts otherwise is refused.
 bool metadata(const Frame& f, Identity& out) {
-    const Byte* v;
-    U32 n, at = 0;
-    if (!field(f, at, "mode:", v, n)) return false;
-    out.loader = equals(v, n, "bootloader");
-    if (!out.loader && !equals(v, n, "normal")) return false;
-    if (!field(f, at, "product:", v, n) || !equals(v, n, "OP-XY")) return false;
-    if (!field(f, at, "sw_version:", v, n) || !n) return false;
-    for (U32 i = 0; i < n; ++i)
-        if ((v[i] < '0' || v[i] > '9') && v[i] != '.' && v[i] != '+') return false;
-    out.version = version(v, n);
-    return !out.loader || (field(f, at, "bl_version:", v, n) && equals(v, n, "1000.0.10+0"));
+    U32 at = 0;
+    out.loader = !take(f.data, f.size, at, "mode:normal;");
+    if (out.loader) at = 0;
+    if (out.loader && !take(f.data, f.size, at, "mode:bootloader;")) return false;
+    if (!take(f.data, f.size, at, "product:OP-XY;sw_version:")) return false;
+    const U32 from = at;
+    for (; at < f.size && f.data[at] != ';'; ++at) {
+        const Byte c = f.data[at];
+        if (Byte(c - '0') > 9 && c != '.' && c != '+') return false;
+    }
+    if (at == from) return false;
+    out.version = version(f.data + from, at - from);
+    return !out.loader || (take(f.data, f.size, at, ";bl_version:1000.0.10+0") && (at == f.size || f.data[at] == ';'));
 }
 
 constexpr U32 answer_ms = 1000; // a full queue of old frames comes before the answer
@@ -132,11 +127,11 @@ template<class Port> struct Serial {
     Result probe() {
         if (io.marker()) return Result::conflict;
         if (!io.powered()) return Result::battery;
-        if (!holds(Version::original) || !greet(0xbb)) return Result::peer;
+        if (!holds(Version::v101) || !greet(0xbb)) return Result::peer;
         if (io.marker()) return Result::conflict;
         if (!io.powered()) return Result::battery;
-        if (!open() || !holds(Version::original)) return Result::peer;
-        if (!command(0x18) || !greet(0xbb) || !holds(Version::original)) return Result::unconfirmed;
+        if (!open() || !holds(Version::v101)) return Result::peer;
+        if (!command(0x18) || !greet(0xbb) || !holds(Version::v101)) return Result::unconfirmed;
         return Result::probed;
     }
 };

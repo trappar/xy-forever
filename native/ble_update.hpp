@@ -4,11 +4,11 @@
 #include "hash.hpp"
 // OP-XY Bluetooth application only.
 namespace xyf_core { namespace ble {
-constexpr U32 image_bytes = 244816, chunk_bytes = 248;
+constexpr U32 image_room = 244816, chunk_bytes = 248; // room: for the larger application (Release::bytes)
 constexpr U32 attempts = 3; // owner's target launch checks, or writes in the isolated protocol harness
 constexpr U32 pending = 0xab0d;
 // startup: finish an unfinished update, else only ask the chip. update: the owner asked for an update or a repair.
-// inventory is read-only. install is the normal, owner-confirmed 1.0.1 -> 1.0.2 transition.
+// inventory is read-only. install is the normal, owner-confirmed transition from the other version.
 // update is the separate repair path and the protocol fault harness. verify is a
 // distinct physical hold to check a target. It can never request a transfer. rewrite is the
 // sender's alone: a target that failed to start before, started once more and written if it fails again.
@@ -38,7 +38,7 @@ const char* message(Result r);
 // The owner's yes (Task::update) is what goes on from here.
 bool repairable(Result r);
 
-// One atomic file. A write reservation includes image_bytes. Owner start checks and receipts have no tail.
+// One atomic file. A write reservation includes the image. Owner start checks and receipts have no tail.
 // It says what was being done, never what the chip holds.
 struct Record {
     Byte bytes[64];
@@ -54,7 +54,6 @@ struct Frame {
 bool encode(const Frame& frame, Wire& wire);
 bool decode(const Wire& wire, Frame& frame);
 U32 crc16(const Byte* data, U32 size);
-bool approved(const Byte* image, const hash::Digest& pin);
 // The two applications XY Forever can write. This table is the only place that says what they are (ble_image.cpp).
 enum class App : Byte { none, v101, v102 };
 struct Release {
@@ -66,6 +65,9 @@ struct Release {
     hash::Digest pin;       // SHA-256
 };
 const Release& release(App app); // none, or a value outside the table: a row without a name, a file or bytes
+static inline App other(App app) { return app == App::none || app > App::v102 ? App::none : App(3 - U32(app)); }
+bool image_size(U32 bytes);                                // one of the two
+bool approved(const Byte* image, const Release& want); // its first want.bytes, by the pin. Never for a row without
 
 // One exclusive transport per boot. No independent greeting handler.
 // Only the digest of the original application's identity suffix belongs in recovery evidence.
@@ -82,7 +84,7 @@ struct Platform {
     // Explicit test-only opt-in. A missing owner provider must never select automatic writes.
     virtual bool protocol_harness() { return false; }
     // size: what follows the record in the file, whatever its length. It goes to image only when image isn't null and
-    // it is exactly image_bytes. Only genuine absence is missing; a file shorter than a record is failed.
+    // it is one application's size. Only genuine absence is missing; a file shorter than a record is failed.
     virtual Load load(Record& record, Byte* image, U32& size) = 0;
     // Takes seconds. It goes on reading the port meanwhile and drops what comes: the loader greets every 100 ms, and
     // what nobody reads queues inside the chip.
@@ -101,11 +103,11 @@ struct Platform {
     virtual U32 now_ms() = 0;
 };
 
-// The trusted caller selects the pin and board revision, never the input file or journal.
-// scratch holds image_bytes for the whole call. update requires the exact candidate there.
+// The trusted caller selects the version and board revision, never the input file or journal.
+// scratch has image_room for the whole call. update requires the exact candidate there.
 // Invoke at cold entry, before any boot choice, and again when the owner asks: the caller clears the marker first, which
 // this boot's own run may have left. Inventory does not grant permission. Only idle, probed, current
 // and verified leave boot unblocked.
-Result run(Platform& io, Task task, Byte* scratch, U32 candidate_size, const hash::Digest& pin, U32 revision);
+Result run(Platform& io, Task task, Byte* scratch, U32 candidate_size, const Release& want, U32 revision);
 }}
 #endif

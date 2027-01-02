@@ -1,4 +1,5 @@
-"""Offline Bluetooth recovery sweep. Uses only a disposable board, never a serial port.
+"""Offline Bluetooth recovery sweep. Uses only a disposable board, never a serial port. The model is cut in both
+directions, the board on the way to 1.0.2.
 
 uv run python scripts/dev/ble_sweep.py [--official] [--adapter] [--owner]
 uv run python scripts/dev/ble_sweep.py --packages
@@ -18,6 +19,7 @@ import xyf_hosttest
 
 from xyf_dev import paths, sim
 
+OLDER = paths.DECRYPTED / 'opxy_firmware_1_2_1/extracted/firmware/ble/bin/ble.bin'
 OFFICIAL = paths.DECRYPTED / 'opxy_firmware_1_2_5/firmware/ble/bin/ble.bin'
 SHA256 = '5a713c93a5e5ccd1af4ceb5e21d8cfd2a1f37cf6d9b197da96f70f62234052fe'
 
@@ -270,7 +272,6 @@ def main():
     if args.owner:
         args.official = args.adapter = True
     tool = str(xyf_hosttest.program('ble_cuts'))
-    image = [str(OFFICIAL)] if args.official else []
     cuts = [*range(-1, -24, -1), *range(1, 989)]
     if args.adapter:
         # POSIX journal boundaries belong to the sidecar sweep. The two-volume publication gap
@@ -281,9 +282,11 @@ def main():
     if args.durability:
         return durability(args.owner, parts)
 
-    def native(part):
+    def native(part, back):
+        image = [str(OLDER if back else OFFICIAL)] if args.official else []
+        way = ['--back'] if back else []
         subprocess.run(
-            [tool, '--all', str(part), str(parts), *image], check=True, timeout=600, stdout=subprocess.DEVNULL
+            [tool, *way, '--all', str(part), str(parts), *image], check=True, timeout=600, stdout=subprocess.DEVNULL
         )
 
     def board(part):
@@ -292,8 +295,9 @@ def main():
 
     with ThreadPoolExecutor(parts) as pool:
         if not args.adapter:
-            list(pool.map(native, range(parts)))
-            print('every cut of the model passed', flush=True)
+            for back in False, True:
+                list(pool.map(native, range(parts), [back] * parts))
+            print('every cut of the model passed, to 1.0.2 and back to 1.0.1', flush=True)
         totals = list(pool.map(board, range(parts)))
         review = sorted(cut for _, stopped in totals for cut in stopped)
         print(f'{sum(n for n, _ in totals)} board cuts passed, every board booted after its last clean recovery')

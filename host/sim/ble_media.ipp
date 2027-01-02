@@ -2,8 +2,8 @@
 // directory is the card's live view. During a transaction the checkpoint records what a
 // cold start may see instead. A stable checkpoint has no data that can restore a user file.
 namespace card {
-constexpr U32 max_job = owner::header_bytes + image_bytes, max_ticket = sizeof(Record);
-constexpr U32 harness_job = sizeof(Record) + image_bytes;
+constexpr U32 max_job = owner::header_bytes + image_room, max_ticket = sizeof(Record);
+constexpr U32 harness_job = sizeof(Record) + image_room;
 enum Stage : Byte { stable, cached, data, renamed, uncertain };
 constexpr Byte uncertain_before = 1, empty_before = 2;
 struct Header {
@@ -70,9 +70,9 @@ struct Checkpoint {
         if (std::memcmp(p, "XBLE", 4) || (h.owner ? (p[4] != 2 && p[4] != 3) : p[4] != 1) || !p[5] || p[5] > 4 ||
             !p[6] || p[6] > attempts || p[7] != 0xb0 || p[24] > 1 || (h.owner && !p[24]) || (checking && !h.owner) ||
             p[25] > attempts || bool(p[25]) != (h.owner && (checking || failed)) ||
-            next.size() != header + (with_image ? image_bytes : 0u))
+            next.size() != header + (with_image ? image_room : 0u))
             return false;
-        return !with_image || approved(p + header, p[24] ? release(App::v102).pin : fixture);
+        return !with_image || approved(p + header, p[24] ? release(App::v102) : synthetic());
     }
     Load load() {
         Bytes raw;
@@ -87,7 +87,7 @@ struct Checkpoint {
         const U32 header = h.owner ? owner::header_bytes : sizeof(Record);
         if (std::memcmp(h.magic, Header{}.magic, 4) || h.owner > 1 || h.stage > uncertain || h.old_size > max_job ||
             h.new_size > max_job || raw.size() != sizeof(h) + h.old_size + h.new_size ||
-            (active() ? (h.new_size != header && h.new_size != header + image_bytes) : (h.new_size || h.old_size)))
+            (active() ? (h.new_size != header && h.new_size != header + image_room) : (h.new_size || h.old_size)))
             return Load::failed;
         before.assign(raw.begin() + sizeof(h), raw.begin() + sizeof(h) + h.old_size);
         next.assign(raw.begin() + sizeof(h) + h.old_size, raw.end());

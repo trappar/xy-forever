@@ -36,6 +36,7 @@ The operation is synchronous at the next simulated boot. Advance the clock befor
 |---|---|
 | `ble probe` | Require loader 1.0.1+0, enter, query, exit once and verify the loader again. No prepare, flash operation or journal. |
 | `set ble_trial N` | 0, the default: the page updates the simulated chip by the owner flow. 3: the [sender](bluetooth-sender.md)'s own code, sending off. 4: on. 5: on, with another chip than the emulator's. |
+| `set ble_fresh 2` | A new simulated chip has 1.0.2 (else 1.0.1). |
 | `ble uart` | Supply the diagnostic boot chord and exercise the target driver with split UART replies. |
 | `ble adapter` | Simulate an update through the target file client, storage server and UART with the synthetic image. |
 | `ble staged` | Same path with the pinned official input from `ble official`. |

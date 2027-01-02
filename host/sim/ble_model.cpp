@@ -4,13 +4,16 @@
 #include <cstring>
 
 namespace xyf_sim { namespace bluetooth {
-// Fixed SHA-256 of sample(), isolated from the official application pin.
-const hash::Digest fixture = {{0x7c, 0x20, 0xd6, 0xfb, 0x03, 0x8f, 0xc9, 0x6a, 0xc9, 0xbc, 0x9e,
-                               0x4b, 0x08, 0xa7, 0xee, 0x37, 0xe8, 0xd9, 0xdc, 0x5f, 0x98, 0x5e,
-                               0xaa, 0x6a, 0x6a, 0xc6, 0x81, 0xda, 0x57, 0x8e, 0x01, 0x8e}};
-Bytes sample() {
-    Bytes result(image_bytes);
-    for (U32 i = 0; i < image_bytes; ++i) result[i] = Byte(i * 37 + (i >> 8));
+// Fixed SHA-256 of the two samples, isolated from the official applications' pins.
+const hash::Digest fixtures[] = {
+    {{0x4b, 0x3a, 0xb9, 0xe2, 0xae, 0xbd, 0x76, 0x7b, 0x41, 0x74, 0x7a, 0xcd, 0x4f, 0x5b, 0xcc, 0x96,
+      0x6a, 0x0c, 0x68, 0x73, 0x18, 0x64, 0x5c, 0x60, 0x5a, 0x8f, 0xeb, 0x73, 0x58, 0x64, 0x4e, 0x2b}},
+    {{0x7c, 0x20, 0xd6, 0xfb, 0x03, 0x8f, 0xc9, 0x6a, 0xc9, 0xbc, 0x9e, 0x4b, 0x08, 0xa7, 0xee, 0x37,
+      0xe8, 0xd9, 0xdc, 0x5f, 0x98, 0x5e, 0xaa, 0x6a, 0x6a, 0xc6, 0x81, 0xda, 0x57, 0x8e, 0x01, 0x8e}}};
+App factory = App::v101;
+Bytes sample(App app) {
+    Bytes result(release(app).bytes);
+    for (U32 i = 0; i < result.size(); ++i) result[i] = Byte(i * 37 + (i >> 8) + (app == App::v101 ? 13 : 0));
     return result;
 }
 
@@ -18,7 +21,6 @@ namespace {
 constexpr U32 record_size = 16, page_size = 4096;
 const Byte magic[] = {0x19, 0xb6, 0x82, 0x5a};
 U32 big(const Byte* p) { return (U32(p[0]) << 24) | (U32(p[1]) << 16) | (U32(p[2]) << 8) | p[3]; }
-bool target(const Byte* p) { return big(p) == 0x10000 && big(p + 4) == 0x20000; }
 // The loader's own, apart from the updater's: an error in one must not agree with itself.
 U32 add_crc(U32 crc, const Byte* data, U32 size) {
     for (U32 i = 0; i < size; ++i) {
@@ -30,20 +32,22 @@ U32 add_crc(U32 crc, const Byte* data, U32 size) {
     }
     return crc;
 }
-const Bytes& original() {
-    static const Bytes flash = Media().flash;
-    return flash;
-}
 }
 Media::Media() : flash(record_size + 60 * page_size) {
     std::copy(magic, magic + 4, flash.begin());
-    flash[4] = flash[8] = 1;
+    flash[4] = 1;
+    flash[8] = release(factory).patch;
     for (U32 i = record_size; i < flash.size(); ++i) flash[i] = Byte(i * 91 + (i >> 9));
 }
 
 bool Model::valid() const { return !std::memcmp(media.flash.data(), magic, 4); }
+bool Model::ours(const Byte* p) const { return big(p) == 0x10000 && big(p + 4) == U32(newer()) << 16; }
+bool Model::earlier(const Byte* application) const {
+    static const Bytes flash = Media().flash;
+    return !std::memcmp(application, flash.data() + record_size, 60 * page_size);
+}
 bool Model::updated() const {
-    const Byte version[] = {1, 0, 0, 0, 2, 0, 0, 0};
+    const Byte version[] = {1, 0, 0, 0, newer(), 0, 0, 0};
     return valid() && !std::memcmp(media.flash.data() + 4, version, sizeof(version));
 }
 U32 Model::random() {
@@ -63,7 +67,7 @@ Load Model::load(Record& record, Byte* image, U32& size) {
     if (media.journal.size() < sizeof(record)) return Load::failed;
     size = U32(media.journal.size() - sizeof(record));
     std::memcpy(&record, media.journal.data(), sizeof(record));
-    if (image && size == image_bytes) std::memcpy(image, media.journal.data() + sizeof(record), size);
+    if (image && image_size(size)) std::memcpy(image, media.journal.data() + sizeof(record), size);
     if (writes && fault == Fault::bad_readback) record.bytes[8] ^= 1;
     return Load::present;
 }
@@ -123,12 +127,12 @@ void Model::info(Byte route) {
     U32 v[4] = {0, 0, 0, 0};
     if (chip.application) {
         v[0] = 1;
-        v[2] = fault == Fault::wrong_runtime ? 1 : chip.runs;
+        v[2] = fault == Fault::wrong_runtime ? release(other(target)).patch : chip.runs;
     } else if (valid())
         for (U32 i = 0; i < 4; ++i) v[i] = p[i * 2] | U32(p[i * 2 + 1]) << 8;
     char text[250];
     const bool application = chip.application;
-    const std::string reported = fault == Fault::changed_identity && chip.runs == 2 ? "changed" : serial;
+    const std::string reported = fault == Fault::changed_identity && chip.runs == newer() ? "changed" : serial;
     const std::string own = ";mac:" + mac + ";serial:" + reported + ";name:" + name + ";sku:TE033AS001";
     const int n = std::snprintf(text, sizeof(text), "mode:%s;product:%s;sw_version:%u.%u.%u+%u%s",
                                 application ? "normal" : "bootloader", fault == Fault::foreign ? "other" : "OP-XY",
@@ -170,9 +174,7 @@ void Model::leave() {
     const Byte* application = media.flash.data() + record_size;
     chip = {};
     chip.application = true;
-    chip.runs = whole(application)                                                         ? 2 :
-                !std::memcmp(application, original().data() + record_size, 60 * page_size) ? 1 :
-                                                                                             mixed_runs;
+    chip.runs = whole(application) ? newer() : earlier(application) ? release(other(target)).patch : mixed_runs;
 }
 bool Model::request(const Frame& f) {
     const Byte* p = f.data;
@@ -181,7 +183,7 @@ bool Model::request(const Frame& f) {
     if (chip.off || (chip.application && !chip.runs)) return true;
     if (f.type == 9 && !f.size) {
         point("info");
-        if (chip.application && chip.runs == 2 && ++named == 2 && fault == Fault::lost_identity) return true;
+        if (chip.application && chip.runs == newer() && ++named == 2 && fault == Fault::lost_identity) return true;
         info(route);
         return true;
     }
@@ -231,7 +233,8 @@ bool Model::request(const Frame& f) {
         return true;
     }
     // The try is saved before anything that changes the flash.
-    if (marker() != pending || media.journal.size() != sizeof(Record) + image_bytes || media.journal[5] != 1) {
+    if (marker() != pending || media.journal.size() != sizeof(Record) + release(target).bytes ||
+        media.journal[5] != 1) {
         unsafe = true;
         return false;
     }
@@ -253,7 +256,7 @@ bool Model::request(const Frame& f) {
         ack(p[0] == 5 ? 0x84 : 0x54);
         return true;
     }
-    if (p[0] == 2 && f.size == 14 && p[9] == 0xb0 && target(p + 1) && (big(p + 10) >> 10) == 0x210) {
+    if (p[0] == 2 && f.size == 14 && p[9] == 0xb0 && ours(p + 1) && (big(p + 10) >> 10) == 0x210) {
         chip.product = big(p + 10);
         ++prepares;
         point("prepare");
@@ -279,7 +282,7 @@ bool Model::request(const Frame& f) {
         return true;
     }
     if (chip.prepared && p[0] == 3 && !chip.header && f.size == 65 && big(p + 1) == 0xbeefcafe && p[5] == 3 &&
-        big(p + 6) == image_bytes && target(p + 12) && big(p + 20) == 0x1f000 && big(p + 24) == chip.product &&
+        big(p + 6) == release(target).bytes && ours(p + 12) && big(p + 20) == 0x1f000 && big(p + 24) == chip.product &&
         std::all_of(p + 28, p + 65, [](Byte b) { return !b; })) {
         chip.expected_crc = U32(p[10]) << 8 | p[11];
         chip.header = true;
@@ -287,8 +290,8 @@ bool Model::request(const Frame& f) {
         ack(0x54);
         return true;
     }
-    if (chip.header && p[0] == 3 && chip.received < image_bytes &&
-        f.size == 1 + std::min(chunk_bytes, image_bytes - chip.received)) {
+    if (chip.header && p[0] == 3 && chip.received < release(target).bytes &&
+        f.size == 1 + std::min(chunk_bytes, release(target).bytes - chip.received)) {
         ++chunks;
         point("chunk", chunks);
         if (fault == Fault::restart && chunks == 494) {
@@ -306,7 +309,7 @@ bool Model::request(const Frame& f) {
         if (fault != Fault::lost_chunk || chunks != 494) ack(0x54);
         return true;
     }
-    if (chip.header && p[0] == 5 && f.size == 1 && chip.received == image_bytes) {
+    if (chip.header && p[0] == 5 && f.size == 1 && chip.received == release(target).bytes) {
         ++finishes;
         point("finish");
         if (!program_page(chip.received / page_size)) return false;
@@ -315,7 +318,7 @@ bool Model::request(const Frame& f) {
             return true;
         }
         // Real stock writes the validity word first. A torn version is observable.
-        const Byte settings[] = {0x19, 0xb6, 0x82, 0x5a, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0};
+        const Byte settings[] = {0x19, 0xb6, 0x82, 0x5a, 1, 0, 0, 0, newer(), 0, 0, 0, 0, 0, 0, 0};
         for (U32 i = 0; i < 16; i += 4) {
             for (U32 draw = 0; draw < 12; ++draw) {
                 for (U32 k = i; k < i + 4; ++k) media.flash[k] = settings[k] | Byte(random());

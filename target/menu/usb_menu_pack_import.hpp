@@ -8,6 +8,9 @@
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_entry.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+#include "../../native/ble_update.hpp"
+#endif
 namespace usb_service {
 XYF_SHARED_CONST char kept_packs[] = "/yaffs2/xy-forever/packs";
 XYF_SHARED_CONST char live_packs[] = "/yaffs2/content/dlc";
@@ -51,6 +54,7 @@ struct PackImportJob {
     xyf::firmware_inbox::Preview firmware{};
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     U32 ble_index = ~0u;
+    xyf_core::ble::App ble_app = xyf_core::ble::App::none;
 #endif
     U32 os_index = 0, buffered = 0;
     bool stock = false, repair = false; // verified 1.2.1 image; keep the existing library entry intact

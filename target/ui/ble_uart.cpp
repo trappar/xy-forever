@@ -26,11 +26,16 @@ const U32 uart_spans[][3] = {
 };
 bool ram(U32 address, U32 length) { return address >= 0x88000000u && address <= 0x8ab00000u - length; }
 bool idle() { return !byte(uart + 4) && word(uart + 0x10) == word(uart + 0x14); }
+// What stock's own start left in the driver: an address, then its word there.
+const U32 uart_words[][2] = {
+    {ble_handler, 0x88a24220u}, {uart, 0x11b0122cu},     {ble_handler + 0x80f0u, uart},
+    {uart + 0x18u, 0x2000u},    {uart + 0x20u, 0x1000u}, {ble_handler + 0x80d4u, 0u},
+};
 bool binding() {
-    return !spans::mismatch(uart_spans) && byte(0x8807cac4u) == 1 && word(ble_handler) == 0x88a24220u &&
-           word(uart) == 0x11b0122cu && word(ble_handler + 0x80f0) == uart && word(uart + 0x18) == 0x2000 &&
-           word(uart + 0x20) == 0x1000 && ram(word(uart + 0x1c), 0x2000) && ram(word(uart + 0x24), 0x1000) && idle() &&
-           !byte(uart + 12) && !byte(ble_handler + 0x7f61) && !word(ble_handler + 0x80d4) &&
+    for (const auto& w : uart_words)
+        if (word(w[0]) != w[1]) return false;
+    return !spans::mismatch(uart_spans) && byte(0x8807cac4u) == 1 && ram(word(uart + 0x1c), 0x2000) &&
+           ram(word(uart + 0x24), 0x1000) && idle() && !byte(uart + 12) && !byte(ble_handler + 0x7f61) &&
            !byte(ble_handler + 0x80ec);
 }
 // Keep A alive during a silent wait too. Never re-enter the USB request loop here.

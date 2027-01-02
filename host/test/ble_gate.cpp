@@ -8,15 +8,20 @@
 #include <string>
 
 namespace xyf_core { namespace ble {
-// The gate compares with the official application. A synthetic one stands in here, with its own sum.
+// The gate compares with the official applications. Synthetic ones stand in here, with their own sums.
 const Release& release(App app) {
-    static const Release none = {}, one = {App::v102, 2, "1.0.2", "", "", image_bytes, xyf_sim::bluetooth::fixture};
-    return app == App::v102 ? one : none;
+    static const Release rows[] = {
+        {},
+        {App::v101, 1, "1.0.1", "", "", 244280, xyf_sim::bluetooth::fixtures[0]},
+        {App::v102, 2, "1.0.2", "", "", 244816, xyf_sim::bluetooth::fixtures[1]},
+    };
+    return rows[app == App::v101 ? 1 : app == App::v102 ? 2 : 0];
 }
-bool approved(const Byte* image, const hash::Digest& pin) {
+bool image_size(U32 bytes) { return bytes == 244280 || bytes == 244816; }
+bool approved(const Byte* image, const Release& want) {
     hash::Sha256 sha;
     hash::Digest got;
-    return image && sha.update(image, image_bytes) && sha.finish(got) && hash::equal(got, pin);
+    return image && want.bytes && sha.update(image, want.bytes) && sha.finish(got) && hash::equal(got, want.pin);
 }
 }}
 using namespace xyf_core;
@@ -30,7 +35,8 @@ namespace {
         }                                                                                                              \
     while (0)
 U32 at_frame = 0;
-const std::string me = bench_unit, loader = ";bl_version:1000.0.10+0";
+const std::string me = "mac:C0_00_00_00_00_01;serial:DRY-RUN1;product_serial:FAKE0001;name:OP-XY;sku:TE033AS001",
+                  loader = ";bl_version:1000.0.10+0";
 std::string app(const char* v) { return "mode:normal;product:OP-XY;sw_version:" + std::string(v) + "+0;" + me; }
 std::string boot(const char* v) { return "mode:bootloader;product:OP-XY;sw_version:" + std::string(v) + "+0" + loader; }
 
@@ -53,25 +59,43 @@ Turn op(Byte code, const std::string& answer, Byte greeting = 0) {
     return {frame(13, std::string(1, char(code))), answer, greeting};
 }
 const std::string ok(1, char(0x54)), open = ok + char(1);
-const auto image = xyf_sim::bluetooth::sample();
-// As the rehearsal's 1,008 frames: from the loader, one attempt, to the new application's identity.
+// The way this run goes, and that version's numbers, written down here again.
+App to = App::v102;
+std::vector<Byte> image;
+const char *was, *now;
+U32 chunks, last; // of the image, and the whole run's last frame
+App other_way() { return to == App::v102 ? App::v101 : App::v102; }
+void way(App target) {
+    to = target;
+    image = xyf_sim::bluetooth::sample(target);
+    was = target == App::v102 ? "1.0.1" : "1.0.2";
+    now = target == App::v102 ? "1.0.2" : "1.0.1";
+    chunks = target == App::v102 ? 988 : 985;
+    last = chunks + 19;
+}
+// The whole run: from the loader, one attempt, to the new application's identity.
 Run whole() {
-    Run r = {ask(boot("1.0.1")), ask(boot("1.0.1")), op(0x18, "", 0xaa), ask(app("1.0.1")), ask(app("1.0.1")),
-             op(0xee, ok, 0xbb), ask(boot("1.0.1")), op(0xee, ""),       op(0x10, open)};
-    r.push_back({frame(13, std::string("\x02\0\x01\0\0\0\x02\0\0\xb0\0\x08\x40\0", 14)), ok, 0});
+    Run r = {ask(boot(was)),     ask(boot(was)), op(0x18, "", 0xaa), ask(app(was)), ask(app(was)),
+             op(0xee, ok, 0xbb), ask(boot(was)), op(0xee, ""),       op(0x10, open)};
+    std::string prepare("\x02\0\x01\0\0\0-\0\0\xb0\0\x08\x40\0", 14);
+    prepare[6] = to == App::v102 ? 2 : 1;
+    r.push_back({frame(13, prepare), ok, 0});
     r.push_back(ask(boot("0.0.0")));
-    std::string head("\x03\xbe\xef\xca\xfe\x03\0\x03\xbc\x50??\0\x01\0\0\0\x02\0\0\0\x01\xf0\0\0\x08\x40\0", 28);
+    std::string head("\x03\xbe\xef\xca\xfe\x03\0\x03----\0\x01\0\0\0-\0\0\0\x01\xf0\0\0\x08\x40\0", 28);
     head.resize(65);
-    const U32 crc = crc16(image.data(), image_bytes);
+    const U32 size = U32(image.size()), crc = crc16(image.data(), size);
+    head[8] = char(to == App::v102 ? 0xbc : 0xba);
+    head[9] = char(to == App::v102 ? 0x50 : 0x38);
+    head[17] = to == App::v102 ? 2 : 1;
     head[10] = char(crc >> 8);
     head[11] = char(crc);
     r.push_back({frame(13, head), ok, 0});
-    for (U32 i = 0; i < image_bytes; i += chunk_bytes)
+    for (U32 i = 0; i < size; i += chunk_bytes)
         r.push_back(
-            {frame(13, "\x03" + std::string(image.begin() + i, image.begin() + std::min(i + chunk_bytes, image_bytes))),
-             ok, 0});
-    for (const Turn& t : {op(5, ok), op(0x10, open), ask(boot("1.0.2")), op(0x18, "", 0xbb), ask(boot("1.0.2")),
-                          op(0x18, "", 0xaa), ask(app("1.0.2")), ask(app("1.0.2"))})
+            {frame(13, "\x03" + std::string(image.begin() + i, image.begin() + std::min(i + chunk_bytes, size))), ok,
+             0});
+    for (const Turn& t : {op(5, ok), op(0x10, open), ask(boot(now)), op(0x18, "", 0xbb), ask(boot(now)),
+                          op(0x18, "", 0xaa), ask(app(now)), ask(app(now))})
         r.push_back(t);
     return r;
 }
@@ -80,8 +104,8 @@ struct Bench {
     std::shared_ptr<owner::OneAttempt> hold = std::make_shared<owner::OneAttempt>(true); // a copy shares it
     U32 marker = pending;
     bool powered = true;
-    explicit Bench(Purpose p = Purpose::write, bool clear = true) {
-        gate.arm(p, image.data(), hold.get());
+    explicit Bench(Purpose p = Purpose::write, bool clear = true, App target = to) {
+        gate.arm(p, target, image.data(), hold.get());
         if (clear) CHECK(gate.admit({{0, 0, 0}, 3}, marker, powered));
     }
     Wire wire(const Turn& t, int shift = 0) const {
@@ -127,12 +151,12 @@ void refuses(const Bench& b, const Turn& wrong, const Turn& right) { refuses(b, 
 
 void every_wrong_frame() {
     const Run r = whole();
-    CHECK(r.size() == 1008);
+    CHECK(r.size() == last + 1);
     Bench b;
     for (U32 i = 0; i != r.size(); ++i) {
         at_frame = i;
         const Turn& t = r[i];
-        const bool sample = i < 15 || i > 997 || i % 97 == 0;
+        const bool sample = i < 15 || i > last - 10 || i % 97 == 0;
         if (sample && programs(t.f)) {
             for (U32 k = 0; k != t.f.size; ++k) { // a changed byte, the type 0xb1 and the offset among them
                 Turn w = t;
@@ -144,7 +168,7 @@ void every_wrong_frame() {
                 w.f.size = Byte(w.f.size + d);
                 if (w.f.size <= sizeof(w.f.data)) refuses(b, w, t); // (longer than a frame holds)
             }
-            for (U32 other : {i - 1, i + 1, i + 2, 9u, 11u, 12u, 999u, 1000u}) // order, repeat, another offset
+            for (U32 other : {i - 1, i + 1, i + 2, 9u, 11u, 12u, last - 8, last - 7}) // order, repeat, another offset
                 if (std::memcmp(&r[other].f, &t.f, sizeof(Frame))) refuses(b, r[other], t);
             Bench low = b;
             low.marker = 0;
@@ -172,7 +196,7 @@ void every_wrong_frame() {
         }
         CHECK(b.send(t));
         if (sample && !t.reply.empty()) {
-            const Turn& next = r[std::min<U32>(i + 1, 1007)];
+            const Turn& next = r[std::min<U32>(i + 1, last)];
             Gate g = b.gate; // no reply, then a damaged one
             CHECK(!g.admit(b.wire(next), b.marker, true));
             if (programs(t.f)) {
@@ -189,8 +213,8 @@ void every_wrong_frame() {
         }
         b.answer(t);
     }
-    CHECK(b.gate.chunks() == 988 && b.gate.erased() && b.gate.why() == Stop::none);
-    for (const Turn& t : {r[0], r[9], r[12], r[1000], r[1005]}) { // one frame too many
+    CHECK(b.gate.chunks() == chunks && b.gate.erased() && b.gate.why() == Stop::none);
+    for (const Turn& t : {r[0], r[9], r[12], r[last - 7], r[last - 2]}) { // one frame too many
         Gate g = b.gate;
         CHECK(!g.admit(b.wire(t), b.marker, true));
     }
@@ -200,16 +224,16 @@ void switched_off() {
     sending = false;
     Bench b;
     b.go(r, 0, 9);
-    for (const Turn& t : {r[9], r[11], r[12], r[1000]}) {
+    for (const Turn& t : {r[9], r[11], r[12], r[last - 7]}) {
         Gate g = b.gate;
         CHECK(!g.admit(b.wire(t), pending, true) && g.why() == Stop::off);
     }
     CHECK(!b.send(r[9]) && !b.gate.erased() && b.hold->consume()); // not even the hold is spent
     b.gate.leave(); // out of the session by its exit, never the application
-    b.go({op(0x10, open), ask(boot("1.0.1"))}, 0, 2);
+    b.go({op(0x10, open), ask(boot(was))}, 0, 2);
     Gate wrong = b.gate;
     CHECK(!wrong.admit(b.wire(r[9]), pending, true));
-    b.go({op(0x18, "", 0xbb), ask(boot("1.0.1"))}, 0, 2);
+    b.go({op(0x18, "", 0xbb), ask(boot(was))}, 0, 2);
     CHECK(!b.send(op(0x18, "")));
     sending = true;
 }
@@ -236,12 +260,12 @@ void holds_and_units() {
         Gate g = query.gate;
         CHECK(!g.admit(query.wire(op(Byte(code), ok)), pending, true));
     }
-    Bench check(Purpose::verify); // a check starts 1.0.2 and nothing else
-    check.go({ask(boot("1.0.2"))}, 0, 1);
+    Bench check(Purpose::verify); // a check starts the target and nothing else
+    check.go({ask(boot(now))}, 0, 1);
     CHECK(!Bench(check).send(r[7]) && !Bench(check).send(r[9]));
-    check.go({op(0x18, "", 0xaa), ask(app("1.0.2"))}, 0, 2);
+    check.go({op(0x18, "", 0xaa), ask(app(now))}, 0, 2);
     Bench old(Purpose::verify);
-    old.go({ask(boot("1.0.1"))}, 0, 1);
+    old.go({ask(boot(was))}, 0, 1);
     CHECK(!old.send(op(0x18, "")));
 }
 // After an erase without an application on the chip an exit would turn it off.
@@ -251,17 +275,17 @@ void leaving() {
     b.go(r, 0, 500);
     b.gate.leave();
     b.go({op(0x10, open), ask(boot("0.0.0"))}, 0, 2);
-    CHECK(!Bench(b).send(op(0x18, "")) && !Bench(b).send(r[500]) && !Bench(b).send(r[1000]));
+    CHECK(!Bench(b).send(op(0x18, "")) && !Bench(b).send(r[500]) && !Bench(b).send(r[last - 7]));
     b.go({op(0xee, "", 0xbb), ask(boot("0.0.0"))}, 0, 2);
     CHECK(!b.send(op(0xee, "")));
 }
-// 1.0.2 that doesn't start: written again only after this gate saw its start fail, in this run.
+// A target that doesn't start: written again only after this gate saw its start fail, in this run.
 void rewriting() {
     const Run r = whole();
-    const Turn there = ask(boot("1.0.2")), start = op(0x18, "");
+    const Turn there = ask(boot(now)), start = op(0x18, "");
     Original own = {}, other;
-    const std::string line = app("1.0.1");
-    CHECK(identity_digest(reinterpret_cast<const Byte*>(line.data()), U32(line.size()), true, own));
+    const std::string line = app(was);
+    CHECK(identity_digest(reinterpret_cast<const Byte*>(line.data()), U32(line.size()), other_way(), own));
     other = own;
     other.bytes[31] ^= 1;
     const auto fresh = [&](const Original& saved) {
@@ -296,7 +320,7 @@ void rewriting() {
     runs.greet(0xbb);
     runs.go({there}, 0, 1);
     CHECK(!runs.gate.dead() && !runs.send(r[7]));
-    late.go({ask(app("1.0.2"))}, 0, 1); // no greeting, but it answers
+    late.go({ask(app(now))}, 0, 1); // no greeting, but it answers
     late.go({there}, 0, 1);
     CHECK(!late.gate.dead() && !late.send(r[7]));
     older.go({ask(boot("1.0.3"))}, 0, 1);
@@ -307,8 +331,8 @@ void rewriting() {
     b.go({there}, 0, 1);
     CHECK(b.gate.dead() && !Bench(b).send(r[9]) && !Bench(b).send(start));
     b.go(r, 7, 9);
-    b.go(r, 9, 1008); // the one erase and the whole transfer
-    CHECK(b.gate.chunks() == 988 && !b.hold->consume());
+    b.go(r, 9, last + 1); // the one erase and the whole transfer
+    CHECK(b.gate.chunks() == chunks && !b.hold->consume());
     for (const Original& saved : {other, Original{}}) { // whose chip it is, from a file: another's, or nobody's
         Bench wrong = fresh(saved);
         wrong.go({start, there}, 0, 2);
@@ -323,7 +347,7 @@ void rewriting() {
 }
 // The zeros after an opening: these three, first and once.
 void opening() {
-    const Turn first = ask(boot("1.0.1"));
+    const Turn first = ask(boot(was));
     const Wire zeros = {{0, 0, 0}, 3};
     const Bench opened(Purpose::write, false), cleared;
     refuses(opened, first, first);
@@ -335,13 +359,52 @@ void opening() {
     b.answer(first);
     refuses(b, zeros, first);
 }
+// The version the gate was told decides: the other one's frames are refused wherever they differ, its image never leads
+// to an erase, and without a version in the table nothing starts, opens or programs.
+void another_target() {
+    const Run r = whole();
+    const App mine = to;
+    way(other_way());
+    const Run theirs = whole();
+    const auto their_image = image;
+    way(mine);
+    Bench b;
+    b.go(r, 0, 9);
+    refuses(b, theirs[9], r[9]);
+    b.go(r, 9, 11);
+    refuses(b, theirs[11], r[11]);
+    Bench wrong;
+    wrong.go(r, 0, 9);
+    for (U32 i = 0; i != image.size(); ++i) image[i] = their_image[i % their_image.size()]; // where the gate looks
+    CHECK(!wrong.send(r[9]) && !wrong.gate.erased() && wrong.hold->consume());
+    way(mine);
+    for (App target : {App::none, App(7)})
+        for (Purpose p : {Purpose::write, Purpose::verify})
+            for (const char* v : {was, now, "0.0.0"}) {
+                Bench none(p, true, target);
+                Original own = {};
+                identity_digest(reinterpret_cast<const Byte*>(app(was).data()), U32(app(was).size()), other_way(), own);
+                none.gate.recognise(own);
+                none.greet(0xbb);
+                none.go({ask(boot(v))}, 0, 1);
+                CHECK(!Bench(none).send(op(0x18, "")));
+                if (none.send(r[7])) { // (no application: a session may open, and nothing comes of it)
+                    none.go({r[8]}, 0, 1);
+                    CHECK(!Bench(none).send(theirs[9]) && !none.send(r[9]) && !none.gate.erased());
+                }
+            }
+}
 int main() {
     sending = true;
-    opening();
-    every_wrong_frame();
-    switched_off();
-    holds_and_units();
-    leaving();
-    rewriting();
+    for (App target : {App::v102, App::v101}) {
+        way(target);
+        opening();
+        every_wrong_frame();
+        switched_off();
+        holds_and_units();
+        leaving();
+        rewriting();
+        another_target();
+    }
     std::puts("Bluetooth gate passed");
 }

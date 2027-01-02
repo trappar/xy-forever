@@ -10,6 +10,7 @@ test --xyf-crash-trigger.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import struct
@@ -320,6 +321,7 @@ EMMC_STATUS_MODE = 'xyf-emmc-status'
 BLE_PROBE_MODE = 'xyf-ble-probe'
 BLE_SENDER_MODE, BLE_EMULATOR_MODE = 'xyf-ble-sender', 'xyf-ble-sender-emulator'
 BLE_SENDER_IN = (BLE_SENDER_MODE, BLE_EMULATOR_MODE)
+BENCH_UNIT = b'mac:C0_00_00_00_00_01;serial:DRY-RUN1;product_serial:FAKE0001;name:OP-XY;sku:TE033AS001'
 BLE_SENDER_OBJECTS = ('ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender')
 BLE_UART_CALLS = {'11a049aa', '11a04b42', '11a04b88', '11a04c80'}
 BLE_PROBE_OBJECTS = ('ble_uart', 'ble_wire')
@@ -932,7 +934,8 @@ def verify(out, boot):
     if sender:
         on = mode == BLE_EMULATOR_MODE
         check_sender(raw, symbols, MODULE, WIDE_STACK, call_targets, on)  # (its state lies past the image)
-        require((b'serial:DRY-RUN1;' in module) == on, "Bluetooth sender: the emulator chip's name")
+        # The digest of the emulator chip's answer (native/ble_gate.hpp): only in the build for it.
+        require((hashlib.sha256(BENCH_UNIT).digest() in module) == on, "Bluetooth sender: the emulator chip's digest")
     allowed_targets |= set(HAND_OVER_TARGETS)
     rom.discard('04000008')  # its stub alone
     require(

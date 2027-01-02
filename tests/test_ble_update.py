@@ -42,29 +42,43 @@ def native(*args):
     assert 'Bluetooth model passed' in report.stdout
 
 
+WAYS = pytest.mark.parametrize('way', [(), ('--back',)], ids=['to 1.0.2', 'to 1.0.1'])
+
+
 @pytest.mark.gate
-def test_bluetooth_protocol_and_sampled_cuts():
+@WAYS
+def test_bluetooth_protocol_and_sampled_cuts(way):
     """Protocol and journal faults, reduced cut matrix. scripts/dev/ble_sweep.py runs the whole set."""
-    native()
+    native(*way)
+
+
+CASES = (  # ble_cuts --case N, from 1
+    'whatever became of the job, the owner can repair a chip without an application',
+    'greetings queued while nobody read the port are skipped',
+    'an application that says 1.0.2 is not done without the loader',
+    'a torn version is written again',
+    'an application that does not start is written again',
+    'the old application running without its record is updated',
+    'nothing is sent into a session that is not open, and one left open is ended',
+    'the name and serial in the answer change nothing',
+    'a prepare that reached the other loader is not followed',
+)
+
+
+ONE_WAY = {
+    'greetings queued while nobody read the port are skipped',
+    'a torn version is written again',
+    'the name and serial in the answer change nothing',
+}
 
 
 @pytest.mark.gate
-@pytest.mark.parametrize(
-    'case',
-    [
-        'whatever became of the job, the owner can repair a chip without an application',
-        'greetings queued while nobody read the port are skipped',
-        'an application that says 1.0.2 is not done without the loader',
-        'a torn version is written again',
-        'an application that does not start is written again',
-        'the old application running without its record is updated',
-        'nothing is sent into a session that is not open, and one left open is ended',
-        'the name and serial in the answer change nothing',
-        'a prepare that reached the other loader is not followed',
-    ],
-)
-def test_bluetooth_recovery(case, request):
-    native('--case', str(request.node.callspec.indices['case'] + 1))
+@WAYS
+@pytest.mark.parametrize('case', range(1, len(CASES) + 1), ids=CASES)
+def test_bluetooth_recovery(case, way):
+    if way and CASES[case - 1] in ONE_WAY:
+        pytest.skip('the version changes nothing here')
+    native(*way, '--case', str(case))
 
 
 @pytest.mark.gate

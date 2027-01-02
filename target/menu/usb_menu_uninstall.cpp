@@ -157,9 +157,6 @@ static void uninstall_fail(U32 code, const char* detail) {
     uninstall_stage(un_failed, detail);
 }
 U32 uninstall_begin(bool preview, U32 token, bool look) {
-#if defined(XYF_BLE_GATED)
-    if (!preview && xyf::ble_sender::no_start()) return P::s_refused; // before it restores any content
-#endif
     if (token && token != choice.token) return P::s_refused;
     if (!menu_usb) return P::s_refused; // the stock service identity gate did not open
     stop_idle_gc();
@@ -167,6 +164,9 @@ U32 uninstall_begin(bool preview, U32 token, bool look) {
         file_client::left_out() XYF_OR_MTP_BUSY || xy_forever::mods_io::converging())
         return P::s_busy;
     if (!a_serving()) return P::s_link;
+#if defined(XYF_BLE_GATED)
+    if (const U32 refused = preview ? U32(P::s_ok) : xy_forever::usb_menu::bluetooth_uninstall(false)) return refused;
+#endif
     const U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok) return code;
     auto& u = uninstall_job;
@@ -226,6 +226,13 @@ void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = P::s_bad_request;
     if (uninstall_check_yield(payload, length)) {
         code = P::s_ok;
+#if defined(XYF_BLE_GATED)
+        code = xy_forever::usb_menu::bluetooth_uninstall(true);
+#endif
+        if (!code) {
+            uninstall_job.preview = false;
+            choice.job = choice.token = 0;
+        }
     } else if ((length == 4 || length == 8) && P::get32(payload) == 1) {
         const U32 token = length == 8 ? P::get32(payload + 4) : 0;
         code = length == 8 && !token ? U32(P::s_refused) : uninstall_begin(false, token);

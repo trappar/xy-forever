@@ -115,17 +115,17 @@ struct Board : Model {
     bool backup_original(const Byte* data, U32 n) override { return shared->ble_owner && evidence.capture(data, n); }
     bool matches_original(const Byte* data, U32 n) override {
         Original current = {};
-        compared = shared->ble_owner && identity_digest(data, n, false, current) &&
+        compared = shared->ble_owner && identity_digest(data, n, App::v102, current) &&
                    RecoveryEvidence::same(current, saved) && evidence.holds(current);
         return compared;
     }
     Original* original_identity() override { return shared->ble_owner ? &saved : nullptr; }
     std::string job, chip;
-    const hash::Digest* pin = &fixture;
+    Release want = synthetic();
     explicit Board(Media& storage, const std::string& path, owner::OneAttempt* fresh = nullptr)
         : Model(storage, reinterpret_cast<Chip*>(shared->ble_chip)), hold(fresh), job(path + ".ble-job"),
           chip(path + ".ble-chip") {}
-    bool whole(const Byte* application) const override { return approved(application, *pin); }
+    bool whole(const Byte* application) const override { return approved(application, want); }
     bool powered() override {
         return Model::powered() && !shared->battery_silent &&
                xyf::battery::update_allowed(shared->battery_percent, shared->battery_ma, shared->battery_supplies,
@@ -201,7 +201,7 @@ struct Board : Model {
             return Load::present;
         }
         media.journal.clear();
-        auto got = read_file(job, media.journal, sizeof(Record) + image_bytes);
+        auto got = read_file(job, media.journal, sizeof(Record) + image_room);
         return got == Load::present ? Model::load(r, image, size) : got;
     }
     bool replace(const Record& r, const Byte* image, U32 size) override {
@@ -234,7 +234,7 @@ struct Board : Model {
         // harness alone uses a grant. Native save reads the public file again before prepare.
         Record record;
         Original readback = {};
-        Bytes back(image_bytes);
+        Bytes back(image_room);
         U32 length = 0;
         card::Checkpoint committed;
         if (xy_forever::ble_journal::load(record, back.data(), length, shared->ble_owner ? &readback : nullptr) !=
@@ -299,7 +299,7 @@ Result start(Board& board, int action, const Byte* candidate) {
     const std::string input = std::string(shared->bootpart) + ".ble-input";
     if (shared->ble_owner && !board.evidence.outside_volume()) return Result::identity;
     const Load journal = shared->ble_owner ? board.evidence.read(board.saved) :
-                                             read_file(board.job, media.journal, sizeof(Record) + image_bytes);
+                                             read_file(board.job, media.journal, sizeof(Record) + image_room);
     if (shared->ble_owner && journal == Load::failed) return Result::identity;
     if (shared->ble_owner && candidate && !board.evidence.invalidate()) return Result::media;
     const Load chip = read_file(board.chip, media.flash, media.flash.size());
@@ -310,16 +310,16 @@ Result start(Board& board, int action, const Byte* candidate) {
         return Result::media;
     bool real = journal == Load::present && media.journal.size() > 24 && media.journal[24] == 1;
     if (action >= update) real = action == official || (action == repair && (real || access(input.c_str(), F_OK) == 0));
-    if (real || shared->ble_owner) board.pin = &release(App::v102).pin;
-    Bytes scratch(image_bytes);
+    if (real || shared->ble_owner) board.want = release(App::v102);
+    Bytes scratch(image_room);
     Task task = Task::startup;
     if (action == inventory) task = Task::inventory;
     if (action == probe) task = Task::probe;
     if (action >= update) {
         task = candidate && ble_needs_launch() ? Task::verify : candidate && !offered ? Task::install : Task::update;
-        if (candidate) std::memcpy(scratch.data(), candidate, image_bytes);
+        if (candidate) std::memcpy(scratch.data(), candidate, image_room);
         else if (!real) scratch = sample();
-        else if (read_file(input, scratch, image_bytes) != Load::present || scratch.size() != image_bytes)
+        else if (read_file(input, scratch, image_room) != Load::present || scratch.size() != image_room)
             return Result::corrupt;
         if (chip == Load::missing && !board.persist_flash()) return Result::media;
     }
@@ -332,14 +332,14 @@ Result start(Board& board, int action, const Byte* candidate) {
             peer = nullptr;
             return Result::peer;
         }
-        const Result r = run(board, task, scratch.data(), U32(scratch.size()), *board.pin, 0);
+        const Result r = run(board, task, scratch.data(), U32(scratch.size()), board.want, 0);
         const bool closed = board.port.end();
         peer = nullptr;
         log("Bluetooth adapter: %u keepalives", xy_forever::xyf_boot::link_keepalives());
         return closed ? r : Result::power_cycle;
     }
     board.pass(1600); // the chip has greeted since power-on, as in the captures of an OP-XY
-    return run(board, task, scratch.data(), U32(scratch.size()), *board.pin, 0);
+    return run(board, task, scratch.data(), U32(scratch.size()), board.want, 0);
 }
 void work(int action, const Byte* candidate = nullptr, owner::OneAttempt* hold = nullptr) {
     Media media;
@@ -395,8 +395,16 @@ struct SenderChip : Model {
         const Load got = read_file(path, flash, kept.flash.size());
         if (got == Load::failed || (got == Load::present && flash.size() != kept.flash.size())) crash("Nordic flash");
         if (got == Load::present) kept.flash = flash;
+        else if (shared->ble_fresh == 2) kept.flash[8] = 2;
+        look();
+        // Without a saved progress a loader's own version is what a check or a repair is about, else the other one.
+        if (storage.journal.empty() && !chip.application && kept.flash[8] == 1) target = App::v102;
+        else if (storage.journal.empty() && kept.flash[8] == 2) target = App::v101;
     }
-    bool whole(const Byte* application) const override { return approved(application, release(App::v102).pin); }
+    bool whole(const Byte* application) const override { return approved(application, release(target)); }
+    bool earlier(const Byte* application) const override {
+        return approved(application, release(other(target))) || Model::earlier(application);
+    }
     U32 marker() override { return r32(address); }
     bool persist_flash() override { return publish(path, storage.flash); }
     // The model wants to see the saved progress before anything that erases: what the card really holds, without the
@@ -405,11 +413,12 @@ struct SenderChip : Model {
         Bytes file;
         storage.journal.clear();
         if (read_file(std::string(shared->root) + "/xy-forever/bluetooth.job", file,
-                      owner::header_bytes + image_bytes) != Load::present ||
+                      owner::header_bytes + image_room) != Load::present ||
             file.size() < owner::header_bytes)
             return;
         storage.journal.assign(file.begin(), file.begin() + sizeof(Record));
         storage.journal.insert(storage.journal.end(), file.begin() + owner::header_bytes, file.end());
+        target = storage.journal[21] == 1 ? App::v101 : App::v102;
     }
 };
 Media sender_media;
@@ -451,7 +460,7 @@ const char* ble_inventory() {
 bool ble_needs_launch() { return offered && shared->ble_result == int(Result::launch_confirmation); }
 const char* ble_install(const uint8_t* data, owner::OneAttempt& hold) {
     if (shared->ble_harness || ble_uncertain() || ble_sender() || shared->rw_open || shared->partition ||
-        !approved(data, release(App::v102).pin))
+        !approved(data, release(App::v102)))
         return "Bluetooth update refused";
     if (blocked && !offered) return blocked;
     shared->ble_owner = shared->ble_adapter = 1;

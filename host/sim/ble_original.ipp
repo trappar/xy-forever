@@ -26,7 +26,8 @@ struct RecoveryEvidence {
         hash::Digest sum;
         std::memcpy(sum.bytes, bytes.data() + bytes.size() - 32, 32);
         bytes.resize(bytes.size() - 32);
-        return hash::equal(sum, card::digest(bytes)) && identity_digest(bytes.data(), U32(bytes.size()), true, out) ?
+        return hash::equal(sum, card::digest(bytes)) &&
+                       identity_digest(bytes.data(), U32(bytes.size()), App::v101, out) ?
                    Load::present :
                    Load::failed;
     }
@@ -36,7 +37,7 @@ struct RecoveryEvidence {
     }
     bool capture(const Byte* line, U32 size) const {
         Original digest = {}, existing = {};
-        if (!identity_digest(line, size, true, digest)) return false;
+        if (!identity_digest(line, size, App::v101, digest)) return false;
         const auto state = read(existing);
         if (state != Load::missing) return state == Load::present && same(existing, digest);
         Bytes bytes(line, line + size);

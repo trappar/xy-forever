@@ -236,7 +236,8 @@ struct Shared {
     char swap_path[240];
     uint32_t capacity; // boot partition bytes (each of the two)
     int port; // the USB CDC endpoint's TCP port (127.0.0.1)
-    std::atomic<int32_t> ble_harness, ble_adapter, ble_owner, ble_trial, ble_observe, ble_flush_fail, ble_delay_ms;
+    std::atomic<int32_t> ble_harness, ble_adapter, ble_owner, ble_trial, ble_fresh, ble_observe, ble_flush_fail,
+        ble_delay_ms;
     std::atomic<int32_t> emmc_probe, emmc_keys, emmc_status;
     std::atomic<int32_t> ble_uncertain, ble_flush_fault, ble_loss, ble_store_cut, ble_store_fail, ble_store_hold;
     std::atomic<int32_t> ble_off_at, ble_off_pending;

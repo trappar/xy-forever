@@ -13,8 +13,10 @@ bool replace(const xyf_core::ble::Record& record, const xyf_core::Byte* image, x
 // The original application's whole answer, as the chip gave it: the sender's backup of the identity.
 xyf_core::ble::Load original(xyf_core::ble::Original& line);
 bool keep_original(const xyf_core::Byte* line, xyf_core::U32 size); // and reads it back
-// Which applications' files are there with their own sizes, by App. A failed request: none.
-void staged(bool (&have)[3]);
+// Which applications' files are there with their own sizes, by App. A failed request: none. other: one more file's path;
+// the result is the application with that file's size.
+xyf_core::ble::App staged(bool (&have)[3], const char* other = nullptr);
+bool keep_image(const char* name, const xyf_core::Byte* image, xyf_core::U32 size); // a whole new file, by a rename
 // Removes the progress file, and the saved answer too when the chip still runs the original application.
 bool forget(bool answer);
 }}
