@@ -72,7 +72,8 @@ def function_bodies(listing):
 
 def overwritten_half(lines, index, reference):
     """A first-half annotation is stale if the other half is overwritten before any use. Never for FP, which LINK and
-    UNLINK use and set unnamed: its annotations all count."""
+    UNLINK use and set unnamed: its annotations all count. A call between the halves is no use of a register that
+    calls preserve, unless it goes through that register."""
     code = lines[index].split('/*', 1)[0]
     half = HALF.search(code.lower())
     if reference.search(code) or not half:
@@ -81,6 +82,8 @@ def overwritten_half(lines, index, reference):
     mentions = re.compile(r'\b%s\b' % reg)
     for line in lines[index + 1 :]:
         code = line.split('/*', 1)[0].lower()
+        if re.search(r'\bcall\b', code) and reg in PRESERVED and not mentions.search(code):
+            continue
         if re.search(r'\b(?:jump|call|rts|rti)\b', code):
             return False
         next_half = HALF.search(code)
@@ -89,6 +92,7 @@ def overwritten_half(lines, index, reference):
     return False
 
 
+PRESERVED = {'r4', 'r5', 'r6', 'r7', 'p3', 'p4', 'p5'}  # over a call (the Blackfin ABI)
 HALF = re.compile(r'\b([pr][0-7])\.([hl]) = (?:0x)?([0-9a-f]+);')
 LOADED = re.compile(r'\b([pr][0-7]|fp)\.([hl]) = (?:0x)?([0-9a-f]+);')
 ASSIGN = re.compile(r'\b([pr][0-7]|fp)(?:\.[hl])? =')
