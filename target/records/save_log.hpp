@@ -76,38 +76,50 @@ static inline void lap(Times& t, uint32_t now, uint32_t part) {
     t.mark_ms = now;
     t.current = part;
 }
-static inline bool put(char* out, uint32_t room, uint32_t& n, const char* s) {
+struct Line {
+    char* out;
+    uint32_t room, n;
+    bool fits;
+};
+static inline void put(Line& l, const char* s) {
     for (; *s; ++s) {
-        if (n + 1 >= room) return false;
-        out[n++] = *s;
+        if (l.n + 1 >= l.room) {
+            l.fits = false;
+            return;
+        }
+        l.out[l.n++] = *s;
     }
-    return true;
 }
-static inline bool put(char* out, uint32_t room, uint32_t& n, uint32_t v) {
+static inline void field(Line& l, const char* key, uint32_t v) {
     char digits[11];
     decimal_text(digits, v);
-    return put(out, room, n, digits);
-}
-static inline bool field(char* out, uint32_t room, uint32_t& n, const char* key, uint32_t v) {
-    return put(out, room, n, " ") && put(out, room, n, key) && put(out, room, n, "=") && put(out, room, n, v);
+    put(l, " ");
+    put(l, key);
+    put(l, "=");
+    put(l, digits);
 }
 // The record's line (with its LF) into out; its length, 0 if it does not fit.
 static inline uint32_t format(char* out, uint32_t room, const Times& t, uint32_t now) {
     static const char* const kinds[4] = {"none", "save", "build", "switch"};
-    uint32_t n = 0;
-    bool ok = put(out, room, n, "kind=") && put(out, room, n, kinds[t.kind < 4 ? t.kind : 0]) &&
-              put(out, room, n, t.ok ? " result=ok" : " result=failed") && field(out, room, n, "mods", t.mods) &&
-              put(out, room, n, t.expanded ? " memory=expanded" : " memory=standard") &&
-              field(out, room, n, "added", t.added) && field(out, room, n, "removed", t.removed) &&
-              field(out, room, n, "total", now - t.begin_ms);
-    for (uint32_t i = 0; ok && i != p_count; ++i)
-        ok = field(out, room, n, part_names[i], t.ms[i] + (i == t.current ? now - t.mark_ms : 0u));
-    ok = ok && field(out, room, n, "entry_files", t.entry_files) && field(out, room, n, "compared", t.compared) &&
-         field(out, room, n, "read", t.read) && field(out, room, n, "written", t.written) &&
-         field(out, room, n, "removed_files", t.removed_files) && field(out, room, n, "bytes", t.bytes) && n + 1 < room;
-    if (!ok) return 0;
-    out[n++] = '\n';
-    return n;
+    Line l = {out, room, 0, true};
+    put(l, "kind=");
+    put(l, kinds[t.kind < 4 ? t.kind : 0]);
+    put(l, t.ok ? " result=ok" : " result=failed");
+    field(l, "mods", t.mods);
+    put(l, t.expanded ? " memory=expanded" : " memory=standard");
+    field(l, "added", t.added);
+    field(l, "removed", t.removed);
+    field(l, "total", now - t.begin_ms);
+    for (uint32_t i = 0; i != p_count; ++i) field(l, part_names[i], t.ms[i] + (i == t.current ? now - t.mark_ms : 0u));
+    field(l, "entry_files", t.entry_files);
+    field(l, "compared", t.compared);
+    field(l, "read", t.read);
+    field(l, "written", t.written);
+    field(l, "removed_files", t.removed_files);
+    field(l, "bytes", t.bytes);
+    if (!l.fits || l.n + 1 >= room) return 0;
+    out[l.n++] = '\n';
+    return l.n;
 }
 // The new file: the last max_records - 1 whole lines of old (n bytes; a text that is not lines is dropped),
 // then line. In place: text holds old (old_n bytes) with room for max_text; returns the new length.

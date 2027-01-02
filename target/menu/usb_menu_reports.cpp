@@ -28,6 +28,12 @@ struct PackageReport {
 };
 static_assert(sizeof(PackageReport) <= 0x10000u, "report workspace fits below the reserved MTP slot");
 static PackageReport& report_slot() { return *XYF_PTR(PackageReport*, job_work_end - 0x10000u); }
+// Whether a report may read storage now: s_ok, else s_busy or s_link. A package session's own job doesn't count.
+static U32 report_ready() {
+    if ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY)
+        return P::s_busy;
+    return a_serving() ? P::s_ok : P::s_link;
+}
 static U32 stored_image(const char* id) {
     if (page_claim() || (false XYF_OR_MTP_BUSY) || file_client::left_out()) return P::s_busy;
     PackageReport& r = report_slot();
@@ -109,9 +115,8 @@ void package_list(uint8_t seq, const uint8_t* payload, U32 length) {
                P::get32(payload) > 1                               ? P::s_unsupported :
                P::get32(payload) != 1 || P::get32(payload + 4) > 1 ? P::s_bad_request :
                                                                      P::s_ok;
-    if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
-        code = P::s_busy;
-    if (!code) code = reach_storage();
+    if (!code) code = report_ready();
+    if (!code) code = mount_ready();
     if (code) {
         status_only(P::t_package_list, seq, code);
         return;
@@ -288,9 +293,7 @@ void state_get(uint8_t seq, const uint8_t* payload, U32 length) {
                P::get32(payload) != 1 || P::get32(payload + 4) > 4 ? P::s_bad_request :
                                                                      P::s_ok;
     if (!code && P::get32(payload + 8) > 0x7fffffffu) code = P::s_range;
-    if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
-        code = P::s_busy;
-    if (!code && !a_serving()) code = P::s_link;
+    if (!code) code = report_ready();
     if (code) {
         status_only(P::t_state_get, seq, code);
         return;
@@ -366,9 +369,7 @@ void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
                P::get32(payload) != 1     ? P::s_bad_request :
                storage > 1                ? P::s_bad_request :
                                             P::s_ok;
-    if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
-        code = P::s_busy;
-    if (!code && !a_serving()) code = P::s_link;
+    if (!code) code = report_ready();
     if (!code && menu_log_starting()) code = P::s_busy; // its startup write first
     if (!code) code = mount_ready();
     if (!code) {
