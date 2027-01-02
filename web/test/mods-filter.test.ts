@@ -1,7 +1,7 @@
 // The Mods page's filters (src/manage/mods.ts): the menu's names in its order, and what each lists.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MOD_FILTERS, modListed, modsInOrder, modsOn } from '@/manage/mods.ts';
+import { MOD_FILTERS, modFacts, modListed, modsInOrder, modsOn } from '@/manage/mods.ts';
 import type { ModFilter } from '@/manage/mods.ts';
 
 type Mod = Parameters<typeof modListed>[1];
@@ -26,6 +26,12 @@ it('Off only lists every mod On only does not, and what was switched on there', 
   const on = ['a_drum', 'a_newer'];
   expect([...listed('on', on), ...listed('off', on)].toSorted()).toEqual(listed('all').toSorted());
   expect(listed('off', ['a_drum', 'a_synth'], ['a_synth'])).toEqual(listed('all').filter((id) => id !== 'a_drum'));
+});
+
+it("a mod's facts on one line, without what its file doesn't say", () => {
+  expect(modFacts({ kind: 'sample', version: '1.2.0', size: 38_298 })).toBe('sampler · 1.2.0 · 37.4 KiB');
+  expect(modFacts({ kind: 'synth', version: '', size: 1024 })).toBe('synth · 1.0 KiB');
+  expect(modFacts({ kind: '', version: '', size: 40 })).toBe('40 B');
 });
 
 it('sorted by name whatever the kind, of one name by ID; a file not read last', () => {

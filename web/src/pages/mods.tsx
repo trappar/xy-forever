@@ -1,7 +1,9 @@
 // Mods: Open-XY's loadable mods (.xymod files in open-xy/modules/), shared by every Open-XY build that loads them. A
 // switch waits for the next boot, or apply in the menu; files added here are
 // checked, sent and turned on; one deleted goes at once, so it asks first. A mod that is on and did not load at the last start says why (modProblems).
-import { useState } from 'react';
+// The picked mod's facts, description and guide show beside the list, or under its row in a narrower window.
+import { Fragment, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { checkMods, isZipData, letModsLoad, modProblems, readXymod, sendMods, setMods } from 'xy-forever';
 import { MAX_XYMOD, removeOldMods } from 'xy-forever/app';
 import type { InstalledMods, ModFile } from 'xy-forever';
@@ -22,13 +24,16 @@ import {
   useFileDrop,
 } from '@/components/kit.tsx';
 import { useSending } from '@/lib/use-sending.ts';
+import { useWide } from '@/lib/use-wide.ts';
 import { cn, sentence } from '@/lib/utils.ts';
 import { useLibrary } from '@/manage/data.ts';
 import { deleteMod, deletedName } from '@/manage/delete-mod.ts';
 import {
   MOD_FILTERS,
   keepMod,
+  kindName,
   modChanged,
+  modFacts,
   modListed,
   modsAdded,
   modsInOrder,
@@ -48,7 +53,8 @@ interface Refusal {
   why: string;
 }
 
-const KINDS: Record<string, string> = { sample: 'sampler' };
+/** The window's width from which the picked mod's details have room beside the list. */
+const BESIDE = 1140;
 
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 /** What an older Open-XY left: its files, or the empty folders of a removal cut short. */
@@ -97,6 +103,38 @@ function Filters({ value, onPick }: { value: ModFilter; onPick: (filter: ModFilt
   );
 }
 
+/** What a mod is and how to use it, as its file says: plain text. */
+function About({ mod }: { mod: ModFile }) {
+  return (
+    <>
+      {mod.description && <p className="m-0 text-pretty wrap-anywhere text-soft">{mod.description}</p>}
+      {mod.guide && (
+        <div className="flex flex-col gap-1 border-t pt-3.5">
+          <h3 className="m-0 text-sm font-normal text-muted-foreground">How to use</h3>
+          <p className="m-0 text-pretty wrap-anywhere text-soft">{mod.guide}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The picked mod beside the list. Only its name and facts are announced: the rest is there to read on. */
+function Panel({ mod }: { mod: ModFile }) {
+  return (
+    <section
+      aria-label="Picked mod"
+      data-testid="mod-panel"
+      className="sticky top-6 flex max-h-[calc(100vh-48px)] flex-col gap-3.5 overflow-y-auto border border-line p-6"
+    >
+      <div aria-live="polite" aria-atomic className="flex flex-col gap-0.5">
+        <h2 className="m-0 text-[22px] leading-tight font-normal wrap-anywhere">{mod.name}</h2>
+        <p className="m-0 text-sm wrap-anywhere text-muted-foreground">{modFacts(mod)}</p>
+      </div>
+      <About mod={mod} />
+    </section>
+  );
+}
+
 export default function ModsPage() {
   const library = useLibrary();
   const shown = useModsPage(); // false: on its way to the Device page (pages/manage.tsx)
@@ -108,7 +146,9 @@ export default function ModsPage() {
   const [done, setDone] = useState('');
   const [filter, setFilter] = useState<ModFilter>('all');
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set()); // switched under "On only" or "Off only" (modListed)
-  const pick = (id: ModFilter): void => {
+  const beside = useWide(BESIDE);
+  const [picked, setPicked] = useState(''); // the mod whose details show, by ID; '': none
+  const pickFilter = (id: ModFilter): void => {
     setFilter(id);
     setKept(new Set());
   };
@@ -145,7 +185,7 @@ export default function ModsPage() {
       if (mods.size && client.connected) await reread('mods', 'space', 'files');
       const now = queryClient.getQueryData<InstalledMods>(['mods']);
       const hidden = now?.files.some((mod) => packages.has(mod.id) && !modListed(filter, mod, now.settings.on, kept));
-      if (hidden) pick('all'); // what was just added shows
+      if (hidden) pickFilter('all'); // what was just added shows
       sent();
     }
   });
@@ -208,12 +248,19 @@ export default function ModsPage() {
   const newer = settings.state === 'newer';
   const files = modsInOrder(data.files);
   const listed = files.filter((mod) => modListed(filter, mod, settings.on, kept));
-  const kinds = filter === 'all' || filter === 'on' || filter === 'off'; // the Kind column: a kind's own list is all one
+  const shownMod = listed.find(({ id }) => id === picked) ?? (beside ? listed[0] : undefined);
+  if ((shownMod?.id ?? '') !== picked) setPicked(shownMod?.id ?? ''); // the picked one left the list
+  /** A click anywhere in a row but on its switch or bin. */
+  const pickRow = (event: MouseEvent<HTMLElement>, id: string): void => {
+    const button = (event.target as Element).closest('button');
+    if (button && !('pick' in button.dataset)) return;
+    setPicked(!beside && picked === id ? '' : id);
+  };
 
   return (
     <div {...drop.handlers} className="relative flex-1" data-testid="mods">
       <PageTitle>Mods</PageTitle>
-      <div className="flex max-w-[920px] flex-col gap-8">
+      <div className="flex max-w-[1040px] flex-col gap-8">
         {sending ? (
           <ProgressPanel title={sending.title} fraction={sending.fraction} />
         ) : refused.length ? (
@@ -290,7 +337,7 @@ export default function ModsPage() {
         )}
         {files.length > 0 && (
           <div className="flex flex-col gap-4">
-            <Filters value={filter} onPick={pick} />
+            <Filters value={filter} onPick={pickFilter} />
             <p
               role="status"
               data-testid="mods-listed"
@@ -307,90 +354,115 @@ export default function ModsPage() {
           </div>
         )}
         {listed.length > 0 && (
-          <table className="t w-full">
-            <thead>
-              <tr>
-                <th scope="col" className="w-16 md:w-24">
-                  On
-                </th>
-                <th scope="col">Mod</th>
-                {kinds && (
-                  <th scope="col" className="w-[22%]">
+          <div className={cn(beside && 'grid grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] items-start gap-10')}>
+            <table className="t w-full table-fixed">
+              <thead>
+                <tr>
+                  <th scope="col" className="w-16 md:w-[76px] md:pl-3">
+                    On
+                  </th>
+                  <th scope="col">Mod</th>
+                  <th scope="col" className="w-[84px]">
                     Kind
                   </th>
-                )}
-                <th scope="col" className="w-12">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {listed.map((mod) => {
-                const on = settings.on.has(mod.id);
-                const marked = data.deleting.has(mod.id); // on the OP-XY, for its next boot
-                const problem = marked ? undefined : problems.get(mod.id);
-                const deleting = marked || (remove.isPending && remove.variables.id === mod.id);
-                return (
-                  <tr key={mod.id} data-mod={mod.id}>
-                    <td className="py-2.5">
-                      <Switch
-                        on={on}
-                        changed={modChanged(client, data, mod.id)}
-                        label={`${mod.name} on`}
-                        disabled={working || newer || marked || (!on && mod.problem !== null)}
-                        onChange={(next) => {
-                          if (filter === (next ? 'off' : 'on')) setKept((ids) => new Set(ids).add(mod.id));
-                          switchMod(mod.id, next);
-                        }}
-                      />
-                    </td>
-                    <th scope="row" className="py-2.5 pr-3 text-left font-normal">
-                      <span
-                        className={cn(
-                          'text-xl wrap-anywhere',
-                          deleting ? 'text-muted-foreground line-through decoration-primary' : 'text-soft',
-                        )}
+                  <th scope="col" className="w-12">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {listed.map((mod) => {
+                  const on = settings.on.has(mod.id);
+                  const marked = data.deleting.has(mod.id); // on the OP-XY, for its next boot
+                  const problem = marked ? undefined : problems.get(mod.id);
+                  const deleting = marked || (remove.isPending && remove.variables.id === mod.id);
+                  const chosen = mod === shownMod;
+                  const open = chosen && !beside; // its details under it
+                  const cell = cn('py-1', open && 'border-b-0');
+                  return (
+                    <Fragment key={mod.id}>
+                      <tr
+                        data-mod={mod.id}
+                        className={cn('cursor-pointer', beside && (chosen ? 'bg-secondary' : 'hover:bg-secondary/50'))}
+                        onClick={(event) => pickRow(event, mod.id)}
                       >
-                        {mod.name}
-                      </span>
-                      {mod.version && <span className="ml-3 text-sm text-muted-foreground">{mod.version}</span>}
-                      {marked && (
-                        <span className="block text-sm text-muted-foreground">
-                          Deleted the next time Open-XY starts.
-                        </span>
-                      )}
-                      {problem && (
-                        <span data-problem className="block text-sm text-destructive">
-                          {problem}
-                        </span>
-                      )}
-                    </th>
-                    {kinds && <td className="py-2.5 text-muted-foreground">{KINDS[mod.kind] ?? mod.kind}</td>}
-                    <td className="py-2.5">
-                      <div className="flex justify-end">
-                        {marked ? (
-                          <IconButton
-                            icon="keep"
-                            label={`Keep ${deletedName(mod)}`}
-                            disabled={working || newer}
-                            onClick={() => keepMod(mod.id)}
+                        <td className={cn(cell, 'md:pl-3')}>
+                          <Switch
+                            on={on}
+                            changed={modChanged(client, data, mod.id)}
+                            label={`${mod.name} on`}
+                            disabled={working || newer || marked || (!on && mod.problem !== null)}
+                            onChange={(next) => {
+                              if (filter === (next ? 'off' : 'on')) setKept((ids) => new Set(ids).add(mod.id));
+                              switchMod(mod.id, next);
+                            }}
                           />
-                        ) : (
-                          <IconButton
-                            icon="remove"
-                            tone="del"
-                            label={`Delete ${deletedName(mod)}`}
-                            disabled={working || newer}
-                            onClick={() => void askRemove(mod)}
-                          />
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        </td>
+                        <th scope="row" className={cn(cell, 'pr-3 text-left font-normal')}>
+                          <button
+                            type="button"
+                            data-pick
+                            {...(beside ? { 'aria-pressed': chosen } : { 'aria-expanded': open })}
+                            className={cn(
+                              'min-h-11 w-full cursor-pointer border-0 bg-transparent p-0 text-left text-xl wrap-anywhere',
+                              deleting
+                                ? 'text-muted-foreground line-through decoration-primary'
+                                : chosen
+                                  ? 'text-foreground'
+                                  : 'text-soft',
+                            )}
+                          >
+                            {mod.name}
+                          </button>
+                          {marked && (
+                            <span className="block pb-2 text-sm text-muted-foreground">
+                              Deleted the next time Open-XY starts.
+                            </span>
+                          )}
+                          {problem && (
+                            <span data-problem className="block pb-2 text-sm text-destructive">
+                              {problem}
+                            </span>
+                          )}
+                        </th>
+                        <td className={cn(cell, 'wrap-anywhere text-muted-foreground')}>{kindName(mod)}</td>
+                        <td className={cell}>
+                          {marked ? (
+                            <IconButton
+                              icon="keep"
+                              label={`Keep ${deletedName(mod)}`}
+                              disabled={working || newer}
+                              onClick={() => keepMod(mod.id)}
+                            />
+                          ) : (
+                            <IconButton
+                              icon="remove"
+                              tone="del"
+                              label={`Delete ${deletedName(mod)}`}
+                              disabled={working || newer}
+                              onClick={() => void askRemove(mod)}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr data-testid="mod-details">
+                          <td />
+                          <td colSpan={3} className="pb-4">
+                            <div className="flex flex-col gap-3">
+                              <p className="m-0 text-sm wrap-anywhere text-muted-foreground">{modFacts(mod)}</p>
+                              <About mod={mod} />
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+            {beside && shownMod && <Panel mod={shownMod} />}
+          </div>
         )}
         {old && old.files.length + old.folders.length > 0 && (
           // last: it comes after the mods are read and must not move them

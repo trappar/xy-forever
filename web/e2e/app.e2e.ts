@@ -891,7 +891,8 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     expect(await zoneHeight()).toBeGreaterThan(150);
 
     // after a start of Open-XY that had no room for one of them
-    const dust = xymod('dust', { name: 'Dust', version: 'v1.2', kind: 'effect' });
+    const about = { description: 'Dry grit for <b>drums</b>.', how_to: 'Raise the send. Turn knob 1.' };
+    const dust = xymod('dust', { name: 'Dust', version: 'v1.2', kind: 'effect', ...about });
     const halo = xymod('halo', { name: 'Halo' });
     const own = { note: 'keep', options: { dust: { tone: 4 } } };
     put('settings.json', modSettings(['dust', 'halo'], own));
@@ -900,12 +901,39 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     const first = [file('dust.xymod', dust), file('halo.xymod', halo)]; // over USB, so the OP-XY reads them too
     await mods.getByTestId('drop-zone').locator('input[type=file]').setInputFiles(first);
     const row = (id: string) => mods.locator(`[data-mod=${id}]`);
-    await expect(row('dust')).toContainText('Dustv1.2The other mods left it too little memory.', {
+    await expect(row('dust')).toContainText('DustThe other mods left it too little memory.', {
       timeout: 20_000,
     });
     await expect(row('dust')).toContainText('effect');
     expect(await zoneHeight()).toBeLessThan(70); // with mods, one row
     await expect(row('halo').locator('[data-problem]')).toHaveCount(0);
+
+    // the picked mod's details beside the list, the first one's at first; its switch and bin don't pick a mod
+    const panel = mods.getByTestId('mod-panel');
+    const name = (title: string) => row(title.toLowerCase()).getByRole('button', { name: title, exact: true });
+    await expect(name('Dust')).toHaveAttribute('aria-pressed', 'true');
+    const facts = `effect · v1.2 · ${dust.length} B`;
+    await expect(panel).toHaveText(`Dust${facts}${about.description}How to use${about.how_to}`);
+    await row('halo').getByRole('cell', { name: 'synth' }).click();
+    await expect(name('Dust')).toHaveAttribute('aria-pressed', 'false');
+    await expect(panel).toHaveText(`Halosynth · ${halo.length} B`); // no description, no guide: nothing about them
+    await row('dust').getByRole('button', { name: 'Delete Dust' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(name('Halo')).toHaveAttribute('aria-pressed', 'true');
+    await name('Dust').focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toContainText('How to use');
+    // no room beside it: under the row, closed by a second click
+    await page.setViewportSize({ width: 390, height: 800 });
+    const details = mods.getByTestId('mod-details');
+    await expect(panel).toHaveCount(0);
+    await expect(name('Dust')).toHaveAttribute('aria-expanded', 'true');
+    await expect(details).toHaveText(`${facts}${about.description}How to use${about.how_to}`);
+    await name('Dust').click();
+    await expect(details).toHaveCount(0);
+    await name('Halo').click();
+    await expect(details).toHaveText(`synth · ${halo.length} B`);
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     // a switch: kept for the next boot, the file as it was; what the last start said no longer holds
     await mods.getByRole('switch', { name: 'Halo on' }).click();
@@ -932,8 +960,8 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     await expect(kinds).toBeVisible();
     await show.getByRole('radio', { name: 'Drums' }).click();
     expect(await ids()).toEqual(['silt']);
-    await expect(kinds).toHaveCount(0); // all one kind
-    await expect(row('silt').locator('td')).toHaveCount(2); // the switch and Delete
+    await expect(kinds).toBeVisible();
+    await expect(panel).toContainText('Siltdrum'); // Halo, picked before, isn't listed
     await page.keyboard.press('ArrowRight', { delay: 50 }); // (Radix picks while the key is down)
     await expect(show.getByRole('radio', { name: 'Samplers' })).toBeChecked();
     await expect(mods.getByTestId('mods-listed')).toHaveText('No mods of this kind.');

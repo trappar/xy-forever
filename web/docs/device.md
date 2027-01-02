@@ -77,11 +77,15 @@ a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, 
   It follows a new pick at once; its address leads to the Device page meanwhile. The sidebar counts the switches that are
   on, of all (`modsOn`).
 - **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
-  manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
+  manifest is longer (often, with a guide). Names, kinds and versions are the manifest's; `0.0.0` is no version.
+- **The picked mod** shows its facts (`modFacts`), description and guide (`how_to`) in a panel that stays in view beside
+  the list, the first one listed until another is picked. In a window under 1140 px (`useWide`) they open under its row
+  instead, none at first. Both texts are the file's, shown as plain text: a description is cut at 255 characters, and a
+  guide that Open-XY's standard doesn't allow (1 to 240 printable ASCII characters) is left out, as in the menu.
 - **The filters** (`MOD_FILTERS`) are the menu's, in its order and by its names. **On only** keeps a mod switched off
   there, and **Off only** one switched on there, until another filter is picked, as the menu does. Files added that the
   filter would hide bring back **All**. A kind the page doesn't know is listed under All, On only and Off only. The
-  list is by name, files that can't be read last (`modsInOrder`). Only those three have the Kind column.
+  list is by name, files that can't be read last (`modsInOrder`).
 - **The drop area** is one row once there are mods (`DropZone`'s `compact`); a drop works anywhere on the page.
 - **A switch** shows at once and waits on the OP-XY for its next boot (`switchMod` in `src/manage/mods.ts`; `config.set`),
   as one made in the menu does: either side sees, replaces and undoes the other's (`checkDevice`). Orange (`modChanged`) is
