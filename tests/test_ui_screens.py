@@ -277,6 +277,17 @@ class UiScreensTest(unittest.TestCase):
                 self.assertEqual(self.lib.ui_light(self.fb, ms % period), columns)
                 self.assertEqual(bytes(self.fb), frame)
 
+    def test_the_name_comes_under_a_logo_that_stays(self):
+        """A start's two pictures: the logo alone, then the same one with what starts under it."""
+        self.lib.ui_render_starting(self.fb, b'')
+        logo = {at: self.fb[(P.WIDTH - 1 - at[0]) * P.STRIDE + at[1]] for at in self.visible()[0]}
+        below = max(y for _, y in logo)
+        self.assertLess(below, 120)
+        self.lib.ui_render_starting(self.fb, b'Open-XY 0.3.8')
+        named = {at: self.fb[(P.WIDTH - 1 - at[0]) * P.STRIDE + at[1]] for at in self.visible()[0]}
+        self.assertEqual({at: c for at, c in named.items() if at[1] <= below}, logo)
+        self.assertGreater(len(named), len(logo))
+
     def test_the_heartbeat_is_the_design(self):
         """ "checking storage": a pen draws two beats of 29 columns from left to right in 1.9 s. A dot fades in over the
         column before the pen reaches it, then out over 46 columns with the square of what is left."""

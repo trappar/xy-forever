@@ -241,8 +241,11 @@ void a_check(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession
     s.timing = r.timing;
     s.power_on = power_on;
     s.converge = converge;
-    if (index < lib.count)
-        for (U32 i = 0; i != 31 && lib.entries[index].id[i]; ++i) s.id[i] = lib.entries[index].id[i];
+    if (index < lib.count) {
+        const xyf::library::Entry& e = lib.entries[index];
+        for (U32 i = 0; i != 31 && e.id[i]; ++i) s.id[i] = e.id[i];
+        xyf::menu::firmware_name(s.firmware, sizeof(s.firmware), e.info.name, e.info.version, e.info.kind);
+    }
     session.freeze_blob(XYF_PTR(const Byte*, xyf_boot::status_buffer), sizeof(s));
     session.touch(now());
 }

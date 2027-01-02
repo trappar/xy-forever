@@ -673,8 +673,8 @@ class SimulatorTest(Driver, unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_start_that_scans_says_so(self):
-        """A start without PLAY: with a checkpoint nothing is drawn; without one (a power cut) the storage
-        check's screen from 1 s on, then the starting screen."""
+        """A start without PLAY: the logo, then the starting screen; without a checkpoint (a power cut) the storage
+        check's screen between them, from 1 s on."""
 
         def start():
             since, ons = len(self.sim.log.read_text().splitlines()), self.sim.status()['power_ons']
@@ -698,9 +698,9 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.assertEqual(self.write(dev, b'new', BASE + 'log/w/cut.txt')[0], 0)
         self.sim.set('scan_ms', 12000)
         cut = start()
-        self.assertEqual(clean, [])  # the logo stays until the OS draws
-        self.assertEqual([kind for kind, _ in cut], ['checking', 'starting'])
-        self.assertTrue(1000 <= cut[0][1] < 4000 and cut[1][1] >= 12000, cut)  # board time: the start's own first
+        self.assertEqual([kind for kind, _ in clean], ['logo', 'starting'])
+        self.assertEqual([kind for kind, _ in cut], ['logo', 'checking', 'starting'])
+        self.assertTrue(1000 <= cut[1][1] < 4000 and cut[2][1] >= 12000, cut)  # board time: the start's own first
 
     # -- fault hooks ----------------------------------------------------------------------------
     # B's own file requests end within their bound (file_client.cpp): a silent, slow or
@@ -964,10 +964,11 @@ class SimulatorTest(Driver, unittest.TestCase):
         """Kept: Reset: A restarted alone never gets a request while in its bootloader. A restarts alone and its stock bootloader serves the link (no path policy). B
         asks before every file command whether A is still XY Forever: link, and no file request
         reaches the bootloader (before: read mode stayed latched and the open went to it)."""
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)  # B's own requests at the menu's start are over
         self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)  # read mode latched, mounted
         self.sim.set('a_boot_ms', 0)
-        self.wait(lambda s: s['clock_ms'] - s['b_sent_ms'] < 60, what='a keepalive just answered')
+        answered = lambda s: not s['outstanding'] and s['clock_ms'] - s['b_sent_ms'] < 60
+        self.wait(answered, what='a keepalive just answered')
         self.sim.control('reset a')
         self.wait(lambda s: s['a_bootloader'] == 1, what="A's stock bootloader on the link")
         self.assertEqual(dev.call(P.READ_FILE, raw_path(BASE + 'state-a.json'), timeout=5.0)[0], ids.S_LINK)

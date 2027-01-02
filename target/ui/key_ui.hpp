@@ -146,11 +146,17 @@ void job_frame(bool waits = false);
 // A start's wait for A's first answer, before the menu (file_boot b_ask), ms so far. Past checking_ms A scans the whole
 // volume, as it has no checkpoint: with one the longest answer took 0.64 s, without 9.5-22 s. The screen says so and
 // moves. A does the check, on a memory of its own: B only asks for the answer, so the pictures cost it nothing but
-// the one that is being drawn when the answer comes. checking_shows: it is on. checking_done: the answer is there; boots: no menu follows, so the starting screen takes its place.
+// the one that is being drawn when the answer comes. checking_shows: it is on. checking_done: the answer
+// is there; the picture stays until the next one.
 static const uint32_t checking_ms = 1000;
 void checking_wait(uint32_t ms);
 bool checking_shows();
-void checking_done(bool boots);
+void checking_done();
+// A start without PLAY (file_boot): the logo alone as soon as B can draw it ("": the name not known yet), then, once A
+// has checked the firmware and B has asked for it, the line under it. Nothing when the menu drew that screen already, or when
+// the display's code is not the one known. start_picture_stays: both boot, so the display is left as an OS takes it over.
+void start_picture(const char* firmware);
+void start_picture_stays();
 // Inlined: an out-of-line destructor was called through a register (unresolved in the call audit).
 class Where {
 public:

@@ -208,6 +208,7 @@ bool role1_menu_boot(U32& bytes) {
     else if (const char* marker = usb_menu::home_why()) usb_menu::menu_log_event("boot:", marker);
     if (const char* how = ho::told()) usb_menu::menu_log_event("boot:", how);
     if (ho::arrived()) ho_wait(ho_b_wait_ms);
+    if (!r.menu.play) key_ui::start_picture(""); // before the link opens: B waits half a second for A there anyway
     Stock121PeerSession session(r.diagnostic);
     session.stage(role0_idle_ms, handshake_ms);
     SessionResult status = session.begin(services::Phase::cold_after_teardown, XYF_PTR(Byte*, scratch), scratch_bytes,
@@ -267,7 +268,7 @@ bool role1_menu_boot(U32& bytes) {
                                  boot_item ? "boot: the startup firmware checked: booting it" :
                                              "boot: the menu: the startup firmware cannot boot:",
                                  b_failed ? b_notice : "");
-        key_ui::checking_done(boot_item != 0);
+        key_ui::checking_done();
     }
     if (!b_lost && !boot_item) { // home (USB on, marker)
         b_session = &session; // home_start: USB on, the marker written
@@ -306,6 +307,7 @@ bool role1_menu_boot(U32& bytes) {
             session.transfer(XYF_PTR(Byte*, staging), staging_bytes, false) == SessionResult::waiting) {
             status = SessionResult::waiting;
             r.menu.boot_ms = now();
+            key_ui::start_picture(b_status().firmware); // while A unmounts and hashes the image
             xyf_boot::TimingDetail& d = r.detail;
             U32 poll_start = r.menu.boot_ms, admitted_at = 0;
             const key_ui::Where where(xyf::where::boot_image);
@@ -337,6 +339,7 @@ bool role1_menu_boot(U32& bytes) {
                 where.wait();
             }
             if (admitted_at) d.b_release_ms = now() - admitted_at;
+            if (status == SessionResult::ready) key_ui::start_picture_stays();
         } else status = SessionResult::unavailable;
     } else status = SessionResult::unavailable;
     r.poll_result = U32(status);

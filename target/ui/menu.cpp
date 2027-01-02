@@ -10,17 +10,18 @@ const char note_hold[] = "Hold m2 to uninstall.", note_import[] = "To cancel, de
            note_applies[] = "Nothing to undo: the next boot applies it.", note_no_guide[] = "This mod has no guide.",
            note_packs_unread[] = "The sound packs are not read yet.";
 
-const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
+const char* firmware_name(char* out, uint32_t bytes, const char* name, const char* version, uint32_t kind) {
     uint32_t at = 0;
-    for (uint32_t i = 0; i != sizeof(f.name) && f.name[i] && at + 1 < bytes; ++i) out[at++] = f.name[i];
-    if (f.kind == store::kind_custom) {
-        out[at] = 0;
-        return out;
+    while (*name && at + 1 < bytes) out[at++] = *name++;
+    if (kind != store::kind_custom && *version) {
+        if (at + 1 < bytes) out[at++] = ' ';
+        while (*version && at + 1 < bytes) out[at++] = *version++;
     }
-    if (f.version[0] && at + 1 < bytes) out[at++] = ' ';
-    for (uint32_t i = 0; i != sizeof(f.version) && f.version[i] && at + 1 < bytes; ++i) out[at++] = f.version[i];
     out[at] = 0;
     return out;
+}
+const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
+    return firmware_name(out, bytes, f.name, f.version, f.kind);
 }
 
 namespace {
