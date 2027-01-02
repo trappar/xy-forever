@@ -318,6 +318,18 @@ class Question(Page, packs.PackSetup):
         self.queue()
         self.sim.control('power plain')
         self.asked()
+        self.stays_stuck()
+
+    @pytest.mark.gate
+    def test_a_line_that_stays_open_after_the_first_question_starts_nothing(self):
+        self.chip(2)  # nothing to offer, and still no start over an open line
+        self.sim.set('ble_fault', 29)
+        self.queue()
+        self.sim.control('power plain')
+        self.sim.until(lambda: self.lines('menu: Bluetooth: '), 'the page', most=60)
+        self.stays_stuck()
+
+    def stays_stuck(self):
         self.assertEqual(self.sim.control('ble status')['prepares'], 0)
         self.assertTrue(
             self.checked().startswith('Bluetooth does not answer | Turn the OP-XY off and on'), self.checked()
@@ -327,3 +339,19 @@ class Question(Page, packs.PackSetup):
         self.hardware_key(M1)
         self.sim.advance(3 * QUIET)
         self.assertFalse(self.boots())
+
+    @pytest.mark.gate
+    def test_a_key_pressed_while_the_chip_is_asked_is_not_lost(self):
+        self.queue()
+        self.sim.set('ble_fault', 28)  # the first question stays without an answer
+        opened = len(self.lines('Bluetooth line opens'))
+        self.bring()
+        self.sim.until(lambda: len(self.lines('Bluetooth line opens')) > opened, 'the question to the chip', most=10)
+        self.assertFalse(self.questions())
+        self.hardware_key(M4)
+        self.asked()  # before the start that m4 asked for
+        self.sim.advance(1500)
+        self.assertFalse(self.boots())
+        self.hardware_key(M1)
+        self.os_runs()
+        self.assertEqual(len(self.boots()), 1)

@@ -34,8 +34,8 @@ doesn't answer or an unfinished install. Nothing is saved about it, and the next
   is never held up: `device.reboot` to the OS leaves a marker that says so.
 - A press counts from 400 ms after the question is on the display. A computer may press m1 ("not now"), as on every page, but
   not m2. It can also start a firmware meanwhile.
-- If the page's own look at the chip gets no answer, or the serial port can't be closed after it, the page stays with its text and
-  nothing starts by itself.
+- If the page's own look at the chip gets no answer, the page stays with its text and nothing starts by itself. The same if the
+  serial port can't be closed after that look or after the first question: then the page opens with that text.
 
 ## Uninstall
 

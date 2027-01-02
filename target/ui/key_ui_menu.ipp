@@ -252,23 +252,35 @@ uint8_t bluetooth_asked XYF_DATA = 0;
 uint32_t offer_from XYF_DATA = 0, offer_start XYF_DATA = 0;
 const uint32_t offer_quiet_ms = 1200, offer_start_ms = 3000;
 // The chip's version decides, asked at most once in a start: the question opens if the version is newer and its file is
-// there. False: something else works, again at the next pass.
+// there. False: again at the next pass. Something else works, or the chip was asked just now over a page: a key pressed
+// meanwhile (job_frame) goes first. If the serial port can't be closed after it, the page opens with that text.
 bool offer_decided(xyf::menu::Bluetooth::Start starts) {
     using App = xyf_core::ble::App;
+    const xyf::ble_sender::Chip& c = xyf::ble_sender::chip();
+    const bool known = c.asked;
     bluetooth_works = works_asks;
     const bool asked = xy_forever::usb_menu::bluetooth_ask(false);
     bluetooth_works = 0;
     if (!asked) return false;
     if (!bluetooth_asked) bluetooth_asked = 1;
-    const xyf::ble_sender::Chip& c = xyf::ble_sender::chip();
+    if (!starts && c.asked && !known) return false;
+    const bool stuck = c.asked && !c.closed;
     const App is = app.bluetooth.brought;
     app.bluetooth.brought = App::none;
-    const bool asks = c.answered && !c.unfinished && c.now != App::none && c.have[uint32_t(is)] &&
+    const bool asks = !stuck && c.answered && !c.unfinished && c.now != App::none && c.have[uint32_t(is)] &&
                       xyf_core::ble::release(is).patch > xyf_core::ble::release(c.now).patch;
     XYF_SIM_LOG("menu: Bluetooth question: %s", asks ? app.bluetooth.by : "none");
-    if (!asks) return true;
+    if (!asks && !stuck) return true;
     if (starts) app.screen = xyf::menu::Screen::main;
     app_action = uint32_t(xyf::menu::bluetooth_offer(app, is, starts));
+    if (stuck) {
+        xyf::menu::Bluetooth& b = app.bluetooth;
+        b.offers = false;
+        b.phase = xyf::menu::Bluetooth::stopped;
+        b.title = "Bluetooth does not answer";
+        b.line = xyf::ble_sender::power_cycle;
+        XYF_SIM_LOG("menu: Bluetooth: %s | %s", b.title, b.line);
+    }
     xyf::settings::gate_open(home_gate);
     dirty = 1;
     return true;
@@ -454,7 +466,7 @@ __attribute__((cold)) void bluetooth_work(bool confirm) {
     b.phase = Bluetooth::stopped;
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
     const xyf::ble_sender::Chip& c = xyf::ble_sender::chip();
-    if (c.now == b.target && !c.unfinished) b.phase = Bluetooth::done;
+    if (c.now == b.target && !c.unfinished && c.closed) b.phase = Bluetooth::done;
 #endif
     b.title = said.line;
     b.line = said.next;
