@@ -21,17 +21,19 @@ from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
 
-def test_only_the_diagnostic_build_links_the_raw_port_and_none_link_the_writer():
+def test_each_bluetooth_build_links_its_own_parts_and_none_the_simulator_writer():
     from xyf_dev.build import xyf_build as builder
 
     assert builder.BLE_PROBE_MODE in builder.MODES
+    parts = {
+        builder.BLE_PROBE_MODE: {'ble_wire', 'ble_uart'},
+        builder.BLE_REHEARSAL_MODE: {'ble_image', 'ble_wire', 'ble_rehearsal'},
+        builder.BLE_SENDER_MODE: {'ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender'},
+        builder.BLE_EMULATOR_MODE: {'ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender'},
+    }
     for mode in builder.MODES:
-        objects = set(builder.module_objects(mode))
-        assert ('ble_image' in objects) == (mode == builder.BLE_REHEARSAL_MODE)
-        assert not objects.intersection({'ble_update', 'ble_journal'})
-        assert ('ble_rehearsal' in objects) == (mode == builder.BLE_REHEARSAL_MODE)
-        assert ('ble_wire' in objects) == (mode in (builder.BLE_REHEARSAL_MODE, builder.BLE_PROBE_MODE))
-        assert ('ble_uart' in objects) == (mode == builder.BLE_PROBE_MODE)
+        linked = {name for name in builder.module_objects(mode) if name.startswith('ble_')}
+        assert linked == parts.get(mode, set()), mode
     assert {'88a23a28', '88a2366a', '88a2411a', '88a3561e'} <= builder.FORBIDDEN_TARGETS
 
 

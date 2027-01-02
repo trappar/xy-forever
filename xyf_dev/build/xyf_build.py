@@ -19,7 +19,7 @@ from xy_forever import usb_proto
 from xy_forever.common import sha256_hex
 from xyf_dev.build import release, stock_facts
 from xyf_dev.build import xyf_stage2 as S2
-from xyf_dev.build.ble_audit import check_rehearsal
+from xyf_dev.build.ble_audit import BLE_SEND, check_rehearsal, check_sender
 from xyf_dev.build.build_formats import Firmware, elf32, require
 from xyf_dev.build.build_modules import (
     GC_MODULES,
@@ -64,6 +64,9 @@ MODES = (
     'xyf-hand-over-faults',
     'xyf-ble-probe',
     'xyf-ble-rehearsal',
+    # The Bluetooth sender over UART1: sending off, and on for the emulator's chip alone (BLE_SENDER_IN).
+    'xyf-ble-sender',
+    'xyf-ble-sender-emulator',
     'xyf-emmc-probe',
     'xyf-emmc-status',
 )
@@ -317,6 +320,9 @@ EMMC_PROBE_MODE = 'xyf-emmc-probe'
 EMMC_STATUS_MODE = 'xyf-emmc-status'
 BLE_PROBE_MODE = 'xyf-ble-probe'
 BLE_REHEARSAL_MODE = 'xyf-ble-rehearsal'
+BLE_SENDER_MODE, BLE_EMULATOR_MODE = 'xyf-ble-sender', 'xyf-ble-sender-emulator'
+BLE_SENDER_IN = (BLE_SENDER_MODE, BLE_EMULATOR_MODE)
+BLE_SENDER_OBJECTS = ('ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender')
 BLE_UART_CALLS = {'11a049aa', '11a04b42', '11a04b88', '11a04c80'}
 BLE_PROBE_OBJECTS = ('ble_uart', 'ble_wire')
 FORBIDDEN_TARGETS = {
@@ -911,22 +917,29 @@ def verify(out, boot):
     require('XYF_EMMC_OFFLINE_TEST' not in ' '.join(manifest.get('compiler_flags', ())), 'Offline eMMC mock enabled')
     check_emmc(raw, symbols, module, MODULE, emmc, status)
     probe = mode == BLE_PROBE_MODE
-    require(has('ble_uart') == probe, 'Wrong Bluetooth diagnostic linkage')
+    sender = mode in BLE_SENDER_IN
+    require(has('ble_uart') == (probe or sender), 'Wrong Bluetooth diagnostic linkage')
     rehearsal = mode == BLE_REHEARSAL_MODE
-    require(not has('xyf_core3ble3run') and not has('ble_journal'), 'Bluetooth writer linked')
-    require(has('official_102') == rehearsal, 'Wrong Bluetooth staging linkage')
+    require(not has('xyf_core3ble3run'), 'Bluetooth writer linked')
+    require(has('ble_journal') == sender and has('ble_sender') == sender, 'Wrong Bluetooth sender linkage')
+    require(has('official_102') == (rehearsal or sender), 'Wrong Bluetooth staging linkage')
     require(has('xyf_core3ble8rehearse') == rehearsal, 'Wrong Bluetooth rehearsal linkage')
     require(has('9rehearsal4Peer') == rehearsal, 'Wrong Bluetooth rehearsal peer')
     if rehearsal:
         check_rehearsal(raw, symbols, MODULE, MODULE + len(module), call_targets)
-    require(has('xyf_core3ble6encode') == (probe or rehearsal), 'Wrong Bluetooth wire linkage')
-    if probe:
+    require(has('xyf_core3ble6encode') == (probe or rehearsal or sender), 'Wrong Bluetooth wire linkage')
+    if probe or sender:
         check_spans(boot, parse_spans(target_source('ble_uart.cpp'), 7, 'Bluetooth UART'), 'Bluetooth UART')
         require(BLE_UART_CALLS <= targets, 'Incomplete Bluetooth serial binding')
-        check_scoped_calls(raw, BLE_UART_CALLS, 'ble_uart', ('ble_uart',), 'Bluetooth UART')
+        in_uart = BLE_UART_CALLS - {BLE_SEND} if sender else BLE_UART_CALLS
+        check_scoped_calls(raw, in_uart, 'ble_uart', ('ble_uart',), 'Bluetooth UART')
         allowed_targets |= BLE_UART_CALLS
     else:
         require(not targets & BLE_UART_CALLS, 'Bluetooth UART outside diagnostic')
+    if sender:
+        on = mode == BLE_EMULATOR_MODE
+        check_sender(raw, symbols, MODULE, WIDE_STACK, call_targets, on)  # (its state lies past the image)
+        require((b'serial:DRY-RUN1;' in module) == on, "Bluetooth sender: the emulator chip's name")
     allowed_targets |= set(HAND_OVER_TARGETS)
     rom.discard('04000008')  # its stub alone
     require(
@@ -1163,6 +1176,19 @@ def build(out, boot, mode):
         jobs.cpp('ble_image', SOURCE / 'native/ble_image.cpp')
         jobs.cpp('ble_wire', SOURCE / 'native/ble_wire.cpp')
         jobs.cpp('ble_rehearsal', SOURCE / 'target/ui/ble_rehearsal.cpp')
+    if mode in BLE_SENDER_IN:
+        for name, source in zip(
+            BLE_SENDER_OBJECTS,
+            (
+                'native/ble_image',
+                'native/ble_wire',
+                'target/ui/ble_uart',
+                'target/link/ble_journal',
+                'target/ui/ble_sender',
+            ),
+        ):
+            # Without jump tables the audit can follow every path to the serial send.
+            jobs.cpp(name, SOURCE / (source + '.cpp'), ('-fno-jump-tables',))
     jobs.link('module', MODULE, WIDE_STACK, 'xy_forever_cold_entry', module_objects(mode))
     module, _ = verify_elf(out)
     build_stage2(jobs)
@@ -1189,7 +1215,11 @@ def start_jobs(out, compiler, tools, mode):
     if mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
     if mode == BLE_REHEARSAL_MODE:
-        flags = [*flags, '-DXYF_BLE_REHEARSAL=1']
+        flags = [*flags, '-DXYF_BLE_REHEARSAL=1', '-DXYF_BLE_PAGE=1']
+    if mode in BLE_SENDER_IN:
+        flags = [*flags, '-DXYF_BLE_SENDER=1', '-DXYF_BLE_PAGE=1']
+    if mode == BLE_EMULATOR_MODE:
+        flags = [*flags, '-DXYF_BLE_SENDER_EMULATOR=1']
     if mode == EMMC_PROBE_MODE:
         flags = [*flags, '-DXYF_EMMC_PROBE=1']
     if mode == EMMC_STATUS_MODE:
@@ -1353,6 +1383,8 @@ def module_objects(mode):
         return (*MODULE_OBJECTS, 'emmc_status')
     if mode == BLE_REHEARSAL_MODE:
         return (*MODULE_OBJECTS, 'ble_image', 'ble_wire', 'ble_rehearsal')
+    if mode in BLE_SENDER_IN:
+        return (*MODULE_OBJECTS, *BLE_SENDER_OBJECTS)
     return MODULE_OBJECTS + (BLE_PROBE_OBJECTS if mode == BLE_PROBE_MODE else ())
 
 
@@ -1476,6 +1508,20 @@ def main():
         action='store_const',
         const=BLE_REHEARSAL_MODE,
         help='Bluetooth transfer rehearsal with a RAM peer only, no UART1 or physical programming',
+    )
+    modes.add_argument(
+        '--xyf-ble-sender',
+        dest='mode',
+        action='store_const',
+        const=BLE_SENDER_MODE,
+        help='Bluetooth update over UART1 with sending off: it stops before the erase',
+    )
+    modes.add_argument(
+        '--xyf-ble-sender-emulator',
+        dest='mode',
+        action='store_const',
+        const=BLE_EMULATOR_MODE,
+        help="the same with sending on, for the emulator's chip only: never install it",
     )
     modes.add_argument(
         '--xyf-emmc-probe',

@@ -149,6 +149,9 @@ void where_leave(uint32_t before, uint32_t since);
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
 // waits: B only waits for A meanwhile, so a picture costs the least there.
 void job_frame(bool waits = false);
+// The Bluetooth page while the sender works: keys read and dropped, the power controller's messages taken, and a new line
+// drawn (null: none). Only from the menu's own action.
+void bluetooth_pass(const char* line);
 // A start's wait for A's first answer, before the menu (file_boot b_ask), ms so far. Past checking_ms A scans the whole
 // volume, as it has no checkpoint: with one the longest answer took 0.64 s, without 9.5-22 s. The screen says so and
 // moves. A does the check, on a memory of its own: B only asks for the answer, so the pictures cost it nothing but

@@ -37,7 +37,7 @@ public:
         xyf_core::U32 last = 0;
         return !parts_.count || xyf::tfw_parts::find(parts_, offset, last);
     }
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     // tfw.plan sends one contiguous range per requested member, from its local header to the next.
     bool sent_member(uint32_t offset, uint32_t bytes) const {
         if (!parts_.count) return true;

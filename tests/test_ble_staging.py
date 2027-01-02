@@ -14,8 +14,32 @@ IMAGE = paths.DECRYPTED / 'opxy_firmware_1_2_5/firmware/ble/bin/ble.bin'
 CANDIDATE = 'xy-forever/bluetooth-102.bin'
 
 
+class Page:
+    """The Bluetooth page under the OP-XY's own keys, for a test on packs.PackSetup."""
+
+    def hardware_key(self, key, ms=100):
+        for down in (1, 0):
+            self.assertTrue(self.sim.control(f'realkey {key} {down}')['ok'])
+            self.sim.advance(ms if down else 150)
+
+    def page(self):
+        self.sim.advance(6500)
+        for clicks in (4, 0, 4, 2, 0):
+            if clicks:
+                self.assertTrue(self.sim.control(f'knob 1 2 {clicks}')['ok'])
+                self.sim.advance(200)
+            else:
+                self.hardware_key(10)
+        self.assertTrue(self.lines('menu: screen 8 '), self.log()[-15:])
+        self.hardware_key(7)
+        self.assertTrue(self.lines('menu: Bluetooth: '), self.log()[-16:])
+
+    def checked(self):
+        return self.lines('menu: Bluetooth: ')[-1]
+
+
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
-class BluetoothImport(packs.PackSetup):
+class BluetoothImport(Page, packs.PackSetup):
     """The gate tier, marked on each test to override PackSetup's simulator tier."""
 
     def add(self, data, release=6, name=MEMBER):
@@ -47,26 +71,6 @@ class BluetoothImport(packs.PackSetup):
         self.assertEqual(target.read_bytes(), data)
         self.add(data[:-1] + bytes([data[-1] ^ 1]))
         self.assertEqual(target.read_bytes(), data)
-
-    def hardware_key(self, key, ms=100):
-        for down in (1, 0):
-            self.assertTrue(self.sim.control(f'realkey {key} {down}')['ok'])
-            self.sim.advance(ms if down else 150)
-
-    def page(self):
-        self.sim.advance(6500)
-        for clicks in (4, 0, 4, 2, 0):
-            if clicks:
-                self.assertTrue(self.sim.control(f'knob 1 2 {clicks}')['ok'])
-                self.sim.advance(200)
-            else:
-                self.hardware_key(10)
-        self.assertTrue(self.lines('menu: screen 8 '), self.log()[-15:])
-        self.hardware_key(7)
-        self.assertTrue(self.lines('menu: Bluetooth: '), self.log()[-16:])
-
-    def checked(self):
-        return self.lines('menu: Bluetooth: ')[-1]
 
     @pytest.mark.gate
     def test_missing_image_cannot_begin_a_hold(self):

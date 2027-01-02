@@ -3,13 +3,19 @@
 #ifndef XYF_USB_MENU_SERVICE_HPP
 #define XYF_USB_MENU_SERVICE_HPP
 #include "menu/usb_menu.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+#include "ui/ble_sender.hpp"
+#endif
 namespace xy_forever { namespace mods_io {
 struct Buffers;
 }}
 namespace xy_forever { namespace usb_menu {
 #if defined(__bfin__) || defined(XYF_SIM)
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
-const char* bluetooth_check(bool confirm);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+const char* bluetooth_check(bool confirm); // the rehearsal's page
+#endif
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+xyf::ble_sender::Said bluetooth_sender(bool confirm, bool& verify); // the sender's
 #endif
 uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOOT
 // Role 0: set the library default to the entry whose id hashes to hash (the

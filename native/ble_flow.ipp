@@ -1,9 +1,11 @@
-// Private, statically bound update engine. Included in xyf_core::ble by exactly two translation units.
-// The host has a general Platform. The rehearsal can instantiate only the local, final in-memory peer.
-// The physical UART diagnostic never includes this file.
+// Private, statically bound update engine. Included in xyf_core::ble by exactly three translation units.
+// The host has a general Platform. The rehearsal can instantiate only the local, final in-memory peer, the sender only
+// its own port, whose every frame passes the gate. The physical UART diagnostic never includes this file.
 namespace {
 #if defined(XYF_BLE_MEMORY_ONLY)
 using FlowPort = rehearsal::Peer;
+#elif defined(XYF_BLE_SENDER_PORT)
+using FlowPort = sender::Port;
 #elif defined(__bfin__) || defined(__ADSPBLACKFIN__) || defined(XYF_BLE_PROBE) || defined(XYF_BLE_REHEARSAL)
 #error No device transport for the Bluetooth update engine.
 #else

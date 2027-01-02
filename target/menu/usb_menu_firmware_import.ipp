@@ -109,7 +109,7 @@ static U32 firmware_stock_intact(PackImportJob& j, U32 os_bytes, bool& intact) {
     return P::s_ok;
 }
 
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 namespace ble = xyf_core::ble;
 // Admission for staging. This cannot authorize an update. The actual bytes must also match the pinned digest.
 static bool bluetooth_member(const PackImportJob& j, const zip::Entry& e) {
@@ -134,7 +134,7 @@ static U32 firmware_layout(PackImportJob& j, U32& version) {
     for (U32 i = 0; i < j.archive.count; ++i) {
         const auto& e = j.entries[i];
         if (e.directory) continue;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
         if (bluetooth_member(j, e)) j.ble_index = i;
 #endif
         if (xt::same(e.name, "firmware/blackfin/bin/os.ldr")) j.os_index = i;
@@ -238,7 +238,7 @@ static U32 firmware_retain(PackImportJob& j, const char* path, const uint8_t* da
     return P::s_ok;
 }
 
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 // The OS is already stored. Borrow its scratch before closing the package, then use the normal verified
 // temporary and rename. An older partial upload need not contain the Bluetooth member.
 static U32 bluetooth_stage(PackImportJob& j) {
@@ -716,7 +716,7 @@ static U32 firmware_relink(PackImportJob& j) {
 // The end of an installed firmware's import (code: how it went). What a failed one brought back goes live too: its
 // upload may be set aside now.
 static U32 firmware_repaired(PackImportJob& j, U32 code) {
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (j.trial_duplicate()) return code; // a partial upload can include adjacent bytes: never relink live content
 #endif
     if (!(j.installed || j.repair || j.replace) || !j.firmware.id[0] || !j.refs || code == P::s_cancelled ||

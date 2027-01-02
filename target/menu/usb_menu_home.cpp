@@ -19,6 +19,7 @@
 #include "menu/usb_menu_entry.hpp"
 #include "menu/usb_menu_composite.hpp"
 #include "boot/hand_over.hpp"
+#include "ui/ble_blocked.hpp"
 namespace xy_forever { namespace usb_menu {
 #if defined(XYF_MTP_USB)
 // The MTP mark turns hollow and solid like the USB mark (usb_pulse.hpp, the same rule) while a transfer runs, by what
@@ -587,11 +588,13 @@ static const Command* command(uint8_t type) {
         if (c.type == type) return &c;
     return nullptr;
 }
-#if defined(XYF_SIM)
+#if defined(XYF_BLE_GATED)
 // While blocked only a restart into this menu is safe. write_staged refuses both install and uninstall.
 static bool ble_refuses(U32 type, const uint8_t* payload, U32 length) {
+#if defined(XYF_SIM)
     if (xyf_sim::ble_uncertain()) return type != P::t_status && type != P::t_screen && type != P::t_battery_get;
-    if (!xyf_sim::ble_blocked()) return false;
+#endif
+    if (!xyf::ble_sender::no_start()) return false;
     if (type == P::t_reboot) return length == 4 && P::get32(payload) == reboot_os;
     return type == P::t_continue || type == P::t_library_boot || type == P::t_menu_converge ||
            type == P::t_uninstall_start; // (t_uninstall: write_staged)
@@ -662,7 +665,7 @@ static U32 home_receive_chunk() {
                 if (!s2_tried) stage2_load(); // once per boot, before the reply
             hello(seq);
         } else if (!home_greeted) status_only(type, seq, P::s_state);
-#if defined(XYF_SIM)
+#if defined(XYF_BLE_GATED)
         else if (ble_refuses(type, payload, length)) status_only(type, seq, P::s_refused);
 #endif
         else if (off) status_only(type, seq, P::s_serial_off); // answered at once, nothing done

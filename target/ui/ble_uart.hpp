@@ -14,7 +14,12 @@ struct Port {
     bool begin();
     bool end();
     bool powered();
+#if defined(XYF_BLE_SENDER) || defined(XYF_SIM)
+    bool ready(); // open, with nothing still on its way out
+#endif
+#if !defined(XYF_BLE_SENDER)
     bool send(const xyf_core::ble::Wire& wire);
+#endif
     bool receive(xyf_core::ble::Wire& wire, xyf_core::U32 timeout_ms);
 };
 void arm();

@@ -1,0 +1,242 @@
+"""The sender's own code on the simulated chip: its port, its last gate, its saved progress and its page."""
+
+import re
+import struct
+import subprocess
+import unittest
+
+import pytest
+import test_sim_pack_import as packs
+import ui_preview
+import xyf_hosttest
+from test_ble_staging import CANDIDATE, IMAGE, Page
+
+from xy_forever import menu_log
+from xy_forever import usb_proto as P
+from xyf_dev import paths
+
+JOB, ORIGINAL = 'xy-forever/bluetooth.job', 'xy-forever/bluetooth-original.txt'
+OFF, ON, OTHER_CHIP = 3, 4, 5  # ble_trial
+STILL_OLD = 'Bluetooth is still 1.0.1.'
+UNEXPECTED, SILENT = "Bluetooth didn't answer as expected", 'Bluetooth stopped answering'
+CHECK_AGAIN, POWER = 'Press button 2 to check again.', 'Turn the OP-XY off and on, then open this page.'
+SAVES = (502, 504, 102, 104)  # storage steps (ble_journal.cpp): the chip's answer, then the progress file
+
+
+@pytest.mark.gate
+def test_the_gate_refuses_every_wrong_frame():
+    run = subprocess.run([xyf_hosttest.program('ble_gate')], capture_output=True, text=True, timeout=45)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert 'Bluetooth gate passed' in run.stdout
+
+
+def test_every_line_of_the_page_fits_the_screen():
+    source = (paths.REPO / 'target/ui/ble_sender.cpp').read_text()
+    lines = re.findall(r'"([A-Z][^"]{11,})"', source[source.index('const char* reason') :])
+    assert len(lines) > 15
+    wide = {line for line in lines if ui_preview.build().ui_width(line.encode()) > 455}
+    assert not wide
+
+
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+@unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+class Sender(Page, packs.PackSetup):
+    """The gate tier, marked on each test to override PackSetup's simulator tier."""
+
+    def start(self, trial=ON):
+        self.sim.set('ble_trial', trial)
+        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        self.page()
+
+    def said(self):
+        return self.checked().strip()
+
+    def hold(self, fault=0):
+        self.sim.set('ble_fault', fault)
+        seen = len(self.lines('menu: Bluetooth: '))
+        self.hardware_key(7, 1800)
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > seen, 'an end', most=90)
+        return self.said()
+
+    def again(self):
+        self.sim.set('ble_fault', 0)
+        self.hardware_key(7)
+        self.sim.advance(6500)
+        return self.said()
+
+    def counts(self):
+        status = self.sim.control('ble status')
+        return status['prepares'], status['chunks'], status['marker']
+
+    def unfinished(self):
+        return (self.root / JOB).exists()
+
+    @pytest.mark.gate
+    def test_sending_off_goes_up_to_the_erase_and_leaves_nothing(self):
+        self.start(OFF)
+        self.assertIn('Ready', self.said())
+        self.assertEqual(self.hold(), 'Stopped before the erase, as planned | ' + STILL_OLD)
+        self.assertEqual(self.counts(), (0, 0, 0))
+        self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
+        self.assertIn('Bluetooth erase | not sent', '\n'.join(menu_log.live(self.dev)[3]))
+
+    @pytest.mark.gate
+    def test_sending_on_updates_the_emulated_chip(self):
+        self.start()
+        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-20:])
+        self.assertEqual(self.counts(), (1, 988, 0))
+        self.assertFalse(self.unfinished())
+        self.assertIn(b'sw_version:1.0.1+0;mac:C0_00', (self.root / ORIGINAL).read_bytes())
+        self.assertGreater(len(self.lines('menu: Bluetooth shows: Updating Bluetooth: ')), 3)
+        self.assertEqual(self.again(), 'Bluetooth 1.0.2 is installed |')
+
+    @pytest.mark.gate
+    def test_an_open_page_and_usb_change_nothing_during_the_transfer(self):
+        self.start()
+        self.sim.set('ble_fault', 0)
+        self.assertTrue(self.sim.control('realkey 7 1')['ok'])
+        self.sim.until(lambda: self.lines('menu: Bluetooth shows: Updating Bluetooth: 1'), 'a transfer')
+        for key in (7, 6, 10, 9, 1):  # held button 2 again, back, PLAY: all dropped
+            self.sim.control(f'realkey {key} 0')
+            self.sim.control(f'realkey {key} 1')
+            self.sim.control(f'realkey {key} 0')
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=90)
+        self.assertEqual(self.said(), 'Bluetooth 1.0.2 is running |')
+        self.sim.advance(3000)
+        self.assertEqual((self.counts(), len(self.lines('menu: hold begins'))), ((1, 988, 0), 1))
+        self.assertTrue(self.sim.status()['listening'])
+
+    @pytest.mark.gate
+    def test_another_chip_is_refused_before_a_session(self):
+        self.start(OTHER_CHIP)
+        self.assertEqual(self.hold(), 'This build is for the emulator only | ' + STILL_OLD)
+        self.assertEqual(self.counts()[:2], (0, 0))
+        self.assertFalse(self.unfinished())
+
+    def stops(self, fault, line, then, prepares=1):
+        """A failure with the power on: said, no retry by itself, no OS, and a new hold finishes, also after a
+        restart."""
+        self.start()
+        self.assertEqual(self.hold(fault), f'{line} | {then}', self.log()[-12:])
+        self.assertEqual(self.counts()[0], prepares)
+        self.assertTrue(self.unfinished())
+        self.sim.advance(20000)
+        self.assertEqual(self.counts()[0], prepares)
+
+    def finishes(self):
+        self.assertIn('Ready', self.again())
+        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertFalse(self.unfinished())
+
+    def restarts(self):
+        self.sim.set('ble_fault', 0)
+        self.assertTrue(self.sim.control('power plain')['ok'])
+        self.sim.advance(12000)
+        self.assertTrue(self.sim.status()['listening'])  # XY Forever, not the startup firmware
+        self.page()
+
+    @pytest.mark.gate
+    def test_a_lost_answer_in_the_middle_then_a_new_hold(self):
+        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        self.finishes()
+
+    @pytest.mark.gate
+    def test_a_late_answer_is_not_waited_for_twice(self):
+        self.stops(25, UNEXPECTED, CHECK_AGAIN)
+        self.assertEqual(self.counts()[1], 494)
+        self.finishes()
+
+    @pytest.mark.gate
+    def test_a_chip_that_restarts_in_the_middle_after_a_restart_of_ours(self):
+        self.stops(6, UNEXPECTED, CHECK_AGAIN)
+        self.restarts()
+        self.assertEqual(self.said(), 'Ready, hold button 2 |')
+        self.assertTrue(self.lines('Bluetooth unfinished'))
+        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertFalse(self.unfinished())
+
+    @pytest.mark.gate
+    def test_a_lost_answer_to_the_erase(self):
+        self.stops(7, UNEXPECTED, CHECK_AGAIN)
+        self.finishes()
+
+    @pytest.mark.gate
+    def test_a_finish_without_an_answer_is_only_checked_again(self):
+        self.stops(9, UNEXPECTED, CHECK_AGAIN)
+        self.finishes()
+        self.assertEqual(self.counts()[0], 1)
+
+    def unharmed(self, fault, line, then):
+        self.start()
+        self.assertEqual(self.hold(fault), f'{line} | {then}', self.log()[-12:])
+        self.assertEqual(self.counts()[:2], (0, 0))
+        self.assertFalse(self.unfinished())
+        self.finishes()
+
+    @pytest.mark.gate
+    def test_a_silent_chip(self):
+        self.unharmed(1, SILENT, POWER)
+
+    @pytest.mark.gate
+    def test_a_damaged_answer(self):
+        self.unharmed(2, SILENT, POWER)
+
+    @pytest.mark.gate
+    def test_another_product(self):
+        self.unharmed(4, SILENT, POWER)
+
+    @pytest.mark.gate
+    def test_a_loader_that_refuses_the_erase(self):
+        self.unharmed(10, UNEXPECTED, STILL_OLD)
+
+    @pytest.mark.gate
+    def test_a_failed_save_before_the_erase_changes_nothing(self):
+        for stage in SAVES:
+            with self.subTest(stage=stage):
+                self.sim.set('ble_store_fail', stage)
+                self.start() if stage == SAVES[0] else self.again()
+                self.assertEqual(self.hold(), f"Can't save the progress | {STILL_OLD}")
+                self.assertEqual(self.counts()[:2], (0, 0))
+                self.assertFalse(self.unfinished())
+
+    @pytest.mark.gate
+    def test_another_file_never_reaches_the_chip(self):
+        self.sim.set('ble_trial', ON)
+        data = bytearray(IMAGE.read_bytes())
+        data[1000] ^= 1
+        (self.root / CANDIDATE).write_bytes(data)
+        self.page()
+        self.assertEqual(self.said(), "Can't verify the Bluetooth file |")
+        self.hardware_key(7, 1800)
+        self.assertFalse(self.lines('Bluetooth line:'))
+
+    @pytest.mark.gate
+    def test_no_os_starts_beside_an_unfinished_update(self):
+        self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        for kind, payload in [(P.CONTINUE, b''), (P.ids.LIBRARY_BOOT, b'opxy-121\0'), (P.REBOOT, struct.pack('<I', 1))]:
+            self.assertEqual(self.dev.call(kind, payload)[0], P.ids.S_REFUSED)
+        self.sim.advance(3000)
+        self.assertTrue(self.sim.status()['listening'])
+
+    @pytest.mark.gate
+    def test_a_failed_save_after_the_transfer_stops_and_a_new_hold_finishes(self):
+        self.start()
+        self.sim.set('ble_store_fail', 403)
+        self.assertEqual(self.hold(), f"Can't save the progress | {CHECK_AGAIN}")
+        self.assertEqual(self.counts(), (1, 988, 0))
+        self.assertTrue(self.unfinished())
+        self.finishes()
+        self.assertEqual(self.counts()[0], 1)  # checked, not written again
+
+    @pytest.mark.gate
+    def test_power_lost_right_before_the_erase(self):
+        self.start()
+        self.assertTrue(self.sim.control('realkey 7 1')['ok'])
+        self.sim.advance(1300)
+        self.assertTrue(self.sim.control('battery 40 -60')['ok'])  # the page asks every 5 s: too late for the hold
+        self.sim.until(lambda: self.lines('menu: hold done'), 'the whole hold')
+        self.assertTrue(self.sim.control('realkey 7 0')['ok'])
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=90)
+        self.assertIn('Power changed', self.said())
+        self.assertEqual(self.counts(), (0, 0, 0))
+        self.assertFalse(self.unfinished())

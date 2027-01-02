@@ -1,0 +1,24 @@
+#ifndef XYF_BLE_SENDER_HPP
+#define XYF_BLE_SENDER_HPP
+#include "../../native/ble_evidence.hpp"
+// The Bluetooth update over the real serial port (docs/architecture/bluetooth-sender.md): the sender's two builds and
+// the simulator. Nothing runs by itself: look() asks the chip for its version, install() needs a finished hold.
+namespace xyf { namespace ble_sender {
+// The work area: the progress file's header, the image, this port's second copy of it.
+constexpr xyf_core::U32 work_bytes = xyf_core::ble::owner::header_bytes + 2 * xyf_core::ble::image_bytes;
+// The result for the page: what happened, then what it means or what to do (null: nothing).
+struct Said {
+    const char *line, *next;
+};
+// What the page is for. test: sending is off, a run stops before the erase.
+enum class Page : xyf_core::Byte { none, test, update };
+bool sends(); // the switch of the last gate (native/ble_gate.hpp), for the page's words
+// Before the startup decision, once A serves files: an unfinished update keeps every OS from starting.
+void startup();
+const char* blocked(); // why no OS may start, null when one may
+// Asks the chip for its version, once. line null: a hold may follow (verify: only a start and a check of 1.0.2).
+Said look(xyf_core::Byte* work, bool& verify);
+// One attempt. work holds the verified image behind the header's room.
+Said install(xyf_core::Byte* work, xyf_core::ble::owner::OneAttempt& hold);
+}}
+#endif

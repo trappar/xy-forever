@@ -49,7 +49,7 @@ bool pack_import_checkpoint(void*);
 struct PackImportJob {
     tf::Source source;
     xyf::firmware_inbox::Preview firmware{};
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     U32 ble_index = ~0u;
     bool trial_duplicate() const {
 #if defined(XYF_SIM)

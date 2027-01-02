@@ -212,6 +212,9 @@ void end_hold() {
 xyf::emmc_status::Question emmc_question XYF_DATA = {};
 #endif
 void on_key(uint32_t key, uint32_t pressed) {
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    if (app.bluetooth_running) return; // the chip is being written: every key is dropped, a held one's release too
+#endif
 #if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
     if (emmc_question.phase != xyf::emmc_status::idle) return emmc_question.key(key, pressed, key_injected != 0);
 #endif
@@ -262,6 +265,9 @@ void dispatch_key(uint32_t key, uint32_t pressed) {
 #else
 void dispatch(uint32_t key, uint32_t pressed) {
 #endif
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    if (app.bluetooth_running) return; // (a turn of a knob)
+#endif
     show_home();
     // The question over the page: a turn of a knob and a held key's repeat end here (on_key took the keys).
     if (xy_forever::usb_menu::confirm_key(key, 0, true)) return end_hold();
@@ -289,7 +295,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
         if (xyf::tutorial::key(lesson, key, pressed != 0)) lesson_changed();
         return;
     }
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     // Host-injected keys cannot request or confirm an operation on the Bluetooth page.
     if (key_injected && (app.screen == xyf::menu::Screen::bluetooth ||
                          (app.screen == xyf::menu::Screen::about && key == xyf::menu::key_track1 + 1)))

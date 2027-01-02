@@ -30,6 +30,7 @@
 #include "ui/mods_view.hpp"   // the progress screen
 #include "ui/key_repeat.hpp"        // - / + repeat while held
 #include "ui/battery.hpp"         // the battery's readings, the side LED
+#include "ui/ble_blocked.hpp"
 #include "ui/knob_input.hpp"        // knob turns move the selection
 #include "menu/usb_menu.hpp"
 #include "boot/hand_over.hpp"

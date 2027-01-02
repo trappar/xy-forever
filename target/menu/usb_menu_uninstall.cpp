@@ -17,6 +17,7 @@
 #include "content/pack_plan.hpp"
 #include "content/stock_recovery.hpp"
 #include "platform/copy.hpp"
+#include "ui/ble_blocked.hpp"
 namespace usb_service {
 
 // Keep the confirmed identity outside the shared job slot. Checking again must never
@@ -150,8 +151,8 @@ static void uninstall_fail(U32 code, const char* detail) {
     uninstall_stage(un_failed, detail);
 }
 U32 uninstall_begin(bool preview, U32 token, bool look) {
-#if defined(XYF_SIM)
-    if (!preview && ::xyf_sim::ble_blocked()) return P::s_refused; // before it restores any content
+#if defined(XYF_BLE_GATED)
+    if (!preview && xyf::ble_sender::no_start()) return P::s_refused; // before it restores any content
 #endif
     if (token && token != choice.token) return P::s_refused;
     if (!menu_usb) return P::s_refused; // the stock service identity gate did not open

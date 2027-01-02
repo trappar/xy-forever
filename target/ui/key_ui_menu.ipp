@@ -84,7 +84,7 @@ void held_step(Result& r) {
     // A hold ends when its page is obscured or its operation is no longer available.
     if (app.hold && (xy_forever::usb_menu::trust_prompt() || xy_forever::mods_io::converging() ||
                      xy_forever::mods_io::page_waits() || uninstall_runs() || saver.on ||
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
                      (app.screen == xyf::menu::Screen::bluetooth ?
                           !app.bluetooth_ready || app.shift_held :
                           app.screen != xyf::menu::Screen::uninstall || !app.can_uninstall())))
@@ -98,7 +98,7 @@ void held_step(Result& r) {
         if (begins || held != xyf::menu::Action::none)
             XYF_SIM_LOG("menu: hold %s at %u ms", begins ? "begins" : "done", ms_since(r.start_cycles));
         if (held == xyf::menu::Action::uninstall
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
             || held == xyf::menu::Action::bluetooth_confirm
 #endif
         )
@@ -295,6 +295,34 @@ void take_picks() {
 // Mod switches are saved, and the mods they are for not read yet.
 bool mods_unknown() { return *xy_forever::mods_io::mod_switches() && !xy_forever::usb_menu::open_xy_mods(); }
 // A menu action that the action step did not hold back: leave to boot, a page's change, the boot plan.
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+// The sender's page: its check and its one attempt. False: not its build (the simulator's other ones).
+bool bluetooth_sender(bool confirm) {
+    namespace S = xyf::ble_sender;
+#if defined(XYF_SIM)
+    if (!xyf_sim::ble_sender()) {
+        app.bluetooth_sender = S::Page::none;
+        return false;
+    }
+#endif
+    app.bluetooth_sender = S::sends() ? S::Page::update : S::Page::test;
+    app.bluetooth_line = confirm ? "Starting..." : "Checking the file and the chip...";
+    app.bluetooth_next = nullptr;
+    app.bluetooth_running = true;
+    show(0, " ");
+    const S::Said said = xy_forever::usb_menu::bluetooth_sender(confirm, app.bluetooth_verify);
+    xy_forever::key_ui::bluetooth_pass(nullptr); // what was pressed meanwhile goes
+    app.bluetooth_running = false;
+    held = {};
+    app.bluetooth_checked = !confirm && !said.line;
+    if (app.bluetooth_checked) app.bluetooth_power = "Waiting for a battery reading";
+    app.bluetooth_line = said.line ? said.line : "Ready, hold button 2";
+    app.bluetooth_next = said.next;
+    XYF_SIM_LOG("menu: Bluetooth: %s | %s", app.bluetooth_line, said.next ? said.next : "");
+    dirty = 1;
+    return true;
+}
+#endif
 Pass action_effect(Result& r, Menu& m, uint32_t action) {
     using xyf::menu::Action;
     if (action == uint32_t(Action::continue_boot)) {
@@ -354,7 +382,7 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         if (code) m.status = code == xyf::usbp::s_busy ? "Busy: try again." : "Can't boot this firmware.";
         return pass_next;
     }
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (action == uint32_t(Action::bluetooth_check) || action == uint32_t(Action::bluetooth_confirm)) {
         if (app.screen != xyf::menu::Screen::bluetooth) return pass_next;
         const bool confirm = action == uint32_t(Action::bluetooth_confirm);
@@ -363,6 +391,10 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         // Refresh both readings without cutting short the settling period after a role change.
         if (!confirm && !xyf::battery::state.again) xyf::battery::state.asked = 0;
         XYF_SIM_ONLY(app.bluetooth_simulated = !xyf_sim::ble_rehearsal());
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+        if (bluetooth_sender(confirm)) return pass_next;
+#endif
+#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
 #if defined(XYF_SIM)
         app.bluetooth_verify = app.bluetooth_simulated && xyf_sim::ble_needs_launch();
 #endif
@@ -382,6 +414,7 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
 #endif
         XYF_SIM_LOG("menu: Bluetooth: %s", app.bluetooth_line);
         dirty = 1;
+#endif
         return pass_next;
     }
 #endif
@@ -430,6 +463,11 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
         m.status = offer_read ? xyf_sim::ble_repair() : xyf_sim::ble_blocked();
         if (!xyf_sim::ble_blocked()) xyf::menu::pass_line(app, m.status); // done: no failure's line
         dirty = 1;
+        return pass_on;
+    }
+#elif defined(XYF_BLE_GATED)
+    if (boots && xyf::ble_sender::no_start()) {
+        m.status = xyf::ble_sender::no_start();
         return pass_on;
     }
 #endif
@@ -502,7 +540,7 @@ void passing_step(Result& r, Menu& m) {
     }
 }
 
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 // Keep the page ready at the owner's pace. A hold asks again; its final check requires both new replies.
 // During a brief refresh the page may keep the previous decision, but a USB change cancels the hold at once.
 void bluetooth_power_step() {
@@ -537,11 +575,11 @@ bool menu_pass(Result& r, Menu& m) {
     XYF_LAP(lap_settings);
     turn_knobs(ms_since(r.start_cycles)); // after the stock poll
     XYF_LAP(lap_knobs);
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     bluetooth_power_step();
 #endif
     xyf::battery::pass(xy_forever::usb_menu::usb_resets(), // its answers came with the knobs' frames
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
                        app.screen != xyf::menu::Screen::bluetooth &&
 #endif
                            !app_action && !boot_waits && xy_forever::usb_menu::usb_quiet());
@@ -637,6 +675,19 @@ const uint32_t wait_keys_ms = 16, look_units = 780, first_look_units = 98;
 uint32_t looked_at XYF_DATA = 0;
 }
 namespace xy_forever { namespace key_ui {
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+void bluetooth_pass(const char* line) {
+    key_polling = 1;
+    poll_keys(); // (on_key drops them)
+    key_polling = 0;
+    int32_t moves[4];
+    xy_forever::knob_input::pass(ms_since(result.start_cycles), false, moves); // the power controller's answers
+    if (!line) return;
+    app.bluetooth_line = line;
+    XYF_SIM_LOG("menu: Bluetooth shows: %s", line);
+    show(0, " ");
+}
+#endif
 void job_frame(bool waits) {
     const uint32_t t = cycles_div1024(); // (nothing else first: a tight loop calls this at every turn)
     const uint32_t gone = t - looked_at;

@@ -9,6 +9,7 @@
 #include "../../native/aes.hpp"
 #include "boot/hand_over.hpp"
 #include "platform/copy.hpp"
+#include "ui/ble_blocked.hpp"
 namespace usb_service {
 // TFW_CHECK: path NUL. Is the file an official package that this device's own keys
 // open (native/tfw_check)? Reads the file through a's read-only server into a window of the file
@@ -197,9 +198,9 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
     U32 code = P::s_ok;
     result.install_written = result.install_ms = 0;
     result.verify_partition = result.verify_sectors = result.verify_mismatch = 0;
-#if defined(XYF_SIM)
+#if defined(XYF_BLE_GATED)
     // No way to prove that a replacement understands this job, even if it is an XY Forever image.
-    if (::xyf_sim::ble_blocked()) return result.install_status = P::s_refused;
+    if (xyf::ble_sender::no_start()) return result.install_status = P::s_refused;
 #endif
     log_open = 1;                                   // step lines and the writer's log go to the host
     if (length != 32 || !result.put_ok) code = P::s_state;

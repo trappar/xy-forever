@@ -59,7 +59,8 @@ enum class Fault {
     lost_session, // the session command never arrives
     double_session, // or arrives twice
     wrong_target, // prepare arrives with type 0xb1, and a checksum that fits
-    changed_identity // the application after the update reports different identity bytes
+    changed_identity, // the application after the update reports different identity bytes
+    late_chunk // the answer to chunk 494 takes longer than anyone waits (ble_board.cpp)
 };
 
 class Model : public Platform {
@@ -77,7 +78,8 @@ public:
     bool reads_on = true; // the port is read meanwhile, as Platform::replace asks
     U32 spare = 0; // transfer commands sent after a prepare for the other loader's slot
     // What the owner and the factory stored: the application puts both in its answer as they are.
-    std::string name = "OP-XY", serial = "XXXXXXXX";
+    std::string name = "OP-XY", serial = "XXXXXXXX", mac = "AA_BB_CC_DD_EE_FF";
+    bool settles = false; // the sender leaves a session after a reply that never came: with two queries, nothing else
     Byte mixed_runs = 0; // Chip::runs of an application that is neither version whole
     bool power = true;
     std::string screen;

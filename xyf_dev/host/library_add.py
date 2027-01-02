@@ -57,7 +57,7 @@ def rehearse_import(dev, entry, data):
     from xy_forever.transport import TcpPort
     from xyf_dev.host import host_inventory
 
-    if dev.hello_info.keys.get('mode') != 'ble-rehearsal' and not isinstance(dev.t, TcpPort):
+    if dev.hello_info.keys.get('mode') not in ('ble-rehearsal', 'ble-sender') and not isinstance(dev.t, TcpPort):
         raise Refused('expected the Bluetooth rehearsal build')
     if entry.id not in ('opxy-125', 'opxy-126'):
         raise Refused('expected OP-XY 1.2.5 or 1.2.6')

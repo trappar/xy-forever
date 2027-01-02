@@ -64,7 +64,7 @@ static U32 firmware_plan(PackImportJob& j) {
     plan_count = 0;
     plan_package = out.package;
     bool complete = j.refs == j.layout.files;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (j.trial_duplicate()) {
         // The rehearsal must need only the Bluetooth candidate, never a baseline save or a repair.
         xyf::managed_asset::File baseline;
@@ -91,7 +91,7 @@ static U32 firmware_plan(PackImportJob& j) {
             if (e.local_offset > at && e.local_offset < next) next = e.local_offset;
             if (e.local_offset == at)
                 needed =
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
                     i == j.ble_index ||
 #endif
                     i == j.os_index || i == version ||

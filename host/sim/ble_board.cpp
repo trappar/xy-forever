@@ -7,6 +7,7 @@
 #include "link/ble_flush.hpp"
 #include <algorithm>
 #include "ui/ble_uart.hpp"
+#include "ui/ble_sender.hpp"
 #include "ui/battery.hpp"
 #include "boot/boot.hpp"
 #include "menu/usb_menu.hpp"
@@ -380,6 +381,41 @@ void work(int action, const Byte* candidate = nullptr, owner::OneAttempt* hold =
     if (blocked) board.show(blocked);
 }
 }
+namespace {
+// The chip on the sender's line, from one opening to the next. Its flash is the same file the other model keeps.
+struct SenderChip : Model {
+    Media& storage;
+    std::string path = std::string(shared->bootpart) + ".ble-chip";
+    explicit SenderChip(Media& kept) : Model(kept, reinterpret_cast<Chip*>(shared->ble_chip)), storage(kept) {
+        settles = true;
+        mac = "C0_00_00_00_00_01";
+        serial = shared->ble_trial == 5 ? "OTHER-01" : "DRY-RUN1;product_serial:FAKE0001";
+        Bytes flash;
+        const Load got = read_file(path, flash, kept.flash.size());
+        if (got == Load::failed || (got == Load::present && flash.size() != kept.flash.size())) crash("Nordic flash");
+        if (got == Load::present) kept.flash = flash;
+    }
+    bool whole(const Byte* application) const override { return approved(application, official_102); }
+    U32 marker() override { return r32(address); }
+    bool persist_flash() override { return publish(path, storage.flash); }
+    // The model wants to see the saved progress before anything that erases: what the card really holds, without the
+    // digest behind the record.
+    void look() {
+        Bytes file;
+        storage.journal.clear();
+        if (read_file(std::string(shared->root) + "/xy-forever/bluetooth.job", file,
+                      owner::header_bytes + image_bytes) != Load::present ||
+            file.size() < owner::header_bytes)
+            return;
+        storage.journal.assign(file.begin(), file.begin() + sizeof(Record));
+        storage.journal.insert(storage.journal.end(), file.begin() + owner::header_bytes, file.end());
+    }
+};
+Media sender_media;
+SenderChip* sender_chip = nullptr;
+}
+bool ble_sender() { return shared->ble_trial >= 3; }
+bool ble_sending() { return shared->ble_trial >= 4; }
 // Exercise the same raw binding as Blackfin. Split every reply, even the greeting.
 namespace {
 // Ordinary boots (and processor A) need no diagnostic flash or chip RAM.
@@ -390,6 +426,7 @@ Model& probe_peer() {
 }
 Model* peer = nullptr;
 Wire incoming;
+uint64_t late = 0; // the line says nothing before this device time
 U32 offset = 0;
 }
 bool ble_rehearsal() { return shared->ble_trial != 0; }
@@ -421,7 +458,7 @@ const char* ble_install(const uint8_t* data, owner::OneAttempt& hold) {
     return blocked ? blocked : message(Result(shared->ble_result.load()));
 }
 bool ble_observe() { return shared->ble_observe != 0; }
-bool ble_adapter() { return shared->ble_adapter != 0; }
+bool ble_adapter() { return shared->ble_adapter != 0 || ble_sender(); }
 bool ble_uncertain() { return shared->ble_uncertain != 0; }
 void ble_power() {
     shared->ble_off_pending = 0;
@@ -475,6 +512,11 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
         if (r8(u + 12) || args[1] != 1 || args[2] != 1000000 || args[3] != 1) crash("bad Bluetooth open");
         incoming.size = offset = 0;
         w8(u + 12, 1);
+        if (ble_sender()) {
+            delete sender_chip;
+            sender_media = Media();
+            peer = sender_chip = new SenderChip(sender_media);
+        }
         if (!peer) {
             if (!ble_observe()) crash("unexpected UART1 open");
             peer = &probe_peer();
@@ -486,6 +528,15 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     if (!r8(u + 12)) crash("Bluetooth UART closed");
     if (address == 0x11a04c80u) {
         w8(u + 12, 0);
+        if (sender_chip) {
+            if (sender_chip->changes && !sender_chip->persist_flash()) crash("could not preserve Nordic flash");
+            shared->ble_prepares += sender_chip->prepares;
+            shared->ble_chunks += sender_chip->chunks;
+            shared->ble_exits += sender_chip->exits;
+            shared->ble_marker = sender_chip->marker();
+            log("Bluetooth line: %u frames, %u prepares, %u chunks, %u exits", sender_chip->commands,
+                sender_chip->prepares, sender_chip->chunks, sender_chip->exits);
+        }
         return 0;
     }
     if (address == 0x11a04b42u) {
@@ -494,11 +545,16 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
         tx.size = U32(args[2]);
         std::memcpy(tx.data, reinterpret_cast<const Byte*>(args[1]), tx.size);
         if (ble_adapter() && shared->rw_open) crash("Bluetooth transmission with the write window open");
+        Frame f;
+        if (sender_chip && decode(tx, f) && f.type == 13 && f.data[0] == 2) sender_chip->look();
+        late = sender_chip && peer->fault == Fault::late_chunk && peer->chunks == 493 ?
+                   device_cycles() + 1500 * 400000ull :
+                   0;
         if (!peer->Model::send(tx) || peer->unsafe) crash("unsafe UART command");
         return 0;
     }
     if (offset == incoming.size) {
-        if (!peer->Model::receive(incoming, 1)) {
+        if (device_cycles() < late || !peer->Model::receive(incoming, 1)) {
             idle_pause(device_cycles() + 400000);
             return 0;
         }
@@ -529,6 +585,7 @@ void ble_diagnostic(int result, uint32_t sent) {
     shared->ble_marker = r32(address);
 }
 const char* ble_blocked() {
+    if (ble_sender()) return xyf::ble_sender::blocked();
     // The link can fail before startup reads the journal on a processor reset.
     return shared->ble_off_pending ? message(Result::power_cycle) : blocked;
 }
@@ -542,6 +599,7 @@ const char* ble_repair() {
 }
 
 void ble_startup() {
+    if (ble_sender()) return xyf::ble_sender::startup();
     const int action = shared->ble_task.exchange(0);
     if (action == 5) return; // the physical chord in devices.cpp requests the diagnostic
     const std::string path = shared->bootpart;

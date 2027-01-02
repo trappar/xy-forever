@@ -447,10 +447,13 @@ Action key(State& s, uint32_t k, bool pressed) {
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
     }
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (s.screen == Screen::about && pressed && k == m2 && !s.shift_held) {
         s.screen = Screen::bluetooth;
         s.bluetooth_line = "Checking the update file...";
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+        s.bluetooth_next = nullptr;
+#endif
         s.bluetooth_checked = s.bluetooth_ready = false;
         s.bluetooth_power = nullptr;
         return Action::bluetooth_check;
@@ -540,7 +543,7 @@ Action hold_step(State& s, uint32_t now_ms) {
 #if defined(XYF_FRAME_LOG) // the bar is measured on a real OP-XY: its end must do nothing
     return Action::redraw;
 #else
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (s.screen == Screen::bluetooth && s.bluetooth_ready && !s.shift_held) return Action::bluetooth_confirm;
 #endif
     return s.screen == Screen::uninstall ? Action::uninstall : Action::redraw; // the caller starts it

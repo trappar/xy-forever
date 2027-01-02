@@ -5,6 +5,9 @@
 #include "boot/changes.hpp"
 #include "content/open_xy_mods.hpp"
 #include "records/settings.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+#include "ui/ble_sender.hpp"
+#endif
 // XY Forever menu logic (processor b): a pure state machine. Keys in, an
 // action out, and a model the UI pages draw. No stock calls, no I/O.
 namespace xyf { namespace menu {
@@ -45,7 +48,7 @@ enum class Screen : uint32_t {
     firmware,
     uninstall,
     mods
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     ,
     bluetooth
 #endif
@@ -68,7 +71,7 @@ enum class Action : uint32_t {
     apply_stay, // SHIFT + m4 while m4 would change something first (applies): apply's plan, then the menu
     boot_once, // m4 on a firmware that isn't the startup one (State::once): apply's plan, then that firmware, one time
     boot_applied, // the caller's own: a boot once whose plan is done
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     bluetooth_check,
     bluetooth_confirm,
 #endif
@@ -146,12 +149,14 @@ struct State {
     // Settings' line, its row (settings.hpp Row) and the values, set by the caller every pass (usb_menu settings_view),
     // and by a pick.
     const char* settings_note;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     const char* bluetooth_line;
     const char* bluetooth_power;
     bool bluetooth_checked, bluetooth_ready, bluetooth_simulated, bluetooth_running;
-#if defined(XYF_SIM)
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
     bool bluetooth_verify;
+    const char* bluetooth_next;
+    ble_sender::Page bluetooth_sender;
 #endif
 #endif
     uint32_t settings_selected;

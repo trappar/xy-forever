@@ -25,6 +25,7 @@
 #include "link/storage_server.hpp" // a serves b's file requests in this session
 #include "ui/key_ui.hpp" // xy_forever_key_ui(): the menu on b
 #include "boot/hand_over.hpp"
+#include "ui/ble_blocked.hpp"
 // File boot (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
 // The result starts with its magic, so it belongs in the image.

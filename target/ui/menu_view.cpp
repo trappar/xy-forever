@@ -509,20 +509,33 @@ void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (chrome && chrome->version) version.add("version ").add(chrome->version + (chrome->version[0] == 'v' ? 1 : 0));
     font::middle(fb, 240, 134, version.text, body, tone::fg);
     if (chrome && chrome->image) font::middle(fb, 240, 157, chrome->image, small, tone::grey);
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     labels(fb, s, "bluetooth", tone::fg, 0, 0);
 #else
     labels(fb, s, 0, 0, 0, 0);
 #endif
 }
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::head(fb, "bluetooth", 0, false, chrome, s.shift_held);
-    font::draw(fb, 12, 46, s.bluetooth_simulated ? "simulated update" : "rehearsal", small, tone::grey);
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    using ble_sender::Page;
+    const Page page = s.bluetooth_sender;
+#endif
+    font::draw(fb, 12, 46,
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+               page == Page::test   ? "test: stops before the erase" :
+               page == Page::update ? "update" :
+#endif
+               s.bluetooth_simulated ? "simulated update" :
+                                       "rehearsal",
+               small, tone::grey);
     font::draw(fb, 12, 68, "Bluetooth 1.0.1 to 1.0.2", body, tone::fg);
     font::draw(fb, 12, 90,
-#if defined(XYF_SIM)
-               s.bluetooth_verify ? "First start can change identity." :
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+               s.bluetooth_verify && page != Page::none ? "1.0.2 is there, its first start is left." :
+               page == Page::update                     ? "One hold, one attempt." :
+               s.bluetooth_verify                       ? "First start can change identity." :
 #endif
                s.bluetooth_simulated ? "One hold allows one erase attempt." :
                                        "The chip stays unchanged.",
@@ -531,6 +544,11 @@ void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         font::draw(fb, 12, 112, "Do not switch off or unplug USB.", body, tone::amber);
     const char* line = s.bluetooth_power ? s.bluetooth_power : s.bluetooth_line;
     if (line) font::draw(fb, 12, 146, line, body, tone::fg, gfx::black, 455);
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    if (s.bluetooth_next && line == s.bluetooth_line)
+        font::draw(fb, 12, 168, s.bluetooth_next, body, tone::grey, gfx::black, 455);
+    if (s.bluetooth_running && page != Page::none) return; // no button does anything now
+#endif
     if (s.hold) {
         ui::Hold h = {};
         draw_hold(fb, s, h);
@@ -538,8 +556,9 @@ void draw_bluetooth(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         ui::label(fb, 0, "back");
         ui::label(fb, 1,
                   !s.bluetooth_ready ? "check" :
-#if defined(XYF_SIM)
-                  s.bluetooth_verify ? "verify" :
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+                  s.bluetooth_verify   ? "verify" :
+                  page == Page::update ? "update" :
 #endif
                   s.bluetooth_simulated ? "update" :
                                           "test",
@@ -618,11 +637,13 @@ const char* status_line(const State& s, const char* status, const ui::Chrome* ch
     return said(s, status, chrome, room).text;
 }
 gfx::Span draw_hold(uint16_t* fb, const State& s, ui::Hold& h) {
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (s.screen == Screen::bluetooth)
         return ui::hold_bar(fb,
-#if defined(XYF_SIM)
-                            s.bluetooth_verify ? "start and verify? keep holding" :
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+                            s.bluetooth_verify                             ? "start and verify? keep holding" :
+                            s.bluetooth_sender == ble_sender::Page::update ? "update Bluetooth? keep holding" :
+                            s.bluetooth_sender == ble_sender::Page::test   ? "start the test? keep holding" :
 #endif
                             s.bluetooth_simulated ? "simulate update? keep holding" :
                                                     "start the rehearsal? keep holding",
@@ -641,7 +662,7 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     switch (s.screen) {
     case Screen::main: draw_home(fb, s, chrome); break;
     case Screen::settings: draw_settings(fb, s, boxed, chrome); break;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     case Screen::bluetooth: draw_bluetooth(fb, s, chrome); break;
 #endif
     case Screen::about: draw_about(fb, s, chrome); break;

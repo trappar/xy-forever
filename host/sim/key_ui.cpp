@@ -27,6 +27,7 @@
 #include "ui/mods.hpp"
 #include "ui/key_repeat.hpp"
 #include "ui/battery.hpp"
+#include "ui/ble_blocked.hpp"
 #include "ui/knob_input.hpp"
 #include "ui/saver.hpp"
 #include "ui/motion.hpp"

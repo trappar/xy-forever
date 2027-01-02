@@ -4,7 +4,9 @@
 #include "boot/boot.hpp"
 #include "menu/usb_menu.hpp"
 #include "ui/battery.hpp"
+#if !defined(XYF_BLE_SENDER)
 #include "../../native/ble_session.hpp"
+#endif
 
 namespace xyf { namespace ble_uart {
 using namespace xyf_core;
@@ -41,6 +43,7 @@ bool drained() {
     while (!idle() && clock::ms() - start < 50 && service()) {}
     return idle();
 }
+#if !defined(XYF_BLE_SENDER) // (its own gate is right before the send: ble_sender.cpp)
 // A second check at enqueue: exactly six requests, one exit, never a prepare, header, chunk or finish.
 bool permitted(const Wire& wire, U32 index) {
     static const Byte ops[] = {9, 0xee, 0x10, 9, 0x18, 9};
@@ -52,6 +55,7 @@ bool permitted(const Wire& wire, U32 index) {
     return op == 9 ? f.type == 9 && !f.size : f.type == 13 && f.size == 1 && f.data[0] == op;
 }
 U32 armed XYF_DATA = 0, since XYF_DATA = 0;
+#endif
 }
 U32 Port::now_ms() { return clock::ms(); }
 U32 Port::marker() { return word(0x11b0128cu); }
@@ -65,6 +69,10 @@ bool Port::end() {
     stock<0x11a04c80u, void>(uart);
     return !byte(uart + 12) && idle();
 }
+#if defined(XYF_BLE_SENDER) || defined(XYF_SIM)
+bool Port::ready() { return service() && drained() && byte(uart + 12); }
+#endif
+#if !defined(XYF_BLE_SENDER)
 bool Port::send(const Wire& wire) {
     if (!wire.size || wire.size > sizeof(wire.data) || !service() || !drained() || !byte(uart + 12)) return false;
 #if defined(XYF_SIM)
@@ -75,6 +83,7 @@ bool Port::send(const Wire& wire) {
     stock<0x11a04b42u, void>(uart, wire.data, wire.size, 0u);
     return true;
 }
+#endif
 bool Port::receive(Wire& wire, U32 timeout_ms) {
     const U32 start = now_ms();
     U32 n = 0;
@@ -100,6 +109,7 @@ bool Port::receive(Wire& wire, U32 timeout_ms) {
     }
     return false;
 }
+#if !defined(XYF_BLE_SENDER)
 void arm() { armed = 1; }
 const char* pass() {
     if (!armed) return nullptr;
@@ -127,4 +137,5 @@ const char* pass() {
     menu::menu_log_event("Bluetooth: ", line);
     return line;
 }
+#endif
 }}

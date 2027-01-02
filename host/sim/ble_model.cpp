@@ -129,7 +129,7 @@ void Model::info(Byte route) {
     char text[250];
     const bool application = chip.application;
     const std::string reported = fault == Fault::changed_identity && chip.runs == 2 ? "changed" : serial;
-    const std::string own = ";mac:AA_BB_CC_DD_EE_FF;serial:" + reported + ";name:" + name + ";sku:TE033AS001";
+    const std::string own = ";mac:" + mac + ";serial:" + reported + ";name:" + name + ";sku:TE033AS001";
     const int n = std::snprintf(text, sizeof(text), "mode:%s;product:%s;sw_version:%u.%u.%u+%u%s",
                                 application ? "normal" : "bootloader", fault == Fault::foreign ? "other" : "OP-XY",
                                 unsigned(v[0]), unsigned(v[1]), unsigned(v[2]), unsigned(v[3]),
@@ -338,7 +338,8 @@ void Model::progress(U32 bytes) {
 bool Model::send(const Wire& wire) {
     Frame f;
     // A reply that never came ends the session's work: nothing is sent after it, least of all an exit.
-    if (!decode(wire, f) || (f.route != 0x13 && (f.route & 0xcf) != 0x83) || awaits) {
+    if (!decode(wire, f) || (f.route != 0x13 && (f.route & 0xcf) != 0x83) ||
+        (awaits && !(settles && (f.type == 9 || f.data[0] == 0x10)))) {
         unsafe = true;
         return false;
     }

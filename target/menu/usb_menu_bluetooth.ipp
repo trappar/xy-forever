@@ -9,12 +9,6 @@ bool absent(const char* path) {
     // Check the name itself too. A stat alone can follow a dangling link.
     return fc::missing(path, mounted) == P::s_not_found;
 }
-bool close_window(bool wrote) {
-    if (mounted == fc::mounted_stale && !a_serving()) return false;
-    const auto r = fc::unmount();
-    mounted = r.outcome ? fc::mounted_stale : 0;
-    return !r.outcome && r.value == (wrote ? 3 : 1);
-}
 #if defined(XYF_SIM)
 bool writing() { return menu_link::usb_command(storage_server::file_write_item) && !fc::mount_ready(mounted); }
 // An inert record and synthetic digest, with the same layout as the owner's public evidence.
@@ -63,9 +57,9 @@ bool storage_test(uint8_t* data, own::OneAttempt& hold) {
     const U32 crc = xyf::crc::update(0, data, total);
     uint32_t put = 0, back = 0, error = 0;
     const bool stored = !fc::write_file(temp, data, total, crc, put, back, mounted);
-    if (!close_window(true) || !stored || !writing()) return false;
+    if (!bluetooth_close_window(true) || !stored || !writing()) return false;
     const bool moved = !fc::rename(temp, trial_path, error, mounted);
-    if (!close_window(true) || !moved || !a_serving()) return false;
+    if (!bluetooth_close_window(true) || !moved || !a_serving()) return false;
     uint32_t bytes = 0;
     if (fc::read_file(trial_path, 0, false, data, total, bytes, mounted) || bytes != total ||
         xyf::crc::update(0, data, bytes) != crc || !trial_header(data, true) ||
@@ -74,16 +68,13 @@ bool storage_test(uint8_t* data, own::OneAttempt& hold) {
         !writing())
         return false;
     const bool removed = !fc::change(0x25, trial_path, error, mounted);
-    return close_window(true) && removed;
+    return bluetooth_close_window(true) && removed;
 }
 #endif
 }
 
 const char* bluetooth_check(bool confirm) {
-    if (menu_busy() || settings_waiting() || startup_busy() || pack_import_busy() || writes_due)
-        return "Busy: try again.";
-    pack_scan_end();
-    if (pack_import_free()) return "Bluetooth files unavailable";
+    if (const char* busy = bluetooth_busy()) return busy;
     // The import scratch and the file client's mount are exclusively ours until this call returns.
     static_assert(firmware_buffer_bytes >= own::header_bytes + bt::rehearsal_bytes, "room for RAM-only transfer");
     uint8_t* const data = firmware_buffer() + own::header_bytes;
@@ -99,7 +90,7 @@ const char* bluetooth_check(bool confirm) {
 #endif
     if (rehearsal && confirm && !why && (!absent(trial_path) || !absent("/yaffs2/xy-forever/bluetooth.job")))
         why = "Unfinished Bluetooth files found";
-    if (mounted && !close_window(false)) return "Storage did not close";
+    if (mounted && !bluetooth_close_window(false)) return "Storage did not close";
 #if defined(XYF_SIM)
     if (!why && !confirm && !xyf_sim::ble_rehearsal()) return xyf_sim::ble_inventory();
 #endif
@@ -111,7 +102,7 @@ const char* bluetooth_check(bool confirm) {
     if (!xyf_sim::ble_rehearsal()) return xyf_sim::ble_install(data, hold);
     if (xyf_sim::ble_storage_trial()) {
         bool passed = a_serving() && !file_client::mount_ready(mounted) && storage_test(firmware_buffer(), hold);
-        if (mounted && !close_window(false)) passed = false;
+        if (mounted && !bluetooth_close_window(false)) passed = false;
         return passed ? "Storage checked, chip unchanged" : "Rehearsal stopped";
     }
 #endif

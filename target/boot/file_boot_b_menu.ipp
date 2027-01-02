@@ -252,18 +252,31 @@ bool role1_menu_boot(U32& bytes) {
         return false;
     }
 #endif
-#if defined(XYF_SIM)
+#if defined(XYF_BLE_GATED)
     // Before any startup decision. Only the adapter needs the live file service. The catalog waits
     // for A's first mount with the boot timeout, before B starts sending short-deadline requests.
-    if (!b_lost && xyf_sim::ble_adapter()) {
+#if defined(XYF_SIM)
+    const bool files = xyf_sim::ble_adapter();
+#else
+    const bool files = true;
+#endif
+    if (!b_lost && files) {
         b_session = &session;
         b_last_send = now();
         b_fetch_begin(session);
         while (b_fetching && !b_lost) b_fetch_step(session);
+#if defined(XYF_SIM)
         if (!b_lost) xyf_sim::ble_startup();
+#else
+        if (!b_lost) xyf::ble_sender::startup();
+#endif
         b_session = 0;
-    } else if (!b_lost) xyf_sim::ble_startup();
-    if (xyf_sim::ble_blocked()) {
+    }
+#if defined(XYF_SIM)
+    else if (!b_lost)
+        xyf_sim::ble_startup();
+#endif
+    if (xyf::ble_sender::no_start()) {
         r.menu.play = 1;
         b_failed = 1;
     }
@@ -329,8 +342,8 @@ bool role1_menu_boot(U32& bytes) {
         b_session = 0;
         r.menu.menu_ms = now();
         if (b_lost || !b_choice) break; // link lost, or the menu ended without a choice
-#if defined(XYF_SIM)
-        if (xyf_sim::ble_blocked()) continue; // last gate for all menu selections, including host boots
+#if defined(XYF_BLE_GATED)
+        if (xyf::ble_sender::no_start()) continue; // last gate for all menu selections, including host boots
 #endif
         if (b_choice == 3) return b_hand_over(session);
         while (b_fetching && !b_lost) b_fetch_step(session); // a choice before A answered: its answer first

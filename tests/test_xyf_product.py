@@ -91,7 +91,7 @@ class HostInstallTest(unittest.TestCase):
 
         self.assertEqual(
             host.USB_MODES,
-            ('xyf-usb', *builder.MODES),
+            ('xyf-usb', *(m for m in builder.MODES if m != builder.BLE_EMULATOR_MODE)),
         )
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
@@ -103,6 +103,17 @@ class HostInstallTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, 'no USB service'):
                 host.load_build(d)
+            # The Bluetooth sender with sending on, by its manifest or by what the image says.
+            for mode, image in (
+                (builder.BLE_EMULATOR_MODE, data),
+                ('xyf-product', data + b'mode=ble-sender-emulator '),
+            ):
+                (d / 'candidate.ldr').write_bytes(image)
+                (d / 'manifest.json').write_text(
+                    json.dumps(dict(mode=mode, candidate_sha256=hashlib.sha256(image).hexdigest()))
+                )
+                with self.assertRaisesRegex(ValueError, 'never an OP-XY'):
+                    host.load_build(d)
 
 
 class PlainImageTest(unittest.TestCase):

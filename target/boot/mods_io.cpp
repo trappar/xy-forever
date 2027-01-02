@@ -513,7 +513,7 @@ uint32_t import_request(const char* id) {
     if (i == ~0u) return xyf::usbp::s_not_found;
     const auto& item = xyf_boot::catalog()->items[i];
     bool allowed = item.flags & xyf::catalog::flag_pending;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     // Only the supervised storage test can unpack an installed entry's duplicate without a boot plan.
     // The importer still checks the installed OS and factory list. Never apply unrelated saved changes.
     bool trial = true;
@@ -528,7 +528,7 @@ uint32_t import_request(const char* id) {
     if (ready != s_ok) return ready;
     const bool saved = present(xyf::content::managed_list);
     if (io.why != s_ok) return io.why;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (!saved && (item.flags & xyf::catalog::flag_duplicate)) return xyf::usbp::s_state;
 #endif
     converge_begin(why_import);

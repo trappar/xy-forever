@@ -397,7 +397,7 @@ U32 pack_import_window(PackImportJob& j) {
         return P::s_refused;
     const int was = tmp == 1 ? pack_kind(j.io, scratch_folder, name) : -2;
     if (was != -2 && was != 1) return was == -1 ? P::s_storage : P::s_state;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     if (j.trial_duplicate() && (was != -2 || j.io.absent(j.progress[0]) != 1 || j.io.absent(j.progress[1]) != 1))
         return P::s_state;
 #endif
@@ -425,7 +425,7 @@ U32 pack_import_window(PackImportJob& j) {
     pack_import_total = j.layout.files;
     pack_import_done = 0;
     if (j.firmware.id[0] && ((code = firmware_window(j)) || (code = firmware_held(j)))) return code;
-#if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     // Recheck after the transfer, before any factory member can be written.
     if (j.trial_duplicate() && (j.ble_index == ~0u || j.refs != j.layout.files)) return P::s_state;
 #endif
