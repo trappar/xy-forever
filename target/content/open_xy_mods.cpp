@@ -192,6 +192,13 @@ bool same_field(const Json& j, const Span& v, const char* name, const char* text
     Span f;
     return field(j, v, name, f) && j.is(f, text);
 }
+// The field's text into out (see Json::text); false, and out as it was: there is no such field.
+bool text_field(const Json& j, const Span& v, const char* name, char* out, uint32_t room) {
+    Span f;
+    if (!field(j, v, name, f)) return false;
+    j.text(f, out, room);
+    return true;
+}
 // A record: text whole as JSON, its root an object of this schema (quoted, as written). version: its schema_version
 // (~0: none, or not a whole number).
 bool record(const char* text, uint32_t n, const char* schema, Json& j, Span& root, uint32_t& version) {
@@ -339,9 +346,9 @@ void manifest(Row& r, const char* text, uint32_t n) {
     uint32_t version = 0;
     r.problem = p_damaged;
     char own[24];
-    if (!record(text, n, "\"open-xy.module\"", j, root, version) || !field(j, root, "id", v)) return;
-    j.text(v, own, sizeof(own));
-    if (field(j, root, "kind", v)) j.text(v, r.kind, sizeof(r.kind));
+    if (!record(text, n, "\"open-xy.module\"", j, root, version) || !text_field(j, root, "id", own, sizeof(own)))
+        return;
+    text_field(j, root, "kind", r.kind, sizeof(r.kind));
     const uint32_t most = xt::same(r.kind, "extension") ? 19 : 15, length = xt::length(own);
     bool valid = length && length <= most && own[0] >= 'a' && own[0] <= 'z';
     for (uint32_t i = 0; i != length; ++i)
@@ -355,7 +362,7 @@ void manifest(Row& r, const char* text, uint32_t n) {
     for (uint32_t i = 0; i != 2; ++i) {
         char name[sizeof(r.name)];
         name[0] = 0;
-        if (field(j, root, names[i], v)) j.text(v, name, sizeof(name));
+        text_field(j, root, names[i], name, sizeof(name));
         if (name[0]) xt::copy(r.name, name);
     }
     if (xt::same(r.kind, "sample")) xt::copy(r.kind, "sampler");
@@ -365,13 +372,11 @@ void manifest(Row& r, const char* text, uint32_t n) {
         return;
     }
     r.problem = p_none;
-    if (field(j, root, "version", v)) j.text(v, r.version, sizeof(r.version));
+    text_field(j, root, "version", r.version, sizeof(r.version));
     if (xt::same(r.version, "0.0.0")) r.version[0] = 0; // what the builder writes for a mod without one
-    if (field(j, root, "imports", v) && field(j, v, "open-xy", v)) {
-        char needs[16];
-        j.text(v, needs, sizeof(needs));
+    char needs[16];
+    if (field(j, root, "imports", v) && text_field(j, v, "open-xy", needs, sizeof(needs)))
         r.needs = version_word(needs);
-    }
 }
 
 void about(const char* text, uint32_t n, char* out, uint32_t room, bool guide) {
@@ -698,11 +703,10 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n) {
             r.refused |= uint8_t(bit);
         char word[48];
         word[0] = 0;
-        if (field(j, row, "crc32", v)) j.text(v, word, sizeof(word));
+        text_field(j, row, "crc32", word, sizeof(word));
         r.last_crc[role] = hex_word(word);
         r.other[role] = no_row;
-        if (reason != 29 || !field(j, row, "why", v)) continue;
-        j.text(v, word, sizeof(word)); // "conflict:<id>"
+        if (reason != 29 || !text_field(j, row, "why", word, sizeof(word))) continue; // "conflict:<id>"
         const char* id = word;
         while (*id && *id != ':') ++id;
         if (*id) t.rows[i].other[role] = uint16_t(row_of(t, id + 1, xt::length(id + 1), true));
@@ -726,7 +730,7 @@ bool wants_state(const Table& t) {
 }
 void read_state(Table& t, const char* text, uint32_t n) {
     Json j(text, 0, n);
-    Span root, skipped, key, value, v;
+    Span root, skipped, key, value;
     uint32_t version = 0;
     if (!record(text, n, "\"open-xy.state\"", j, root, version) || version != 1 ||
         !field(j, root, "skipped", skipped) || !j.object(skipped))
@@ -735,9 +739,8 @@ void read_state(Table& t, const char* text, uint32_t n) {
     m.open('{');
     while (m.member(key) && m.skip(value)) {
         const uint32_t i = row_of(t, text + key.at, key.end - key.at, false);
-        if (i == no_row || !field(j, value, "crc32", v)) continue;
         char word[12];
-        j.text(v, word, sizeof(word));
+        if (i == no_row || !text_field(j, value, "crc32", word, sizeof(word))) continue;
         for (uint32_t role = 0; role != 2; ++role)
             if (t.rows[i].reason[role] == crashed && !t.rows[i].last_crc[role])
                 t.rows[i].last_crc[role] = hex_word(word);
