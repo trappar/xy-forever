@@ -140,24 +140,6 @@ static inline uint32_t phase(const Job& j) {
            j.stage >= st_mark   ? phase_content :
                                   phase_inputs;
 }
-// a + b[0..bn) + c into out (max_path); false when it does not fit.
-static inline bool join(char* out, const char* a, const uint8_t* b = 0, uint32_t bn = 0, const char* c = "") {
-    uint32_t n = 0;
-    for (; *a; ++a) {
-        if (n + 1 >= max_path) return false;
-        out[n++] = *a;
-    }
-    for (uint32_t i = 0; i != bn; ++i) {
-        if (n + 1 >= max_path || !b[i]) return false;
-        out[n++] = char(b[i]);
-    }
-    for (; *c; ++c) {
-        if (n + 1 >= max_path) return false;
-        out[n++] = *c;
-    }
-    out[n] = 0;
-    return true;
-}
 static inline const uint8_t* bytes(const char* s) { return reinterpret_cast<const uint8_t*>(s); }
 using xyf_core::text::length;
 static inline void note(Job& j, const char* text) {             // the detail: the text's last 31 bytes

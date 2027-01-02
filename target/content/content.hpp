@@ -106,6 +106,9 @@ enum class Use : uint32_t {
 // partition or bootloader.dev (not under these roots, or refused by well_formed).
 bool allowed(Use use, const char* path, bool official);
 
+// a + b[0..bn) + c into out (max_path); false when it does not fit.
+bool join(char* out, const char* a, const uint8_t* b = 0, uint32_t bn = 0, const char* c = "");
+
 // ---- shasum lists (files.sha256, content.sha256): `<64 hex><space><space or *><path>` LF
 struct Line {
     uint32_t hash, path, bytes, next;

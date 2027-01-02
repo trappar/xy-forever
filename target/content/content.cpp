@@ -166,4 +166,21 @@ void find_feed(LineFinder& f, const uint8_t* t, uint32_t n) {
         ++f.column;
     }
 }
+bool join(char* out, const char* a, const uint8_t* b, uint32_t bn, const char* c) {
+    uint32_t n = 0;
+    for (; *a; ++a) {
+        if (n + 1 >= max_path) return false;
+        out[n++] = *a;
+    }
+    for (uint32_t i = 0; i != bn; ++i) {
+        if (n + 1 >= max_path || !b[i]) return false;
+        out[n++] = char(b[i]);
+    }
+    for (; *c; ++c) {
+        if (n + 1 >= max_path) return false;
+        out[n++] = *c;
+    }
+    out[n] = 0;
+    return true;
+}
 }}
