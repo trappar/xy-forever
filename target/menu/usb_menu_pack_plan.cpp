@@ -203,26 +203,28 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     } else if (op == xpk::op_delete && p.kind == xpk::k_library) {
         if (!xyf::store::valid_id(p.id)) return P::s_bad_request;
         j.files = 0; // counted first (pj_count): "0 of ..." until then
-        const U32 named = gone_path(j.to[0]);
+        const U32 named = gone_path(slot().paths.pack_to[0]);
         if (named) return named;
-        if (!join(j.from[0], firmware_root, "/", p.id)) return P::s_bad_request;
-        j.from[1][0] = j.to[1][0] = 0;
+        if (!join(slot().paths.pack_from[0], firmware_root, "/", p.id)) return P::s_bad_request;
+        slot().paths.pack_from[1][0] = slot().paths.pack_to[1][0] = 0;
         // also remove this firmware's parked workspace folder on /fat32 if it is not the active workspace.
-        // Kept with empty j.to[1] so pj_move erases it directly on /fat32 (no cross-volume rename to /yaffs2 tmp/).
+        // Kept with empty slot().paths.pack_to[1] so pj_move erases it directly on /fat32 (no cross-volume rename to /yaffs2 tmp/).
         if (!workspace_is_active(p.id)) {
-            if (!join(j.from[1], xyf::workspace::parked_root, "/", p.id)) j.from[1][0] = 0;
+            if (!join(slot().paths.pack_from[1], xyf::workspace::parked_root, "/", p.id))
+                slot().paths.pack_from[1][0] = 0;
         }
-        walk_begin(j.walk, j.from[0]);
+        walk_begin(slot().pack.walk, slot().paths.pack_from[0]);
         j.stage = pj_count;
         pack_holding = 1;
     } else if (op == xpk::op_delete) {
         j.files = ContentIo().pack_files(p.id) + 2; // its files, then its records (the refs, the record)
         j.later = link != 0;
         if (j.later) j.files = 1; // its folder's rename
-        const U32 named = gone_path(j.to[0]);
+        const U32 named = gone_path(slot().paths.pack_to[0]);
         if (named) return named;
-        if (!join(j.from[0], p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) ||
-            !join(j.from[1], xyf::blob::pack_records, "/", p.id) || !join(j.to[1], j.to[0], "-records"))
+        if (!join(slot().paths.pack_from[0], p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) ||
+            !join(slot().paths.pack_from[1], xyf::blob::pack_records, "/", p.id) ||
+            !join(slot().paths.pack_to[1], slot().paths.pack_to[0], "-records"))
             return P::s_bad_request;
         j.stage = pj_move;
         pack_holding = 1;
@@ -298,10 +300,10 @@ void pack_job_pump() {
         uint8_t page[one_entry];
         const U32 start = now();
         U32 t = tree_more;
-        do t = walk_step(j.walk, page, one_entry);
+        do t = walk_step(slot().pack.walk, page, one_entry);
         while (t == tree_more && now() - start < job_slice_ms);
         if (t == tree_more) return;
-        j.files = t == tree_done && j.walk.files ? j.walk.files : 1u;
+        j.files = t == tree_done && slot().pack.walk.files ? slot().pack.walk.files : 1u;
         j.stage = pj_move;
         return;
     }
@@ -314,22 +316,23 @@ void pack_job_pump() {
         const int tmp = pack_kind(io, "/yaffs2/xy-forever", "tmp");
         if (tmp == -2 && io.mkdir(scratch_folder)) return pack_job_end(pack_error, P::s_storage);
         for (; j.moved != 2; ++j.moved) {
-            if (!j.from[j.moved][0]) { // a firmware: no records
-                j.to[j.moved][0] = 0;
+            if (!slot().paths.pack_from[j.moved][0]) { // a firmware: no records
+                slot().paths.pack_to[j.moved][0] = 0;
                 continue;
             }
-            if (!j.to[j.moved][0]) { // parked workspace on /fat32
+            if (!slot().paths.pack_to[j.moved][0]) { // parked workspace on /fat32
                 if (!workspace_remove_parked(io, j.name)) return pack_job_end(pack_error, P::s_link);
                 continue;
             }
             uint8_t record[file_client::record_bytes];
-            const file_client::Reply r = file_client::stat(j.from[j.moved], record);
+            const file_client::Reply r = file_client::stat(slot().paths.pack_from[j.moved], record);
             if (r.outcome) return pack_job_end(pack_error, P::s_link);
             if (r.value && r.error == file_client::enoent) { // gone already (a cut after its rename)
-                j.to[j.moved][0] = 0;
+                slot().paths.pack_to[j.moved][0] = 0;
                 continue;
             }
-            if (io.rename(j.from[j.moved], j.to[j.moved])) return pack_job_end(pack_error, P::s_storage);
+            if (io.rename(slot().paths.pack_from[j.moved], slot().paths.pack_to[j.moved]))
+                return pack_job_end(pack_error, P::s_storage);
         }
         if (j.later) { // the idle menu removes them (boot_sweep_turn)
             cleanup_later();
@@ -338,8 +341,9 @@ void pack_job_pump() {
         }
         j.moved = 0;
         j.stage = pj_tree;
-        if (!j.to[0][0] || !tree_begin(j.tree, j.to[0])) j.moved = 1;
-        if (j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
+        if (!slot().paths.pack_to[0][0] || !tree_begin(slot().pack.tree, slot().paths.pack_to[0])) j.moved = 1;
+        if (j.moved == 1 && (!slot().paths.pack_to[1][0] || !tree_begin(slot().pack.tree, slot().paths.pack_to[1])))
+            j.moved = 2;
         return;
     }
     case pj_tree: { // the trees removed: a slice per pass
@@ -350,9 +354,11 @@ void pack_job_pump() {
         if (closing) return;
         const U32 start = now();
         do { // slot().page: only the sweep uses it too, never while a job runs
-            const U32 t = tree_step(j.tree, slot().page, false, &j.removed, read_range_max);
+            const U32 t = tree_step(slot().pack.tree, slot().page, false, &j.removed, read_range_max);
             if (t == tree_failed) return pack_job_end(pack_error, P::s_storage);
-            if (t == tree_done && ++j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
+            if (t == tree_done && ++j.moved == 1 &&
+                (!slot().paths.pack_to[1][0] || !tree_begin(slot().pack.tree, slot().paths.pack_to[1])))
+                j.moved = 2;
         } while (j.moved != 2 && now() - start < job_slice_ms);
         return;
     }

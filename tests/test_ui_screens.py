@@ -546,12 +546,14 @@ class FitTest(unittest.TestCase):
     MESSAGES = (
         'It can change everything in XY Forever until you unplug it.',
         'This can take a moment after a power cut or file transfer.',
+        'Connect USB power, or charge the battery to more than 50%.',
     )
 
     # Texts for a computer, the menu log or a page's title: never a line of the screen.
     NOT_A_LINE = re.compile(
         r'no menu: |FAILED: error |\\n|\.global|\.size|\.type'  # the log's reasons, assembly, JSON
         r"|The base is not |Another firmware's content |Another base is saved |This XY Forever has no mods"  # a host's
+        r'|^Change the Bluetooth version\. '  # the text beside Device's list
     )
 
     def test_every_screen_fits(self):
@@ -576,10 +578,9 @@ class FitTest(unittest.TestCase):
         lib.flow_settings_rows(0, 0, 0)
         lib.flow_turn(1, 9)
         lib.flow_key(P.KNOB1)
-        lib.flow_turn(1, -9)
         seen = set()
         lib.ui_cuts(), lib.ui_touches()
-        for row in range(8):
+        for row in range(5):
             lib.flow_turn(2, -5)
             for _ in range(5):  # the screen saver's values, the most
                 self.assertEqual(lib.flow_setting()[0], row)
@@ -592,7 +593,7 @@ class FitTest(unittest.TestCase):
                 lib.flow_turn(2, 1)
             lib.flow_turn(1, 1)
         lib.flow_settings(b'')
-        self.assertEqual(len(seen), 2 + 3 + 2 + 5 + 2 + 3)
+        self.assertEqual(len(seen), 2 + 3 + 2 + 5 + 2)
 
     def test_messages_keep_one_style(self):
         """Every text of the firmware's that can reach the screen: "can't" (never cannot, could not, unable), no "!", no

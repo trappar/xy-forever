@@ -15,7 +15,7 @@ To have the menu at every power-on, set **Settings → menu at power-on** to **a
 
 The tutorial teaches XY Forever on your computer, in eight steps, while you use the knobs and buttons of your OP-XY. It
 opens after the first setup. Later, start it on the website ([Settings](website.md#settings)), or on the OP-XY with
-**Settings → tutorial**: connect the USB cable and open `xy-forever.trappar.com/tutorial` in Chrome or Edge. If the website
+**Device → tutorial**: connect the USB cable and open `xy-forever.trappar.com/tutorial` in Chrome or Edge. If the website
 is open and connected already, it goes to the tutorial by itself.
 
 You practice on examples, so your own setup stays as it is, and nothing boots. To end it, press **STOP** twice.
@@ -42,7 +42,7 @@ what is going on, or why something can't be done.
 ## Home
 
 One row per part of your setup, with its value: **firmware** (the startup firmware), **sound packs** and **mods** (how many are
-on; mods only while the startup firmware can load them) and **settings**.
+on; mods only while the startup firmware can load them), then **device** and **settings**.
 
 After power-on, Home may say **checking storage, one moment** until it knows your packs. Once the firmware row has its value, you can
 boot anyway. After a power cut or a file transfer the check can take up to about 20 seconds; the screen shows it before
@@ -88,7 +88,7 @@ it before it unpacks, and the OP-XY installs it at the next start, even if you k
 XY Forever shares identical factory files across versions. Switching versions changes only the factory files
 that differ. Open-XY builds get their own content. A bare `.ldr` starts with the content already in place.
 
-XY Forever leaves the bootloader and companion chips alone. If a newer firmware needs changes to those chips,
+XY Forever leaves the bootloader and the keyboard's chip alone. If a newer firmware needs changes to those,
 it might not work. Power on holding PLAY and pick another version.
 
 ## Sound packs
@@ -155,6 +155,29 @@ The next boot starts straight away.
 
 If the packs to unpack won't fit, m4 refuses and says how much space is missing: turn a pack off or delete one first.
 
+## Device
+
+Pick a row with the dark grey knob, then push it or press **m3** to open it.
+
+| Row | What it opens |
+|---|---|
+| bluetooth | the [Bluetooth versions](#bluetooth); beside it, the one on your OP-XY |
+| tutorial | the [tutorial](#the-tutorial) |
+| about | this XY Forever's version |
+| uninstall | removes XY Forever ([troubleshooting](troubleshooting.md#uninstall)) |
+
+### Bluetooth
+
+The OP-XY's Bluetooth chip has a version of its own. OP-XY 1.2.5 and 1.2.6 bring 1.0.2; 1.1.33 and 1.2.1 bring 1.0.1.
+Starting another firmware doesn't change the chip.
+
+Open the row, pick a version, then hold **m2** until the bar is full. Keep the OP-XY on until it says that the version is
+installed, about 15 seconds. If the installation stops halfway, the row says **install again**: do what its page says, then
+hold m2 again.
+
+XY Forever saves a Bluetooth version when you add a firmware that has one. If the page asks you to add a firmware that you
+already have, you added it with an older XY Forever: add it again.
+
 ## Settings
 
 The dark grey knob picks the setting, the mid grey knob changes its value; **m3** goes to the next one. The text beside the list says what the
@@ -173,6 +196,3 @@ projects are shared by every firmware.
 | ask before control | **off** (default): any computer controls it at once; on: a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
 | screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |
 | workspaces | **on** (default): each firmware reopens the project you left it on; off: every firmware opens the same project |
-| tutorial | the [tutorial](#the-tutorial) |
-| about | this XY Forever's version |
-| uninstall | removes XY Forever ([troubleshooting](troubleshooting.md#uninstall)) |

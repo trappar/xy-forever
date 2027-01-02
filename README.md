@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img alt="The XY Forever menu on the OP-XY's screen: firmware Open-XY 0.0.8, sound packs, mods, settings, boot" src="web/src/assets/menu-open-xy.png" width="480">
+  <img alt="The XY Forever menu on the OP-XY's screen: firmware Open-XY 0.0.8, sound packs, mods, device, settings, boot" src="web/src/assets/menu-open-xy.png" width="480">
 </p>
 
 <p align="center">

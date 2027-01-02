@@ -913,14 +913,14 @@ class ModsPage(I.PackSetup):
 
     def test_a_build_without_the_loader_has_no_mods_row(self):
         self.until(lambda: self.lines('] mods: 9 read'), 'the mods read', 100)
-        self.rows('firmware, sound packs, settings')
+        self.rows('firmware, sound packs, device, settings')
         self.changes('No changes:')
 
     def test_no_folder_and_a_build_that_does_not_say(self):
         self.until(lambda: self.lines('] mods: 0 read'), 'the mods read', 100)
-        self.rows('firmware, sound packs, settings')
+        self.rows('firmware, sound packs, device, settings')
         self.put('/yaffs2/' + FOLDER + '/late.xymod', mod_package('Aaa Late', 'late', 'synth'))  # a mod: it may load it
-        self.rows('firmware, sound packs, mods, settings')
+        self.rows('firmware, sound packs, mods, device, settings')
 
     def test_no_folder_with_the_loader(self):
         self.open_mods()
@@ -935,16 +935,16 @@ class ModsPage(I.PackSetup):
         too, and is made once an Open-XY starts. The mods' files never change."""
         files = {p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}
         self.until(lambda: self.lines('] mods: '), 'the mods read', 100)
-        self.rows('firmware, sound packs, settings')
+        self.rows('firmware, sound packs, device, settings')
         self.pick_on_home('opxy-121-stock', 'knob2+')  # official too
-        self.rows('firmware, sound packs, settings')
+        self.rows('firmware, sound packs, device, settings')
         self.pick_on_home('oxy', 'knob2+')
-        self.rows('firmware, sound packs, mods, settings')  # changes: the firmware
+        self.rows('firmware, sound packs, mods, device, settings')  # changes: the firmware
         self.press(*self.home_row('mods'), FLIP)
         self.page(9, 4, 'glass')
         self.waits('+glass')
         self.assertEqual(self.taken(lambda: self.dev.set_startup('opxy-121')), ids.S_OK)  # a computer, the page open
-        self.rows('firmware, sound packs, settings')
+        self.rows('firmware, sound packs, device, settings')
         self.changes('No changes:')
         self.press(*[NEXT] * 3, FLIP)
         self.page(9, 5, 'bus')
@@ -960,7 +960,7 @@ class ModsPage(I.PackSetup):
         self.power_play(startup_ready=True)
         self.waits('+glass', '+bus')
         self.assertEqual(self.taken(lambda: self.dev.set_startup('oxy')), ids.S_OK)
-        self.rows('firmware, sound packs, mods, settings')
+        self.rows('firmware, sound packs, mods, device, settings')
         self.changes('Changes: 3: firmware=Open-XY 0.0.9; Glass Bell=on; Night Bus=on')
         self.press(M4)
         self.os_runs()

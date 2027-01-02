@@ -44,6 +44,9 @@ void start(bool on) {
     enabled = on ? 1u : 0u;
 }
 void take(uint32_t type, uint32_t payload, uint32_t length) {
+#if defined(XYF_BLE_PAGE) || defined(XYF_SIM)
+    if (!valid_update_reply(state, type, XYF_PTR(const volatile uint8_t*, payload), length)) return;
+#endif
     frame(state, type, XYF_PTR(const volatile uint8_t*, payload), length, clock::ms());
 }
 void pass(uint32_t bus, bool quiet) {

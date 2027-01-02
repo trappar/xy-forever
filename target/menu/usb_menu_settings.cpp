@@ -400,13 +400,13 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     bool changed = false;
     if (content_step(s)) changed = true;
     if (open_xy_step(s, line)) changed = true;
-    if (r.newer && !s.settings_note) {
+    const bool on_page = s.screen == xyf::menu::Screen::settings;
+    if (r.newer && on_page && !s.settings_note) {
         s.settings_note = xs::note_newer;
         changed = true;
     } // the page says so
-    // Left (none of the Settings pages: a section's, a setting's): a waiting write starts the pass after
+    // Left: a waiting write starts the pass after
     // (the home menu is drawn first: the write's first request waits for A's window).
-    const bool on_page = xyf::menu::in_settings(s.screen);
     const bool now_due = settings_left == 1;
     settings_left = on_page ? 0u : settings_left ? 2u : 1u;
     if (!settings_job) setup_finish();

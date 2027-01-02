@@ -19,6 +19,7 @@
 #include "menu/usb_menu_entry.hpp"
 #include "menu/usb_menu_composite.hpp"
 #include "boot/hand_over.hpp"
+#include "ui/ble_blocked.hpp"
 namespace xy_forever { namespace usb_menu {
 #if defined(XYF_MTP_USB)
 // The MTP mark turns hollow and solid like the USB mark (usb_pulse.hpp, the same rule) while a transfer runs, by what
@@ -329,6 +330,9 @@ uint32_t home_pump() {
         return 0;
     } // the flag, then the boot's only start
 #endif
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_uncertain()) return home_receive(); // no storage jobs until a cold power cycle
+#endif
     if (!pack_import_active && !uninstall_active()) stage2_turn();
     XYF_LAP(lap_stage2);
     if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
@@ -345,6 +349,9 @@ uint32_t home_pump() {
         if (uninstall_turn()) home_reboot(uninstall_restart);
         XYF_LAP(lap_uninstall);
     }
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    bluetooth_turn(); // the stock updater's Bluetooth file, once
+#endif
     boot_sweep_turn(); // leftover tmp/ folders, a step per pass
     XYF_LAP(lap_sweep);
     stream_turn(); // a streamed write left without data
@@ -388,6 +395,24 @@ static bool busy_for(U32 type, U32 gate, const uint8_t* payload, U32 length) {
     if (type == P::t_uninstall_start && uninstall_check_yield(payload, length)) return false;
     return busy_refuses(gate, P::saved_later(type, payload, length));
 }
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+// What the host sent while the Bluetooth page worked is read only afterwards, late for the host too. Until the input has
+// been quiet, or for a second under a host that never pauses, only what answers while busy is carried out. No key either,
+// but the release of one that was pressed before: the press that started the work ends as any other.
+static const U32 ble_late_ms = 100, ble_late_most_ms = 1000;
+static U32 key_down XYF_DATA = ~0u; // the host's last press that was carried out, until its release
+static bool key_ends(U32 type, const uint8_t* payload, U32 length) {
+    return type == P::t_key && length == 8 && !P::get32(payload + 4) && P::get32(payload) == key_down;
+}
+static volatile U32 ble_ran_ms XYF_DATA = 0; // now() | 1 at the work's end; 0: nothing late is left
+void bluetooth_ran() { ble_ran_ms = now() | 1u; }
+static void ble_late_end() {
+    if (!ble_ran_ms) return;
+    const U32 t = now(), since = t - ble_ran_ms;
+    if (cdc_available() || parser.have || since < ble_late_ms) return;
+    if (t - rx_quiet_from >= ble_late_ms || since >= ble_late_most_ms) ble_ran_ms = 0;
+}
+#endif
 static U32 home_receive() {
     answers_from = file_client::answered();
     host_serving = 1;
@@ -407,6 +432,9 @@ static U32 home_receive() {
         } else if (now() - moved >= serial_quiet_ms) break;
     }
     stream_settle(); // never left out past the serial requests
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+    ble_late_end();
+#endif
     host_answered();
     host_serving = 0;
     return leave;
@@ -427,7 +455,12 @@ void host_install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstal
 static U32 home_leave XYF_DATA = 0;
 static void key(uint8_t seq, const uint8_t* payload, U32 length) {
     const bool ok = length == 8 && P::get32(payload) < 64u && P::get32(payload + 4) <= 1u;
-    if (ok) key_ui::inject_key(P::get32(payload), P::get32(payload + 4));
+    if (ok) {
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+        key_down = P::get32(payload + 4) ? P::get32(payload) : ~0u;
+#endif
+        key_ui::inject_key(P::get32(payload), P::get32(payload + 4));
+    }
     status_only(P::t_key, seq, ok ? P::s_ok : P::s_bad_request);
 }
 static void boot_once(uint8_t seq, const uint8_t* payload, U32 length) { // boot a named entry once; the default stays
@@ -584,6 +617,18 @@ static const Command* command(uint8_t type) {
         if (c.type == type) return &c;
     return nullptr;
 }
+#if defined(XYF_BLE_GATED)
+// While blocked only a restart into this menu is safe. write_staged refuses both install and uninstall.
+static bool ble_refuses(U32 type, const uint8_t* payload, U32 length) {
+#if defined(XYF_SIM)
+    if (xyf_sim::ble_uncertain()) return type != P::t_status && type != P::t_screen && type != P::t_battery_get;
+#endif
+    if (!xyf::ble_sender::no_start()) return false;
+    if (type == P::t_reboot) return length == 4 && P::get32(payload) == reboot_os;
+    return type == P::t_continue || type == P::t_library_boot || type == P::t_menu_converge ||
+           type == P::t_uninstall_start; // (t_uninstall: write_staged)
+}
+#endif
 static U32 home_receive_chunk() {
     Result& r = result;
     const U32 avail = cdc_available();
@@ -649,10 +694,17 @@ static U32 home_receive_chunk() {
                 if (!s2_tried) stage2_load(); // once per boot, before the reply
             hello(seq);
         } else if (!home_greeted) status_only(type, seq, P::s_state);
+#if defined(XYF_BLE_GATED)
+        else if (ble_refuses(type, payload, length)) status_only(type, seq, P::s_refused);
+#endif
         else if (off) status_only(type, seq, P::s_serial_off); // answered at once, nothing done
         else if (!c && !stage2_loaded()) status_only(type, seq, P::s_unsupported); // busy or not
         else if (boot_refuses(type, answers)) status_only(type, seq, P::s_booting); // a boot runs
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // asks, or not allowed
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+        else if (ble_ran_ms && (!answers || type == P::t_key) && !key_ends(type, payload, length))
+            status_only(type, seq, P::s_busy);
+#endif
         else if (!answers && busy_for(type, gate, payload, length)) status_only(type, seq, P::s_busy);
         else if (c) {
             if (serial_change(gate) && gate != P::t_config_set && gate != t_prepare)

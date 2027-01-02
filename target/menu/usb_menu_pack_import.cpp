@@ -83,20 +83,19 @@ int pack_kind(ContentIo& io, const char* parent, const char* wanted) {
     }
     return -1;
 }
-PackPeek pack_peek XYF_DATA = {};
 void pack_peek_take(PackImportJob& j) {
     namespace pk = xyf::packs;
     U32 f = 0;
-    for (; j.layout.folder[f] && f + 1 < sizeof(pack_peek.folder); ++f) pack_peek.folder[f] = j.layout.folder[f];
-    pack_peek.folder[f] = 0;
+    for (; j.layout.folder[f] && f + 1 < sizeof(pack_peek().folder); ++f) pack_peek().folder[f] = j.layout.folder[f];
+    pack_peek().folder[f] = 0;
     const char* text = reinterpret_cast<const char*>(j.manifest.text);
-    if (!pk::manifest_text(text, j.manifest.bytes, "name", pack_peek.name, sizeof(pack_peek.name)) ||
-        !pack_peek.name[0]) { // its folder (cut)
+    if (!pk::manifest_text(text, j.manifest.bytes, "name", pack_peek().name, sizeof(pack_peek().name)) ||
+        !pack_peek().name[0]) { // its folder (cut)
         U32 n = 0;
-        for (; j.layout.folder[n] && n + 1 < sizeof(pack_peek.name); ++n) pack_peek.name[n] = j.layout.folder[n];
-        pack_peek.name[n] = 0;
+        for (; j.layout.folder[n] && n + 1 < sizeof(pack_peek().name); ++n) pack_peek().name[n] = j.layout.folder[n];
+        pack_peek().name[n] = 0;
     }
-    pack_peek.bytes = j.layout.bytes;
+    pack_peek().bytes = j.layout.bytes;
 }
 void pack_import_begun() {
     pack_import_active = 1;
@@ -145,9 +144,9 @@ U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     xj::copy(j.source_name, name);
     j.peek = peek;
     if (peek) {
-        xj::copy(pack_peek.tfw, name);
-        pack_peek.folder[0] = 0;
-        pack_peek.status = pack_peek.done = 0;
+        xj::copy(pack_peek().tfw, name);
+        pack_peek().folder[0] = 0;
+        pack_peek().status = pack_peek().done = 0;
     }
     pack_import_begun();
     return P::s_ok;

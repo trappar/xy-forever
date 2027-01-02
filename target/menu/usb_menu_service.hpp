@@ -3,11 +3,29 @@
 #ifndef XYF_USB_MENU_SERVICE_HPP
 #define XYF_USB_MENU_SERVICE_HPP
 #include "menu/usb_menu.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+#include "ui/ble_sender.hpp"
+#endif
 namespace xy_forever { namespace mods_io {
 struct Buffers;
 }}
 namespace xy_forever { namespace usb_menu {
 #if defined(__bfin__) || defined(XYF_SIM)
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+const char* bluetooth_check(bool confirm); // the simulator's owner model
+#endif
+#if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
+// The sender's pages (ui/ble_sender.hpp). bluetooth_ask, for the first page of a start that shows the chip's version:
+// looks for the files and asks the chip once (chip()), without a file only if always. False: something else works now,
+// call again. True: done, also when there was nothing to ask for. bluetooth_sender: a look at target, then with confirm
+// one attempt to install it.
+bool bluetooth_ask(bool always);
+void bluetooth_turn(); // idle: the file from the stock updater's folder (usb_menu_bluetooth_sender.ipp)
+// Whether an uninstall may begin: s_ok, s_refused, or s_busy to ask again. running: its check works, so no question now.
+uint32_t bluetooth_uninstall(bool running);
+xyf::ble_sender::Said bluetooth_sender(xyf_core::ble::App target, bool confirm, bool& verify);
+void bluetooth_ran(); // it ended: what the host asked meanwhile is refused
+#endif
 uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOOT
 // Role 0: set the library default to the entry whose id hashes to hash (the
 // only write; xyf::state_write + cold_storage write_state_slot). Records

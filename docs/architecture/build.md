@@ -9,7 +9,7 @@ not an installed dependency: a normal boot reads no stage-2 file. ABI 3's file f
 window, first-HELLO load and services are described in [package files](../storage/packages.md).
 No trial counter or rollback flow is implemented in the shipping product.
 
-**Uninstall** in Settings and USB `boot.uninstall_start` run the same device job. B stages the protected
+**Uninstall** on the Device page and USB `boot.uninstall_start` run the same device job. B stages the protected
 OS 1.2.1 image locally, checks its size and SHA-256, restores official content and publishes the verified
 root `os.ldr`. The shipping B writer commits and reads back the boot partition. Only then does the job remove
 the manager directory and [everything else](../storage/uninstall.md#what-goes-after-xy-forevers-folder) a stock drive lacks, close storage and restart. A cut before boot commit leaves XY Forever bootable.
@@ -31,6 +31,10 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--xyf-signal` | device test: the measuring build plus the [test of the display's refresh signal](../operating/paces.md#the-refresh-signal) | that test only |
 | `--xyf-uninstall-rehearsal` | device test: the product whose uninstall skips the stock boot write (`scripts/device/uninstall_rehearsal.py`) | that test only |
 | `--xyf-hand-over-faults` | device test: the product plus `diag.hand_over_fault` (0x66), a step of the [start after an install](boot/hand-over.md) that fails (`scripts/device/start_without_restart.py`) | that test only |
+| `--xyf-ble-probe` | [Bluetooth mode check](bluetooth-probe.md) | that test only |
+| `--xyf-ble-sender` | the product's [Bluetooth update](bluetooth-sender.md) with sending off | that test only |
+| `--xyf-emmc-probe` | [Passive eMMC snapshot](emmc-probe.md) on PLAY + STOP at startup | that test only |
+| `--xyf-emmc-status` | [One terminal CMD13](emmc-status.md) with physical confirmation | diagnostic only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
@@ -58,8 +62,8 @@ without a `.h =` immediate, register-call targets.
 
 ### Feature switches
 
-The C++ is one source tree; every product feature is compiled in every build. Only diagnostic and test builds
-add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
+The C++ is one source tree; every product feature but the Bluetooth update is compiled in every build. Diagnostic and
+test builds add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 
 | Switch | Builds | What it adds |
 |---|---|---|
@@ -69,6 +73,11 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | `XYF_SIGNAL_PROBE` | `--xyf-signal` | the refresh signal's test |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
+| `XYF_BLE_PAGE`, `XYF_BLE_SENDER` | the product, `--xyf-ble-sender` | Bluetooth page and staging, UART1 port |
+| `XYF_BLE_WRITER` | the product | sending on |
+| `XYF_EMMC_STATUS` | `--xyf-emmc-status` | one SEND_STATUS, then stop |
+| `XYF_EMMC_PROBE` | `--xyf-emmc-probe` | A reads the controller and B shows the result |
+| `XYF_BLE_PROBE` | `--xyf-ble-probe` | UART1 mode check and cached card fields |
 | `XYF_HAND_OVER_FAULTS` | `--xyf-hand-over-faults` | `diag.hand_over_fault` |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |
 

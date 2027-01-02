@@ -46,7 +46,7 @@ says) until the line goes. **"Install failed: the old version is still installed
 
 ## Uninstall
 
-Open **Settings → uninstall** on the OP-XY, or **Device → Uninstall** on
+Open **Device → uninstall** on the OP-XY or on
 the website. Check which OS the device offers before confirming. On the OP-XY,
 hold **m2** until the bar fills to confirm. It then checks every file it needs before
 changing anything. If one is damaged, it stops, says so and shows what it can restore instead.
@@ -65,6 +65,8 @@ changing anything. If one is damaged, it stops, says so and shows what it can re
   on the website and [supply the original 1.2.1 `.tfw`](website.md#stock-recovery).
   A damaged upload stays in `xy-forever/inbox/` as `recovery-121.tfw.failed`.
   Delete it and try again with a fresh copy.
+- **Install Bluetooth 1.0.1** means the Bluetooth chip has another version than OP-XY 1.2.1 needs. Install it there first,
+  then go back to uninstall.
 - **Not enough space**, or **the last content change isn't finished**: do what the line under it says, then
   open the page again to recheck.
 - **Some system files are missing or wrong** means uninstall stopped before changing anything. Reinstall the
@@ -94,5 +96,5 @@ and reinstall the official OS 1.2.1 from there.
 ## Report a problem
 
 [Open an issue](https://github.com/trappar/xy-forever/issues/new?template=bug.yml). The form asks
-for your XY Forever version (Settings → about), the firmware that was booted, what the screen says and
+for your XY Forever version (Device → about), the firmware that was booted, what the screen says and
 the steps. If you use [`xyf`](../develop/clients.md#xyf), power on holding ▶ (PLAY) and add what `xyf logs` prints.

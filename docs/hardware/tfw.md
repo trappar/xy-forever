@@ -54,14 +54,14 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - **Host tools:** `../tools/tfw-decrypt/`; `uv run xyf-package extract-os` makes an OS-only
   library entry from an official `.tfw` (bootloader member never read).
 
-## Companion recovery hazards (offline findings; programming is not built yet)
+## Companion recovery hazards (offline findings)
 
 A silent keyboard/backplane PSoC can prevent NAND boot and the COM recovery path:
 keys and power management depend on it. Recovery after interrupted programming without
 external hardware is unproven. Do not substitute a stock handler: it can reach SPI metadata.
 
 The Nordic bootloader accepts application data without a signature, platform or rollback
-check; a response-driven transfer is not a safe on-device feature. Never write its bootloader slots. With an invalid application, `0x18`
+check. Only the [sender](../architecture/bluetooth-sender.md) writes its application. Never write its bootloader slots. With an invalid application, `0x18`
 inside a DFU session enters System OFF with no proven power-cycle recovery; outside a
 session it jumps to the application without validating it. Stock reinstall is therefore
 not a proven recovery for interrupted BLE programming. None of these findings relaxes

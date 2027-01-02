@@ -59,11 +59,12 @@ xyf_module(stage2 target/boot/stage2.cpp target/platform/crc32.cpp native/hash.c
 xyf_module(usb_menu target/usb/usb_proto.cpp target/platform/crc32.cpp target/menu/usb_menu.cpp target/link/storage_server.cpp)
 xyf_module(ui target/platform/decimal.cpp target/ui/gfx.cpp target/ui/pages.cpp target/ui/frame.cpp target/records/store.cpp native/json.cpp
            target/boot/library.cpp target/records/state.cpp target/platform/crc32.cpp target/boot/catalog.cpp target/ui/menu.cpp
-           target/ui/menu_view.cpp target/ui/tutorial.cpp target/ui/tutorial_view.cpp target/ui/mods.cpp target/ui/mods_view.cpp target/content/open_xy_mods.cpp)
+           target/ui/menu_view.cpp target/ui/tutorial.cpp target/ui/tutorial_view.cpp target/ui/mods.cpp target/ui/mods_view.cpp target/content/open_xy_mods.cpp native/ble_image.cpp native/hash.cpp)
 
 add_library(firmware OBJECT ${FIRMWARE_SOURCES})
 set_target_properties(firmware PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
 target_compile_options(firmware PRIVATE ${WARN})
+target_compile_definitions(firmware PUBLIC XYF_BLE_PAGE=1) # the menu with its Bluetooth pages
 target_include_directories(firmware PRIVATE ${ROOT}/native ${ROOT}/target)
 
 set(BIND_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/bind/module.cpp)
@@ -78,6 +79,7 @@ nanobind_add_module(_native NB_STATIC ${BIND_SOURCES} $<TARGET_OBJECTS:firmware>
 set_target_properties(_native PROPERTIES CXX_STANDARD 17)
 # Python.h first in every binding, as Python requires (on Linux, a standard header before it defines _POSIX_C_SOURCE).
 target_compile_options(_native PRIVATE ${WARN} "SHELL:-include Python.h")
+target_compile_definitions(_native PRIVATE XYF_BLE_PAGE=1)
 target_include_directories(_native PRIVATE ${ROOT} ${ROOT}/target ${CMAKE_CURRENT_BINARY_DIR})
 install(TARGETS _native LIBRARY DESTINATION xyf_hosttest)
 
@@ -106,7 +108,7 @@ xyf_doctest_sources(target/platform/boot_services.cpp target/platform/cold_heap.
                     target/boot/catalog.cpp target/ui/menu.cpp target/records/state_write.cpp
                     target/usb/usb_proto.cpp)
 xyf_doctest_sources(target/platform/decimal.cpp target/ui/frame.cpp target/ui/gfx.cpp target/ui/pages.cpp target/ui/tutorial.cpp
-                    target/ui/menu_view.cpp)
+                    target/ui/menu_view.cpp native/ble_image.cpp native/hash.cpp)
 # FatFs with its format function, which only these tests use (to make a volume); the device build has none.
 xyf_doctest_sources(native/fat_volume.cpp)
 set_source_files_properties(${ROOT}/native/fat_volume.cpp PROPERTIES COMPILE_DEFINITIONS XYF_FAT_MKFS=1)
@@ -114,6 +116,7 @@ set_source_files_properties(${ROOT}/native/fat_volume.cpp PROPERTIES COMPILE_DEF
 add_library(firmware_sanitized OBJECT ${DOCTEST_FIRMWARE})
 set_target_properties(firmware_sanitized PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS ON)
 target_compile_options(firmware_sanitized PRIVATE ${WARN} ${SANITIZE})
+target_compile_definitions(firmware_sanitized PRIVATE XYF_BLE_PAGE=1)
 target_include_directories(firmware_sanitized PRIVATE ${ROOT}/native ${ROOT}/target)
 
 file(GLOB DOCTEST_CASES CONFIGURE_DEPENDS ${ROOT}/tests/native/*_test.cpp)
@@ -123,6 +126,7 @@ add_executable(doctest ${CMAKE_CURRENT_SOURCE_DIR}/bind/doctest_main.cpp ${DOCTE
                $<TARGET_OBJECTS:firmware_sanitized>)
 set_target_properties(doctest PROPERTIES CXX_STANDARD 17)
 target_compile_options(doctest PRIVATE ${WARN} ${SANITIZE})
+target_compile_definitions(doctest PRIVATE XYF_BLE_PAGE=1)
 target_link_options(doctest PRIVATE ${SANITIZE})
 target_include_directories(doctest PRIVATE ${ROOT}/native ${ROOT}/target ${ROOT}/tests/native
                            ${ROOT}/third_party/doctest)
@@ -187,6 +191,12 @@ set(STRICT -Wall -Wextra -Werror)
 set(ASAN -fsanitize=address,undefined -fno-omit-frame-pointer)
 set(ASAN_STRICT -O1 -g ${ASAN} -fno-sanitize-recover=all)
 set(FREESTANDING -ffreestanding -fno-builtin)
+
+# Offline Bluetooth updater and power-cut driver. No serial port or device libraries.
+xyf_program(ble_cuts OPTIONS -O2 ${STRICT} INCLUDES ${ROOT}/host/sim ${ROOT}/native
+  SOURCES host/test/ble_cuts.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/ble_image.cpp native/ble_update.cpp native/hash.cpp)
+xyf_program(ble_gate OPTIONS -O2 ${STRICT} INCLUDES ${ROOT}/host/sim ${ROOT}/native
+  SOURCES host/test/ble_gate.cpp host/sim/ble_model.cpp native/ble_wire.cpp native/hash.cpp)
 
 # tfw_import_source on the device's path (__bfin__).
 xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__bfin__=1

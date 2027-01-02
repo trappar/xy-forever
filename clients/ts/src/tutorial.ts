@@ -18,7 +18,7 @@ export type TutorialStep = (typeof TUTORIAL_STEP)[keyof typeof TUTORIAL_STEP];
 
 const STATES = ['none', 'open', 'stopping', 'stopped', 'over'] as const;
 const PAGES = ['waiting', 'home', 'firmware', 'mods', 'review'] as const;
-const HOME = ['firmware', 'sound packs', 'mods', 'settings'] as const;
+const HOME = ['firmware', 'sound packs', 'mods', 'settings', 'device'] as const;
 const LINES = {
   waiting: [],
   home: HOME,

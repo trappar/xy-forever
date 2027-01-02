@@ -42,6 +42,7 @@ class Blackfin:
         self.steps = 0
         self.mem = bytearray(memory)
         self.reads, self.writes = [], []  # the caller's (first, end) ranges; the stack comes on top
+        self.special = {}  # a register of the processor (CYCLES) -> what reads it
         self.unaligned = (0, 0)  # the one range words are loaded from at any address
 
     def check(self, at, size, ranges):
@@ -230,6 +231,8 @@ class Blackfin:
                 '>>': lambda x, y: (x & M) >> y if y < 32 else 0,
             }[m[3]]
             return put(m[1], lambda r: f(a(r), b(r)))
+        if m := re.fullmatch(r'(R\d) = (CYCLES2?)', t):
+            return put(m[1], lambda r: self.special[m[2]]())
         if m := re.fullmatch(r'(%s) = (\S+)(?: \([XZ]\))?' % REG, t):
             return put(m[1], self.value(m[2]))
         raise NotImplementedError(t)

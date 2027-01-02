@@ -42,6 +42,22 @@ last USB change:
 On an OP-XY `0x96` ended with it taking power 20 of 20 times, each from the right direction (2026-12-24); from the wrong
 one it is untested.
 
+## Bluetooth update power
+
+The sender and the simulated update require two settled readings under ten seconds old.
+Above 50% battery the unit can run on battery alone, including while discharging.
+At or below 50%, require positive current into the battery, a nonzero input limit
+and no export. A limit alone cannot distinguish receiving power from an unplugged unit.
+The Bluetooth page refreshes its readings every five seconds while ready and on each
+hold. A USB change cancels a hold. Check again after reading the file and before
+the erase. The [sender](../architecture/bluetooth-sender.md) asks for both readings again right before it.
+
+Reject malformed replies: presence other than 1 or 2, a gauge above 100, no voltage,
+a direction other than 0 or 1, or a wrong length. Backplane 1.0.7 and 1.0.8 answer with seven bytes
+(`2dd2`) and presence 0 (`6374`) or 1 (`63ce–63d0`), whether charging or not, and with two bytes of
+power. Stock's bootloader (`88a1ca86`) takes 0 as no battery and 2 as charging, so 2 is accepted as well.
+No raw reply of an OP-XY has been recorded; its readings through `battery.get` fit.
+
 ## Side LED
 
 The OS shows orange while charging below 90%, red below 15%, else green. The stock bootloader's own code (`88a25700`, its

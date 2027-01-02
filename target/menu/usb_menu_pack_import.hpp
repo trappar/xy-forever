@@ -8,6 +8,9 @@
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_entry.hpp"
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+#include "../../native/ble_update.hpp"
+#endif
 namespace usb_service {
 XYF_SHARED_CONST char kept_packs[] = "/yaffs2/xy-forever/packs";
 XYF_SHARED_CONST char live_packs[] = "/yaffs2/content/dlc";
@@ -49,6 +52,10 @@ bool pack_import_checkpoint(void*);
 struct PackImportJob {
     tf::Source source;
     xyf::firmware_inbox::Preview firmware{};
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    U32 ble_index = ~0u;
+    xyf_core::ble::App ble_app = xyf_core::ble::App::none;
+#endif
     U32 os_index = 0, buffered = 0;
     bool stock = false, repair = false; // verified 1.2.1 image; keep the existing library entry intact
     bool replace = false;               // that entry is damaged or changed: the import takes its place
@@ -128,12 +135,7 @@ int pack_kind(ContentIo& io, const char* parent, const char* wanted);
 // encrypted name, the ZIP directory at the tail, which CBC lets decrypt on its own, and the manifest member): its
 // pack's name (its manifest.json), its folder (the pack's identity), its unpacked size (the
 // members'), the status it ended with. A peek is the Sound packs page's own reading: never shown as an import.
-struct PackPeek {
-    char tfw[file_client::max_name + 1];
-    char name[32], folder[xyf::packs::name_bytes];
-    U32 bytes, status, done;
-};
-extern PackPeek pack_peek;
+static inline PackPeek& pack_peek() { return slot().peek; } // (written by its start)
 void pack_peek_take(PackImportJob& j);
 U32 pack_import_start(const char* name, bool peek = false, const char* firmware_id = nullptr);
 bool pack_import_close(PackImportJob& j);

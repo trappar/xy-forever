@@ -1,5 +1,12 @@
 // Part of key_ui.cpp: B's screen (what a picture draws), included in place; the screen's facts: key_ui_keys.ipp; how a
 // picture is sent: key_ui_present.ipp.
+#if defined(XYF_EMMC_PROBE)
+const xyf::emmc_probe::Report* emmc_report XYF_DATA = nullptr;
+#endif
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+uint32_t status_page XYF_DATA = 0;
+const xyf::emmc_status::Report* status_report XYF_DATA = nullptr;
+#endif
 const char* volatile fault_line XYF_DATA = ""; // screen 4 (fault_screen)
 // the line a frame shows (a notice, an error, the main menu's status), to the menu log (at most once per text
 // and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; what the USB
@@ -30,9 +37,19 @@ xyf::screen::Kind screen_kind() {
 xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
     namespace ui = xyf::ui;
     xyf::gfx::Span span = xyf::gfx::nothing;
-    if (ui::moves())
-        span = ui::light(fb, checking_for ? checking_for : xyf::clock::ms()); // (the heartbeat from its start)
-    else if (kind == xyf::screen::menu && app.hold) span = xyf::menu::draw_hold(fb, app, d.hold);
+    uint32_t at = checking_for ? checking_for : xyf::clock::ms(); // (the heartbeat from its start)
+    bool stands = false, bar = app.hold;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    stands = bluetooth_works != 0;
+    bar = bar || xyf::menu::bluetooth_runs(app);
+    if (app.screen == xyf::menu::Screen::bluetooth) at -= bluetooth_since; // (the pulse too)
+#endif
+    if (ui::moves() && !stands) span = ui::light(fb, at);
+    if (kind == xyf::screen::menu && bar) { // (beside a picture's dots)
+        const xyf::gfx::Span held = xyf::menu::draw_hold(fb, app, d.hold);
+        span.from = held.from;
+        span.to = held.to;
+    }
     const uint32_t hollow = xy_forever::usb_menu::host_marks() & 12u;
     if (hollow != d.hollow) {
         const xyf::gfx::Span marks = ui::host_marks(fb, (hollow & 4u) != 0, (hollow & 8u) != 0);
@@ -48,6 +65,18 @@ xyf::gfx::Span draw_moving(uint16_t* fb, xyf::screen::Kind kind, Drawn& d) {
 xyf::gfx::Span draw_screen(uint16_t* fb, xyf::screen::Kind kind, bool moving, Drawn& d) {
     using namespace xyf::ui;
     namespace xs = xyf::screen;
+#if defined(XYF_EMMC_PROBE)
+    if (emmc_report) {
+        xyf::emmc_probe::draw(fb, *emmc_report);
+        return xyf::gfx::whole;
+    }
+#endif
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+    if (status_page) {
+        xyf::emmc_status::draw(fb, status_page - 1, status_report);
+        return xyf::gfx::whole;
+    }
+#endif
     home_kept = 0;
     xyf::menu::hold_time(app, ms_since(result.start_cycles));
     if (kind == xs::saver) return xyf::saver::draw(fb, saver, d.saver); // (the menu's state stays under it)

@@ -29,6 +29,9 @@ empties; SUPPLIES 1: the OP-XY powers the computer) and says USB changed, so the
 `battery none`: it answers no more. At the start: `82 640 0 1200`. `set battery_turns N`: the Nth `0x96` from now makes
 the OP-XY take power (0: none does); each one is a bus reset. Tests: `tests/test_sim_battery.py`.
 
+[Bluetooth update simulation](bluetooth-simulator.md) covers the offline Nordic peer, its crash recovery journal,
+`ble` controls and power-cut sweeps.
+
 ## Faults
 
 `set NAME N` with:

@@ -63,7 +63,16 @@ static U32 firmware_plan(PackImportJob& j) {
     result.put_ok = 0; // the staging is the answer's now: nothing installs it
     plan_count = 0;
     plan_package = out.package;
-    if (j.installed && (j.refs == j.layout.files || (code = firmware_same(j)))) return code; // nothing is missing
+    bool complete = j.refs == j.layout.files;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (j.ble_index != ~0u) {
+        const U32 present = bluetooth_present(j);
+        if (present == P::s_cancelled || j.io.lost()) return present;
+        if (!present) j.ble_index = ~0u;
+        else complete = false;
+    }
+#endif
+    if (j.installed && (complete || (code = firmware_same(j)))) return code; // nothing is missing
     U32 from = 0, to = zip_at; // the header and the name block; then each needed member; then the directory
     for (U32 at = 0;;) {
         if (from != to) parts::add(out, from, to);
@@ -74,8 +83,12 @@ static U32 firmware_plan(PackImportJob& j) {
             const auto& e = j.entries[i];
             if (e.local_offset > at && e.local_offset < next) next = e.local_offset;
             if (e.local_offset == at)
-                needed = i == j.os_index || i == version ||
-                         (!e.directory && !j.held[i] && sp::starts_with(e.name, factory_prefix));
+                needed =
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+                    i == j.ble_index ||
+#endif
+                    i == j.os_index || i == version ||
+                    (!e.directory && !j.held[i] && sp::starts_with(e.name, factory_prefix));
         }
         if (!pack_import_checkpoint(&j)) return P::s_cancelled;
         from = to = 0;

@@ -20,7 +20,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). USB and the forbidden t
   (`88a06fac`) it commits (`88a06fc8`) and erases block 0 of the other partition, so the version before is gone when
   it returns. The next start's reader `88a07240` takes the first active partition, decrypts it (`88a07438`) and
   compares its CRC-32 with the header's (`88a07480`). On a mismatch it returns 0 without trying the other partition,
-  and both its callers (`88a352b6`, `88a35c0a`) then idle for good: no OS, no message. Only the dev menu helps.
+  and no OS starts. B can stay in the stock bootloader (`88a3590a`) with just the logo showing. It can
+  still answer a Bluetooth greeting with an exit before XY Forever runs
+  ([recovery limits](../architecture/bluetooth-update.md#limits-for-review)).
 - **The encryption (1.2.1):** the key (OTP selectors 3 and 4) and the IV (`11802908`) are loaded once an image
   (`88a06a0c`). `11a02170` runs per batch of 128 sectors; its fifth argument is a stride in words, and the writer
   passes 2 (`88a06e08`): only words 0, 2, 4, ... are encrypted, as one AES-256-CBC stream through all batches, and the

@@ -3,6 +3,38 @@ std::string command(const std::string& line, bool& quit, int client) {
     char verb[32] = {0}, name[32] = {0};
     long long value = 0;
     const int n = sscanf(line.c_str(), "%31s %31s %lld", verb, name, &value);
+    if (n == 2 && !strcmp(verb, "ble")) {
+        if (!strcmp(name, "status")) {
+            char text[256];
+            snprintf(
+                text, sizeof(text),
+                R"({"ok":true,"result":%d,"prepares":%d,"chunks":%d,"exits":%d,"marker":%d,"uncertain":%d,"held":%d,"off":%d})",
+                shared->ble_result.load(), shared->ble_prepares.load(), shared->ble_chunks.load(),
+                shared->ble_exits.load(), shared->ble_marker.load(), shared->ble_uncertain.load(),
+                shared->ble_store_hold.load(), shared->ble_off_pending.load());
+            return text;
+        }
+        if (!strcmp(name, "session")) {
+            ble_open_session();
+            return R"({"ok":true})";
+        }
+        int task = !strcmp(name, "probe")    ? 1 :
+                   !strcmp(name, "update")   ? 2 :
+                   !strcmp(name, "official") ? 3 :
+                   !strcmp(name, "uart")     ? 5 :
+                   !strcmp(name, "adapter")  ? 6 :
+                   !strcmp(name, "staged")   ? 7 :
+                                               0;
+        if (!task || !shared->ble_harness || shared->ble_owner || shared->ble_uncertain ||
+            (shared->ble_adapter && task < 6) || !shared->b_listening || shared->rw_open || shared->partition)
+            return R"({"ok":false})";
+        shared->ble_result = -1;
+        shared->ble_observe = task == 5;
+        shared->ble_adapter = task >= 6;
+        shared->ble_task = task >= 6 ? task - 4 : task;
+        power_cycle(true, "Bluetooth simulation");
+        return R"({"ok":true})";
+    }
     if (n >= 1 && !strcmp(verb, "status")) return status_json();
     if (n >= 1 && !strcmp(verb, "quit")) {
         quit = true;
@@ -177,6 +209,22 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"log_open_passes", &shared->log_open_passes},
                       {"ask", &shared->ask},
+                      {"ble_flush_fail", &shared->ble_flush_fail},
+                      {"ble_flush_fault", &shared->ble_flush_fault},
+                      {"ble_loss", &shared->ble_loss},
+                      {"ble_store_cut", &shared->ble_store_cut},
+                      {"ble_store_fail", &shared->ble_store_fail},
+                      {"ble_off_at", &shared->ble_off_at},
+                      {"ble_store_hold", &shared->ble_store_hold},
+                      {"ble_delay_ms", &shared->ble_delay_ms},
+                      {"emmc_probe", &shared->emmc_probe},
+                      {"emmc_status", &shared->emmc_status},
+                      {"emmc_keys", &shared->emmc_keys},
+                      {"ble_trial", &shared->ble_trial},
+                      {"ble_fresh", &shared->ble_fresh}, // 2: the sender's new chip has 1.0.2
+                      {"ble_target", &shared->ble_target}, // 1, 2: the page's version changes as the hold ends
+                      {"ble_fault", &shared->ble_fault},
+                      {"ble_cut", &shared->ble_cut},
                       {"battery_turns", &shared->battery_turns}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {

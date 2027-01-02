@@ -41,7 +41,8 @@ POLL_S = 0.25  # how often a running operation is read (its job, the frame log)
 SETTLE_S = 1.0  # after a key: the menu's redraw and anything it starts
 PLAN_S = 900.0  # a plan's bound (a content switch, a pack import)
 READ_BYTES = 4 << 20  # the transfer's read back
-HOME_ROWS = 4  # knob 1 back this often reaches home's first row (it stops there)
+HOME_ROWS = 5  # knob 1 back this often reaches home's first row (it stops there)
+TO_SETTINGS = ['knob1+'] * HOME_ROWS  # from there: the last row
 NEVER = {'m4', 'play', 'track4'}  # boot keys: never sent
 DEFAULT_OPS = (
     'page-firmware',
@@ -304,7 +305,7 @@ class Paces:
         """From home's first row: Firmware (that row), Sound packs (the next), Settings (the last): the push that
         opens it timed."""
         self.home()
-        before = {'page-firmware': [], 'page-content': ['knob1+'], 'page-settings': ['knob1+'] * HOME_ROWS}
+        before = {'page-firmware': [], 'page-content': ['knob1+'], 'page-settings': TO_SETTINGS}
         for k in before[which]:
             self.key(k)
         self.pause(SETTLE_S)
@@ -316,8 +317,8 @@ class Paces:
         before = self.read_text(SETTINGS) or ''
         at_end = '"saver":"off"' in before.replace(' ', '')
         self.home()
-        for _ in range(HOME_ROWS):
-            self.key('knob1+')
+        for k in TO_SETTINGS:
+            self.key(k)
         self.key('click1')
         for _ in range(3):
             self.key('knob1+')  # the saver's row

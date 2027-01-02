@@ -24,6 +24,7 @@
 #include <sys/syscall.h>
 #endif
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -442,6 +443,8 @@ void power_cycle(bool play, const char* why, bool keep_sdram = false) {
         shared->in_bootloader[k] = 0;
         reset_ms[k] = -1;
     }
+    ble_power(); // discard volatile card writes before either processor can scan the volume
+    memset(shared->ble_chip, 0, sizeof(shared->ble_chip));
     shared->b_waits_a = 0;
     shared->b_gate = 0;
     shared->play = play ? 1 : 0;
@@ -604,7 +607,7 @@ int usage() {
         stderr,
         "usage: xyf_sim --root DIR --bootpart FILE --stock MEMORY [--port 7341] [--control 7342 | --control-fd FD]\n"
         "               [--capacity BYTES] [--plain] [--otp-stdin] [--ask] [--idle-wall]\n"
-        "               [--deadline-s S] [--set FAULT=VALUE ...]\n");
+        "               [--deadline-s S] [--set FAULT=VALUE ...] [--ble-harness]\n");
     return 2;
 }
 }
@@ -644,6 +647,10 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : 0;
+        if (a == "--ble-harness") {
+            shared->ble_harness = 1;
+            continue;
+        }
         if (a == "--plain") {
             play = false;
             continue;
@@ -674,6 +681,20 @@ int main(int argc, char** argv) {
         ++i;
     }
     if (!shared->root[0] || !shared->bootpart[0] || !stock_path) return usage();
+    // Automatic retries require an explicit, process-local opt-in from a protocol test.
+    // Files can force owner handling or review, never opt a simulator into the harness.
+    const std::string partition_path = shared->bootpart;
+    auto present = [](const std::string& path) {
+        struct stat st;
+        return !lstat(path.c_str(), &st) || errno != ENOENT;
+    };
+    const bool history = present(partition_path + ".ble-original") || present(partition_path + ".ble-compared") ||
+                         present(partition_path + ".ble-owner");
+    if (history) shared->ble_harness = 0;
+    shared->ble_owner = !shared->ble_harness;
+    if (history || present(std::string(shared->root) + "/xy-forever/bluetooth.job") ||
+        (shared->ble_owner && (present(partition_path + ".ble-chip") || present(partition_path + ".ble-job"))))
+        shared->ble_adapter = 1;
     if (otp && !load_otp()) {
         wipe_otp();
         fprintf(stderr, "xyf_sim: bad OTP records on stdin\n");

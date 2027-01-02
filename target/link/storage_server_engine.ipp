@@ -96,6 +96,15 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         // read-only reopen failed (a's storage is then unmounted).
         const bool ok = !window_open && (!had || window_result == U32(cold_storage::Result::ok));
         if (!window_open && engine == entry_write) engine = entry_read; // one write per item
+#if defined(XYF_SIM)
+        // The simulated adapter asks for an additional eMMC barrier after the YAFFS checkpoint.
+        // Never forward a raw partition operation. An ordinary op 9 has no such acknowledgement.
+        if (handle == xy_forever::ble_journal::flush_request) {
+            const bool flushed = ok && had && writable && !boot_selected() && xyf_sim::ble_flush();
+            session.reply(request, flushed ? xy_forever::ble_journal::flushed : 0, flushed ? 0 : error_access);
+            return;
+        }
+#endif
         // Stock success is 1 (889f7710); 3 when this op 9 closed a window.
         session.reply(request, ok ? (had ? 3 : 1) : 0, ok ? 0 : error_access);
         ++r.executed;

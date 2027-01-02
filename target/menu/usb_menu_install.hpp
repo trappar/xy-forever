@@ -5,7 +5,7 @@
 #include "menu/usb_menu_transport.hpp"
 namespace usb_service {
 void tfw_check(uint8_t seq, const uint8_t* payload, U32 length);
-U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous = nullptr);
+U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous = nullptr, U32 code = 0);
 // A whole version that starts is on the flash: the one this menu started from, until an install that replaced it did not
 // check. While 0 nothing restarts or leaves the menu, which still runs from RAM and can install again.
 extern U32 boot_whole;

@@ -41,7 +41,7 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host continue --dry-run           the whole boot path without starting the OS, then back
   uv run xyf-host hold on|off                  stay in the service across reboots
   uv run xyf-host uninstall                    DRY RUN: what the OP-XY can restore and what goes
-  uv run xyf-host uninstall --yes-uninstall    the OP-XY's own uninstall, as Settings and the website start it
+  uv run xyf-host uninstall --yes-uninstall    the OP-XY's own uninstall, as its Device page and the website start it
   uv run xyf-host write-stock-os STOCK_OS_LDR [--yes-write]   recovery: stock 1.2.1 into the boot partition
                                                alone; XY Forever's files and the content stay as they are
   uv run xyf-host --sim 127.0.0.1:7341,7342 status   the device simulator instead of the USB port: its USB
@@ -474,6 +474,9 @@ def write_boot(session, data, command, done, again):
     )
     if command == 'install':
         print(progress_summary(dev.progress))
+    if command == 'uninstall' and code == P.ids.S_REFUSED:
+        print('Nothing written: OS 1.2.1 needs Bluetooth 1.0.1, and no unfinished Bluetooth installation.')
+        print("The OP-XY's Bluetooth page says what to do.")
     # The whole image written, then its check failed: no other version is left. An early refusal wrote 0.
     if code == P.ids.S_INSTALL and written == len(data):
         print("Don't restart the OP-XY. Run %s again." % again)
@@ -481,7 +484,11 @@ def write_boot(session, data, command, done, again):
 
 
 def cmd_install(args, session):
-    data, notes = load_build(args.build)
+    try:
+        data, notes = load_build(args.build)
+    except ValueError as error:
+        print('refused: %s' % error)
+        return 2
     print('\n'.join(notes))
     print('Plan: stage %d bytes on processor b (CRC + SHA-256), then the device validates it,' % len(data))
     print('      writes the NAND boot partition with the stock commit-last writer (88a06a7e),')

@@ -29,12 +29,14 @@ static uint32_t stream_received XYF_DATA = 0, stream_running XYF_DATA = 0; // (r
 static uint32_t stream_back XYF_DATA = 0, stream_error XYF_DATA = 0;
 static uint8_t stream_sha[32] XYF_DATA = {0};
 static uint8_t stream_back_sha[32] XYF_DATA = {0}; // the checked file's, for the reply (zero: not checked)
-static char stream_tmp[file_engine::max_path] XYF_BOOT_ZERO = {0}; // the file written: tmp/'s, or /fat32's fat_temp
+static inline char (&stream_tmp())
+    [file_engine::max_path] { return slot().paths.write_tmp; } // the file written: tmp/'s, or /fat32's fat_temp
 static const char fat_temp[] = ".xyf-write";
 static uint32_t stream_fat XYF_DATA = 0; // the target is on /fat32
-static char stream_target[file_engine::max_path] XYF_BOOT_ZERO = {0};
-static U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
-static xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
+static inline char (&stream_target())
+    [file_engine::max_path] { return slot().paths.write_target; } static xyf_core::hash::Sha256& stream_hash() {
+    return hashing(0);
+}
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
 static const U32 stage_idle_ms = 30000; // a client gives a piece up after about 10 s (its resends, then its timeout)
 // the last piece's write left out on A (file_client::write_start: its bytes), so B takes the next piece from
@@ -66,7 +68,7 @@ static void stream_abandon() {
     stream_collect(); // the write left out first: its answer no longer matters
     if (mounted == file_client::mounted_stale) return;
     file_client::close_write(stream_fd, mounted);
-    file_client::remove_partial(stream_tmp, mounted);
+    file_client::remove_partial(stream_tmp(), mounted);
     writes_due = 1;
     writes_ms = now();
 }
@@ -111,13 +113,13 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
         stream_size = P::get32(payload + n + 1);
         stream_crc = P::get32(payload + n + 5);
         for (U32 i = 0; i != 32; ++i) stream_sha[i] = payload[n + 9 + i];
-        for (U32 i = 0; i <= n; ++i) stream_target[i] = path[i];
+        for (U32 i = 0; i <= n; ++i) stream_target()[i] = path[i];
         stream_fat = file_engine::volume(path) == file_engine::volume_fat;
-        if (!stream_fat) file_engine::upload_name(stream_tmp, stream_size, stream_crc);
-        else if (!file_client::fat_temp_path(path, fat_temp, stream_tmp)) code = P::s_refused;
+        if (!stream_fat) file_engine::upload_name(stream_tmp(), stream_size, stream_crc);
+        else if (!file_client::fat_temp_path(path, fat_temp, stream_tmp())) code = P::s_refused;
         if (code == P::s_ok) {
             say("Writing a file...", path, "Do not unplug or power off.");
-            code = file_client::open_write(stream_tmp, stream_fd, mounted); // op 8, mkdir -p, open "wb"
+            code = file_client::open_write(stream_tmp(), stream_fd, mounted); // op 8, mkdir -p, open "wb"
         }
         if (code == P::s_ok && (code = file_client::make_folders(path, mounted)) != P::s_ok) {
             if (mounted != file_client::mounted_stale) file_client::close_write(stream_fd, mounted);
@@ -208,7 +210,7 @@ void write_end(uint8_t seq) {
         uint32_t total = 0;
         // Read ahead when the buffer is free (no MTP operation in flight: a package session's write may run beside one).
         if (code == P::s_ok)
-            code = file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, !mtp_busy());
+            code = file_client::read_crc(stream_tmp(), stream_size, total, stream_back, mounted, !mtp_busy());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_running)) code = P::s_crc;
         if (code == P::s_ok) { // the received bytes against write_begin's SHA-256
             if (!stream_hash().finish(digest)) code = P::s_sha;
@@ -219,16 +221,17 @@ void write_end(uint8_t seq) {
         }
         bool gone = false; // /fat32: the old target removed, the temporary file the only copy (kept)
         if (code == P::s_ok && stream_fat)
-            code = file_client::replace(stream_tmp, stream_target, stream_error, mounted, gone);
-        else if (code == P::s_ok) code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
+            code = file_client::replace(stream_tmp(), stream_target(), stream_error, mounted, gone);
+        else if (code == P::s_ok)
+            code = file_client::rename(stream_tmp(), stream_target(), stream_error, mounted, true);
         if (code != P::s_ok && !gone && mounted != file_client::mounted_stale)
-            file_client::remove_partial(stream_tmp, mounted);
+            file_client::remove_partial(stream_tmp(), mounted);
         stream_done = code == P::s_ok;
-        if (stream_done) inbox_put(stream_target);
+        if (stream_done) inbox_put(stream_target());
         stream_ending = 0;
         writes_due = 1;
         writes_ms = now();
-        say(code == P::s_ok ? "File written and verified." : "File write FAILED.", stream_target);
+        say(code == P::s_ok ? "File written and verified." : "File write FAILED.", stream_target());
     }
     uint8_t p[48];
     P::put32(p, code);
@@ -260,10 +263,10 @@ static U32 hash_seq XYF_DATA = 0;
 static int hash_fd XYF_DATA = -1;
 static U32 hash_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 static uint32_t hash_size XYF_DATA = 0; // the bytes hashed so far
-static char hash_path[file_engine::max_path] XYF_BOOT_ZERO = {0};
-static file_client::ReadAhead hash_reads XYF_DATA = {0, 0, 0, 0, 0};
-static U32 hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
-static xyf_core::hash::Sha256& hash_sha() { return *reinterpret_cast<xyf_core::hash::Sha256*>(hash_storage); }
+static inline char (&hash_path()) [file_engine::max_path] {
+    return slot().paths.hash;
+} static file_client::ReadAhead hash_reads XYF_DATA = {0, 0, 0, 0, 0};
+static xyf_core::hash::Sha256& hash_sha() { return hashing(1); }
 
 // an MTP operation is about to run (mtp_pump): the job lets go of its file, so the operation has A, the file
 // client and the read-ahead buffer to itself (A opens its read-write window only with nothing of B's open). The read
@@ -309,7 +312,7 @@ void hash_turn() {
     if (hash_fd < 0) { // let go for an MTP operation (hash_suspend): opened again at hash_size once it ended
         U32 code = fc::mount_ready(mounted);
         if (code != P::s_ok) return hash_end(code, false);
-        const fc::Reply o = fc::open(hash_path, 0); // op 0x29, O_RDONLY
+        const fc::Reply o = fc::open(hash_path(), 0); // op 0x29, O_RDONLY
         if (o.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
         if (o.outcome || o.value < 0) return hash_end(o.outcome ? fc::status(o.outcome) : U32(P::s_storage), false);
         hash_fd = o.value;
@@ -352,7 +355,7 @@ void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
             code = fc::status(o.outcome);
         } else if (o.value < 0) code = o.error == fc::emfile ? P::s_storage : P::s_not_found;
         else {
-            for (U32 i = 0; i <= n; ++i) hash_path[i] = path[i]; // (n < max_path: valid_path)
+            for (U32 i = 0; i <= n; ++i) hash_path()[i] = path[i]; // (n < max_path: valid_path)
             hash_active = 1;
             hash_seq = seq;
             hash_fd = o.value;

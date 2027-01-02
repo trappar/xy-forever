@@ -94,12 +94,29 @@ struct Tree {
     U32 at, left; // a kept page's next entry, and how many are left
     U32 single;   // the next page of one entry: back from a folder, the next is likely one too
 };
+// a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
+// page of entries per call, into a folder as it is met; skip[d]: the entries of depth d's folder seen. tree_more,
+// tree_done, or tree_failed (deeper than walk_depth, a path too long, a list refused).
+// kept (page: 1 KiB or more; the caller's to walk to its end): a folder stays open from page to page, so each entry is
+// read once. Opened again for each page, 2,670 stored files in one folder cost about 330,000 reads: 93 s (2026-12-25).
+const U32 walk_depth = 16;
+struct Walk {
+    char path[file_engine::max_path];
+    U32 root, depth, files, skip[walk_depth];
+    uint32_t dir; // the folder open (0: none)
+    U32 pass; // its entries seen before it was opened again
+};
 struct Sweep {
     Tree tree;
     U32 removing, skip, calls;
     U32* gone; // only the deleted packs' folders (deleted_sweep_begin), their files counted here; 0: the leftovers
     U32 resumable; // the boot plan's resumable work (sweep_step): 1 keep it; 2 it kept some; 3 ask when met
     char keep[file_engine::max_path];
+};
+struct PackPeek {
+    char tfw[file_client::max_name + 1];
+    char name[32], folder[xyf::packs::name_bytes];
+    U32 bytes, status, done;
 };
 struct JobSlot {
     uint8_t page[read_range_max]; // the tree steps' listing
@@ -108,6 +125,27 @@ struct JobSlot {
     // Persistent across jobs. The Sound packs page shows one scan while the other fills.
     xpk::Actual pack_lists[2];
     mods_io::Buffers mods; // stays separate from both scans, also while a job owns the work region
+    // The serial's and the pack step's paths. Here, not in the module's window, where every byte counts. Nothing clears
+    // them: each is written before the state beside its user says that it is in use.
+    struct Paths {
+        char read[file_engine::max_path], list[file_engine::max_path], hash[file_engine::max_path];
+        char write_tmp[file_engine::max_path], write_target[file_engine::max_path];
+        char pack_from[2][file_engine::max_path], pack_to[2][file_engine::max_path];
+    } paths;
+    PackPeek peek;
+    U32 hashes[4][(sizeof(xyf_core::hash::Sha256) + 3) / 4]; // hashing()
+    union {
+        Tree tree;
+        Walk walk; // a firmware's files counted (pj_count), before its tree goes (pj_tree)
+    } pack; // the pack step's
+    struct {
+        Tree tree;
+        Walk walk;
+        // The line on the screen that names the OS ("Restoring OP-XY 1.2.1 content"; named(): two in turn, so each new
+        // one is a new pointer for the screen's change checks), and a text of its end.
+        char said[2][128], end[128];
+        char upload[file_engine::upload_bytes];
+    } uninstall;
 };
 extern volatile U32 job_state;
 extern volatile U32 job_counter;
@@ -153,18 +191,6 @@ enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
 bool tree_begin(Tree& t, const char* folder);
 U32 tree_change(U32 op, const char* path);
 U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0, U32 kept = 0);
-// a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
-// page of entries per call, into a folder as it is met; skip[d]: the entries of depth d's folder seen. tree_more,
-// tree_done, or tree_failed (deeper than walk_depth, a path too long, a list refused).
-// kept (page: 1 KiB or more; the caller's to walk to its end): a folder stays open from page to page, so each entry is
-// read once. Opened again for each page, 2,670 stored files in one folder cost about 330,000 reads: 93 s (2026-12-25).
-const U32 walk_depth = 16;
-struct Walk {
-    char path[file_engine::max_path];
-    U32 root, depth, files, skip[walk_depth];
-    uint32_t dir; // the folder open (0: none)
-    U32 pass; // its entries seen before it was opened again
-};
 void walk_begin(Walk& w, const char* root);
 U32 walk_step(Walk& w, uint8_t* page, U32 room, bool kept = false);
 extern volatile U32 gc_defer_ms;

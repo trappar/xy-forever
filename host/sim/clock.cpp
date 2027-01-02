@@ -403,7 +403,8 @@ void board_forget(int client) {
 }
 int board_clock() {
     shared->board_asked = idle_wall || !settles.empty();
-    const bool holds = shared->hold_after.load() < 0; // A stands still after a storage operation: no advance gets there
+    const bool holds = shared->hold_after.load() < 0 ||
+                       shared->ble_store_hold < 0; // A stands still after a storage operation: no advance gets there
     if (holds || quiescent()) {
         const uint64_t now = shared->clock_ns.load();
         for (size_t i = 0; i < advances.size();)

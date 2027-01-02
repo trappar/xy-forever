@@ -9,6 +9,7 @@
 #include "../../native/aes.hpp"
 #include "boot/hand_over.hpp"
 #include "platform/copy.hpp"
+#include "ui/ble_blocked.hpp"
 namespace usb_service {
 // TFW_CHECK: path NUL. Is the file an official package that this device's own keys
 // open (native/tfw_check)? Reads the file through a's read-only server into a window of the file
@@ -192,11 +193,16 @@ void install_mismatch() {
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
 // staged image. UNINSTALL differs only in the image acceptance (the exact
 // stock 1.2.1 os.ldr instead of an XY Forever build) and the reply type.
+// code: why the host's request is refused, 0 when it is not.
 // previous: validate_image's, from the uninstall job when it restores the library's previous entry.
-U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous) {
-    U32 code = P::s_ok;
+U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous, U32 code) {
     result.install_written = result.install_ms = 0;
     result.verify_partition = result.verify_sectors = result.verify_mismatch = 0;
+#if defined(XYF_BLE_GATED)
+    // No way to prove that a replacement understands this job, even if it is an XY Forever image.
+    if (xyf::ble_sender::no_start()) code = P::s_refused;
+    if (code) return result.install_status = code;
+#endif
     log_open = 1;                                   // step lines and the writer's log go to the host
     if (length != 32 || !result.put_ok) code = P::s_state;
     else if (!sha_equal(payload, put_sha)) code = P::s_sha;
@@ -267,9 +273,14 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
     return code;
 }
 void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {
+    U32 code = P::s_ok;
+#if defined(XYF_BLE_GATED)
+    // The uninstall job asked this before it changed anything; write_staged, which it ends in, doesn't ask again.
+    if (uninstall && length == 32 && result.put_ok) code = xy_forever::usb_menu::bluetooth_uninstall(false);
+#endif
     host_installs = 1;
     install_reply = U32(uninstall ? P::t_uninstall : P::t_install) << 8 | seq;
-    const U32 code = write_staged(payload, length, uninstall);
+    code = write_staged(payload, length, uninstall, nullptr, code);
     install_reply = host_installs = 0;
     uint8_t p[16];
     P::put32(p, code);

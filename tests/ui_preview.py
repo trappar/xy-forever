@@ -77,7 +77,8 @@ TUTORIAL_PICTURES = {
     'skip': (0, True, ''),
     'address': (0, False, ''),
     '1': (1, True, ''),
-    '1-settings': (1, True, '1+ 1+'),
+    '1-device': (1, True, '1+ 1+'),
+    '1-settings': (1, True, '1+ 1+ 1+'),
     '3': (3, True, ''),
     '4': (4, True, ''),
     '4-home': (4, True, 'm1'),
@@ -229,6 +230,10 @@ def main():
     fb = framebuffer(lib)
     product_previews(lib, fb, out)
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
+
+
+HOME_ROWS = ('firmware', 'packs', 'mods', 'device', 'settings')  # with an Open-XY that loads mods
+CYCLE = b'Turn the OP-XY off and on, then open this page.'
 
 
 def product_previews(lib, fb, out=None, small=None, touches=None):
@@ -529,8 +534,8 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_changes_note(b'')
     # Settings: each row, its lines.
     start()
-    row(2)
-    for i in range(8):
+    row(9)
+    for i in range(5):
         save(f'settings-{i + 1}.png')
         lib.flow_turn(1, 1)
     lib.flow_turn(1, -9)
@@ -544,7 +549,24 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
         lib.flow_settings(note)
         save(f'settings-{name}.png')
     lib.flow_settings(b'')
-    lib.flow_turn(1, 6)
+    # Device: each row, without the chip's version; with it, and after an install that did not finish, also over a box.
+    start()
+    row(2)
+    for i in range(4):
+        save(f'device-{i + 1}.png')
+        lib.flow_turn(1, 1)
+    lib.flow_turn(1, -9)
+    with_shift('device-shift.png')
+    for name, now, unfinished in ('version', 1, 0), ('unfinished', 0, 2):
+        lib.flow_bluetooth(now, unfinished, 6)
+        save(f'device-{name}.png')
+        line(f'device-{name}-boxed.png', b'USB: checking files')
+    lib.flow_turn(1, 1)
+    save('device-unfinished-tutorial.png')
+    lib.flow_bluetooth(1, 0, 6)
+    save('device-tutorial.png')
+    lib.flow_bluetooth(0, 0, 0)
+    lib.flow_turn(1, 1)
     lib.flow_key(M3)
     save('about.png')
     lib.flow_key(M1)
@@ -569,6 +591,8 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     lib.flow_uninstall_check(7)
     lib.flow_uninstall_says(b"The last content change isn't finished.", b'Boot first, then uninstall.')
     save('uninstall-error-switch.png')
+    lib.flow_uninstall_says(b'Bluetooth does not answer.', CYCLE)
+    save('uninstall-error-bluetooth.png')
     lib.flow_uninstall_check(3)
     lib.flow_uninstall_note(b'Damaged files found, nothing changed.')
     save('uninstall-damaged.png')
@@ -584,7 +608,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     save('uninstall-hold.png')
     lib.flow_hold(M2, 0)
     lib.flow_library([(b'previous', b'Open-XY', b'0.0.9 full memory test build', 2, 1, 2048)], 0)
-    row(3)
+    row(2)
     lib.flow_turn(1, 9)
     lib.flow_key(M3)
     lib.flow_uninstall_check(3)
@@ -642,6 +666,57 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     ):
         lib.ui_render_end(fb, title or b'uninstall failed', end, next or again)
         keep(f'uninstall-end-{name}.png')
+    # The Bluetooth pages: the versions, the install from the hold to its end, Uninstall's step before it.
+    chip = lambda now, unfinished, have: lib.flow_bluetooth(now, unfinished, sum(1 << v for v in have))
+    on = lambda phase, power=2, cable=False, percent=0, title=b'', line=b'': lib.flow_bluetooth_page(
+        phase, power, cable, percent, title, line
+    )
+    start()
+    chip(1, 0, ())
+    row(2)
+    lib.flow_key(KNOB1)
+    save('bluetooth-01-versions-no-file.png')
+    chip(0, 0, ())
+    save('bluetooth-02-versions-no-answer.png')
+    start()
+    chip(1, 0, (2,))
+    row(2)
+    lib.flow_key(KNOB1)
+    save('bluetooth-03-versions.png')
+    lib.flow_key(M3)
+    on(1)
+    save('bluetooth-04-before.png')
+    lib.flow_hold(M2, 1)
+    lib.flow_held(700)
+    save('bluetooth-05-hold.png')
+    lib.flow_hold(M2, 0)
+    save('bluetooth-06-let-go.png')
+    lib.flow_hold(M2, 1)
+    lib.flow_hold(M2, 0)
+    lib.flow_key(M1)
+    lib.flow_key(M3)
+    for name, page in (
+        ('bluetooth-07-power.png', (1, 1)),
+        ('bluetooth-08-installs.png', (2, 2, False, 56)),
+        ('bluetooth-09-done.png', (3, 0, False, 0, b'Bluetooth 1.0.2 is installed')),
+        ('bluetooth-10-stopped.png', (4, 0, False, 0, b'Bluetooth does not answer', CYCLE)),
+    ):
+        on(*page)
+        save(name)
+    start()
+    chip(1, 2, (1, 2))
+    row(2)
+    lib.flow_key(KNOB1)
+    on(1)
+    save('bluetooth-11-unfinished.png')
+    for name, have in ('bluetooth-12-uninstall.png', (1,)), ('bluetooth-13-uninstall-no-file.png', ()):
+        start()
+        chip(2, 0, have)
+        row(2)
+        lib.flow_turn(1, 30)
+        lib.flow_key(KNOB1)
+        save(name)
+    chip(1, 0, ())
     # A plan's progress screen (the "E - Dots" design): one step (no "step n of N") early, in the middle,
     # nearly done; a plan's step; the first start's; saving settings (one write: no count), alone and as a plan's last
     # step; an import before it knows its files ("0 of ..."), then counting, then STOP pressed (the orange line).
@@ -826,13 +901,13 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
             b'',
         )
         packs = [(b'opxy_content_field_recordings_%d_1_1_0.tfw' % i, i & 1, 1500 << 10) for i in range(12)]
-        for page in ('home', 'firmware', 'packs', 'mods', 'settings', 'review', 'uninstall'):
-            if page in ('firmware', 'packs', 'mods', 'settings'):
-                row(('firmware', 'packs', 'mods', 'settings').index(page))
+        for page in ('home', 'firmware', 'packs', 'mods', 'device', 'settings', 'review', 'uninstall'):
+            if page in HOME_ROWS:
+                row(HOME_ROWS.index(page))
             elif page == 'review':
                 lib.flow_key(M1)
             elif page == 'uninstall':
-                row(3)
+                row(HOME_ROWS.index('device'))
                 lib.flow_turn(1, 9)
                 lib.flow_key(M3)
                 lib.flow_uninstall_check(6)

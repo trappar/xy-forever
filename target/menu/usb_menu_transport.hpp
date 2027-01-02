@@ -58,10 +58,9 @@ extern volatile U32 rx_quiet_from;
 extern volatile U32 put_expected;
 extern volatile U32 put_ms; // now() at the last stage.begin or stage.data
 extern uint8_t put_sha[32];
-extern U32 put_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4];
-static inline xyf_core::hash::Sha256& put_hash() {
-    return *reinterpret_cast<xyf_core::hash::Sha256*>(put_hash_storage);
-}
+// SHA-256s under way, in JobSlot: a stream's write, a file's hash, the boot image's, the staged file's. reset() first.
+xyf_core::hash::Sha256& hashing(U32 which);
+static inline xyf_core::hash::Sha256& put_hash() { return hashing(3); }
 extern volatile U32 put_running_crc;
 extern volatile uint32_t mounted;
 extern volatile U32 read_enabled;

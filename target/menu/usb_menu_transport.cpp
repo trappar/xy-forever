@@ -1,6 +1,7 @@
 // XY Forever USB service (usb_menu.hpp): Stock wrappers, the serial transport, PUT state, the install log, HELLO, STATUS; the build identity.
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_install.hpp"
+#include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_stage2.hpp"
 namespace usb_service {
 volatile U32 start_ms XYF_DATA = 0; // clock: wrap-safe
@@ -48,7 +49,7 @@ volatile U32 put_ms XYF_DATA = 0;
 uint8_t put_sha[32] XYF_DATA = {0};
 // Raw storage: a global with a constructor would need dynamic init (none in
 // the cold link). put_begin() calls reset() before any use.
-U32 put_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
+xyf_core::hash::Sha256& hashing(U32 which) { return *reinterpret_cast<xyf_core::hash::Sha256*>(slot().hashes[which]); }
 volatile U32 put_running_crc XYF_DATA = 0;
 volatile uint32_t mounted XYF_DATA = 0;
 volatile U32 read_enabled XYF_DATA = 0;
@@ -327,8 +328,7 @@ bool a_serving() { return (read_enabled = file_client::serving() == P::s_ok) != 
 // there. Read only. Never on the menu's path: image_step() hashes image_slice bytes per home_pump
 // pass from the menu's start; image_finish() completes the rest at once (HELLO).
 const U32 boot_source = 0x8a000000u, boot_source_max = 0x800000u, image_slice = 0x1000u;
-static U32 image_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
-static xyf_core::hash::Sha256& image_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(image_hash_storage); }
+static xyf_core::hash::Sha256& image_hash() { return hashing(2); }
 static volatile U32 image_bytes XYF_DATA = 0;
 static volatile U32 image_done XYF_DATA = 0;
 char image_text[16] XYF_DATA = "image ..."; // the About page's line, once settled

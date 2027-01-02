@@ -1,3 +1,6 @@
+#if defined(XYF_BLE_PROBE) || defined(XYF_SIM)
+#include "ui/ble_uart.hpp"
+#endif
 // B's menu in the simulator: key_ui's own keys and menu loop (target/ui/key_ui_keys.ipp, key_ui_where.ipp,
 // key_ui_menu.ipp, compiled here as they are), on the hardware the simulator has. In place of key_ui.cpp's:
 //  - the key link: the PSoC frames and keys its control queued ("knob", "realkey"), taken where the stock poll runs;
@@ -14,12 +17,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ui/key_ui.hpp"
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+#include "ui/emmc_question.hpp"
+#endif
 #include "ui/frame.hpp"
+#include "ui/emmc_page.hpp"
 #include "ui/menu.hpp"
 #include "ui/menu_view.hpp"
 #include "ui/mods.hpp"
 #include "ui/key_repeat.hpp"
 #include "ui/battery.hpp"
+#include "ui/ble_blocked.hpp"
 #include "ui/knob_input.hpp"
 #include "ui/saver.hpp"
 #include "ui/motion.hpp"
@@ -58,10 +66,11 @@ void log_key(xyf::menu::Action action);
 
 namespace { // What the last frame showed: its screen (screen.hpp).
 xyf::screen::Kind drawn = xyf::screen::held;
+bool pulses = false; // the Bluetooth install page with its moving waves
 const char* frame_named = 0; // as the log names it: the starting screen without a name is "logo"
 }
 namespace xyf { namespace ui { // (no picture is drawn here: the screens that always have one that moves)
-bool moves() { return drawn == screen::ask || drawn == screen::waiting || drawn == screen::checking; }
+bool moves() { return drawn == screen::ask || drawn == screen::waiting || drawn == screen::checking || pulses; }
 }}
 namespace {
 #include "../../target/ui/key_ui_keys.ipp"
@@ -138,14 +147,15 @@ void log_progress() {
                  uint32_t(app.screen), app.main_selected, device_ms(), r.plan_now, r.plan_steps, plan_dots(r),
                  r.title ? r.title : "", r.note);
 }
-// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting
-// (settings.hpp Row), or the line saying why a row is refused (while storage starts).
+// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, Home's row and the setting, or the
+// row of Device (settings.hpp Row), or the line saying why a row is refused (while storage starts).
 void log_key(xyf::menu::Action action) {
     if (action != xyf::menu::Action::redraw) return;
     if (app.note) xyf_sim::log("menu: line: %s", app.note);
     else
         xyf_sim::log("menu: screen %u row %u setting %u", uint32_t(app.screen), app.main_selected,
-                     app.settings_selected);
+                     app.screen == xyf::menu::Screen::device ? xyf::menu::part(app).first + app.device_selected :
+                                                               app.settings_selected);
 }
 // The menu leaves to boot: what it boots.
 void log_boot(uint32_t once) {
@@ -249,6 +259,10 @@ void present(Picture picture) {
     if (kind == xyf::screen::saver) ++saver_frames;
     if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
     if (kind == xyf::screen::starting) xyf_sim::log("menu: starting screen: %s | %s", starting_what, starting_stays);
+    pulses = kind == xyf::screen::menu && app.screen == xyf::menu::Screen::bluetooth &&
+             app.bluetooth.phase == xyf::menu::Bluetooth::ready &&
+             app.bluetooth.unfinished == xyf::menu::Bluetooth::App::none;
+    if (pulses) ++xyf_sim::pulse_frames;
     if (kind == xyf::screen::menu) {
         menu_drawn();
         log_picks_frame();
@@ -343,7 +357,7 @@ void log_menu() {
         at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "",
                        xyf::changes::title(app.changes->rows[i]), xyf::menu::change_value(app, app.changes->rows[i]));
     changes.log(now);
-    { // home's rows and Settings' ("menu: rows firmware content settings | ...")
+    { // home's rows, Settings' and Device's ("menu: rows firmware content settings | ...")
         uint32_t shown[xyf::menu::main_items];
         const uint32_t n = xyf::menu::home_rows(app, shown);
         std::array<const char*, xyf::menu::main_items> labels{};
@@ -470,6 +484,37 @@ void crash_fault(uint32_t kind) { // no exception vector here: B stops answering
     xyf_sim::exit_processor(xyf_sim::exit_halt);
 }
 #endif
+void emmc_snapshot(const xyf::emmc_probe::Report& r) {
+    xyf_sim::log("eMMC: B report %08x %08x %08x %08x %08x %08x %u Kbit", r.flags, r.command, r.raw, r.mask, r.irq,
+                 r.card, r.cache_kbit);
+    if (const char* path = getenv("XYF_SIM_PICTURES")) {
+        static uint16_t fb[xyf::gfx::framebuffer_halfwords];
+        xyf::emmc_probe::draw(fb, r);
+        if (FILE* file = fopen(path, "ab")) {
+            const uint32_t stamp[2] = {device_ms(), 0};
+            fwrite(stamp, sizeof(stamp), 1, file);
+            fwrite(fb, sizeof(fb), 1, file);
+            fclose(file);
+        }
+    }
+}
+void emmc_result(uint32_t stage, const xyf::emmc_status::Report* r) {
+    if (r)
+        xyf_sim::log("CMD13 result %08x %08x %08x %08x %08x %08x", r->flags, r->command, r->raw, r->mask, r->irq,
+                     r->response);
+    else xyf_sim::log("CMD13 page %u", stage);
+    if (const char* path = getenv("XYF_SIM_PICTURES")) {
+        static uint16_t fb[xyf::gfx::framebuffer_halfwords];
+        xyf::emmc_status::draw(fb, stage, r);
+        if (FILE* file = fopen(path, "ab")) {
+            const uint32_t stamp[2] = {device_ms(), 0};
+            fwrite(stamp, sizeof(stamp), 1, file);
+            fwrite(fb, sizeof(fb), 1, file);
+            fclose(file);
+        }
+    }
+}
+#include "../../target/ui/key_ui_emmc.ipp"
 bool fault_screen(const char* line) {
     xyf_sim::log("screen: %s | %s | %s", fault_title, line, xy_forever::usb_menu::power_cycle_text());
     return true;

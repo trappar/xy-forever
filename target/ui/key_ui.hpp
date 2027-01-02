@@ -2,6 +2,12 @@
 #define XYF_KEY_UI_HPP
 #include <stdint.h>
 #include "diag/where.hpp"
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+#include "link/emmc_status.hpp"
+#endif
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+#include "link/emmc_probe.hpp"
+#endif
 #if defined(XYF_FRAME_LOG)
 #include "diag/frame_log.hpp"
 #endif
@@ -143,6 +149,9 @@ void where_leave(uint32_t before, uint32_t since);
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
 // waits: B only waits for A meanwhile, so a picture costs the least there.
 void job_frame(bool waits = false);
+// The Bluetooth page while the sender works: keys read and dropped, the power controller's messages taken, and a new line
+// drawn (null: none). Only from the menu's own action.
+void bluetooth_pass(const char* line);
 // A start's wait for A's first answer, before the menu (file_boot b_ask), ms so far. Past checking_ms A scans the whole
 // volume, as it has no checkpoint: with one the longest answer took 0.64 s, without 9.5-22 s. The screen says so and
 // moves. A does the check, on a memory of its own: B only asks for the answer, so the pictures cost it nothing but
@@ -179,6 +188,13 @@ static const char fault_title[] = "can't start";
 // a fault no menu follows: what happened, and what to do (usb_menu power_cycle_text) (b); false when the display code
 // check failed.
 bool fault_screen(const char* line);
+#if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
+bool emmc_confirm();
+void emmc_result(uint32_t stage, const xyf::emmc_status::Report* report);
+#endif
+#if defined(XYF_EMMC_PROBE) || defined(XYF_SIM)
+void emmc_snapshot(const xyf::emmc_probe::Report& report);
+#endif
 void inject_key(uint32_t key, uint32_t pressed);
 // The loop's own code only, never inside a wait: the clicks shown and not in effect yet (take_picks) take effect.
 void take_clicks();

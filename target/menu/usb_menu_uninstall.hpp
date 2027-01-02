@@ -47,7 +47,7 @@ enum UninstallStep : U32 {
     un_discard,
     un_failed
 };
-struct UninstallJob {
+struct UninstallJob { // (its tree, its walk and its texts: JobSlot)
     UninstallStep step;
     U32 id, started, ended, at, crc, code, skip;
     U32 steps; // done so far (job.status), without a content job's it waits for
@@ -61,10 +61,7 @@ struct UninstallJob {
     bool page;   // the Uninstall page's confirmed hold: a changed offer goes back to that page
     U32 token;
     uint8_t sha[32];
-    // the OS it restores as the Firmware page names it ("OP-XY 1.2.1", "Open-XY 0.0.8"), and the line on
-    // screen that names it ("Restoring OP-XY 1.2.1 content"; named(): two in turn, so each new one is a new pointer
-    // for the screen's change checks)
-    char name[96], said[2][128];
+    char name[96]; // the OS it restores as the Firmware page names it ("OP-XY 1.2.1", "Open-XY 0.0.8")
     U32 said_at;
     U32 removed; // XY Forever's files unlinked (of walk.files, counted first)
     U32 mods; // /yaffs2/open-xy/ when the job began: 0 none, else its kind + 1
@@ -74,12 +71,8 @@ struct UninstallJob {
     // its end on the screen: the title, what is so, what to do next (0: a line of the caller's). os_written: the OS it
     // restores is installed, so what fails after that is no failed uninstall.
     const char *said_title, *said_end, *said_next;
-    char end[128];
     bool os_written;
     const char* stock_id; // the exact 1.2.1 entry chosen for the content check
-    char upload[file_engine::upload_bytes];
-    Tree tree;
-    Walk walk;
     ContentIo io;
 };
 extern UninstallJob uninstall_job;
