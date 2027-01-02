@@ -2,13 +2,13 @@
 
 [Issue #33](https://github.com/trappar/xy-forever/issues/33) is a risky device item. **No device test has
 qualified this build.** This is a procedure for review with the maintainer present. The maintainer must
-approve the mode change at the time of the test. Programming needs a separate decision and a different
-build. The [safety rules](../SAFETY.md) always apply.
+approve the mode change at the time of the test. It programs nothing: that is the
+product's [sender](bluetooth-sender.md). The [safety rules](../SAFETY.md) always apply.
 
 ## What can run
 
-Only `--xyf-ble-probe` and the two [sender](bluetooth-sender.md) builds link the UART1 binding. The product has no Bluetooth update code.
-The Blackfin build refuses the writer at compile time. The verifier checks the diagnostic's four
+Only `--xyf-ble-probe`, the product and `--xyf-ble-sender` link the UART1 binding, the last two with the
+[sender](bluetooth-sender.md). The Blackfin build refuses the simulator's writer at compile time. The verifier checks the diagnostic's four
 raw serial calls, their callers and seven stock spans. The stock dispatcher, updater and metadata
 writer remain forbidden. UART0 stays with the menu. No new USB command can start the test.
 
@@ -67,9 +67,10 @@ No observation authorizes a write or proves that the card flushed.
    dry-run boot. End hold and the lease. Record results and any mismatch in the private session log.
    If the menu is lost, follow the [recovery ladder](../SAFETY.md#recovery-ladder) with the maintainer.
 
-## Before considering a first write
+## Before the first write
 
-All of these, for the exact build that writes:
+The first one was on 2027-01-01, in both directions. Again all of these, for the exact build, before a change to what is
+sent, its timing or the gate goes to a real chip:
 
 - The file is the official 1.0.2 application, by its SHA-256.
 - The chip's application and loader versions are confirmed on that OP-XY.

@@ -1,7 +1,7 @@
 # Bluetooth identity and owner decisions
 
 Part of [Bluetooth update recovery](bluetooth-update.md). All Bluetooth programming and
-identity capture described here run on the simulator only. **No physical writer is linked.**
+identity capture described here run on the simulator only. The product has the [sender](bluetooth-sender.md).
 
 ## One decision per erase
 

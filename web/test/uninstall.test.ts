@@ -196,9 +196,19 @@ it('uses the exact choice and its token, with no fallback or automatic retry on 
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Complete'));
   await expect(run(choice)).resolves.toMatchObject({ os: 'Custom OS' });
   expect(call.mock.calls[0]).toEqual(['boot.uninstall_start', { confirm: 1, token: 42 }]);
-  call.mockRejectedValueOnce(new XyfError('refused', 'stale token'));
+  call.mockRejectedValueOnce(new XyfError('refused', 'stale token')).mockResolvedValueOnce({ checked: 1, token: 43 });
   await expect(run(choice)).rejects.toThrow('Choose Uninstall again');
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Restore changed', protocol.STATUS.refused));
   await expect(run(choice)).rejects.toThrow('Choose Uninstall again');
   expect(call.mock.calls.filter(([name]) => name === 'boot.uninstall_start')).toHaveLength(3);
+});
+
+it('says that Bluetooth 1.0.1 comes first when the OP-XY refuses a check that still holds', async () => {
+  const { call, run } = fixture();
+  call
+    .mockRejectedValueOnce(new XyfError('refused', 'boot.uninstall_start'))
+    .mockRejectedValueOnce(new XyfError('busy', 'after the question'))
+    .mockResolvedValueOnce({ checked: 1, token: 42 });
+  const choice = { target: 'stock', label: 'OP-XY 1.2.1', os: true, content: true, token: 42 } as const;
+  await expect(run(choice)).rejects.toThrow('needs Bluetooth 1.0.1. On your OP-XY, open Settings, then uninstall');
 });

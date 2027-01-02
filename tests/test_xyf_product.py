@@ -106,22 +106,9 @@ class HostInstallTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, 'no USB service'):
                 host.load_build(d)
-            # The build that programs the Bluetooth chip, by its manifest or by what the image says.
-            for mode, image in (
-                (builder.BLE_WRITER_MODE, data),
-                ('xyf-product', data + b'mode=ble-writer '),
-            ):
-                (d / 'candidate.ldr').write_bytes(image)
-                (d / 'manifest.json').write_text(
-                    json.dumps(dict(mode=mode, candidate_sha256=hashlib.sha256(image).hexdigest()))
-                )
-                with self.assertRaisesRegex(ValueError, 'program the OP-XY.s Bluetooth chip.*--writes-bluetooth'):
-                    host.load_build(d)
-                with mock.patch('sys.stdout', io.StringIO()) as out:
-                    self.assertEqual(host.main(['install', tmp, '--yes-install']), 2)
-                self.assertIn('--writes-bluetooth', out.getvalue())
-                with self.assertRaisesRegex(ValueError, 'cold descriptor'):  # allowed: on to the next check
-                    host.load_build(d, writes_bluetooth=True)
+            with mock.patch('sys.stdout', io.StringIO()) as out:
+                self.assertEqual(host.main(['install', tmp, '--yes-install']), 2)
+            self.assertIn('refused: ', out.getvalue())
 
     def test_what_publishes_a_build_takes_the_product_alone(self):
         """A release and a Canary come from a product build: the workflow makes no other, and both scripts refuse one."""

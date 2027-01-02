@@ -88,7 +88,18 @@ it before it unpacks, and the OP-XY installs it at the next start, even if you k
 XY Forever shares identical factory files across versions. Switching versions changes only the factory files
 that differ. Open-XY builds get their own content. A bare `.ldr` starts with the content already in place.
 
-XY Forever leaves the bootloader and companion chips alone. If a newer firmware needs changes to those chips,
+### Bluetooth
+
+The **Bluetooth** row under the list shows the version on the OP-XY's Bluetooth chip. OP-XY 1.2.5 and 1.2.6 bring 1.0.2;
+1.1.33 and 1.2.1 bring 1.0.1. Starting another firmware doesn't change the chip.
+
+Open the row, pick a version, then hold **m2** until the bar is full. Keep the OP-XY on until it says that the version is
+installed, about 15 seconds. If the installation stops halfway, do what the page says, then hold m2 again.
+
+The row appears once XY Forever has a version to install, which it saves when you add a firmware. If you added the
+firmware with an older XY Forever, add it again.
+
+XY Forever leaves the bootloader and the keyboard's chip alone. If a newer firmware needs changes to those,
 it might not work. Power on holding PLAY and pick another version.
 
 ## Sound packs

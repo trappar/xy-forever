@@ -32,7 +32,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--xyf-uninstall-rehearsal` | device test: the product whose uninstall skips the stock boot write (`scripts/device/uninstall_rehearsal.py`) | that test only |
 | `--xyf-hand-over-faults` | device test: the product plus `diag.hand_over_fault` (0x66), a step of the [start after an install](boot/hand-over.md) that fails (`scripts/device/start_without_restart.py`) | that test only |
 | `--xyf-ble-probe` | [Bluetooth mode check](bluetooth-probe.md) | that test only |
-| `--xyf-ble-sender`, `--xyf-ble-writer` | [Bluetooth sender](bluetooth-sender.md), sending off or on | that test only. `xyf-host install` takes the writer only with `--writes-bluetooth` |
+| `--xyf-ble-sender` | the product's [Bluetooth update](bluetooth-sender.md) with sending off | that test only |
 | `--xyf-emmc-probe` | [Passive eMMC snapshot](emmc-probe.md) on PLAY + STOP at startup | that test only |
 | `--xyf-emmc-status` | [One terminal CMD13](emmc-status.md) with physical confirmation | diagnostic only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
@@ -62,8 +62,8 @@ without a `.h =` immediate, register-call targets.
 
 ### Feature switches
 
-The C++ is one source tree; every product feature is compiled in every build. Only diagnostic and test builds
-add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
+The C++ is one source tree; every product feature but the Bluetooth update is compiled in every build. Diagnostic and
+test builds add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 
 | Switch | Builds | What it adds |
 |---|---|---|
@@ -73,8 +73,8 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | `XYF_SIGNAL_PROBE` | `--xyf-signal` | the refresh signal's test |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
-| `XYF_BLE_PAGE` | it, the senders | page, staging |
-| `XYF_BLE_SENDER` | the senders | UART1 port |
+| `XYF_BLE_PAGE`, `XYF_BLE_SENDER` | the product, `--xyf-ble-sender` | Bluetooth page and staging, UART1 port |
+| `XYF_BLE_WRITER` | the product | sending on |
 | `XYF_EMMC_STATUS` | `--xyf-emmc-status` | one SEND_STATUS, then stop |
 | `XYF_EMMC_PROBE` | `--xyf-emmc-probe` | A reads the controller and B shows the result |
 | `XYF_BLE_PROBE` | `--xyf-ble-probe` | UART1 mode check and cached card fields |

@@ -17,6 +17,7 @@ from test_ble_staging import CANDIDATE, CANDIDATE_101, IMAGE, IMAGE_101, Page
 from xy_forever import menu_log
 from xy_forever import usb_proto as P
 from xyf_dev import paths
+from xyf_dev.host import host_uninstall
 
 JOB, ORIGINAL = 'xy-forever/bluetooth.job', 'xy-forever/bluetooth-original.txt'
 OFF, ON, OTHER_CHIP = 3, 4, 5  # ble_trial
@@ -631,6 +632,17 @@ class Sender(Page, packs.PackSetup):
         self.assertFalse(self.unfinished())
 
 
+def swept(test):
+    """The same test in the sweep tier."""
+
+    @pytest.mark.sweep
+    def run(self):
+        test(self)
+
+    run.__name__ = test.__name__
+    return run
+
+
 class SenderBack(Sender):
     """The same from 1.0.2 to 1.0.1."""
 
@@ -641,11 +653,18 @@ class SenderBack(Sender):
     for once in (
         'test_a_build_is_installed_beside_an_unfinished_update',
         'test_a_chip_that_stays_in_its_session_is_said',
+        'test_a_damaged_record_does_not_let_another_chip_through',
+        'test_a_late_answer_is_not_waited_for_twice',
+        'test_a_loader_that_refuses_the_erase',
+        'test_a_lost_last_answer_is_no_other_chip',
+        'test_a_whole_last_answer_that_differs_is_another_chip',
         'test_a_damaged_answer',
         'test_a_failed_save_before_the_erase_changes_nothing',
         'test_a_host_click_that_opens_the_page_is_answered_ok',
         'test_a_host_key_starts_a_run_only_with_sending_off',
         'test_a_silent_chip',
+        'test_a_version_that_never_starts_is_still_written_again_without_the_progress_file',
+        'test_a_version_that_never_starts_is_written_again_by_the_hold_after_a_failed_start',
         'test_a_version_that_runs_is_never_written_again',
         'test_after_the_page_opened_by_itself_firmware_still_offers_the_other_version',
         'test_an_open_page_and_usb_change_nothing_during_the_transfer',
@@ -663,6 +682,21 @@ class SenderBack(Sender):
     ):
         vars()[once] = None
     del once
+    # The same stops as above, on the way back: with the sweeps, for the gate tier's budget. The emulator bench has them too.
+    for name in (
+        'test_a_chip_that_restarts_in_the_middle_after_a_restart_of_ours',
+        'test_a_damaged_record_still_lets_a_hold_finish',
+        'test_a_failed_save_after_the_transfer_stops_and_a_new_hold_finishes',
+        'test_a_finish_without_an_answer_is_only_checked_again',
+        'test_a_lost_answer_in_the_middle_then_a_new_hold',
+        'test_a_lost_answer_to_the_erase',
+        'test_a_session_left_open_by_a_restart_is_left_in_the_first_hold',
+        'test_another_version_between_the_look_and_the_hold_is_refused',
+        'test_the_chip_is_known_by_the_progress_file_alone',
+        'test_the_progress_files_image_is_used_where_the_staged_file_is_gone',
+    ):
+        vars()[name] = swept(getattr(Sender, name))
+    del name
 
     @pytest.mark.gate
     def test_the_other_versions_file_is_refused(self):
@@ -794,6 +828,9 @@ class Uninstall(Page, uninstalls.UninstallBase):
         self.chip(2)
         token = self.preview()[3]
         self.refused(token)
+        said = []
+        self.assertEqual(host_uninstall.run(self.dev, True, said.append), 1)
+        self.assertIn('needs Bluetooth 1.0.1', said[-1])
         self.uninstall_page()
         self.sim.advance(1000)
         self.hardware_key(7, 3000)  # without 1.0.1's file the page only says where to get it

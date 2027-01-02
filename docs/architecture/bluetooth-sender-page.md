@@ -22,14 +22,15 @@ running, and 1.0 s if it doesn't answer.
 
 OS 1.2.1 has Bluetooth 1.0.1. An uninstall is refused, for a host and for the page, while the chip has another version or
 an install is unfinished. The page then offers that install first, and back leads to Uninstall. `boot.uninstall`
-(`xyf-host write-stock-os`) has the same rule. If the chip doesn't answer, it goes on and logs that, unless
+(`xyf-host write-stock-os`) has the same rule. The website and `xyf-host uninstall` then say that Bluetooth 1.0.1 comes
+first: a refusal while the restore check's token still holds can only be this. If the chip doesn't answer, it goes on and logs that, unless
 `bluetooth-original.txt` is there: an uninstall would remove what a repair needs. The page then says so and asks for a
 power cycle.
 
 ## The page
 
 It reads the file, then asks. A hold is one attempt, for the version the page showed: if it changed since, nothing is sent
-("Open this page again."). A host's key starts a run only in the build with sending off; verify checks that. The
+("Open this page again."). A host's key starts a run only in the build with sending off; Verify checks that. The
 [power rule](../hardware/battery.md#bluetooth-update-power) applies when the hold starts and again right before prepare.
 During the run keys do nothing and USB requests wait. At its end those that only report are answered. Every other one gets
 `busy` and is never carried out, key presses included. Only the release of a key that was pressed before is taken: the

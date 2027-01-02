@@ -53,4 +53,5 @@ message, never a crash. For example, an older XY Forever reading a mods list wri
 - **TFW:** decryption checks integrity and format; the vendor ECDSA P-224 header signature is verified only by
   `tfw.check` (`p224`, `tfw_signature`), not at import. No keys are embedded.
 - **Companions:** a companion update counts as done only when a runtime handshake or version check confirms it,
-  never from simulated values. Companion programming is not wired into any build.
+  never from simulated values. Only the Bluetooth application is ever programmed, by
+  the [sender](bluetooth-sender.md); nothing programs the keyboard/backplane.

@@ -1,7 +1,7 @@
 #ifndef XYF_BLE_BLOCKED_HPP
 #define XYF_BLE_BLOCKED_HPP
-// Why no OS may start from here: an unfinished Bluetooth update. In the simulator and the sender's builds alone, which
-// have the gates (XYF_BLE_GATED); every other build has no update to wait for.
+// Why no OS may start from here: an unfinished Bluetooth update. In the simulator, the product and the build with
+// sending off, which have the gates (XYF_BLE_GATED); the other test builds have no update to wait for.
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
 #define XYF_BLE_GATED 1
 #include "ui/ble_sender.hpp"

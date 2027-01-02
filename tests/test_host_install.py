@@ -32,7 +32,7 @@ class HostInstall(unittest.TestCase):
                     mock.patch.object(xyf_host, 'load_stock', return_value=(data, [])),
                     contextlib.redirect_stdout(out),
                 ):
-                    args = types.SimpleNamespace(writes_bluetooth=False, build='build', yes_install=True)
+                    args = types.SimpleNamespace(build='build', yes_install=True)
                     self.assertEqual(xyf_host.cmd_install(args, session), code)
                     args = types.SimpleNamespace(stock_os_ldr='os.ldr', yes_write=True)
                     self.assertEqual(xyf_host.cmd_write_stock_os(args, session), code)

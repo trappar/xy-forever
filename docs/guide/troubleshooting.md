@@ -65,6 +65,8 @@ changing anything. If one is damaged, it stops, says so and shows what it can re
   on the website and [supply the original 1.2.1 `.tfw`](website.md#stock-recovery).
   A damaged upload stays in `xy-forever/inbox/` as `recovery-121.tfw.failed`.
   Delete it and try again with a fresh copy.
+- **Install Bluetooth 1.0.1** means the Bluetooth chip has another version than OP-XY 1.2.1 needs. Install it there first,
+  then go back to uninstall.
 - **Not enough space**, or **the last content change isn't finished**: do what the line under it says, then
   open the page again to recheck.
 - **Some system files are missing or wrong** means uninstall stopped before changing anything. Reinstall the

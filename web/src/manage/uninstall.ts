@@ -119,6 +119,23 @@ export function uninstallWarning(choice: RestoreChoice | null, all = true): stri
 
 const changed = 'The restore check is no longer valid. Choose Uninstall again to check what your OP-XY can restore.';
 
+const BLUETOOTH =
+  'Uninstall needs Bluetooth 1.0.1. On your OP-XY, open Settings, then uninstall. It installs Bluetooth 1.0.1 first.';
+
+/** Why it refused to start the job. Its check still holds: then not the check but the Bluetooth chip is why. */
+async function refusedWhy(client: Client, choice: RestoreChoice): Promise<string> {
+  for (let n = 0; n < 20; n++) {
+    try {
+      const now = await client.call('boot.restore_status', { mode: 0 });
+      return now.checked === 1 && now.token === choice.token ? BLUETOOTH : changed;
+    } catch (error) {
+      if (!isXyfError(error, 'busy')) break;
+      await client.pause(250);
+    }
+  }
+  return changed;
+}
+
 /** Starts the OP-XY's job once, after confirmation. USB only carries its receipt and progress: step gets what the
  * OP-XY does now and how far (null: no measure). os: the OS it restored, when certain (restoredOs). */
 export async function uninstallXyf(
@@ -130,8 +147,8 @@ export async function uninstallXyf(
   if (!choice && client.info.hello.answers(protocol.TYPE['boot.restore_status'])) throw new Error(changed);
   const os = choice?.label ?? (await restoredOs(client));
   const request = choice ? { confirm: 1, token: choice.token } : { confirm: 1 };
-  const { job, serial } = await client.call('boot.uninstall_start', request).catch((error: unknown) => {
-    if (choice && isXyfError(error, 'refused')) throw new Error(changed, { cause: error });
+  const { job, serial } = await client.call('boot.uninstall_start', request).catch(async (error: unknown) => {
+    if (choice && isXyfError(error, 'refused')) throw new Error(await refusedWhy(client, choice), { cause: error });
     if (isXyfError(error, 'disconnected', 'timeout'))
       throw new Error(
         'The browser lost contact before your OP-XY acknowledged the uninstall. Check its screen to see whether it started.',

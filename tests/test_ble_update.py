@@ -28,7 +28,7 @@ def test_each_bluetooth_build_links_its_own_parts_and_none_the_simulator_writer(
     parts = {
         builder.BLE_PROBE_MODE: {'ble_wire', 'ble_uart'},
         builder.BLE_SENDER_MODE: {'ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender'},
-        builder.BLE_WRITER_MODE: {'ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender'},
+        'xyf-product': {'ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender'},
     }
     for mode in builder.MODES:
         linked = {name for name in builder.module_objects(mode) if name.startswith('ble_')}
@@ -42,7 +42,10 @@ def native(*args):
     assert 'Bluetooth model passed' in report.stdout
 
 
-WAYS = pytest.mark.parametrize('way', [(), ('--back',)], ids=['to 1.0.2', 'to 1.0.1'])
+# The way back is the same code with the other version's image: with the sweeps, for the gate tier's budget.
+WAYS = pytest.mark.parametrize(
+    'way', [(), pytest.param(('--back',), marks=pytest.mark.sweep)], ids=['to 1.0.2', 'to 1.0.1']
+)
 
 
 @pytest.mark.gate

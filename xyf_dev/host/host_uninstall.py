@@ -98,6 +98,15 @@ def run(dev, confirmed, out=print):
     code, raw = package_store.unless_busy(
         dev, lambda: dev.call(P.ids.UNINSTALL_START, struct.pack('<II', 1, found['token']))
     )
+    if code == P.ids.S_REFUSED:
+        # Its check still holds: then not the check but the Bluetooth chip is why.
+        code, now = package_store.unless_busy(dev, lambda: _status(dev, 0))
+        if not code and now['checked'] and now['token'] == found['token']:
+            out(
+                'refused: uninstall needs Bluetooth 1.0.1. On the OP-XY, open Settings, then uninstall: it installs it first.'
+            )
+            return 1
+        code = P.ids.S_REFUSED
     package_store.check(code, 'boot.uninstall_start')
     end = follow(dev, struct.unpack_from('<I', raw)[0], out)
     if end is None:

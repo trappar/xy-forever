@@ -1,7 +1,7 @@
 # Bluetooth update recovery
 
 Part of [Bluetooth application updates in the simulator](bluetooth-simulator.md): what the updater stores, what it does
-at each start, and what this doesn't show about a real OP-XY.
+at each start, and what this doesn't show about a real OP-XY. The product's update is the [sender](bluetooth-sender.md).
 
 The [owner flow](bluetooth-identity.md) adds inventory, an
 identity-bound record, and confirmation on its page. The tables below describe the recovery harness.
@@ -100,5 +100,5 @@ application. The switch tests on a healthy chip cannot establish recovery from e
 The board model can inspect simulated flash independently. Actual hardware cannot rely on that check.
 Host file barriers do not establish YAFFS durability or a protected device staging location. The virtual
 peer models application startup, reset and power. It cannot qualify electrical power loss, UART timing,
-real firmware execution, or recovery from System OFF. The [companion hazards](../hardware/tfw.md#companion-recovery-hazards-offline-findings-programming-is-not-built-yet)
-and separate approvals for a mode change and a first application write still apply.
+real firmware execution, or recovery from System OFF. The [companion hazards](../hardware/tfw.md#companion-recovery-hazards-offline-findings)
+still apply.

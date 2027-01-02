@@ -9,7 +9,7 @@
 // byte. Anything else ends the run: from then on only the frames that leave a session pass (leave()).
 namespace xyf_core { namespace ble { namespace {
 // The sending switch, in this one place. Off: no prepare, header, data or finish leaves this processor, whatever asks.
-// On in the build that writes (XYF_BLE_WRITER). Tests on a computer set it as they run.
+// On in the product (XYF_BLE_WRITER). Tests on a computer set it as they run.
 #if defined(__bfin__) || defined(__ADSPBLACKFIN__)
 #if defined(XYF_BLE_WRITER)
 constexpr bool sending = true;

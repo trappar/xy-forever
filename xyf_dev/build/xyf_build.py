@@ -63,9 +63,8 @@ MODES = (
     # The failure test of the start without a restart (HAND_OVER_FAULTS_MODE).
     'xyf-hand-over-faults',
     'xyf-ble-probe',
-    # The Bluetooth sender over UART1: sending off, and on (BLE_SENDER_IN). The second programs the Bluetooth chip.
+    # The product's Bluetooth update with sending off (BLE_SENDER_IN): it stops before the erase.
     'xyf-ble-sender',
-    'xyf-ble-writer',
     'xyf-emmc-probe',
     'xyf-emmc-status',
 )
@@ -318,8 +317,8 @@ def check_mtp_usb(boot, targets):
 EMMC_PROBE_MODE = 'xyf-emmc-probe'
 EMMC_STATUS_MODE = 'xyf-emmc-status'
 BLE_PROBE_MODE = 'xyf-ble-probe'
-BLE_SENDER_MODE, BLE_WRITER_MODE = 'xyf-ble-sender', 'xyf-ble-writer'
-BLE_SENDER_IN = (BLE_SENDER_MODE, BLE_WRITER_MODE)
+BLE_SENDER_MODE = 'xyf-ble-sender'
+BLE_SENDER_IN = ('xyf-product', BLE_SENDER_MODE)  # the product sends, the other stops before the erase
 BLE_SENDER_OBJECTS = ('ble_image', 'ble_wire', 'ble_uart', 'ble_journal', 'ble_sender')
 BLE_UART_CALLS = {'11a049aa', '11a04b42', '11a04b88', '11a04c80'}
 BLE_PROBE_OBJECTS = ('ble_uart', 'ble_wire')
@@ -930,7 +929,7 @@ def verify(out, boot):
     else:
         require(not targets & BLE_UART_CALLS, 'Bluetooth UART outside diagnostic')
     if sender:
-        on = mode == BLE_WRITER_MODE
+        on = mode == 'xyf-product'
         check_sender(raw, symbols, MODULE, WIDE_STACK, call_targets, on)  # (its state lies past the image)
         check_releases(module, symbols, MODULE)
     allowed_targets |= set(HAND_OVER_TARGETS)
@@ -1205,7 +1204,7 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, *REHEARSAL_DEFINES]
     if mode in BLE_SENDER_IN:
         flags = [*flags, '-DXYF_BLE_SENDER=1', '-DXYF_BLE_PAGE=1']
-    if mode == BLE_WRITER_MODE:
+    if mode == 'xyf-product':
         flags = [*flags, '-DXYF_BLE_WRITER=1']
     if mode == EMMC_PROBE_MODE:
         flags = [*flags, '-DXYF_EMMC_PROBE=1']
@@ -1492,14 +1491,7 @@ def main():
         dest='mode',
         action='store_const',
         const=BLE_SENDER_MODE,
-        help='Bluetooth update over UART1 with sending off: it stops before the erase',
-    )
-    modes.add_argument(
-        '--xyf-ble-writer',
-        dest='mode',
-        action='store_const',
-        const=BLE_WRITER_MODE,
-        help='the same with sending on: after a hold on its page it erases and programs the Bluetooth chip',
+        help="Device test: the product's Bluetooth update with sending off, it stops before the erase",
     )
     modes.add_argument(
         '--xyf-emmc-probe',

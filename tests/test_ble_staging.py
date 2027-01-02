@@ -96,6 +96,16 @@ class BluetoothImport(Page, packs.PackSetup):
         self.add(data[:-1] + bytes([data[-1] ^ 1]))
         self.assertEqual(target.read_bytes(), data)
 
+    @unittest.skipUnless(IMAGE.is_file(), 'private Bluetooth application absent')
+    @pytest.mark.gate
+    def test_a_firmware_that_is_already_there_brings_it_too(self):
+        data = IMAGE.read_bytes()
+        target = self.root / CANDIDATE
+        self.add(data)
+        target.unlink()  # as if an XY Forever before this update had added it
+        self.add(data)
+        self.assertEqual(target.read_bytes(), data)
+
     @unittest.skipUnless(IMAGE_101.is_file(), 'private Bluetooth application absent')
     @pytest.mark.gate
     def test_the_older_firmwares_bring_1_0_1(self):
