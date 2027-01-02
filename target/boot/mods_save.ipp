@@ -154,7 +154,7 @@ const char* config_startup() { // a base picked (startup_next) and not read back
 #include "mods_changes.ipp" // the changes list, the applied record
 
 // The sequence ends without booting: the reason for the home menu's status line (converge_reason).
-uint32_t fail(const char* a, const char* b = "", const char* c = "") {
+uint32_t fail(const char* a, const char* b, const char* c = "") {
     xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
     xg::put(o, a);
     xg::put(o, b);
@@ -169,13 +169,15 @@ uint32_t fail(const char* a, const char* b = "", const char* c = "") {
     rec.state = xg::unread; // read again: the record or the default may have changed
     return 1;
 }
+uint32_t fail(const char* why) { return fail(why, ""); }
 // The same, the status or error code in the menu log only.
-uint32_t fail_code(uint32_t code, const char* a, const char* b = "", const char* c = "") {
+uint32_t fail_code(uint32_t code, const char* a, const char* b, const char* c) {
     char d[12];
     xyf::decimal_text(d, code);
     usb_menu::menu_log_event("plan: error", d);
     return fail(a, b, c);
 }
+uint32_t fail_code(uint32_t code, const char* why) { return fail_code(code, why, "", ""); }
 static const char unread_content[] = "Can't read the content.",
                   no_setup[] = "The setup can't start: the next start tries again.",
                   unsaved_packs[] = "Can't save the sound packs.", unsaved_mods[] = "Can't save the mods.",
