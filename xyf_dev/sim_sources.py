@@ -51,6 +51,7 @@ TARGET_SOURCES = (
     'usb/mtp_session',
 )
 NATIVE_SOURCES = (
+    'text',
     'ble_wire',
     'ble_image',
     'ble_update',

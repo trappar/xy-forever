@@ -56,11 +56,23 @@ FLAGS = [
 # The OS-only .tfw extractor, tfw.check's verdict and the native codecs they
 # use. The codecs' aggregate copies (and tfw_check's zeroed View) call memcpy/memset, which
 # native/memory.cpp supplies; the extractor itself calls nothing outside xyf_core.
-EXTRACTOR = ('tfw_os', 'tfw', 'tfw_check', 'tfw_signature', 'p224', 'aes', 'hash', 'inflate', 'ldr', 'package_policy')
+EXTRACTOR = (
+    'text',
+    'tfw_os',
+    'tfw',
+    'tfw_check',
+    'tfw_signature',
+    'p224',
+    'aes',
+    'hash',
+    'inflate',
+    'ldr',
+    'package_policy',
+)
 SUPPLIED = {'_memcpy', '_memset'}
 # the hot loops in assembly beside their file
 ASSEMBLY = {'inflate': {'_xyf_inflate_run'}, 'platform/crc32': {'_xyf_crc32_words'}}
-SELF_CONTAINED = {'tfw_os', 'tfw_signature', 'p224', 'aes'}  # no calls outside xyf_core at all
+SELF_CONTAINED = {'text', 'tfw_os', 'tfw_signature', 'p224', 'aes'}  # no calls outside xyf_core at all
 # The signature check: its whole call tree, and the bound on its stack.
 SIGNATURE = ('tfw_signature', 'p224', 'hash')
 SIGNATURE_STACK = 3072

@@ -32,7 +32,7 @@ xyf_module(aes native/aes.cpp)
 xyf_module(hash native/hash.cpp)
 xyf_module(official_content native/hash.cpp)
 xyf_module(ldr native/ldr.cpp)
-xyf_module(policy native/package_policy.cpp)
+xyf_module(policy native/package_policy.cpp native/text.cpp)
 xyf_module(p224 native/p224.cpp native/tfw_signature.cpp native/hash.cpp)
 xyf_module(json native/json.cpp)
 xyf_module(peer_boot native/peer_boot.cpp native/hash.cpp target/platform/crc32.cpp)
@@ -96,7 +96,7 @@ function(xyf_doctest_sources)
   set(DOCTEST_FIRMWARE ${sources} PARENT_SCOPE)
 endfunction()
 
-xyf_doctest_sources(native/hash.cpp native/aes.cpp)
+xyf_doctest_sources(native/text.cpp native/hash.cpp native/aes.cpp)
 xyf_doctest_sources(native/json.cpp)
 xyf_doctest_sources(native/zip.cpp native/inflate.cpp)
 xyf_doctest_sources(target/content/open_xy_mods.cpp)
@@ -203,10 +203,10 @@ xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__
   INCLUDES ${ROOT}/target
   SOURCES host/test/tfw_import_source_bridge.cpp target/content/tfw_device_check.cpp target/content/tfw_import_source.cpp
           target/link/file_engine.cpp target/platform/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/tfw_signature.cpp
-          native/p224.cpp native/aes.cpp native/hash.cpp target/platform/crc32.cpp)
+          native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp target/platform/crc32.cpp)
 xyf_program(clock LIBRARY OPTIONS ${STRICT} INCLUDES ${ROOT}/target SOURCES host/test/clock_bridge.cpp)
 # The composite USB driver against the stack model.
-xyf_program(mtp_usb OPTIONS -O1 ${STRICT} ${ASAN} INCLUDES ${ROOT}/target SOURCES target/usb/mtp_usb.cpp target/usb/mtp_usb_test.cpp native/mtp_responder.cpp)
+xyf_program(mtp_usb OPTIONS -O1 ${STRICT} ${ASAN} INCLUDES ${ROOT}/target SOURCES target/usb/mtp_usb.cpp target/usb/mtp_usb_test.cpp native/mtp_responder.cpp native/text.cpp)
 xyf_program(proto LIBRARY OPTIONS -O1 ${STRICT} INCLUDES ${ROOT}/target
   SOURCES target/usb/usb_proto.cpp target/platform/crc32.cpp host/test/proto_bridge.cpp)
 xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES ${ROOT}/target
@@ -225,7 +225,7 @@ set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": \"$<TARG
 
 # tfw_extract, with cold.cpp's ranges (target/boot/cold_policy.inc).
 set(EXTRACT_SOURCES host/tools/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
-                    native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp target/platform/crc32.cpp native/ldr.cpp
+                    native/p224.cpp native/aes.cpp native/hash.cpp native/text.cpp native/inflate.cpp target/platform/crc32.cpp native/ldr.cpp
                     native/package_policy.cpp)
 foreach(variant "" _sanitized)
   set(flags -O2)
