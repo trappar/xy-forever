@@ -147,6 +147,27 @@ class Sender(Page, packs.PackSetup):
         self.assertGreater(opened[2], opened[1] + 10)  # they moved before the hold
 
     @pytest.mark.gate
+    def test_another_version_between_the_look_and_the_hold_is_refused(self):
+        """Its file is there and right: only the sender's own memory of the look stops it."""
+        self.start()
+        other = CANDIDATE_101 if self.candidate == CANDIDATE else CANDIDATE
+        (self.root / other).write_bytes((IMAGE_101 if other == CANDIDATE_101 else IMAGE).read_bytes())
+        self.assertEqual(self.said(), READY)
+        asked = len(re.findall('Bluetooth line opens', '\n'.join(self.log())))
+        self.sim.set('ble_target', int(self.old[-1]))
+        self.assertEqual(self.hold(), 'Open this page again. |')
+        self.assertEqual(self.counts(), (0, 0, 0))
+        self.assertEqual(len(re.findall('Bluetooth line opens', '\n'.join(self.log()))), asked)
+        self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
+        self.sim.set('ble_target', 0)
+        looks = len(self.lines('menu: Bluetooth: '))
+        for key in 6, 10:  # back to the versions, and the same one opened again
+            self.hardware_key(key)
+        self.sim.until(lambda: self.lines('menu: Bluetooth: ')[looks:], 'the look at the chip', most=50)
+        self.assertEqual(self.said(), READY)
+        self.assertEqual(self.hold(), self.done)
+
+    @pytest.mark.gate
     def test_an_open_page_and_usb_change_nothing_during_the_transfer(self):
         self.start()
         self.sim.set('ble_fault', 0)
@@ -331,8 +352,7 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual(self.counts()[0], 2)
         self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
         self.menu_again(startup_ready=True)
-        self.page()
-        self.assertNotIn('Ready', self.said())  # its loader says so, and nothing is left open
+        self.no_row()  # the new version runs, and there is no file for another one
 
     @pytest.mark.gate
     def test_a_version_that_runs_is_never_written_again(self):
@@ -499,29 +519,17 @@ class SenderBack(Sender):
     del once
 
     @pytest.mark.gate
-    def test_another_version_between_the_look_and_the_hold_is_refused(self):
-        """Its file is there and right: only the sender's own memory of the look stops it."""
-        self.start()
-        other = CANDIDATE_101 if self.candidate == CANDIDATE else CANDIDATE
-        (self.root / other).write_bytes((IMAGE_101 if other == CANDIDATE_101 else IMAGE).read_bytes())
-        self.assertEqual(self.said(), READY)
-        asked = len(re.findall('Bluetooth line opens', '\n'.join(self.log())))
-        self.sim.set('ble_target', int(self.old[-1]))
-        self.assertEqual(self.hold(), 'Open this page again. |')
-        self.assertEqual(self.counts(), (0, 0, 0))
-        self.assertEqual(len(re.findall('Bluetooth line opens', '\n'.join(self.log()))), asked)
-        self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
-        self.sim.set('ble_target', 0)
-        self.assertEqual(self.again(), READY)
-        self.assertEqual(self.hold(), self.done)
-
-    @pytest.mark.gate
     def test_the_other_versions_file_is_refused(self):
         self.sim.set('ble_trial', ON)
         (self.root / self.candidate).write_bytes(IMAGE.read_bytes())
+        self.no_row()  # another size
+        (self.root / self.candidate).write_bytes(IMAGE.read_bytes()[: IMAGE_101.stat().st_size])
+        self.menu_again(startup_ready=True)
         self.page()
-        self.assertNotIn('Ready', self.said())
+        self.assertIn('The Bluetooth file is damaged', self.said())
+        self.sim.advance(1500)
         self.hardware_key(7, 1800)
+        self.assertIn('The Bluetooth file is damaged', self.said())
         self.assertFalse(self.lines('menu: hold begins'))
         self.assertEqual(self.counts()[:2], (0, 0))
 
@@ -560,7 +568,7 @@ class BothWays(Page, packs.PackSetup):
     @pytest.mark.gate
     def test_nothing_is_asked_without_a_file_or_an_unfinished_install(self):
         self.sim.set('ble_trial', ON)
-        self.page()
+        self.no_row()
         self.assertFalse(self.log_of('Bluetooth holds'))
 
     @pytest.mark.gate
@@ -594,6 +602,8 @@ class BothWays(Page, packs.PackSetup):
 class Uninstall(Page, uninstalls.UninstallBase):
     """An uninstall goes back to OS 1.2.1, which has Bluetooth 1.0.1."""
 
+    hardware_key, checked, said = Page.hardware_key, Page.checked, Sender.said
+
     def chip(self, version, fault=0):
         self.sim.set('ble_fresh', version)
         self.sim.set('ble_fault', fault)
@@ -618,9 +628,9 @@ class Uninstall(Page, uninstalls.UninstallBase):
         token = self.preview()[3]
         self.refused(token)
         self.uninstall_page()
-        self.hold_m2()
-        self.sim.advance(5000)
-        self.assertTrue(self.lines('Install Bluetooth 1.0.1 first.'), self.log()[-20:])
+        self.sim.advance(1000)
+        self.hardware_key(7, 3000)  # without 1.0.1's file the page only says where to get it
+        self.assertFalse(self.lines('menu: hold begins') or self.lines('menu: Bluetooth: '))
         self.assertTrue((self.root / 'xy-forever').exists())
         self.assertFalse(self.lines('menu: usb line: Restarting into'))
 
@@ -685,6 +695,22 @@ class Uninstall(Page, uninstalls.UninstallBase):
         self.assertTrue(self.lines(POWER), self.log()[-20:])
         self.assertTrue((self.root / ORIGINAL).exists())
         self.assertNotEqual(self.sim.control('partition').get('size'), len(self.image))
+
+    @pytest.mark.gate
+    def test_the_page_installs_1_0_1_first_then_uninstalls(self):
+        self.chip(2)
+        (self.root / CANDIDATE_101).write_bytes(IMAGE_101.read_bytes())
+        self.uninstall_page()
+        self.sim.advance(1000)
+        self.hardware_key(7)
+        self.wait(lambda: self.lines('menu: Bluetooth: ' + READY.strip(' |')), 'the look at the chip')
+        self.assertFalse(self.lines('menu: uninstall restores: 2'))
+        self.sim.advance(6500)
+        self.assertEqual(Sender.hold(self), 'Bluetooth 1.0.1 is installed |')
+        self.sim.advance(1000)
+        self.hardware_key(6)  # back, to Uninstall
+        self.hold_m2()
+        self.uninstalled()
 
     @pytest.mark.gate
     def test_refused_with_an_unfinished_install(self):

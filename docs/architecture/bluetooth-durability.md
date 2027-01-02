@@ -68,7 +68,7 @@ Run `mise run test tests/test_ble_durability.py tests/test_ble_staging.py`. Thes
 actual simulator process restarts, loss of a job after both readbacks, stale grants, interrupted
 retries, repeated cuts and alias checks. `uv run python scripts/dev/ble_sweep.py --durability`
 injects both a failure and a cut at every listed boundary of writing and completion.
-Add `--owner` for the official image, approval in About and the checking phase. The sweeps also
+Add `--owner` for the official image, approval on the install page and the checking phase. The sweeps also
 exercise all seven card faults.
 
 For a single run, use `set ble_store_cut N`, `set ble_store_fail N` or `set ble_store_hold N`.

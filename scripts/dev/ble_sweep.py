@@ -36,13 +36,13 @@ def from_menu(board, cut):
     if not board.control('power play')['ok']:
         raise RuntimeError('cannot start at the menu')
     board.advance(8000)
-    for clicks in (4, 0, 4, 2, 0):
-        if clicks:
-            board.control(f'knob 1 2 {clicks}')
-            board.advance(200)
-        else:
-            press(10)
-    press(7)
+    press(10)  # Firmware
+    board.advance(600)
+    board.control('knob 1 2 6')  # its last row: Bluetooth
+    board.advance(200)
+    press(10)  # the versions, 1.0.2 first
+    press(10)
+    board.advance(1500)
     board.set('ble_cut', cut)
     press(7, 1550)
 

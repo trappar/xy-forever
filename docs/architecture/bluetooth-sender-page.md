@@ -2,31 +2,49 @@
 
 Part of the [Bluetooth sender](bluetooth-sender.md).
 
+## The way to it
+
+Firmware has a row for the chip under its list: its version, or "install it again" after an install that did not finish. It
+is there if an install is unfinished, or if the chip answered and there is a file for the version it doesn't have. It opens
+the two versions. One without a file says which OP-XY version to add. From there, or from Uninstall, the install page opens.
+
+After an unfinished install XY Forever opens on that page by itself, once a start, if a saved file tells. Every way to an
+OS stays closed.
+
 ## The question
 
-`ask()` asks the chip for its version and sends nothing else. It runs by itself at most once a start, while nothing else
-works, and only with an image file, an unfinished install or the saved answer there.
+`ask()` asks the chip for its version and sends nothing else. It runs by itself at most once a start, when Firmware or
+Uninstall first opens, while nothing else works, and only with an image file, an unfinished install or the saved answer
+there. In the emulator the pages stand still for it for 14 ms with the chip in its loader, 4 ms with its application
+running, and 1.0 s if it doesn't answer.
 
 ## Uninstall
 
 OS 1.2.1 has Bluetooth 1.0.1. An uninstall is refused, for a host and for the page, while the chip has another version or
-an install is unfinished. `boot.uninstall` (`xyf-host write-stock-os`) has the same rule. If the chip doesn't answer, it
-goes on and logs that, unless `bluetooth-original.txt` is there: an uninstall would remove what a repair needs.
+an install is unfinished. The page then offers that install first, and back leads to Uninstall. `boot.uninstall`
+(`xyf-host write-stock-os`) has the same rule. If the chip doesn't answer, it goes on and logs that, unless
+`bluetooth-original.txt` is there: an uninstall would remove what a repair needs.
 
 ## The page
 
-It reads the file, then asks. A hold is one attempt, for the version the page showed. A host's key starts a run only in
-the build with sending off; verify checks that. The [power rule](../hardware/battery.md#bluetooth-update-power) applies
-when the hold starts and again right before prepare. During the run keys do nothing and USB requests wait. At its end
-those that only report are answered. Every other one gets `busy` and is never carried out, key presses included. A
-session that an earlier restart left open is left by the same hold.
+It reads the file, then asks. A hold is one attempt, for the version the page showed: if it changed since, nothing is sent
+("Open this page again."). A host's key starts a run only in the build with sending off; verify checks that. The
+[power rule](../hardware/battery.md#bluetooth-update-power) applies when the hold starts and again right before prepare.
+During the run keys do nothing and USB requests wait. At its end those that only report are answered. Every other one gets
+`busy` and is never carried out, key presses included. A session that an earlier restart left open is left by the same hold.
+
+Everything keeps its place from the hold to the end. The picture's waves move only before the hold is complete. Both
+screen buffers get the whole page before the serial port opens, then only the bar is drawn, four times a second at most.
+
+Before and during the run the title is "Install Bluetooth 1.0.x", then "Installing Bluetooth 1.0.x". At the end it is one
+of these:
 
 | Line | Meaning |
 |---|---|
 | Bluetooth 1.0.x is installed | the loader, then the application confirmed it and the same chip |
 | The test stopped before the erase | sending is off |
 | This build is for the emulator only | another chip, before a session |
-| The power changed | the power rule failed after the hold |
+| The power changed | the power rule failed after the hold. Before it, the same advice stands under the title |
 | XY Forever can't save the progress | a file could not be written or read back |
 | Bluetooth does not answer | no usable answer |
 | Bluetooth gave a wrong answer | a wrong, late or missing answer during the installation |

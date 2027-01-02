@@ -4,7 +4,7 @@ Part of [Bluetooth application updates in the simulator](bluetooth-simulator.md)
 at each start, and what this doesn't show about a real OP-XY.
 
 The [owner flow](bluetooth-identity.md) adds inventory, an
-identity-bound record, and confirmation via About. The tables below describe the recovery harness.
+identity-bound record, and confirmation on its page. The tables below describe the recovery harness.
 
 ## What is stored
 
@@ -31,7 +31,7 @@ while the chip is silent. The adapter tests delay frames past A's idle limit.
 The public file is writable over MTP. The [simulated card](bluetooth-durability.md) tracks
 interrupted publications separately.
 
-## Owner recovery through About
+## Owner recovery through the page
 
 Each erase attempt needs a fresh physical hold. Startup only asks what is running. No file
 can repeat a decision. The simulator keeps an independent backup of the original reply.

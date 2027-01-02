@@ -41,6 +41,19 @@ class Page:
                 self.hardware_key(10)
             self.sim.until(lambda: self.lines('menu: Bluetooth: ')[seen:], 'the look at the chip', most=50)
 
+    def no_row(self):
+        """The Firmware page without the chip's row: its last row is a firmware, and no button there leads on."""
+        self.sim.advance(6500)
+        versions, pages = (len(self.lines(line)) for line in ('menu: screen 13 ', 'menu: Bluetooth: '))
+        self.hardware_key(10)
+        self.sim.advance(600)
+        self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
+        self.sim.advance(200)
+        for key in (10, 7, 7):
+            self.hardware_key(key, 1500)
+        self.assertEqual(len(self.lines('menu: screen 13 ')), versions)
+        self.assertEqual(len(self.lines('menu: Bluetooth: ')), pages)
+
     def checked(self):
         return self.lines('menu: Bluetooth: ')[-1]
 
@@ -100,14 +113,7 @@ class BluetoothImport(Page, packs.PackSetup):
 
     @pytest.mark.gate
     def test_without_a_file_firmware_has_no_bluetooth_row(self):
-        self.sim.advance(6500)
-        self.hardware_key(10)
-        self.sim.advance(600)
-        self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
-        self.sim.advance(200)
-        for key in (10, 7, 7):
-            self.hardware_key(key, 1500)
-        self.assertFalse(self.lines('menu: screen 13 ') or self.lines('menu: Bluetooth: '))
+        self.no_row()
         self.assertFalse(self.lines('menu: hold begins'))
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
 

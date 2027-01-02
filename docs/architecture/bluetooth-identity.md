@@ -5,7 +5,7 @@ identity capture described here run on the simulator only. **No physical writer 
 
 ## One decision per erase
 
-In About, a completed physical m2 hold creates one local decision. Host keys cannot supply it.
+On the [install page](bluetooth-sender-page.md#the-page), a completed physical m2 hold creates one local decision. Host keys cannot supply it.
 The final send path spends it before sending prepare, even if delivery or acknowledgement fails.
 The decision cannot be copied or saved. A restart always loses it. A clean candidate and power
 are checked again at confirmation.

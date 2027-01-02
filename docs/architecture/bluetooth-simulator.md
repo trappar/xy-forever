@@ -16,7 +16,7 @@ The controls below run only on the simulator's control port. Each `ble` action i
   It keeps both across a cut.
 - `uv run python scripts/dev/ble_sweep.py --packages` imports the complete private 1.2.5 and 1.2.6
   packages on fresh boards, then runs the simulated
-  update from About. `mise run test tests/test_ble_staging.py` covers file changes, power and confirmation.
+  update from its page. `mise run test tests/test_ble_staging.py` covers file changes, power and confirmation.
 - `uv run python scripts/dev/ble_sweep.py --owner` requires the pinned image and a simulated
   button hold for every erase or interrupted launch. Unknown versions stay blocked.
   Cuts -14 and -15 precede identity capture and leave no job.
