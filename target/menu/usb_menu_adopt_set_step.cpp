@@ -16,7 +16,7 @@ static void content_entry(AdoptSlot& a) {
     if (!stock && a.copy == us::adopt_content)
         return adopt_fail(a, found ? xc::e_info : xc::e_open, found ? P::s_refused : P::s_not_found);
     if (stock) {
-        join(a.path, firmware_root, "/", a.target);
+        join_name(a.path, firmware_root, a.target);
         join(a.path, a.path, "/content.sha256");
         if (!stat_there(a, a.path, a.stock)) return; // it has one: nothing to do
     }
@@ -124,7 +124,7 @@ static void content_open(AdoptSlot& a) {
         a.step = cs_compare;
         return;
     }
-    join(a.path, xa::content, "/", w.pool + w.file_ref[w.file_at]);
+    join_name(a.path, xa::content, w.pool + w.file_ref[w.file_at]);
     a.in = a.io.open(a.path, false);
     if (a.in == -2) { // gone since the listing: missing from the set
         ++w.file_at;
@@ -191,7 +191,7 @@ static void catalog_piece(AdoptSlot& a) {
 static void keep_open(AdoptSlot& a) {
     if (a.leg) join(a.path, xa::live_catalog, "");
     else {
-        join(a.path, firmware_root, "/", a.target);
+        join_name(a.path, firmware_root, a.target);
         join(a.path, a.path, "/content.sha256");
     }
     a.in = a.io.open(a.path, false);

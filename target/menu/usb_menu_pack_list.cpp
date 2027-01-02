@@ -98,8 +98,8 @@ void content_read_pack(U32 i) {
     char path[file_engine::max_path], json[512];
     uint32_t got = 0;
     r.read = 1;
-    if (join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
-        join(path, path, "/", "manifest.json") &&
+    if (join_name(path, p.kind == xpk::k_retained ? kept_packs : live_packs, p.id) &&
+        join_name(path, path, "manifest.json") &&
         file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(json), sizeof(json), got, mounted) ==
             P::s_ok) {
         char name[32];
@@ -173,7 +173,7 @@ static InboxHeader inbox_header(const char* tfw, uint8_t* key, U32& file) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes], head[xpk::identity_head];
     uint32_t got = 0;
-    if (!join(path, inbox_packs, "/", tfw)) return InboxHeader::failed;
+    if (!join_name(path, inbox_packs, tfw)) return InboxHeader::failed;
     if (file_client::mount_ready(mounted) != P::s_ok) return InboxHeader::retry; // stat is a raw request
     const file_client::Reply st = file_client::stat(path, record);
     if (st.outcome || st.value || file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok)

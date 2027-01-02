@@ -15,7 +15,7 @@ static bool firmware_sha(const uint8_t* data, U32 n, uint8_t* hex) {
 // start checks it again. s_busy: ask again.
 U32 firmware_set_aside(const char* name) {
     char from[file_engine::max_path], to[file_engine::max_path];
-    if (!join(from, inbox_packs, "/", name) || !join(to, from, ".failed")) return P::s_bad_request;
+    if (!join_name(from, inbox_packs, name) || !join(to, from, ".failed")) return P::s_bad_request;
     if (closing || file_client::left_out()) return P::s_busy;
     const U32 code = enter_writes();
     if (code) return code;
@@ -173,7 +173,7 @@ U32 firmware_admit(PackImportJob& j) {
         if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
     const int folder = pack_kind(j.io, "/yaffs2/xy-forever", "firmware");
     if (folder != 1 && folder != -2) return P::s_storage;
-    if (!join(j.target, firmware_root, "/", j.firmware.id)) return P::s_refused;
+    if (!join_name(j.target, firmware_root, j.firmware.id)) return P::s_refused;
     const int existing = folder == 1 ? pack_kind(j.io, firmware_root, j.firmware.id) : -2;
     if (existing != 1 && existing != -2) return P::s_storage;
     U32 version;
@@ -216,7 +216,7 @@ U32 firmware_admit(PackImportJob& j) {
 
 static U32 firmware_write(PackImportJob& j, const char* file, const uint8_t* data, U32 n) {
     char path[file_engine::max_path];
-    if (!join(path, j.staging, "/", file) || j.io.unlink(path) < 0) return P::s_storage;
+    if (!join_name(path, j.staging, file) || j.io.unlink(path) < 0) return P::s_storage;
     uint32_t written = 0, crc = 0;
     return file_client::write_file(path, data, n, xyf::crc::update(0, data, n), written, crc, mounted);
 }
@@ -295,7 +295,7 @@ U32 firmware_window(PackImportJob& j) {
             uint32_t kind;
             const int found = j.io.list_one(j.staging, 0, name, kind);
             if (!found) break;
-            if (i >= 8 || found < 0 || !join(path, j.staging, "/", name) || j.io.unlink(path)) return P::s_storage;
+            if (i >= 8 || found < 0 || !join_name(path, j.staging, name) || j.io.unlink(path)) return P::s_storage;
         }
     }
     if (j.stock) {
@@ -386,7 +386,7 @@ __attribute__((noinline)) static void firmware_blob_path(const PackImportJob& j,
 __attribute__((noinline)) static U32 firmware_same(PackImportJob& j) {
     if (xt::same(j.firmware.id, "opxy-121")) return P::s_ok;
     char path[file_engine::max_path];
-    if (!join(path, firmware_root, "/", j.firmware.id) || !join(path, path, "/os.ldr")) return P::s_refused;
+    if (!join_name(path, firmware_root, j.firmware.id) || !join(path, path, "/os.ldr")) return P::s_refused;
     U32 crc = 0;
     U32 code = firmware_verify(j, path, j.entries[j.os_index].size, nullptr, &crc);
     if (code || crc != j.entries[j.os_index].crc32) return code ? code : U32(P::s_sha);
@@ -421,7 +421,7 @@ U32 firmware_held(PackImportJob& j) {
     if (j.plan && j.installed) { // by its own list, which must name every file the archive has
         char path[file_engine::max_path];
         uint32_t bytes = 0;
-        if (!join(path, firmware_root, "/", j.firmware.id) || !join(path, path, "/content.sha256")) return P::s_refused;
+        if (!join_name(path, firmware_root, j.firmware.id) || !join(path, path, "/content.sha256")) return P::s_refused;
         U32 code = file_client::read_file(path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
         if (!code) code = firmware_match(j, bytes);
         return code ? code : j.listed == j.layout.files ? P::s_ok : P::s_sha;
@@ -566,7 +566,7 @@ static U32 firmware_record(PackImportJob& j) {
 // noinline: the build's check of call targets.
 __attribute__((noinline)) static U32 firmware_aside(PackImportJob& j, const char* rel, uint32_t size,
                                                     const uint8_t* hex, char* path, bool& kept) {
-    if (!join(path, sr::edited, "/", rel) || file_client::make_folders(path, mounted)) return P::s_storage;
+    if (!join_name(path, sr::edited, rel) || file_client::make_folders(path, mounted)) return P::s_storage;
     const U32 end = U32(xt::length(path));
     for (U32 n = 2; n != 100; ++n) {
         xyf::managed_asset::File there;

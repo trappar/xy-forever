@@ -348,6 +348,8 @@ bool join(char* out, const char* a, const char* b, const char* c) {
     out[n] = 0;
     return true;
 }
+bool join(char* out, const char* a, const char* b) { return join(out, a, b, ""); }
+bool join_name(char* out, const char* folder, const char* name) { return join(out, folder, "/", name); }
 static bool inside(const char* path, const char* folder) { // folder/... (folder without its '/')
     U32 i = 0;
     for (; folder[i]; ++i)
@@ -368,7 +370,7 @@ U32 gone_path(char* out) {
     for (U32 n = 1;; ++n) {
         char digits[12], records[file_engine::max_path];
         decimal_text(digits, n);
-        if (!join(out, scratch_folder, "/", gone_head) || !join(out, out, digits) || !join(records, out, "-records"))
+        if (!join_name(out, scratch_folder, gone_head) || !join(out, out, digits) || !join(records, out, "-records"))
             return P::s_bad_request;
         bool taken = false;
         for (U32 i = 0; i != 2 && !taken; ++i) {
@@ -542,7 +544,7 @@ static U32 sweep_step(Sweep& w, uint8_t* page) {
     name[n] = 0;
     const bool gone = page[0] == 1 && gone_folder(name);
     if (gone || w.gone) {
-        if (gone && w.gone && join(path, scratch_folder, "/", name) && tree_begin(w.tree, path)) w.removing = 1;
+        if (gone && w.gone && join_name(path, scratch_folder, name) && tree_begin(w.tree, path)) w.removing = 1;
         else ++w.skip;
         if (gone && !cleanup_due) cleanup_later();
         return tree_more;
@@ -552,11 +554,11 @@ static U32 sweep_step(Sweep& w, uint8_t* page) {
     const bool kept = found && w.resumable;
     if (kept) w.resumable = 2;
     uint32_t size; // an upload's tmp file left behind; a progress record not kept
-    if (page[0] == 0 && join(path, scratch_folder, "/", name) &&
+    if (page[0] == 0 && join_name(path, scratch_folder, name) &&
         (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
         return tree_change(0x25u, path) == P::s_ok ? tree_more :
                                                      tree_failed; // unlink (uploading(): never the open one)
-    if (page[0] == 1 && swept_folder(name) && !kept && join(path, scratch_folder, "/", name) &&
+    if (page[0] == 1 && swept_folder(name) && !kept && join_name(path, scratch_folder, name) &&
         !xt::same(path, w.keep) && tree_begin(w.tree, path))
         w.removing = 1;
     else ++w.skip;

@@ -95,7 +95,7 @@ static void content_drop(U32 i) {
     ContentPage& c = content;
     char path[file_engine::max_path];
     c.dropping = i;
-    if (!join(path, inbox_packs, "/", shown_packs().packs[i].id) || !content_writes()) {
+    if (!join_name(path, inbox_packs, shown_packs().packs[i].id) || !content_writes()) {
         content_dropped({file_client::refused, 0, 0});
         return;
     }
@@ -283,6 +283,6 @@ void inbox_put(const char* path) {
 }
 void inbox_put_name(const char* name) {
     char path[file_engine::max_path];
-    if (join(path, inbox_packs, "/", name)) inbox_put(path);
+    if (join_name(path, inbox_packs, name)) inbox_put(path);
 }
 }}

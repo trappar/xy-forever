@@ -57,7 +57,7 @@ U32 take_start(const char* id) {
     TakeJob& t = *new (XYF_PTR(void*, pack_import_work)) TakeJob;
     xj::copy(t.id, id);
     t.io.link = 0;
-    if (!join(t.live, live_packs, "/", id) || !join(t.sealed, take_scratch, "/sealed") ||
+    if (!join_name(t.live, live_packs, id) || !join(t.sealed, take_scratch, "/sealed") ||
         !join(t.records, take_scratch, "/record"))
         return P::s_bad_request;
     t.stage = tk_sweep;
@@ -114,7 +114,7 @@ static U32 take_lost(TakeJob& t, const file_client::Reply& r) {
 }
 static U32 take_failed(const TakeJob& t) { return t.io.lost() ? P::s_link : P::s_storage; }
 // The file's whole path (live name) into path.
-static bool take_path(const TakeJob& t, U32 file, char* path) { return join(path, t.live, "/", t.text + t.at[file]); }
+static bool take_path(const TakeJob& t, U32 file, char* path) { return join_name(path, t.live, t.text + t.at[file]); }
 // The frames and the USB while a large file is read or copied (as the import's checkpoint).
 static void take_turn(U32& last) {
     if (now() - last < 20) return;

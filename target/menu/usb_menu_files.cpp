@@ -48,6 +48,8 @@ void say(const char* a, const char* b, const char* c, const char* d) {
     menu_log_add(true, a, b, c, d); // what the service says goes to the log: the menu has the screen
 }
 
+void say(const char* a, const char* b, const char* c) { say(a, b, c, ""); }
+
 // SCREEN: reply u32 status, u32 framebuffer address, then up to
 // read_range_max bytes of the framebuffer at offset. Reads memory only.
 void screen(uint8_t seq, const uint8_t* payload, U32 length) {

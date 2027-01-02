@@ -5,13 +5,13 @@
 template<class Io> static void info_step(Job& j, Io& io) {
     char* const p = j.path;
     if (!join(p, firmware, bytes(j.target), length(j.target), "/manifest.json")) {
-        fail(j, e_path, 0, j.target);
+        fail(j, e_path, j.target);
         return;
     }
     const uint32_t r = load(j, io, p, j.plan, xyf_core::json::document_bytes);
     if (r == x_more || r == x_failed) return;
     if (r == x_missing) {
-        fail(j, e_open, 0, p);
+        fail(j, e_open, p);
         return;
     }
     store::Info info;
@@ -52,7 +52,7 @@ template<class Io> static void record_step(Job& j, Io& io) {
     if (r == x_done && j.leg) j.state.kind = switching;     // only the .old: needs repair
     j.leg = 0;
     if (!index_record(j)) {
-        fail(j, e_size, 0, record_path);
+        fail(j, e_size, record_path);
         return;
     }
     j.stage = st_managed;
@@ -62,7 +62,7 @@ template<class Io> static void record_step(Job& j, Io& io) {
 // One step of a live catalog read, both for the initial check and before putting it back.
 template<class Io> static bool read_live_catalog(Job& j, Io& io) {
     if (!join(j.path, root, bytes(catalog), length(catalog))) {
-        fail(j, e_path, 0, catalog);
+        fail(j, e_path, catalog);
         return false;
     }
     const uint32_t r = load(j, io, j.path, j.file, j.file.capacity);
@@ -161,11 +161,11 @@ template<class Io> static void saved_catalog_step(Job& j, Io& io) {
 template<class Io> static void save_step(Job& j, Io& io) {
     if (j.leg == 0) {
         if (!allowed(Use::saved, saved_folder, false)) {
-            fail(j, e_path, 0, saved_folder);
+            fail(j, e_path, saved_folder);
             return;
         }
         if (io.mkdir(saved_folder) < 0) {
-            fail(j, io.lost() ? e_link : e_write, 0, saved_folder);
+            fail_request(j, io, e_write, saved_folder);
             return;
         }
         j.leg = 1;
@@ -173,14 +173,14 @@ template<class Io> static void save_step(Job& j, Io& io) {
     }
     if (j.leg == 1) {
         if (!allowed(Use::saved, saved_list, false)) {
-            fail(j, e_path, 0, saved_list);
+            fail(j, e_path, saved_list);
             return;
         }
         if (store(j, io, saved_list, j.official.data, j.official.length) == x_done) j.leg = 2;
         return;
     }
     if (!allowed(Use::saved, saved_catalog, false)) {
-        fail(j, e_path, 0, saved_catalog);
+        fail(j, e_path, saved_catalog);
         return;
     }
     if (store(j, io, saved_catalog, j.file.data, j.file.length) == x_done) {
@@ -208,23 +208,23 @@ template<class Io> static void target_step(Job& j, Io& io) {
         if (!factory_target(j, io)) return;
     } else if (j.mods) {
         if (!join(p, firmware, bytes(j.target), length(j.target), "/files.sha256")) {
-            fail(j, e_path, 0, j.target);
+            fail(j, e_path, j.target);
             return;
         }
         const uint32_t r = load(j, io, p, j.list, j.list.capacity);
         if (r == x_more || r == x_failed) return;
         if (r == x_missing) {
-            fail(j, e_open, 0, p);
+            fail(j, e_open, p);
             return;
         }
         if (!index_target(j)) return;
-        if (j.managed && !overlay_base(j)) return fail(j, e_list, 0, "factory overlay");
+        if (j.managed && !overlay_base(j)) return fail(j, e_list, "factory overlay");
     } else {
         j.list_count = 0;
         j.list.length = 0;
         for (uint32_t i = 0; i != 64; ++i) j.target_catalog[i] = j.official.data[j.official_catalog + i];
     }
-    if (j.managed && !include_previous(j)) return fail(j, e_size, 0, record_path);
+    if (j.managed && !include_previous(j)) return fail(j, e_size, record_path);
     j.total = j.list_count + 1;
     for (uint32_t i = 0; i != j.record_count; ++i)
         if (removable(j, i)) ++j.total;
@@ -255,12 +255,12 @@ template<class Io> static void keep_step(Job& j, Io& io) {
     if (!join(p, root, rel, f.bytes) || !allowed(Use::remove_file, p, false) ||
         !join(j.folder, firmware, bytes(previous_entry), length(previous_entry), "/content/") ||
         !join(j.folder + length(j.folder), "", rel, f.bytes)) {
-        fail(j, e_path, 0, p);
+        fail(j, e_path, p);
         return;
     }
     const int kept = io.stat_asset(j.folder, file); // there already (a switch back linked it), else moved there
     if (kept < 0 || (kept && io.rename(p, j.folder) < 0 && io.stat_asset(p, file) != 1)) {
-        fail(j, io.lost() ? e_link : e_rename, 0, p); // still in content/ only: nothing changed
+        fail_request(j, io, e_rename, p); // still in content/ only: nothing changed
         return;
     }
     ++j.index;
@@ -271,21 +271,21 @@ template<class Io> static void mark_step(Job& j, Io& io) {
     if (j.leg == 0) {
         if (!plan(j, true)) return;
         if (io.mkdir(records::scratch_folder) < 0) {
-            fail(j, io.lost() ? e_link : e_write, 0, records::scratch_folder);
+            fail_request(j, io, e_write, records::scratch_folder);
             return;
         }
         j.leg = 1;
         return;
     }
     if (j.leg == 2) { // what a cut in 0.5.0's replacement left: read only while there is no record
-        if (io.unlink(record_old) < 0) return fail(j, io.lost() ? e_link : e_write, 0, record_old);
+        if (io.unlink(record_old) < 0) return fail_request(j, io, e_write, record_old);
         j.stage = st_remove;
         j.index = 0;
         j.leg = 0;
         return;
     }
     if (!allowed(Use::record, record_path, false)) {
-        fail(j, e_path, 0, record_path);
+        fail(j, e_path, record_path);
         return;
     }
     if (store(j, io, record_path, j.plan.data, j.plan.length) == x_done) j.leg = 2;
@@ -297,12 +297,12 @@ template<class Io> static void remove_file(Job& j, Io& io, const Ref& f, const u
     join(p, root, rel, f.bytes, j.leg ? ".part" : "");
     if (j.leg == 0) note(j, p);
     if (!allowed(Use::remove_file, p, false)) {
-        fail(j, e_path, 0, p);
+        fail(j, e_path, p);
         return;
     }
     const int u = io.unlink(p);
     if (u < 0) {
-        fail(j, io.lost() ? e_link : e_write, 0, p);
+        fail_request(j, io, e_write, p);
         return;
     }
     if (u == 0 && j.leg == 0) ++j.removed;
@@ -321,7 +321,7 @@ template<class Io> static void remove_folders(Job& j, Io& io, const uint8_t* rel
     if (!next) {
         const int d = io.rmdir(p);
         if (d < 0) {
-            fail(j, io.lost() ? e_link : e_write, 0, p);
+            fail_request(j, io, e_write, p);
             return;
         }   // a repeat retries it
         if (d == 0) {
@@ -358,7 +358,7 @@ template<class Io> static void remove_step(Job& j, Io& io) {
         } else if (j.leg == 0 && f.hash) {
             managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(j.record.data + f.hash));
             const int r = io.stat_asset(j.path, j.asset.kept);
-            if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+            if (r < 0) return fail_request(j, io, e_open, j.path);
             if (!r) {
                 j.leg = 1;
                 return;
@@ -367,13 +367,13 @@ template<class Io> static void remove_step(Job& j, Io& io) {
             join(j.path, root, rel, f.bytes);
             managed_asset::File live;
             const int r = io.stat_asset(j.path, live);
-            if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+            if (r < 0) return fail_request(j, io, e_open, j.path);
             if (!r && (j.replace_all || managed_asset::same_file(live, j.asset.kept))) {
                 j.leg = 3;
                 return;
             }
         } else if (j.leg == 3) {
-            if (io.unlink(j.path) < 0) return fail(j, io.lost() ? e_link : e_write, 0, j.path);
+            if (io.unlink(j.path) < 0) return fail_request(j, io, e_write, j.path);
             ++j.removed;
             j.leg = 2;
             j.cursor = f.bytes;
@@ -401,8 +401,8 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
             return;
         }
         join(p, root, bytes(catalog), length(catalog));
-        if (!allowed(Use::catalog, p, false)) return fail(j, e_path, 0, p);
-        if (io.publish_blob_link(j.asset.alias, p) < 0) return fail(j, io.lost() ? e_link : e_rename, 0, p);
+        if (!allowed(Use::catalog, p, false)) return fail(j, e_path, p);
+        if (io.publish_blob_link(j.asset.alias, p) < 0) return fail_request(j, io, e_rename, p);
         ++j.done;
         ++j.written;
         j.leg = 0;
@@ -429,7 +429,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
         }
         if (j.mods) {
             if (!join(p, firmware, bytes(j.target), length(j.target), "/content/op1_factory.json")) {
-                fail(j, e_path, 0, j.target);
+                fail(j, e_path, j.target);
                 return;
             }
             source = p;
@@ -437,11 +437,11 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
         const uint32_t r = load(j, io, source, j.file, j.file.capacity);
         if (r == x_more || r == x_failed) return;
         if (r == x_missing) {
-            fail(j, e_open, 0, source);
+            fail(j, e_open, source);
             return;
         }
         if (!hash_equal(j.target_catalog, j.digest.bytes)) {
-            fail(j, e_sha256, 0, source);
+            fail(j, e_sha256, source);
             return;
         }
         j.leg = 1;
@@ -449,7 +449,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
     }
     join(p, root, bytes(catalog), length(catalog));
     if (!allowed(Use::catalog, p, false)) {
-        fail(j, e_path, 0, p);
+        fail(j, e_path, p);
         return;
     }
     if (store(j, io, p, j.file.data, j.file.length) == x_done) {
@@ -465,12 +465,12 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
 // st_final: the record for the target, last.
 template<class Io> static void final_step(Job& j, Io& io) {
     if (j.leg == 0) {
-        if (j.replace_all && io.unlink(restored) < 0) return fail(j, io.lost() ? e_link : e_write, 0, restored);
+        if (j.replace_all && io.unlink(restored) < 0) return fail_request(j, io, e_write, restored);
         if (plan(j, false)) j.leg = 1;
         return;
     }
     if (!allowed(Use::record, record_path, false)) {
-        fail(j, e_path, 0, record_path);
+        fail(j, e_path, record_path);
         return;
     }
     if (store(j, io, record_path, j.plan.data, j.plan.length) == x_done) {

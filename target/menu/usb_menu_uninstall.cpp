@@ -588,7 +588,7 @@ static U32 uninstall_files(UninstallJob& u, bool settings) {
     uint32_t kind = 0;
     const int found = u.io.list_one(folder, u.skip, name, kind);
     if (found <= 0) return found ? tree_failed : tree_done;
-    if (kind || !(settings ? mod_setting(name) : os_log(name)) || !join(path, folder, "/", name)) ++u.skip;
+    if (kind || !(settings ? mod_setting(name) : os_log(name)) || !join_name(path, folder, name)) ++u.skip;
     else if (tree_change(0x25u, path) != P::s_ok) return tree_failed;
     return tree_more;
 }

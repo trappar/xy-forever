@@ -130,7 +130,7 @@ U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     if (inbox != 1) return inbox == -1 ? P::s_storage : P::s_state;
     const int kind = pack_kind(j.io, inbox_packs, name);
     if (kind == -2) return P::s_not_found;
-    if (kind != 0 || !join(path, inbox_packs, "/", name)) return P::s_bad_request;
+    if (kind != 0 || !join_name(path, inbox_packs, name)) return P::s_bad_request;
     if (firmware_id) {
         uint8_t head[0x48];
         uint32_t got = 0;
@@ -258,7 +258,7 @@ U32 pack_import_admit(PackImportJob& j) {
     // installed only when a listing found the pack's folder: one that failed (-1) is storage (link: link), never
     // installed, which the boot plan takes as its .tfw used up (deleted)
     const int kept = pack_kind(j.io, "/yaffs2/xy-forever", "packs");
-    if ((kept != 1 && kept != -2) || !join(j.target, kept_packs, "/", j.layout.folder)) return P::s_refused;
+    if ((kept != 1 && kept != -2) || !join_name(j.target, kept_packs, j.layout.folder)) return P::s_refused;
     const int retained = kept == 1 ? pack_kind(j.io, kept_packs, j.layout.folder) : -2;
     if (retained == -1) return unread(j.io);
     if (retained >= 0) { // imported already (retained)
@@ -391,7 +391,7 @@ U32 pack_import_window(PackImportJob& j) {
     if (tmp != -2 && tmp != 1) return P::s_refused;
     char name[24];
     pack_resume_name(j, name);
-    if (!join(j.staging, scratch_folder, "/", name) || !join(j.records, j.staging, "-record") ||
+    if (!join_name(j.staging, scratch_folder, name) || !join(j.records, j.staging, "-record") ||
         !join(j.progress[0], j.staging, ".p0") || !join(j.progress[1], j.staging, ".p1"))
         return P::s_refused;
     const int was = tmp == 1 ? pack_kind(j.io, scratch_folder, name) : -2;

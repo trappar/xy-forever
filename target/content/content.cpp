@@ -188,4 +188,11 @@ void note(Job& j, const char* text) {             // the detail: the text's last
     for (const char* t = n > 31 ? text + n - 31 : text; *t; ++t) j.detail[k++] = *t;
     j.detail[k] = 0;
 }
+void fail(Job& j, uint32_t error, uint32_t code, const char* why) {
+    j.error = error;
+    j.code = code;
+    j.stage = st_failed;
+    note(j, why);
+}
+void fail(Job& j, uint32_t error, const char* why) { fail(j, error, 0, why); }
 }}

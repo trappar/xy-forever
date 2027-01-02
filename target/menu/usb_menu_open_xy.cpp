@@ -101,7 +101,7 @@ bool list_page(bool& again) {
 }
 bool file_path(const ox::Row& r, char* path) {
     char name[sizeof(r.id) + 8];
-    return join(name, r.id, ".xymod", "") && join(path, folder, "/", name);
+    return join(name, r.id, ".xymod") && join_name(path, folder, name);
 }
 // Which file path is now (open_xy_mods.hpp print_of; 0: it can't be told), and its first piece into the text, got bytes.
 U32 read_print(const char* path, uint32_t& print, uint32_t& got) {

@@ -51,7 +51,7 @@ U32 pack_record_read(const char* id, PackRecord& r) {
     r.source[0] = 0;
     r.runs = r.sha = 0;
     r.bytes = r.files = 0;
-    if (!join(path, xyf::blob::pack_records, "/", id) || !join(path, path, "/", sp::record_name)) return P::s_refused;
+    if (!join_name(path, xyf::blob::pack_records, id) || !join_name(path, path, sp::record_name)) return P::s_refused;
     const U32 code =
         file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(record), sizeof(record) - 1, size, mounted);
     if (code) return code;
@@ -89,7 +89,7 @@ static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t
         if (kind != 0 || !pack_import_name(name) || xt::length(name) >= xpk::name_bytes) return;
         uint8_t head[0x48];
         uint32_t got = 0;
-        if (!join(path, inbox_packs, "/", name)) return;
+        if (!join_name(path, inbox_packs, name)) return;
         if (file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) got = 0;
         xyf::firmware_inbox::Preview preview;
         if (xyf::firmware_inbox::preview(head, got, preview)) {
@@ -205,12 +205,12 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         j.files = 0; // counted first (pj_count): "0 of ..." until then
         const U32 named = gone_path(slot().paths.pack_to[0]);
         if (named) return named;
-        if (!join(slot().paths.pack_from[0], firmware_root, "/", p.id)) return P::s_bad_request;
+        if (!join_name(slot().paths.pack_from[0], firmware_root, p.id)) return P::s_bad_request;
         slot().paths.pack_from[1][0] = slot().paths.pack_to[1][0] = 0;
         // also remove this firmware's parked workspace folder on /fat32 if it is not the active workspace.
         // Kept with empty slot().paths.pack_to[1] so pj_move erases it directly on /fat32 (no cross-volume rename to /yaffs2 tmp/).
         if (!workspace_is_active(p.id)) {
-            if (!join(slot().paths.pack_from[1], xyf::workspace::parked_root, "/", p.id))
+            if (!join_name(slot().paths.pack_from[1], xyf::workspace::parked_root, p.id))
                 slot().paths.pack_from[1][0] = 0;
         }
         walk_begin(slot().pack.walk, slot().paths.pack_from[0]);
@@ -222,8 +222,8 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         if (j.later) j.files = 1; // its folder's rename
         const U32 named = gone_path(slot().paths.pack_to[0]);
         if (named) return named;
-        if (!join(slot().paths.pack_from[0], p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) ||
-            !join(slot().paths.pack_from[1], xyf::blob::pack_records, "/", p.id) ||
+        if (!join_name(slot().paths.pack_from[0], p.kind == xpk::k_retained ? kept_packs : live_packs, p.id) ||
+            !join_name(slot().paths.pack_from[1], xyf::blob::pack_records, p.id) ||
             !join(slot().paths.pack_to[1], slot().paths.pack_to[0], "-records"))
             return P::s_bad_request;
         j.stage = pj_move;
@@ -290,7 +290,7 @@ void pack_job_pump() {
     case pj_tfw: { // the .tfw out of the inbox (imported, or deleted)
         if (closing || file_client::left_out()) return;
         char path[file_engine::max_path];
-        if (!join(path, inbox_packs, "/", j.name)) return pack_job_end(pack_error, P::s_bad_request);
+        if (!join_name(path, inbox_packs, j.name)) return pack_job_end(pack_error, P::s_bad_request);
         const U32 code = tree_change(0x25u, path); // unlink
         settle_begin();
         return code ? pack_job_end(pack_error, code) : pack_job_end(0, 0);

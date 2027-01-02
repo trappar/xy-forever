@@ -472,7 +472,7 @@ static void intent_failure(ContentSlot& c, const char* why) {
     c.source.fd = -1;
     if (c.intent_file.fd >= 0 && !c.io.lost()) c.io.close(c.intent_file.fd);
     c.intent_file.fd = -1;
-    xc::fail(c.job, c.io.lost() ? xc::e_link : xj::same(why, "journal write") ? xc::e_write : xc::e_content, 0, why);
+    xc::fail_request(c.job, c.io, xj::same(why, "journal write") ? xc::e_write : xc::e_content, why);
     if (journal_present) recovery_offer = 1;
     c.stage = cs_switch; // ordinary failure/close path keeps USB and job.status alive
 }

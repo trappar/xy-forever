@@ -74,7 +74,7 @@ bool sorted_insert(ContentSetWork& w, U32* refs, U32& count, U32 cap, U32 at) {
 }
 // "/yaffs2/content" or "/yaffs2/content/<rel>" into out.
 bool content_path(char* out, const char* rel) {
-    return rel[0] ? join(out, xa::content, "/", rel) : join(out, xa::content, "");
+    return rel[0] ? join_name(out, xa::content, rel) : join(out, xa::content, "");
 }
 // may rel (not official content) be an entry's own content? A path files.sha256 holds as content/<rel>, at most two
 // folders deep (6 below /yaffs2 in firmware/ID/content/), that the content switch may install (xyf::content::allowed). Anything else stays where it is, outside every entry's content.
@@ -225,7 +225,7 @@ void cs_place(AdoptSlot& a, xyf::content::Use& use) {
         join(a.path, a.folder, a.sub == out_manifest ? "/manifest.json" : "/files.sha256");
         use = c::Use::blob;
     } else {
-        join(a.path, firmware_root, "/", a.target);
+        join_name(a.path, firmware_root, a.target);
         join(a.path, a.path, a.sub == out_list ? "/content.sha256" : "/firmware.version");
         use = c::Use::blob;
     }

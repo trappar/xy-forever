@@ -73,6 +73,8 @@ void menu_log_begin() {
     if (l.loaded) menu_log_number("log: this is boot", l.boot, "(the last boot's lines carried over the restart)");
 }
 void menu_log_event(const char* a, const char* b, const char* c, const char* d) { menu_log_add(false, a, b, c, d); }
+void menu_log_event(const char* a, const char* b, const char* c) { menu_log_event(a, b, c, ""); }
+void menu_log_event(const char* a, const char* b) { menu_log_event(a, b, "", ""); }
 void menu_log_shown(const char* a, const char* b, const char* c, const char* d) { menu_log_add(true, a, b, c, d); }
 // A long wait's line (key_ui_where.ipp), into RAM only. None for the log's own requests: a slow write of the file would
 // add a line, which asks for the next write, and so on without an end.

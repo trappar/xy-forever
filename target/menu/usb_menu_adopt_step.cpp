@@ -13,7 +13,7 @@ namespace us = usb_menu;
 // ad_find: firmware/ID there already: not replaced.
 static void find_entry(AdoptSlot& a) {
     if (!xyf_boot::catalog()) return adopt_fail(a, xc::e_list, P::s_storage); // A's library unread: nothing adopted
-    join(a.path, firmware_root, "/", a.target);
+    join_name(a.path, firmware_root, a.target);
     U32 there = 0;
     if (!stat_there(a, a.path, there)) return;
     if (!there) // in A's catalog: an entry unusable (incomplete); else A's scan failed
@@ -161,7 +161,7 @@ static void image_window(AdoptSlot& a) {
 }
 // ad_sweep: a cut adoption's leftovers.
 static void sweep_leftover(AdoptSlot& a) {
-    join(a.path, a.folder, "/", xa::names[a.sub]);
+    join_name(a.path, a.folder, xa::names[a.sub]);
     if (a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
     if (++a.sub == 3) a.step = ad_rmdir;
 }
@@ -261,7 +261,7 @@ static void next_kept_file(AdoptSlot& a) {
 }
 // ad_rename: the entry appears whole, or not at all.
 static void rename_entry(AdoptSlot& a) {
-    join(a.path, firmware_root, "/", a.target);
+    join_name(a.path, firmware_root, a.target);
     if (a.io.rename(a.folder, a.path) < 0) return adopt_fail(a, xc::e_rename, P::s_storage);
     a.debris = 0;
     cs_next(a);

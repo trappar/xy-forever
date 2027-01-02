@@ -8,7 +8,7 @@ static inline void copy_begin(Job& j, const Ref& f, const uint8_t* rel) {
     auto& a = j.asset;
     if (!join(p, firmware, bytes(j.target), length(j.target), "/content/") || !join(p + length(p), "", rel, f.bytes) ||
         !managed_asset::begin(a, p, j.list.data + f.hash)) {
-        fail(j, e_path, 0, j.target);
+        fail(j, e_path, j.target);
         return;
     }
     note(j, p);
@@ -23,7 +23,7 @@ template<class Io> static void copy_prepare(Job& j, Io& io) {
     if (prepared == managed_asset::more) return;
     if (prepared != managed_asset::ready) {
         managed_asset::abandon(a, io);
-        fail(j, io.lost() ? e_link : prepared == managed_asset::storage ? e_verify : e_sha256, 0, a.copy.source);
+        fail_request(j, io, prepared == managed_asset::storage ? e_verify : e_sha256, a.copy.source);
         return;
     }
     j.leg = a.bound ? 3 : 2;
@@ -33,7 +33,7 @@ template<class Io> static void copy_prepare(Job& j, Io& io) {
 template<class Io> static void copy_bind(Job& j, Io& io) {
     auto& a = j.asset;
     if (io.publish_blob_link(a.alias, a.copy.source) < 0) {
-        fail(j, io.lost() ? e_link : e_rename, 0, a.copy.source);
+        fail_request(j, io, e_rename, a.copy.source);
         return;
     }
     j.leg = 3;
@@ -47,7 +47,7 @@ template<class Io> static void copy_compare(Job& j, Io& io, const Ref& f, const 
     managed_asset::File live;
     const int found = io.stat_asset(p, live);
     if (found < 0) {
-        fail(j, io.lost() ? e_link : e_open, 0, p);
+        fail_request(j, io, e_open, p);
         return;
     }
     if (!found && managed_asset::same_file(live, a.staged)) {
@@ -74,11 +74,11 @@ template<class Io> static void copy_parents(Job& j, Io& io, const Ref& f, const 
     if (made && (j.folder[k] == '/' || !j.folder[k])) return;
     join(p, root, rel, k);
     if (!allowed(Use::make_folder, p, false)) {
-        fail(j, e_path, 0, p);
+        fail(j, e_path, p);
         return;
     }
     if (io.mkdir(p) < 0) {
-        fail(j, io.lost() ? e_link : e_write, 0, p);
+        fail_request(j, io, e_write, p);
         return;
     }
     join(j.folder, "", rel, k);
@@ -88,7 +88,7 @@ template<class Io> static void copy_parents(Job& j, Io& io, const Ref& f, const 
 template<class Io> static void copy_stage(Job& j, Io& io, const Ref& f) {
     auto& a = j.asset;
     if (io.stage_blob_link(a.alias, j.list.data + f.hash) != 0) {
-        fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        fail_request(j, io, e_write, a.alias);
         return;
     }
     j.leg = 6;
@@ -102,16 +102,16 @@ template<class Io> static void copy_place(Job& j, Io& io, const Ref& f, const ui
     if (j.leg == 6) {
         join(p, root, rel, f.bytes);
         if (!allowed(Use::install, p, false)) {
-            fail(j, e_path, 0, p);
+            fail(j, e_path, p);
             return;
         }
         if (io.publish_blob_link(a.alias, p) < 0) {
-            fail(j, io.lost() ? e_link : e_rename, 0, p);
+            fail_request(j, io, e_rename, p);
             return;
         }
         ++j.written;
     } else if (a.bound && io.unlink(a.alias) < 0) {
-        fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        fail_request(j, io, e_write, a.alias);
         return;
     }
     ++j.index;

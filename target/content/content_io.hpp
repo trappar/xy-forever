@@ -10,7 +10,7 @@ template<class Io> static uint32_t load(Job& j, Io& io, const char* path, Text& 
         j.fd = io.open(path, false);
         if (j.fd < 0) {
             if (j.fd == -2 && !io.lost()) return x_missing;
-            fail(j, io.lost() ? e_link : e_open, 0, path);
+            fail_request(j, io, e_open, path);
             j.fd = -1;
             return x_failed;
         }
@@ -39,7 +39,7 @@ template<class Io> static uint32_t load(Job& j, Io& io, const char* path, Text& 
     j.fd = -1;
     j.sub = 0;
     if (c) {
-        fail(j, io.lost() ? e_link : e_read, 0, path);
+        fail_request(j, io, e_read, path);
         return x_failed;
     }
     j.sha.finish(j.digest);

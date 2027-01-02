@@ -130,7 +130,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
         return found ? P::s_refused : P::s_not_found;
     }
     char path[file_engine::max_path];
-    join(path, firmware_root, "/", id);
+    join_name(path, firmware_root, id);
     join(path, path, "/content.sha256");
     const char* const probes[2] = {path, xc::record_old};
     for (U32 k = 0; k != 2; ++k) {
@@ -226,7 +226,7 @@ uint32_t firmware_set_aside(const char* name) { return usb_service::firmware_set
 uint32_t pack_bytes(const xyf::packs::Pack& p) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes];
-    if (p.kind != xyf::packs::k_archive || !join(path, inbox_packs, "/", p.id)) return 0;
+    if (p.kind != xyf::packs::k_archive || !join_name(path, inbox_packs, p.id)) return 0;
     if (file_client::mount_ready(mounted) != P::s_ok) return 0; // (stat is a raw request)
     const file_client::Reply st = file_client::stat(path, record);
     return st.outcome || st.value ? 0u : P::get32(record + 0x1c);
@@ -267,8 +267,8 @@ bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     if (p.kind != xpk::k_retained && p.kind != xpk::k_enabled && p.kind != xpk::k_foreign) return false;
     char path[file_engine::max_path], json[512];
     uint32_t got = 0;
-    return join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
-           join(path, path, "/", "manifest.json") &&
+    return join_name(path, p.kind == xpk::k_retained ? kept_packs : live_packs, p.id) &&
+           join_name(path, path, "manifest.json") &&
            file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(json), sizeof(json), got, mounted) ==
                P::s_ok &&
            xpk::manifest_text(json, got, "name", out, room) && out[0];

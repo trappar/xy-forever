@@ -178,7 +178,9 @@ inline const char* menu_busy() {
 // menu_log_restart: before a restart into the menu, its line only: the RAM log survives the reset (SDRAM) and the next
 // boot carries it on (menu_log_begin), so a restart adds no storage write.
 void menu_log_begin();
-void menu_log_event(const char* a, const char* b = "", const char* c = "", const char* d = "");
+void menu_log_event(const char* a, const char* b, const char* c, const char* d);
+void menu_log_event(const char* a, const char* b, const char* c);
+void menu_log_event(const char* a, const char* b = "");
 void menu_log_shown(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void menu_log_waited(uint32_t code, uint32_t ms);
 void menu_log_leave(const char* a, const char* b = "");

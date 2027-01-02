@@ -143,11 +143,11 @@ static inline uint32_t phase(const Job& j) {
 static inline const uint8_t* bytes(const char* s) { return reinterpret_cast<const uint8_t*>(s); }
 using xyf_core::text::length;
 void note(Job& j, const char* text);
-static inline void fail(Job& j, uint32_t error, uint32_t code, const char* why) {
-    j.error = error;
-    j.code = code;
-    j.stage = st_failed;
-    note(j, why);
+void fail(Job& j, uint32_t error, uint32_t code, const char* why);
+void fail(Job& j, uint32_t error, const char* why); // without a code
+// A file request failed: e_link if processor A stopped answering, else error.
+template<class Io> static void fail_request(Job& j, const Io& io, uint32_t error, const char* why) {
+    fail(j, io.lost() ? uint32_t(e_link) : error, why);
 }
 #include "content/content_io.hpp"
 
@@ -260,15 +260,15 @@ static inline bool index_target(Job& j) {
         }
         if (!rule(j, Use::install, rel, n, false)) {
             join(j.key, "", rel, n);
-            fail(j, e_path, 0, j.key);
+            fail(j, e_path, j.key);
             return false;
         }
         if (j.list_count == max_files) {
-            fail(j, e_size, 0, "files.sha256");
+            fail(j, e_size, "files.sha256");
             return false;
         }
         if (j.list_count && compare_ref(j.list, j.list_refs[j.list_count - 1], rel, n) >= 0) {
-            fail(j, e_list, 0, "files.sha256 order");
+            fail(j, e_list, "files.sha256 order");
             return false;
         }
         Ref& r = j.list_refs[j.list_count++];
@@ -277,7 +277,7 @@ static inline bool index_target(Job& j) {
         r.hash = l.hash;
     }
     if (bad) {
-        fail(j, e_list, 0, "files.sha256");
+        fail(j, e_list, "files.sha256");
         return false;
     }
     if (!catalog_seen) {
@@ -325,7 +325,7 @@ static inline bool plan(Job& j, bool switching_) {
             ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes,
                           j.managed && j.record_refs[i].hash ? j.record.data + j.record_refs[i].hash : 0, !lines++);
     ok = ok && put(t, lines ? "\n]}\n" : "]}\n");
-    if (!ok) fail(j, e_size, 0, "record");
+    if (!ok) fail(j, e_size, "record");
     return ok;
 }
 

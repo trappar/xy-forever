@@ -145,7 +145,7 @@ static void report_step() {
             ++r.outer;
             return;
         }
-        if (!join(r.parent, roots[r.area], "/", r.name)) {
+        if (!join_name(r.parent, roots[r.area], r.name)) {
             report_end(P::s_too_large);
             return;
         }
