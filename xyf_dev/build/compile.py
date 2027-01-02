@@ -2,6 +2,7 @@
 
 import concurrent.futures
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -26,7 +27,23 @@ def invoke(argv, commands):
     result = subprocess.run(argv, cwd=SOURCE, text=True, capture_output=True)
     if result.returncode:
         raise RuntimeError(f'Command failed: {argv}\n{result.stdout}\n{result.stderr}')
+    if '-S' in argv:  # compiled, not yet assembled
+        made = Path(argv[argv.index('-o') + 1])
+        made.write_text(align_functions(made.read_text()))
     return result.stdout
+
+
+# The start of a compiled function: its own section, the alignment, then its name.
+FUNCTION = re.compile(
+    r'(\t\.section\t\.text\.(?!entry,)[^\n]*\n\t\.align )4(\n(?:\s*\.(?:global|weak)\s[^\n]*\n)?\.type \S+, STT_FUNC;\n)'
+)
+
+
+def align_functions(text):
+    """A unit's assembly with its functions at 2 bytes, as Blackfin needs. GCC puts them at 4 (FUNCTION_BOUNDARY) and has
+    no switch for less. Nothing else changes: data, strings, jump tables, alignment inside a function, .text.entry and
+    toplevel assembly. The hand-written .s files never come here."""
+    return FUNCTION.sub(r'\g<1>2\2', text)
 
 
 def compile_core(out, compiler, tools, commands, names=('ldr',), subdirectory='native'):
