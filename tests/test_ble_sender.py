@@ -91,8 +91,7 @@ class Sender(Page, packs.PackSetup):
         self.start()
         self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-20:])
         self.assertEqual(self.counts(), (1, 988, 0))
-        self.assertFalse(self.unfinished())
-        self.assertIn(b'sw_version:1.0.1+0;mac:C0_00', (self.root / ORIGINAL).read_bytes())
+        self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
         self.assertGreater(len(self.lines('menu: Bluetooth shows: Updating Bluetooth: ')), 3)
         self.assertEqual(self.again(), 'Bluetooth 1.0.2 is installed |')
 
@@ -234,6 +233,25 @@ class Sender(Page, packs.PackSetup):
         self.assertFalse(self.unfinished())
 
     @pytest.mark.gate
+    def test_a_102_that_never_starts_is_still_written_again_without_the_progress_file(self):
+        self.stops(20, NO_START, CHECK_AGAIN)
+        self.assertEqual(self.dev.change(P.ids.DELETE_FILE, '/yaffs2/' + JOB)[0], 0)
+        self.menu_again(startup_ready=True)
+        self.page()
+        self.assertEqual(self.said(), READY)
+        self.assertEqual(self.dev.call(P.CONTINUE, struct.pack('<I', 0))[0], P.ids.S_REFUSED)
+        self.assertEqual(self.hold(), f'{NO_START} | {CHECK_AGAIN}')
+        self.assertEqual(self.again(), READY)
+        self.assertEqual(self.hold(), f'{NO_START} | Press button 2: the next hold can write it again.')
+        self.assertIn('it is written again', self.again())
+        self.assertEqual(self.hold(), 'Bluetooth 1.0.2 is running |', self.log()[-12:])
+        self.assertEqual(self.counts()[0], 2)
+        self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
+        self.menu_again(startup_ready=True)
+        self.page()
+        self.assertEqual(self.said(), 'Bluetooth 1.0.2 is installed |')  # its loader says so, and nothing is left open
+
+    @pytest.mark.gate
     def test_a_102_that_runs_is_never_written_again(self):
         self.stops(9, UNEXPECTED, CHECK_AGAIN)
         self.again()
@@ -250,6 +268,7 @@ class Sender(Page, packs.PackSetup):
     @pytest.mark.gate
     def test_the_chip_is_known_by_the_progress_file_alone(self):
         self.stops(8, UNEXPECTED, CHECK_AGAIN)
+        self.assertIn(b'sw_version:1.0.1+0;mac:C0_00', (self.root / ORIGINAL).read_bytes())
         (self.root / ORIGINAL).unlink()
         self.finishes()
 

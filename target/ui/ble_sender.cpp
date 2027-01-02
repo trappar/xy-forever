@@ -216,6 +216,14 @@ void startup() {
     kept = got == Load::missing || finished ? nullptr : unfinished;
 }
 
+namespace {
+// Its start failed again after the one that ended the transfer: the next hold may write it. The file only asks. What the
+// gate sees in that hold decides.
+bool rewritable(Load job, const Record& record) {
+    return job == Load::present && record.bytes[5] == failed && record.bytes[25] >= 2;
+}
+}
+
 Said look(Byte* work, bool& verify) {
     Record record;
     Original whose = {}, line;
@@ -247,17 +255,18 @@ Said look(Byte* work, bool& verify) {
         next = Next::install;
         return said(nullptr);
     }
-    if (holds == Version::target && (job == Load::missing || (job == Load::present && record.bytes[5] == 3))) {
+    // The saved answer goes after a verified run. There without a progress file, nobody saw this 1.0.2 run.
+    const bool unproven = job == Load::missing && history && !port.gate.application();
+    if (holds == Version::target && !unproven &&
+        (job == Load::missing || (job == Load::present && record.bytes[5] == 3))) {
         kept = nullptr;
-        if (job == Load::present) files::forget(false);
+        if (job == Load::present) files::forget(true);
         return said("Bluetooth 1.0.2 is installed");
     }
     if (holds == Version::unknown) return said("Unknown Bluetooth version");
     if (!port.saved.size) return said("Can't repair: no record of this chip");
-    if (absent(holds) && !kept) kept = unfinished;
-    // Its start failed again after the one that ended the transfer: the next hold may write it. The file only asks. What
-    // the gate sees in that hold decides.
-    if (holds == Version::target && job == Load::present && record.bytes[5] == failed && record.bytes[25] >= 2) {
+    if ((absent(holds) || unproven) && !kept) kept = unfinished;
+    if (holds == Version::target && rewritable(job, record)) {
         next = Next::rewrite;
         return said(nullptr, "If 1.0.2 still doesn't start, it is written again.");
     }
@@ -291,8 +300,8 @@ Said install(Byte* work, owner::OneAttempt& hold) {
     xy_forever::usb_menu::menu_log_event("Bluetooth erase", port.gate.erased() ? "sent" : "not sent", elapsed, "ms");
     Said end = said(reason(result), "Press button 2 to check again.");
     if (result == Result::verified) {
-        // The progress file says complete: if it can't go, it blocks nothing. The original's answer stays.
-        files::forget(false);
+        // The progress file says complete: if it can't go, it blocks nothing.
+        files::forget(true);
         kept = nullptr;
         end = said("Bluetooth 1.0.2 is running");
     } else {
@@ -302,8 +311,13 @@ Said install(Byte* work, owner::OneAttempt& hold) {
         if (port.stuck || !port.gate.answered()) end.next = power_cycle;
         else if (port.gate.holds() == Version::original && !kept) end.next = "Bluetooth is still 1.0.1.";
         else if (result == Result::power_cycle) end.next = power_cycle;
-        else if (verify && result == Result::launch_confirmation && from_loader(Version::target))
-            end.next = "Press button 2: the next hold can write it again.";
+        else if (result == Result::launch_confirmation && from_loader(Version::target)) {
+            Record record;
+            Original whose = {};
+            U32 size = 0;
+            const Load job = files::load(record, nullptr, size, &whose);
+            if (rewritable(job, record)) end.next = "Press button 2: the next hold can write it again.";
+        }
     }
     xy_forever::usb_menu::menu_log_event("Bluetooth:", end.line, end.next ? end.next : "");
     return end;

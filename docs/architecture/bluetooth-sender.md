@@ -37,25 +37,27 @@ After a stop only frames that leave a session pass. The exit command passes only
 application: 1.0.2, or 1.0.1 when no prepare was sent. Otherwise the session command restarts the loader.
 
 A session opens over 1.0.1, over no application, or over a 1.0.2 that doesn't start. For the last the gate must have seen
-it in this run: the loader says 1.0.2, the exit goes out, nothing comes from the application, then the loader says 1.0.2 again.
+it in this run: the loader greets and says 1.0.2, the exit goes out, nothing comes from the application, then the loader
+says 1.0.2 again.
 
-A loader alone can't say which chip it is. Then the gate takes the digest of the saved answer, or the one in the progress file.
+A loader can't say which chip it is. Then the gate takes the digest from either saved file.
 
 Verify (`xyf_dev/build/ble_audit.py`) checks the linked image: the serial send has one caller, every path in it gets
 a yes from the gate first and each answer is tested. With sending off, `programming` must be a plain refusal with no
 call in it and the frame comparison must have no other callers. The sender's code may name only UART1's four
-stock calls, its state and the marker, and call only a reviewed list. That excludes SPI, the keyboard and the power
-controller's firmware.
+stock calls, its state and the marker, and call only a reviewed list: no SPI, keyboard or power controller firmware.
 
 ## Saved progress
 
 Both files are in `/yaffs2/xy-forever/`. They are written under a temporary name, closed and renamed like a firmware
 import, then read back and compared. **This is not proof against a power cut**: nothing makes the card store its cache.
 
-- `bluetooth-original.txt`: the original application's whole answer. Saved before the first erase and kept after success.
-- `bluetooth.job`: the progress, a digest that names the chip, and the image. Removed after success, or when the
-  loader still says 1.0.1. The loader erases that version first, so its 1.0.1 means that nothing was erased.
-  Its image is used if the staged file is gone. After the transfer it holds none.
+- `bluetooth-original.txt`: the original application's whole answer, saved before the first erase.
+- `bluetooth.job`: the progress, a digest that names the chip, and the image. The image is used if the staged file is
+  gone. After the transfer it holds none.
+
+Both are removed after a verified run, or when the loader still says 1.0.1. It erases that version first, so then nothing
+was erased.
 
 If a save fails before the erase, the chip is unchanged. While `bluetooth.job` is there and not complete, or can't be
 read, XY Forever starts no OS and refuses installs and uninstall. The same gates as in the
@@ -87,16 +89,18 @@ The second line says what is next: “Bluetooth is still 1.0.1.”, “Press but
 on, then open this page.” The last also comes when the loader didn't leave its session. Nothing is tried again by itself.
 A new hold, also after a restart, starts over if the loader has no application.
 
-If the loader has 1.0.2, a hold starts and checks it. If that start fails too, the next hold tries it once more and then
-writes 1.0.2 again. An application that hangs ends after 10 s, by the loader's watchdog.
+If the loader has 1.0.2 and either file is there, a hold starts and checks it. After two failed starts the next hold
+tries once more, then writes 1.0.2 again. An application that hangs ends after 10 s, by the loader's watchdog.
 
 ## Installing another build meanwhile
 
-Installs are refused while the update is unfinished. The way out:
+An unfinished update refuses installs. The way out:
 
 1. Delete `/yaffs2/xy-forever/bluetooth.job` over USB (`uv run xyf-host rm`).
 2. Switch off, then on with PLAY held. Without PLAY the startup firmware starts beside the unfinished chip.
-3. Install as usual. Leave `bluetooth-original.txt`: with it the new build's page can go on.
+   Check that the file is gone (`uv run xyf-host ls /yaffs2/xy-forever`). If it is back, delete it again and repeat
+   this step. In the emulator with the card's write cache on it came back. What a real card does isn't known.
+3. Install as usual. Leave `bluetooth-original.txt`: with it the new build's page goes on.
 
 Or hold COM at power-on and [install with Track 5](../operating/at-the-device.md#dev-menu). Stock may then start the
 unfinished application: switch off and on afterwards.
@@ -104,21 +108,20 @@ unfinished application: switch off and on afterwards.
 ## Limits
 
 - A 1.0.2 that runs but never says anything keeps its watchdog fed. It is not written again.
-- A repair saves first, so a full or failing storage blocks it.
+- Nor is a 1.0.2 that greets and then crashes.
+- With both files lost after the erase there is no repair: nothing says which chip it is.
+- A repair saves first: full or failing storage blocks it.
 - A damaged version record (“Unknown Bluetooth version”) is refused, though the loader could be written.
-- If a send never drains, UART1 stays open and only the page's text keeps an OS from starting.
+- If a send never drains, UART1 stays open and only the page's text holds back an OS.
 
 ## Timing
 
-- Answers get 1 s, prepare and finish 5 s, a greeting 2.5 s. The loader has no time limit of its own.
-- A frame is at most 256 bytes and waits for an empty send buffer (0x2000 bytes), so the buffer never holds two.
+- Answers get 1 s, prepare and finish 5 s, a greeting 2.5 s.
+- A frame is at most 256 bytes and waits for an empty send buffer (0x2000 bytes), so it never holds two.
 - Files are written only before prepare and after finish. Outside a session the loader sends about 80 bytes a second,
   so the receive buffer (0x1000 bytes) holds about 50 s of it.
-- Every wait keeps processor A's link alive. The page is drawn at most four times a second, between an answer and the
-  next frame.
+- Every wait keeps processor A's link alive. The page is drawn four times a second at most.
 
 ## Tests
 
-`tests/test_ble_sender.py` runs this code against the simulated chip: `set ble_trial 3` is sending off, `4` on and `5` on
-with another chip. `host/test/ble_gate.cpp` tries wrong frames at each kind of step. `tests/test_ble_sender_audit.py`
-tests the audit.
+`tests/test_ble_sender.py` runs this on the simulated chip, `host/test/ble_gate.cpp` the gate alone.

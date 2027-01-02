@@ -261,9 +261,26 @@ void rewriting() {
     const auto fresh = [&](const Original& saved) {
         Bench b;
         b.gate.recognise(saved);
+        b.greet(0xbb);
         b.go({there}, 0, 1);
         return b;
     };
+    // An exit in a session that nobody noticed, or in one that is closing, is no start.
+    for (const std::string& state : {std::string(), open, ok + char(0)}) {
+        Bench quiet;
+        quiet.gate.recognise(own);
+        if (!state.empty()) {
+            quiet.greet(0xbb); // from before the session
+            quiet.go({op(0x10, state)}, 0, 1);
+        }
+        quiet.go({there}, 0, 1);
+        if (state == open) {
+            CHECK(!quiet.send(start));
+            continue;
+        }
+        quiet.go({start, there}, 0, 2);
+        CHECK(!quiet.gate.unstarted() && !quiet.gate.dead() && !quiet.send(r[7]));
+    }
     Bench b = fresh(own);
     CHECK(!Bench(b).send(r[7])); // no start yet
     CHECK(b.send(start) && b.gate.unstarted() && !b.gate.dead());
@@ -293,6 +310,7 @@ void rewriting() {
     }
     Bench check(Purpose::verify); // a check never writes, whatever it saw
     check.gate.recognise(own);
+    check.greet(0xbb);
     check.go({there, start, there}, 0, 3);
     CHECK(check.gate.dead() && !check.send(r[7]));
 }

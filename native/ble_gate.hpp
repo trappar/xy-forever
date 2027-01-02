@@ -86,10 +86,13 @@ class Gate {
         ++count;
         return true;
     }
-    // A start of 1.0.2. What this gate hears after it says whether the application runs.
-    bool start(const Wire& wire) {
+    // A start of 1.0.2. What this gate hears after it says whether the application runs. It counts only after the
+    // loader's greeting: in a session, open or closing, the loader never greets and the exit starts nothing.
+    // Inline: the build's audit follows every path from the send to one().
+    __attribute__((always_inline)) bool start(const Wire& wire) {
         if (!one(wire, 0x18, false)) return false;
-        tried = true;
+        tried = greeted == 0xbb;
+        greeted = 0;
         spoke = returned = false;
         return true;
     }
@@ -185,8 +188,8 @@ class Gate {
         const bool target = at_loader(Version::target);
         if (!target && !(purpose == Purpose::write && at_loader(Version::original))) return false;
         jumped = true;
-        greeted = 0;
         if (target) return start(wire);
+        greeted = 0;
         return one(wire, op, false);
     }
     // After the finish, one order only: still in the session, 1.0.2, out of it, 1.0.2, its start, its two answers.
@@ -305,8 +308,10 @@ public:
                 recognise(f.data, f.size);
             }
             if (tried && at_loader(Version::target)) returned = true;
-        } else if (reply_op == 0x10) in_session = f.size == 2 && f.data[0] == 0x54 && f.data[1] == 1;
-        else accepted = f.size == 1 && f.data[0] == 0x54;
+        } else if (reply_op == 0x10) {
+            in_session = f.size == 2 && f.data[0] == 0x54 && f.data[1] == 1;
+            greeted = 0; // an older one: only a session, open or closing, answers this
+        } else accepted = f.size == 1 && f.data[0] == 0x54;
     }
     // From here on no frame can change the chip's flash or start an application.
     void leave() {
