@@ -96,6 +96,7 @@ struct Shared {
     // checkpoint written), whether the volume still has none, and the mounts that found it so (on the device: a full
     // scan each, scan_ms MS more of device time here).
     std::atomic<int32_t> rw_open, unsaved, unclean_mounts, scan_ms;
+    std::atomic<int32_t> os_scans; // OS starts whose own mount finds no checkpoint (the OS itself is not run)
     std::atomic<int32_t> rw_at_reset; // rw_open as A's last reset found it (the next start may open it again)
     std::atomic<int32_t> object_stats; // stats A answered from a blob's object (its table of blobs)
     std::atomic<int32_t> blob_loads; // files in blobs/ whose header yaffs read (once a mount each)
