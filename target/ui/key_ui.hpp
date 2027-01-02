@@ -18,6 +18,9 @@
 // re-opens the stock PSoC link, feeds key events to the menu, and closes the
 // link again with the stock boot teardown before the boot continues.
 // Otherwise (or on processor a) it makes no stock calls.
+namespace xyf { namespace tutorial {
+struct Report; // ui/tutorial.hpp
+}}
 namespace xy_forever { namespace key_ui {
 static const uint32_t magic = 0x3149554bu;     // "KUI1"
 static const uint32_t max_events = 20;           // 24 in versions 1-2
@@ -186,8 +189,8 @@ void emmc_snapshot(const xyf::emmc_probe::Report& report);
 void inject_key(uint32_t key, uint32_t pressed);
 // The loop's own code only, never inside a wait: the clicks shown and not in effect yet (take_picks) take effect.
 void take_clicks();
-// menu.tutorial, from the install page: how far the tutorial is (tutorial.hpp Stage). close: ends it, and only it.
-uint32_t tutorial_asked(bool close);
+// menu.tutorial, from the website: action 1 ends the tutorial, 2 begins step, 3 only looks; how far it is then (tutorial.hpp).
+void tutorial_asked(uint32_t action, uint32_t step, xyf::tutorial::Report& report);
 void refresh_catalog(); // the library was read again: the new catalog, the page shown kept (menu rescan)
 // A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when
 // the USB mark or the activity line changed (before a long request such as INSTALL runs).

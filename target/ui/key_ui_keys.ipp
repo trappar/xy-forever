@@ -56,13 +56,13 @@ static_assert(sizeof(xyf::tutorial::Practice) <= XYF_TUTORIAL_END - XYF_TUTORIAL
 xyf::tutorial::State lesson XYF_DATA = {};
 xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 bool lesson_shown() { return xyf::tutorial::shown(lesson); }
-bool lesson_moves() { return xyf::tutorial::moves(lesson); }
+bool tutorial_visible();
 // A plan has the screen and the keys: any but a firmware's import a computer asked for, which runs under the tutorial.
 bool plan_covers() {
     return xy_forever::mods_io::converging() && !(lesson_shown() && xy_forever::mods_io::importing());
 }
 // Home after the tutorial, however that ended: a press that boots counts only once Home was on the display for a while, as an
-// answer to the USB question does (settings.hpp Gate; menu_drawn, read_keys). "done" is the same key.
+// answer to the USB question does (settings.hpp Gate; menu_drawn, read_keys).
 xyf::settings::Gate home_gate XYF_DATA = {xyf::settings::idle, 0};
 bool home_waits() { return home_gate.state >= xyf::settings::unseen; }
 void lesson_changed() {
@@ -71,15 +71,19 @@ void lesson_changed() {
         held.key = xyf::key_repeat::none; // a - / + still held repeats nothing on Home
     }
     dirty = 1;
-    XYF_SIM_LOG("tutorial: page %u step %u", lesson.page, lesson.step + 1);
+    XYF_SIM_LOG("tutorial: stage %u step %u%s", lesson.stage, lesson.step, lesson.linked ? "" : ", no page");
 }
 // m4 starts the firmware the menu last showed when it is pressed, or nothing: the startup firmware the last frame of Home,
 // Firmware or Review showed, and the one it was at the last m4 (id hashes, 0 none). action_step compares, right before the start.
 uint32_t firmware_drawn XYF_DATA = 0, firmware_asked XYF_DATA = 0;
 void lesson_start(bool offered) {
+    if (lesson_shown()) return; // (the website was first)
     lesson.practice = XYF_PTR(xyf::tutorial::Practice*, XYF_TUTORIAL_BEGIN);
-    if (offered) xyf::tutorial::show_offer(lesson);
-    else xyf::tutorial::begin(lesson);
+    xyf::tutorial::open(lesson, offered);
+    // The install page that followed the setup asks in a moment, and so does a page that looked: no address until then.
+    const uint32_t now = ms_since(result.start_cycles);
+    if (!lesson.linked && ((offered && xy_forever::usb_menu::host_greeted()) || xyf::tutorial::page_comes(lesson, now)))
+        xyf::tutorial::follow(lesson, now - xyf::tutorial::follow_ms + 3000);
     app.screen = xyf::menu::Screen::main; // what shows once it is over
     firmware_drawn = 0; // m4 starts nothing until Home shows a firmware again
     lesson_changed();
@@ -105,9 +109,9 @@ volatile uint32_t trust_drawn XYF_DATA = 0; // the question on screen (present: 
 volatile uint32_t battery_drawn XYF_DATA = 0; // the battery's mark and warning on screen (battery.hpp view)
 // The marks looked at: whether one came or went. marks_blink: one only turned hollow or filled, which needs no whole page.
 bool marks_blink XYF_DATA = false;
-// PLAY's page has no USB marks or activity line. Never redraw the whole page for them during its hold.
+// The tutorial's screens have no USB marks or activity line, and its page asks ten times a second.
 bool marks_changed() {
-    if (lesson_moves()) {
+    if (tutorial_visible()) {
         marks_blink = false;
         return false;
     }
@@ -123,7 +127,7 @@ bool question_changed() {
 bool usb_view_changed() {
     if (question_changed()) return true;
     if (xyf::battery::view() != battery_drawn) return true;
-    if (lesson_moves()) return false;
+    if (tutorial_visible()) return false;
     return marks_changed() || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
            (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
 }
@@ -199,7 +203,6 @@ void dispatch(uint32_t key, uint32_t pressed);
 volatile uint32_t key_injected XYF_DATA = 0;
 // m2's hold on the Uninstall page ends with nothing done: something else has the keys, so its release would be missed.
 void end_hold() {
-    if (xyf::tutorial::end_hold(lesson)) dirty = 1;
     if (!app.hold) return;
     app.hold = false;
     dirty = 1;
@@ -283,7 +286,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
         return;
     }
     if (lesson_shown()) { // practice: nothing past here sees the key
-        if (xyf::tutorial::key(lesson, key, pressed != 0, ms_since(result.start_cycles))) lesson_changed();
+        if (xyf::tutorial::key(lesson, key, pressed != 0)) lesson_changed();
         return;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)

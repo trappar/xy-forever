@@ -10,6 +10,10 @@ interface Connection {
   outdated: boolean;
   /** The install handed over: the "XY Forever is installed" dialog shows until closed. */
   installed: boolean;
+  /** That install's tutorial was done, not skipped: the dialog says so. */
+  practiced: boolean;
+  /** Its last step too: XY Forever was opened with PLAY, so the dialog does not say how. */
+  reopened: boolean;
   /** A visitor another site sent here (app/from.ts) can go back: XY Forever was there already, or is updated. */
   ready: 'found' | 'updated' | null;
   /** An uninstall runs: the app stays on the Device page. */
@@ -37,6 +41,8 @@ const store = () =>
     client: null,
     outdated: false,
     installed: false,
+    practiced: false,
+    reopened: false,
     ready: null,
     uninstalling: false,
     restoredOs: null,
@@ -72,6 +78,8 @@ export const IN_USE_MS = 2000;
 
 /** What the Install page keeps in sessionStorage for a reload (install/checklist.ts). */
 export const INSTALL_KEPT = 'xyf.install';
+/** The step of the tutorial's page, kept the same way (tutorial/page.ts). */
+export const TUTORIAL_KEPT = 'xyf.tutorial';
 /** The install is over, or undone: the next one in this tab starts at step 1. */
 export function forgetInstall(): void {
   try {

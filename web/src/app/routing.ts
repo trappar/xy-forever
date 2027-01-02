@@ -1,4 +1,4 @@
-// The app's routes (TanStack Router), Home (/), Install (/install/) and Manage (/manage/ the OP-XY itself,
+// The app's routes (TanStack Router), Home (/), Install (/install/), the tutorial (/tutorial/) and Manage (/manage/ the OP-XY itself,
 // /manage/firmware/, /manage/sound-packs/, /manage/mods/, /manage/files/, /manage/settings/), always with a
 // trailing slash so that each is a directory index on static hosting. ?sim=PORT and ?from=NAME (app/from.ts) are kept
 // across navigation; Files has its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never
@@ -116,9 +116,17 @@ const installIndex = createRoute({
   staticData: { title: 'Install' },
   component: lazyRouteComponent(() => import('@/pages/install.tsx')),
 });
+/** The tutorial: its address is on the OP-XY's screen. */
+const tutorial = createRoute({
+  getParentRoute: () => root,
+  path: 'tutorial',
+  staticData: { title: 'Tutorial' },
+  component: lazyRouteComponent(() => import('@/pages/tutorial.tsx')),
+});
 const routeTree = root.addChildren([
   home,
   install.addChildren([installIndex]),
+  tutorial,
   manage.addChildren([device, firmware, soundPacks, oldSoundPacks, mods, files, settings]),
 ]);
 

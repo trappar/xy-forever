@@ -822,6 +822,88 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.mostOutstanding).toBe(v1.MAX_PIPE);
   });
 
+  test('a request beside a transfer is answered in the middle of it, in its turn without one, and never blocks', async () => {
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev);
+    let silent = false;
+    dev.answer = (f) =>
+      f.type !== v1.TYPE['battery.get'] ? base(f) : silent ? undefined : dev.reply(f, 0, new Uint8Array(36));
+    const client = await connected(dev);
+    const beside = (timeoutMs = 1000) => client.call('battery.get', { version: 1 }, { beside: true, timeoutMs });
+    const at: number[] = [],
+      long = new Uint8Array(20 * v1.MAX_DATA);
+    await client.writeFile('/yaffs2/b', long, {
+      onProgress: (done) => done === 4096 && void beside().then(() => at.push(dev.received)),
+    });
+    expect(dev.written).toEqual(long);
+    expect(at).toHaveLength(1);
+    expect(at[0]).toBeLessThan(long.length);
+    await Promise.all([client.status(), beside(), beside()]);
+    silent = true;
+    await expect(beside(20)).rejects.toMatchObject({ code: 'timeout' });
+    const cancel = new AbortController();
+    const cancelled = client.call('battery.get', { version: 1 }, { beside: true, signal: cancel.signal });
+    cancel.abort();
+    await expect(cancelled).rejects.toMatchObject({ code: 'aborted' });
+    await client.status(); // the next request goes
+    const gone = beside();
+    dev.end();
+    await expect(gone).rejects.toMatchObject({ code: 'disconnected' });
+  });
+
+  test('a request beside a transfer that comes while the OP-XY checks the file waits, and its own time has not begun', async () => {
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev);
+    let checked: (() => void) | undefined;
+    dev.answer = (f) => {
+      if (f.type === v1.TYPE['file.write_end']) checked = () => base(f);
+      else if (f.type === v1.TYPE['battery.get']) dev.reply(f, 0, new Uint8Array(36));
+      else base(f);
+    };
+    const client = await connected(dev);
+    const written = client.writeFile('/yaffs2/b', FILE);
+    while (!dev.count(v1.TYPE['file.write_end'])) await new Promise((resolve) => setTimeout(resolve));
+    // The OP-XY reads nothing until the check has ended: sent now, it would time out.
+    const asked = client.call('battery.get', { version: 1 }, { beside: true, timeoutMs: 20 });
+    asked.catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(dev.count(v1.TYPE['battery.get'])).toBe(0);
+    checked!();
+    await Promise.all([written, asked]);
+  });
+
+  test('a request beside a transfer waits for the write under way: a port takes one writer', async () => {
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev),
+      write = dev.write.bind(dev);
+    dev.answer = (f) => (f.type === v1.TYPE['battery.get'] ? dev.reply(f, 0, new Uint8Array(36)) : base(f));
+    let writes = false;
+    dev.write = async (data) => {
+      if (writes) throw new TypeError('Cannot lock a stream that is already locked');
+      writes = true;
+      await new Promise((resolve) => setTimeout(resolve));
+      writes = false;
+      await write(data);
+    };
+    const client = await connected(dev);
+    const beside = () => client.call('battery.get', { version: 1 }, { beside: true });
+    const asked: Promise<unknown>[] = [];
+    const sent = client.writeFile('/yaffs2/b', FILE, { onProgress: () => void asked.push(beside(), beside()) });
+    asked.push(beside()); // waits for its turn, and goes as the pieces start
+    await sent;
+    await Promise.all(asked);
+    expect(dev.written).toEqual(FILE);
+  });
+
+  test('a request in its turn whose reply comes before its write returns does not hold up the next', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    dev.answer = (f) => dev.push(v1.encodeFrame(f.type | v1.REPLY, f.seq, new Uint8Array(40)));
+    const ask = () => client.call('battery.get', { version: 1 }, { beside: true, timeoutMs: 500 });
+    await ask();
+    await ask();
+  });
+
   test('staging: MAX_DATA pieces, pipe of them in flight', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);

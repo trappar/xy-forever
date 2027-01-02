@@ -486,6 +486,7 @@ export default function FirmwarePage() {
           <section
             aria-labelledby="fw-add"
             data-testid="add-firmware"
+            data-unsaved
             className="flex flex-col gap-[18px] border border-foreground px-8 py-7"
           >
             <div className="flex flex-col gap-1">

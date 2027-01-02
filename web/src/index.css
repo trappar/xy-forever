@@ -92,6 +92,31 @@
   animation: pulse-dot 1.4s ease-in-out infinite;
 }
 
+/* The OP-XY's picture (components/op-xy-picture.tsx): the control to use, and how. */
+@keyframes picture-turn {
+  0%,
+  100% {
+    transform: rotate(-11deg);
+  }
+  50% {
+    transform: rotate(11deg);
+  }
+}
+@keyframes picture-push {
+  50% {
+    transform: translateY(9px);
+  }
+}
+.picture-pulse {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+.picture-turn {
+  animation: picture-turn 2s ease-in-out infinite;
+}
+.picture-push {
+  animation: picture-push 1s ease-in-out infinite;
+}
+
 /* Work without a measure: a segment crosses the bar from left to right, again and again. With reduced motion, even
    dots over the whole bar: nothing that reads as a part filled. */
 @keyframes waiting-bar {

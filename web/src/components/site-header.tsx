@@ -1,4 +1,4 @@
-// The header of the pages without the sidebar (Home, Install): the logo, which leads Home, the user guide and the
+// The header of the pages without the sidebar (Home, Install, the tutorial): the logo, which leads Home, the user guide and the
 // source (as icons on phones), the link's state (Install: once connected), and one button to the OP-XY (Install: at its
 // first step only): "Open my OP-XY" once this browser has connected to it (or is now), else "Connect device". Connected,
 // it leads to Manage; else it connects in place: an OP-XY this browser was given that answers, otherwise the connect
@@ -27,6 +27,7 @@ export function SiteHeader() {
   // that page finds or connects the OP-XY itself: no button once its first step is done, or for a visitor another site
   // sent, whom Manage would lead away from it
   const installing = useMatch({ from: '/install/', shouldThrow: false }) !== undefined;
+  const learning = useMatch({ from: '/tutorial', shouldThrow: false }) !== undefined; // finds the OP-XY itself too
   const sent = useFrom() !== undefined;
   const started = useConnection((s) => s.installStep !== 1);
   return (
@@ -49,8 +50,8 @@ export function SiteHeader() {
           <GitHubMark size={18} className="md:hidden" />
         </ExternalLink>
         {/* on phones the button alone, beside the icons */}
-        <LinkStatus className="max-sm:hidden" installing={installing} />
-        {!(installing && (sent || started)) && <OpenButton />}
+        <LinkStatus className="max-sm:hidden" installing={installing || learning} />
+        {!learning && !(installing && (sent || started)) && <OpenButton />}
       </nav>
     </header>
   );

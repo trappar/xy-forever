@@ -11,7 +11,8 @@ import type { Transport, TransportSink, addFirmwareTfw, importQueuedFirmware } f
 import { STOCK_121, STOCK_PATH, computerOf, sha256Hex } from '@/install/checks.ts';
 import { ADOPT_DETAIL, ENTRY, SETUP_FILE, SETUP_SCHEMA } from '@/install/finish.ts';
 
-import { FAIL_MS, GONE_MS, POLL_MS, TUTORIAL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
+import { FAIL_MS, POLL_MS, TUTORIAL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
+import { GONE_MS, OVER } from '@/tutorial/lesson.ts';
 import type { InstallDeps, Lease } from '@/install/checklist.ts';
 import { NEWER_TFW } from '@/install/newer-os.ts';
 import type { ReleasePin } from '@/install/release.ts';
@@ -49,6 +50,10 @@ vi.stubGlobal(
   vi.fn(async () => new Response(IMAGE.slice())),
 );
 
+/** The tutorial's states on the OP-XY. */
+const NONE = 0,
+  OPEN = 1,
+  STOPPED = 3;
 /** XY Forever as the page reads it: job.status (the plan's step), the stock entry, the default. */
 class Device {
   plan: [number, number, string] | null = null;
@@ -56,9 +61,11 @@ class Device {
   entry = false;
   image = PIN.image;
   connected = true;
-  /** menu.tutorial's state (null: an XY Forever without the command; 'silent': no answer) and the ends asked for. */
+  /** menu.tutorial's state (null: an XY Forever without the command; 'silent': no answer), its step, and what was asked
+   * but how far it is. */
   tutorial: number | 'silent' | null = null;
-  ends = 0;
+  step = 0;
+  told: string[] = [];
   proto = '1.53'; // no import at the menu
   get info() {
     return {
@@ -68,14 +75,15 @@ class Device {
       version: '0.2.0',
     };
   }
-  async call(name?: string, request?: { action: number }): Promise<Record<string, unknown>> {
+  async call(name?: string, request?: { action: number; step: number }): Promise<Record<string, unknown>> {
     if (name === 'menu.tutorial') {
       if (!this.connected || this.tutorial === 'silent') throw new XyfError('timeout', 'no reply', { command: name });
-      if (request!.action) {
-        this.ends++;
-        this.tutorial = 0;
-      }
-      return { version: 1, state: this.tutorial };
+      if (request!.action === 1) this.tutorial = NONE;
+      if (request!.action === 2) [this.tutorial, this.step] = [OPEN, request!.step];
+      if (request!.action) this.told.push(request!.action === 1 ? 'end' : `begin ${request!.step}`);
+      const open = this.tutorial === OPEN;
+      const shown = { page: 0, line: 0, chosen: 0, seen: 0, control: 0, worked: 0, uses: 0, opened: 1 };
+      return { version: 2, state: this.tutorial, step: open ? this.step : 0, ...shown };
     }
     if (name === 'file.read') throw new XyfError('not_found', 'no such file', { command: name, status: 3 });
     if (!this.plan) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
@@ -472,7 +480,21 @@ function firstStart(): Transport {
       case protocol.TYPE.hello:
         return protocol.encodeHelloReply(ok({ info: hello }));
       case protocol.TYPE['menu.tutorial']:
-        return protocol.encodeMenuTutorialReply(ok({ version: 1, state: 1 }));
+        return protocol.encodeMenuTutorialReply(
+          ok({
+            version: 2,
+            state: 1,
+            step: 0,
+            page: 0,
+            line: 0,
+            chosen: 0,
+            seen: 0,
+            control: 0,
+            worked: 0,
+            uses: 0,
+            opened: 1,
+          }),
+        );
       case protocol.TYPE['job.status']:
         return protocol.encodeJobStatusReply(
           ok({
@@ -546,48 +568,40 @@ describe('connected while the setup begins', () => {
 
 describe('the tutorial after the install', () => {
   /** Copied before (kept over a reload), the setup done, the page's first look answered. */
-  async function atStep(tutorial: Device['tutorial'], keep: object = { copied: true }) {
-    kept.set('xyf.install', JSON.stringify(keep));
+  async function atStep(tutorial: Device['tutorial'], keep: object = { copied: true }, step = 0) {
+    kept.set('xyf.install', JSON.stringify({ ...keep, newer: 'over' }));
     const page = setup();
-    page.device.entry = true;
-    page.device.tutorial = tutorial;
+    Object.assign(page.device, { proto: '1.62', entry: true, tutorial, step });
     page.answer();
     await vi.advanceTimersByTimeAsync(3000);
     return page;
   }
   const poll = () => vi.advanceTimersByTimeAsync(TUTORIAL_MS);
 
-  it('waits while it is offered and runs, goes on at its last page, and never waits again', async () => {
-    const { v, device, handed, gone } = await atStep(1);
-    expect(v()).toMatchObject({ current: 6, teaches: true, tutorial: 'offered' });
-    device.tutorial = 2;
+  it('stays until it ends on the OP-XY, and never comes again', async () => {
+    const { flow, v, device, handed, gone } = await atStep(OPEN);
+    expect(v()).toMatchObject({ current: 6, teaches: true, tutorial: { step: 0, linked: true } });
+    flow.lesson.start();
     await poll();
-    expect(v()).toMatchObject({ current: 6, tutorial: 'running' });
-    await vi.advanceTimersByTimeAsync(600_000); // whoever walks away finds it there
+    expect(v().tutorial.step).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000); // whoever walks away finds it there
     expect(handed).toEqual([]);
-    device.tutorial = 3;
+    device.tutorial = STOPPED;
     await poll();
-    expect([handed, gone, device.ends]).toEqual([[true], [false], 0]);
+    expect([handed, gone, device.told]).toEqual([[true], [false], ['begin 1']]);
     // the page reloaded while somebody runs it from Settings
-    expect((await atStep(2, JSON.parse(kept.get('xyf.install')!))).handed).toEqual([true]);
-  });
-
-  it('goes on once it is skipped on the OP-XY', async () => {
-    const { device, handed } = await atStep(1);
-    device.tutorial = 0;
-    await poll();
-    expect(handed).toEqual([true]);
+    expect((await atStep(OPEN, JSON.parse(kept.get('xyf.install')!))).handed).toEqual([true]);
   });
 
   it('Skip ends it on the OP-XY first', async () => {
-    const { flow, device, handed, gone } = await atStep(2);
-    flow.skipTutorial();
+    const { flow, device, handed, gone } = await atStep(OPEN);
+    flow.lesson.skip();
     await vi.advanceTimersByTimeAsync(0);
-    expect([device.ends, handed, gone]).toEqual([1, [true], [false]]);
+    expect([device.told, handed, gone]).toEqual([['end'], [true], [false]]);
   });
 
-  it('skips the step when nothing is offered, or for an XY Forever that does not say', async () => {
-    for (const none of [0, null]) {
+  it('skips the step when it was ended on the OP-XY already, or for an XY Forever without it', async () => {
+    for (const none of [STOPPED, null]) {
       const { v, handed } = await atStep(none);
       expect([handed, v().current]).toEqual([[true], 5]);
     }
@@ -596,49 +610,44 @@ describe('the tutorial after the install', () => {
   it('an OP-XY that had XY Forever already: no step, whoever runs the tutorial', async () => {
     const page = setup();
     page.device.entry = true;
-    page.device.tutorial = 2;
+    page.device.tutorial = OPEN;
     page.answer();
     page.flow.connect();
     await vi.advanceTimersByTimeAsync(0);
     expect([page.handed, page.v().current]).toEqual([[false], 1]);
   });
 
-  it('goes on without the OP-XY once it is unplugged, or gives no answer', async () => {
-    const unplugged = await atStep(1);
-    unplugged.answer(false);
-    unplugged.device.connected = false;
+  it('waits for an OP-XY that went away, and goes on at the same step; Skip goes on without it', async () => {
+    const { flow, v, device, answer, handed, gone } = await atStep(OPEN, { copied: true }, 4);
+    answer(false);
+    device.connected = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([v().current, v().tutorial]).toMatchObject([6, { step: 4, linked: false }]);
+    Object.assign(device, { connected: true, tutorial: NONE }); // it was off
+    answer();
+    await vi.advanceTimersByTimeAsync(2 * TUTORIAL_MS);
+    expect(v().tutorial).toMatchObject({ step: 4, linked: true });
+    expect(device.told).toEqual(['begin 4']);
+    answer(false);
+    device.connected = false;
     await poll();
-    expect([unplugged.handed, unplugged.gone]).toEqual([[true], [true]]);
-    const silent = await atStep(1);
-    silent.device.tutorial = 'silent';
-    await poll();
-    expect(silent.handed).toEqual([]); // one lost reply is nothing
-    await vi.advanceTimersByTimeAsync(GONE_MS);
-    expect(silent.handed).toEqual([true]);
+    flow.lesson.skip();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([handed, gone]).toEqual([[true], [true]]);
   });
 
-  it('a reload comes back to it: the OP-XY there still, or gone, or skipped before it is found', async () => {
-    const before = await atStep(1);
+  it('a reload comes back to the step, also with the OP-XY off for the last one', async () => {
+    const before = await atStep(OPEN, { copied: true }, 8);
     before.flow.setShown(false);
     await poll();
-    const keep = JSON.parse(kept.get('xyf.install')!);
     const again = setup();
-    expect(again.v()).toMatchObject({ current: 6, teaches: true });
-    const found = await atStep(2, keep);
-    expect([found.handed, found.v().current, found.v().tutorial]).toEqual([[], 6, 'running']);
-    found.flow.setShown(false);
-    kept.set('xyf.install', JSON.stringify(keep));
-    const gone = setup();
-    await vi.advanceTimersByTimeAsync(GONE_MS - 2000);
-    expect(gone.handed).toEqual([]);
-    await vi.advanceTimersByTimeAsync(4000);
-    expect([gone.handed, gone.gone]).toEqual([[true], [true]]);
-    kept.set('xyf.install', JSON.stringify(keep));
-    const skipped = setup();
-    await vi.advanceTimersByTimeAsync(0);
-    skipped.flow.skipTutorial();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(skipped.handed).toEqual([true]);
+    expect(again.v()).toMatchObject({ current: 6, teaches: true, tutorial: { step: 8 } });
+    await vi.advanceTimersByTimeAsync(GONE_MS);
+    expect([again.handed, again.v().tutorial.linked]).toEqual([[], false]);
+    Object.assign(again.device, { proto: '1.62', entry: true, tutorial: NONE });
+    again.answer();
+    await poll();
+    expect([again.handed, again.v().tutorial]).toMatchObject([[true], { step: OVER, skipped: false }]);
   });
 });
 
@@ -652,7 +661,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     return new File([head], name);
   };
   const NEWER = tfw([1, 2, 6]);
-  const TEACHES = { ...PIN, protocol: '1.60' };
+  const TEACHES = { ...PIN, protocol: '1.62' };
   /** A step of the client's work that ends when the test says so. */
   function held<T>() {
     let end!: (value: T) => void, fail!: (error: Error) => void;
@@ -666,8 +675,8 @@ describe('OP-XY 1.2.6 beside the install', () => {
   async function settingUp(more: Partial<InstallDeps> = {}, prepare = (_: Device) => {}) {
     kept.set('xyf.install', JSON.stringify({ copied: true, written: true }));
     const page = setup({ release: TEACHES, ...more });
-    page.device.proto = '1.60';
-    page.device.tutorial = 0;
+    page.device.proto = '1.62';
+    page.device.tutorial = NONE;
     page.device.plan = [2, 4, 'Adding firmware to the library'];
     prepare(page.device);
     page.answer();
@@ -675,8 +684,8 @@ describe('OP-XY 1.2.6 beside the install', () => {
     return {
       ...page,
       newer: () => page.v().newer,
-      /** The setup ends; the tutorial is offered (or not: 0). */
-      ends: async (tutorial: Device['tutorial'] = 1) => {
+      /** The setup ends; the tutorial is open (or was ended there). */
+      ends: async (tutorial: Device['tutorial'] = OPEN) => {
         page.device.plan = null;
         page.device.entry = true;
         page.device.tutorial = tutorial;
@@ -701,19 +710,16 @@ describe('OP-XY 1.2.6 beside the install', () => {
     os.unpack.mockReturnValue(unpacked.work);
     expect(os.add).not.toHaveBeenCalled(); // not while the setup runs
     await ends();
-    expect(v()).toMatchObject({ current: 6, tutorial: 'offered', newer: { state: 'adding', fraction: null } });
+    expect(v()).toMatchObject({ current: 6, tutorial: { step: 0 }, newer: { state: 'adding', fraction: null } });
     os.add.mock.calls[0]![2]!.onProgress!(50, 100);
     expect(newer()?.fraction).toBeCloseTo(0.05);
     sent.end(queued);
     await second();
     os.unpack.mock.calls[0]![2]!.onProgress!(0.5);
     expect(newer()?.fraction).toBeCloseTo(0.55);
-    device.tutorial = 3;
+    device.tutorial = STOPPED;
     await second();
-    expect(v()).toMatchObject({ current: 6, tutorial: 'over', newer: { state: 'adding' } });
-    const asked = vi.spyOn(device, 'call');
-    await second(); // still followed: the OP-XY keeps its last page
-    expect(asked).toHaveBeenCalledWith('menu.tutorial', { version: 1, action: 0 }, expect.anything());
+    expect(v()).toMatchObject({ current: 6, tutorial: { step: OVER }, newer: { state: 'adding' } });
     expect(handed).toEqual([]);
     unpacked.end(ready);
     await vi.advanceTimersByTimeAsync(0);
@@ -722,7 +728,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
 
   it('chosen after the setup: the step waits for it, or for its skip', async () => {
     const page = await settingUp();
-    await page.ends(3); // the tutorial taken meanwhile
+    await page.ends(STOPPED); // the tutorial taken meanwhile
     await vi.advanceTimersByTimeAsync(60_000);
     expect(page.v()).toMatchObject({ current: 5, setUp: true, newer: { state: 'ask' } });
     expect(page.handed).toEqual([]);
@@ -763,7 +769,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     os.unpack.mockResolvedValue({ ready: false, queued: true, reason: 'Stopped.' });
     flow.chooseNewer(NEWER);
     await vi.waitFor(() => expect(newer()?.state).toBe('ready'));
-    await ends(0);
+    await ends(STOPPED);
     expect(newer()).toMatchObject({ state: 'failed', reason: 'Stopped.' });
     expect(handed).toEqual([]);
     os.bases = [{ id: 'opxy-126', pending: true }];
@@ -817,7 +823,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     expect(older.newer()).toBeNull();
     os.bases = [{ id: 'opxy-126' }]; // found only once the setup is over
     const late = await settingUp();
-    await late.ends(0);
+    await late.ends(STOPPED);
     expect(late.handed).toEqual([true]);
   });
 
@@ -832,7 +838,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     const sent = held<typeof queued>();
     os.add.mockReturnValue(sent.work);
     os.unpack.mockResolvedValue(ready);
-    await ends(null);
+    await ends(OPEN); // its own, of before 1.62, which this page can't follow
     expect(v()).toMatchObject({ current: 5, setUp: true, newer: { state: 'adding' } });
     sent.end(queued);
     await vi.waitFor(() => expect(handed).toEqual([true]));
@@ -856,7 +862,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
     expect(newer()).toMatchObject({ state: 'failed', reason: 'Your OP-XY doesn’t answer.' });
     expect([v().current, handed]).toEqual([6, []]);
     device.connected = true;
-    device.tutorial = 0;
+    device.tutorial = STOPPED;
     answer();
     flow.retryNewer();
     await vi.waitFor(() => expect(handed).toEqual([true]));
@@ -868,7 +874,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
       const page = await settingUp({}, (device) => {
         device.plan = null; // over when the page finds it
         device.entry = true;
-        device.tutorial = 1;
+        device.tutorial = OPEN;
       });
       page.device.connected = false;
       page.answer(false);
@@ -881,7 +887,7 @@ describe('OP-XY 1.2.6 beside the install', () => {
       page.answer();
       await vi.advanceTimersByTimeAsync(3000);
       expect(page.handed).toEqual([]);
-      if (there) expect(page.v()).toMatchObject({ current: 6, tutorial: 'offered', newer: null });
+      if (there) expect(page.v()).toMatchObject({ current: 6, tutorial: { step: 0 }, newer: null });
       else expect(page.v()).toMatchObject({ current: 5, newer: { state: 'ask' } });
       page.flow.setShown(false);
       await second();
@@ -892,8 +898,25 @@ describe('OP-XY 1.2.6 beside the install', () => {
     os.bases = [{ id: 'opxy-126', pending: true }];
     os.unpack.mockResolvedValue(ready);
     const { ends, handed } = await settingUp();
-    await ends(0);
+    await ends(STOPPED);
     await vi.waitFor(() => expect(handed).toEqual([true]));
     expect(os.add).not.toHaveBeenCalled();
+  });
+
+  it('a reload in step 8 while the OP-XY unpacks it: step 8 waits until the library can be read', async () => {
+    kept.set('xyf.install', JSON.stringify({ copied: true, written: true, lesson: 'now', at: 8, release: TEACHES }));
+    os.fails = new XyfError('busy', 'busy');
+    const { v, device, answer, handed } = setup({ release: TEACHES });
+    expect(v()).toMatchObject({ current: 6, adds: true, newer: null });
+    const plan = [1, 2, 'Saving factory content'];
+    Object.assign(device, { proto: '1.62', entry: true, tutorial: OPEN, step: 8, plan });
+    answer();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(v()).toMatchObject({ tutorial: { step: 8, linked: true }, adds: true });
+    os.fails = null;
+    os.bases = [{ id: 'opxy-126' }];
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(v()).toMatchObject({ tutorial: { step: 8, linked: true }, adds: false });
+    expect(handed).toEqual([]);
   });
 });

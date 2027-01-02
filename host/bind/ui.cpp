@@ -12,7 +12,6 @@
 #include "target/ui/battery.hpp"
 #include "target/ui/crash_screen.hpp"
 #include "target/ui/gfx.hpp"
-#include "target/ui/circle.hpp"
 #include "target/ui/frame.hpp"
 #include "target/ui/pages.hpp"
 #include "target/ui/menu_view.hpp"
@@ -161,10 +160,7 @@ void bind_screens(nb::module_ m) {
         return uint64_t(s.dots[1]) << 32 | s.dots[0];
     });
     m.def("ui_moves", [] { return ui::moves(); });
-    // a circle (1/16 px); the hold's bar, each over what is there
-    m.def("ui_circle", [](nb::handle fb, int x, int y, int r, unsigned color) {
-        ui::circle(Frame(fb), x, y, r, gfx::Color(color));
-    });
+    // the hold's bar, over what is there
     m.def("ui_hold", [](nb::handle fb, unsigned held, bool fresh) {
         static ui::Hold h;
         if (fresh) h.on = 0;
@@ -569,36 +565,23 @@ void bind_flow(nb::module_ m) {
 
 nb::object text_or_empty(const char* s) { return nb::bytes(s ? s : ""); }
 
-// The tutorial (tutorial.hpp), its practice tables in one block as on the device: page and step after a key, as key_ui
-// sends it (a turn: turn_key), and what a pass and a picture do at ms.
+// The tutorial (tutorial.hpp), its practice tables in one block as on the device. tutorial_at: that step as the page begins
+// it, linked or not.
 tutorial::Practice practice;
-tutorial::State lesson = {&practice, 0, 0, 0, 0, false, false, false, false, false, 0};
+tutorial::State lesson = {};
 void bind_tutorial(nb::module_ m) {
-    m.def("tutorial_offer", [] { tutorial::show_offer(lesson); });
-    m.def("tutorial_begin", [] { tutorial::begin(lesson); });
-    m.def("tutorial_key",
-          [](unsigned key, bool pressed, unsigned ms) { return tutorial::key(lesson, key, pressed, ms); });
-    m.def("tutorial_turn", [](unsigned knob, bool on, unsigned ms) {
-        return tutorial::key(lesson, menu::turn_key(knob, on), true, ms);
+    m.def("tutorial_at", [](unsigned step, bool first, bool linked) {
+        lesson = {};
+        lesson.practice = &practice;
+        tutorial::open(lesson, first);
+        tutorial::follow(lesson, 0);
+        tutorial::begin(lesson, step);
+        if (!linked) tutorial::pass(lesson, tutorial::follow_ms);
     });
-    m.def("tutorial_pass", [](unsigned ms) { return tutorial::pass(lesson, ms); });
-    m.def("tutorial_follow", [](unsigned ms) { return tutorial::follow(lesson, ms); });
-    m.def("tutorial_state", [] {
-        return nb::make_tuple(unsigned(lesson.page), unsigned(lesson.step), lesson.blinks, lesson.holds,
-                              unsigned(practice.menu.screen), unsigned(practice.changes.count));
-    });
-    m.def("tutorial_draw", [](nb::handle fb, unsigned ms) {
-        tutorial::draw(Frame(fb), lesson, bridge_chrome);
-        ui::Hold h;
-        h.on = 0;
-        if (lesson.page == tutorial::play && lesson.holds) tutorial::draw_play(Frame(fb), lesson, ms, h);
-    });
-    m.def("tutorial_fill", [](nb::handle fb, unsigned ms, bool fresh) { // PLAY's bar alone, over what fb holds
-        static ui::Hold h;
-        if (fresh) h.on = 0;
-        const gfx::Span s = tutorial::draw_play(Frame(fb), lesson, ms, h);
-        return nb::make_tuple(s.from, s.to);
-    });
+    m.def("tutorial_key", [](unsigned key) { return tutorial::key(lesson, key, true); });
+    m.def("tutorial_turn",
+          [](unsigned knob, bool on) { return tutorial::key(lesson, menu::turn_key(knob, on), true); });
+    m.def("tutorial_draw", [](nb::handle fb) { tutorial::draw(Frame(fb), lesson, bridge_chrome); });
 }
 
 // The progress screen (key_ui draws it while a boot plan or the uninstall runs).

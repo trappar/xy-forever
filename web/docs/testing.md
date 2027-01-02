@@ -12,6 +12,7 @@ tests of both packages that your uncommitted changes affect (Vitest `--changed`)
 ([its README](../../clients/ts/README.md)). `test/sections.test.ts` covers the switch from Install to Manage (found
 and not found, on load and when a port appears) and Manage's own look, with the install checklist and `src/link/detect.ts`
 as the page runs them; `test/checklist.test.ts` the checklist's ticks, stall clock and failure paths;
+`test/lesson.test.ts` the tutorial's steps with an OP-XY that is off, stopped or undone;
 `test/update.test.ts` the update's steps and progress.
 
 ## Browser tests
@@ -28,7 +29,7 @@ drives the app in the system Chrome, headless, never a downloaded browser:
   stall help and every refusal and guidance branch against fake te-boot MIDI and a fake dev-menu MTP device,
   `test/fake-devices.ts`, on the platform under test; `e2e/serial-reads.e2e.ts`: 3,000 file reads over the client's Web Serial transport; `e2e/install-sim.e2e.ts`: the install against the simulator, a stock OP-XY just
   after the write, through the client's fake Web Serial port, `clients/ts/test/fake-serial.ts`: the page follows
-  the first start's setup step by step and hands over), Web Serial and WebUSB
+  the first start's setup step by step and hands over, and the tutorial's page through all eight steps), Web Serial and WebUSB
   off. `bounds` (`e2e/hang-bound.e2e.ts`, only in `mise run web-e2e-bounds`: a check of the rig, so CI runs it when
   the rig's files change): a nested run of a planted hung page (`e2e/planted-hang.ts`) must fail, naming that test,
   within its bound.

@@ -69,7 +69,7 @@ volatile uint32_t presenting, trust_drawn;
 bool owed, waited; // a picture was put off; something waited for the display meanwhile
 // What runs and shows (key_ui_keys.ipp), as the pace asks for it.
 bool working, page_waiting, uninstalling, transferring, job, unseen; // working: a plan runs
-bool lesson_over, play_held; // the tutorial covers that plan; its PLAY is held
+bool lesson_over; // the tutorial covers that plan
 uint32_t measured, measured_pace, checking_for, pause_us;
 motion::Glide progress_way;
 struct {
@@ -81,7 +81,6 @@ struct {
 bool uninstall_runs() { return uninstalling; }
 bool plan_covers() { return working && !lesson_over; }
 bool tutorial_visible() { return lesson_over; }
-bool lesson_moves() { return play_held; }
 void owe_picture() { owed = true; }
 enum Picture { moves, changed, must };
 
@@ -178,8 +177,7 @@ void start() {
     display.kind = screen::menu;
     display.pace = motion::full;
     display.cost = 300;
-    working = owed = waited = page_waiting = uninstalling = transferring = job = unseen = lesson_over = play_held =
-        false;
+    working = owed = waited = page_waiting = uninstalling = transferring = job = unseen = lesson_over = false;
     measured = measured_pace = checking_for = wait_pass = 0;
     pause_us = xy_forever::usb_menu::idle_pause_us;
     app.hold = saver.on = false;
@@ -448,14 +446,15 @@ TEST_CASE("pace: what each moving screen gets, and what counts as work") {
     CHECK(moving_pace() == motion::half);
     transferring = true;
     CHECK(moving_pace() == motion::half);
-    // A firmware's import under the tutorial: the page is still but for PLAY's bar, and its pictures come first.
+    // A firmware's import under the tutorial: only its waiting page moves, and its pictures come first.
     lesson_over = true;
     CHECK(moving_pace() == motion::still);
-    play_held = true;
+    ui::picture(buffer(0), ui::picture_usb, 26);
     CHECK((moving_pace() == motion::full && picture_first()));
     transferring = false;
     CHECK((moving_pace() == motion::full && operation() && picture_first()));
-    working = lesson_over = play_held = false;
+    ui::page_start(buffer(0));
+    working = lesson_over = false;
     CHECK(quiet());
 }
 
@@ -473,12 +472,13 @@ TEST_CASE("pace: the tutorial keeps every tick over transfers and imports, even 
             REQUIRE(display.sent == 1);
             present(changed); // the display is busy: owe the key's new page
             REQUIRE(owed);
-            play_held = true;
+            ui::picture(buffer(0), ui::picture_usb, 26);
             const Ran r = run(390625 * 9 / 10, 98, waits, 0, moving_pace());
             CHECK((r.pictures >= 53 && !waited && !display.wrong));
             for (uint32_t i = 1; i < display.sent; ++i)
                 CHECK(display.sent_at[i] - display.sent_at[i - 1] < motion::tick + 200);
             CHECK(purse.credit == purse_owed);
+            ui::page_start(buffer(0));
         }
     }
 }

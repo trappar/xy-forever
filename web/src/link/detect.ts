@@ -9,6 +9,7 @@ import type { Client, SerialConnectOptions } from 'xy-forever';
 import { AFTER_PORT_MS, IN_USE_MS, useConnection } from '@/link/connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from '@/link/device.ts';
 import { navigatePath, router, sentHere } from '@/app/routing.ts';
+import type { LessonView } from '@/tutorial/lesson.ts';
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -31,12 +32,21 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
  * (installed), the Install page shows every step done and the "installed" dialog, whose Manage device leads on. A visitor
  * from another site gets the way back at once when XY Forever was there already, else its update first. found null: the
- * OP-XY went away right after the install. */
-export function toManage(found: Client | null, installed: boolean): void {
+ * OP-XY went away right after the install. tutorial: how its tutorial went (none: it has none). */
+export function toManage(
+  found: Client | null,
+  installed: boolean,
+  tutorial?: Pick<LessonView, 'skipped' | 'reopened'>,
+): void {
   if (found && useConnection.getState().client !== found) adopt(found);
   const sent = sentHere();
   if (sent && found?.info.outdated) navigatePath('/manage');
-  else if (installed) useConnection.setState({ installed: true });
+  else if (installed)
+    useConnection.setState({
+      installed: true,
+      practiced: tutorial?.skipped === false,
+      reopened: tutorial?.reopened === true,
+    });
   else if (sent) useConnection.setState({ ready: 'found' });
   else navigatePath('/manage');
 }
@@ -60,6 +70,22 @@ export function openManage(): void {
   navigatePath('/manage');
 }
 
+/** Calls back at the looks after each port that appears (AFTER_PORT_MS). Returns the stop. */
+export function watchPorts(
+  look: () => void,
+  serial: EventTarget | null | undefined = (navigator as Navigator & { serial?: EventTarget }).serial,
+): () => void {
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const appeared = (): void => {
+    for (const ms of AFTER_PORT_MS) timers.push(setTimeout(look, ms));
+  };
+  serial?.addEventListener('connect', appeared);
+  return () => {
+    serial?.removeEventListener('connect', appeared);
+    timers.forEach(clearTimeout);
+  };
+}
+
 /** Home and the connect dialog listen only while mounted. asked: as watchForDevice's. */
 export function useDeviceDiscovery(asked = false): void {
   useEffect(() => watchForDevice((navigator as Navigator & { serial?: EventTarget }).serial, asked), [asked]);
@@ -71,7 +97,6 @@ export function useDeviceDiscovery(asked = false): void {
 export function watchForDevice(serial: EventTarget | null | undefined, asked = false): () => void {
   let live = true;
   let looking = false;
-  const timers: ReturnType<typeof setTimeout>[] = [];
   const look = async (): Promise<void> => {
     if (!live || looking) return; // (a look under way sees the port too)
     looking = true;
@@ -80,16 +105,12 @@ export function watchForDevice(serial: EventTarget | null | undefined, asked = f
     if (live && !useConnection.getState().client) adopt(found);
     else await found.close().catch(() => {});
   };
-  const appeared = (): void => {
-    for (const ms of AFTER_PORT_MS) timers.push(setTimeout(() => void look(), ms));
-  };
   void look();
-  serial?.addEventListener('connect', appeared);
+  const unwatch = watchPorts(() => void look(), serial ?? null);
   const again = asked ? setInterval(() => useConnection.getState().inUse && void look(), IN_USE_MS) : undefined;
   return () => {
     live = false;
-    serial?.removeEventListener('connect', appeared);
-    timers.forEach(clearTimeout);
+    unwatch();
     clearInterval(again);
   };
 }

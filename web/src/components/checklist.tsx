@@ -49,6 +49,42 @@ export const Dos = ({ children }: { children: ReactNode }) => (
   <ol className="group/dos m-0 flex list-none flex-col gap-2.5 p-0">{children}</ol>
 );
 
+/** A line to do beside no button: an empty circle, orange when it is the next one; done: a tick. */
+export const Task = ({ state, children }: { state: 'done' | 'next' | 'later'; children: ReactNode }) => (
+  <li
+    data-task={state}
+    className={cn(
+      'grid grid-cols-[18px_minmax(0,1fr)] gap-3',
+      state === 'later' && 'text-soft',
+      state === 'done' && 'text-muted-foreground',
+    )}
+  >
+    {state === 'done' ? (
+      <Check role="img" aria-label="check mark" size={18} className="mt-1 block" />
+    ) : (
+      <span
+        aria-hidden
+        className={cn('mt-1 size-[18px] rounded-full border-2', state === 'next' ? 'border-primary' : 'border-input')}
+      />
+    )}
+    <span>{children}</span>
+  </li>
+);
+export const Tasks = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <ol className={cn('m-0 flex list-none flex-col gap-2.5 p-0', className)}>{children}</ol>
+);
+
+/** A way past something, below it. */
+export const Skip = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
+  <button
+    type="button"
+    className="min-h-11 w-fit cursor-pointer border-0 bg-transparent p-0 text-sm text-muted-foreground underline"
+    onClick={onClick}
+  >
+    {children}
+  </button>
+);
+
 export function Step({
   n,
   state,

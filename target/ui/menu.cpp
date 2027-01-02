@@ -448,7 +448,7 @@ Action key(State& s, uint32_t k, bool pressed) {
         return shown ? Action::redraw : Action::none;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_REHEARSAL)
-    if (s.screen == Screen::about && pressed && k == m2 && !s.shift_held && !s.band) {
+    if (s.screen == Screen::about && pressed && k == m2 && !s.shift_held) {
         s.screen = Screen::bluetooth;
         s.bluetooth_line = "Checking the update file...";
         s.bluetooth_checked = s.bluetooth_ready = false;

@@ -43,25 +43,20 @@ step skips what is done (a power cut after the copy goes on at its content set),
 The line the setup leaves: "<name> <version> starts next, OP-XY 1.2.1 is on Firmware." (or "no OP-XY 1.2.1
 found."), or "OP-XY 1.2.1 is in the library and starts next." with no previous OS. It shows once the tutorial is over.
 
-**The tutorial** ([menu guide](../guide/menu.md#the-tutorial), `ui/tutorial.hpp`) is offered each time a setup ends well,
-with or without OP-XY 1.2.1 found, and at no other time: `setup_ended` is its only trigger. On screen it comes after "almost there". Nothing is recorded, so a power cut on
-the offer skips it.
+**The tutorial** ([menu guide](../guide/menu.md#the-tutorial), `ui/tutorial.hpp`) opens each time a setup ends well, with
+or without OP-XY 1.2.1 found, after "almost there". Else only Settings or a page's request opens it. Nothing is recorded, so
+a power cut in it ends it.
 
-- Its ten steps follow real use: PLAY held for 0.9 s, the logo, Home, Sound packs, Review, the boot, which leads to its last page.
-  The steps name their control the first time. After that the band names it after 6 s without a move (`help_ms`), or after a
-  press that doesn't help.
+- The OP-XY shows its own pages with example data and reports what is done on them
+  ([`menu.tutorial`](../protocol/cmd-tutorial.md)); the website's page explains the steps. Only the controls a step has a
+  use for do something. The others are reported too.
+- A step ends on the OP-XY, at once, so a slow page never holds up a knob. Only the steps that end by reading (the start
+  and the first look around) wait for the page to begin the next.
+- STOP asks before it ends the tutorial: a second STOP ends it, any other control goes on.
+- Without a request for 10 s (`follow_ms`) the screen shows the page's address, and m1 or STOP ends the tutorial. The next
+  request brings the step back as it was. After a setup that a computer followed, the address waits 3 s for its page.
 - It ends by itself only for a lost storage link, storage that is gone, a change a computer has to repeat, or a boot a
   computer asked for that failed: Home says which. A stuck USB link waits until it is over.
-- The Install page follows it: `menu.tutorial` says how far it is, and can end it as STOP does (the page's **Skip the tutorial**).
-  Asked within the last 10 s (`follow_ms`), its last page also says "Continue on your computer."
-  The request counts as no USB use: no USB mark, and the battery's `usb_quiet` goes on.
-- Its last page also ends once a computer sends data, so that Home shows it (`lesson_step`). Not while the Install page
-  follows it: that page sends OP-XY 1.2.6 meanwhile.
-- The screen saver never starts while it shows, its offer and its last page included (`saver_step`).
-- "done" on its last page and "boot" on Home are the same button. So, however it ended, a press that boots counts only
-  from 400 ms after Home is on the display, as an answer to the USB question does (`home_gate`). Earlier ones are dropped.
-- A firmware's import that a computer asked for at the menu (`menu.converge` mode 4) runs under it: the tutorial keeps the
-  screen, the keys and the knobs (`plan_covers`), and its times go on while B waits for A (`lesson_time`). Once it is over, the import's progress shows if it still runs, and STOP
-  there stops it. Every other plan covers the tutorial.
-- The USB question and an uninstall a computer started cover it and take the keys and turns. The step then comes back as
-  it was, without a hold of PLAY.
+- The request counts as no USB use: no USB mark, and the battery's `usb_quiet` goes on. It may come in the middle of a
+  transfer.
+- The screen saver never starts while it shows (`saver_step`).

@@ -22,7 +22,7 @@ Measured on the OP-XY (medians; an 8 MiB pack, files of 4 and 16 MiB under "almo
 28, with gaps up to 0.7 s. The setup took 95, 99 and 103 s, not 94 (twice).
 
 A picture of dots takes 0.2 to 0.4 ms to draw and flush, a whole screen up to 6 ms. With nothing else running, in
-pictures a second: the heartbeat, "no sound packs" and PLAY held in the tutorial 60, the screen saver about 53, "no firmware" 47, "almost there" 43,
+pictures a second: the heartbeat and "no sound packs" 60, the screen saver about 53, "no firmware" 47, "almost there" 43,
 "no mods" 40, the USB question 23 (none while nothing in them changes). Not measured: "checking storage" during a full
 scan.
 

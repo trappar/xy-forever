@@ -32,6 +32,7 @@ from a click.
 - `link/`: the connection, the device calls, finding the OP-XY, the MTP uploads.
 - `manage/`: what the Manage pages read and change: device data, settings, update, uninstall, the pure rules.
 - `install/`: the Install checklist and its steps.
+- `tutorial/`: the tutorial's lesson, for its page and the Install page's last step.
 - `pages/`: one component per page; `components/`: the shared pieces (`components/ui`: shadcn/ui); `lib/`: helpers.
 
 Each page has its own path (TanStack Router, `src/app/routing.ts`). **Home** (`/`) introduces XY Forever and links to
@@ -47,6 +48,8 @@ header: [Home and the site's flow](docs/site.md).
   Serial (or the simulator with `?sim=PORT`); in browsers without Web Serial, the one thing to do.
 - **Install**: installs XY Forever on a stock OP-XY as one live checklist (the dev menu switched on over Web MIDI,
   unless it is on already; then its MTP over WebUSB, or a drag into Explorer on Windows); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage's Device page. It installs Stable, or the site's Canary (opt-in) or Preview (default on PR previews) build. The whole flow: [the Install page](docs/install.md).
+- **Tutorial** (`/tutorial/`): teaches XY Forever in eight steps while the person uses the OP-XY's knobs and buttons:
+  [the tutorial](docs/site.md#the-tutorial).
 - **Device**: the startup firmware and the XY Forever build, with the Update offer and Uninstall:
   [the Device page](docs/device.md).
 - **Firmware**: the firmware library. Add an official `.tfw`, Open-XY `.zip` or custom `.ldr`, pick startup, mark for

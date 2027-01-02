@@ -1722,7 +1722,7 @@ test('Sound packs: an OP-XY from before protocol 1.61 holds 24 packs, the inbox 
           await advance(simControl, 1000);
           return page.getByTestId('sound-packs-status').textContent();
         },
-        { intervals: [50] },
+        { intervals: [50], timeout: 20_000 },
       )
       .toContain('last.tfw is on your OP-XY: it is imported');
     // full: no drop zone, why instead

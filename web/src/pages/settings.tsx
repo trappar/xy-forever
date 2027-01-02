@@ -4,11 +4,14 @@
 // Off here (the device lists Off first: a display choice). A pick applies at once and the OP-XY saves it a moment
 // later, as its own knob does; one it refuses goes back, with the reason in the notice.
 import type { ReactNode } from 'react';
-import { SETTINGS } from 'xy-forever';
+import { SETTINGS, tutorialSupported } from 'xy-forever';
 import type { SettingName } from 'xy-forever';
 import { PageTitle, Reading } from '@/components/kit.tsx';
+import { Button } from '@/components/ui/button.tsx';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group.tsx';
+import { useConnection } from '@/link/connection.ts';
 import { pickSetting, useSettings } from '@/manage/settings.ts';
+import { startTutorial } from '@/tutorial/page.ts';
 
 const cap = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 /** The sections in the OP-XY's order, each with its settings. */
@@ -20,6 +23,7 @@ const SECTIONS = [...new Set(SETTINGS.map((s) => s.section))].map((section) => (
 export default function SettingsPage() {
   const settingsQuery = useSettings();
   const { data } = settingsQuery;
+  const teaches = useConnection((s) => s.client !== null && tutorialSupported(s.client));
   if (!data)
     return (
       <>
@@ -51,6 +55,16 @@ export default function SettingsPage() {
           ))}
         </Section>
       ))}
+      {teaches && (
+        <Section name="help">
+          <div className="grid items-center gap-x-10 gap-y-3 border-t border-line py-5 md:grid-cols-[minmax(0,260px)_1fr]">
+            <h3 className="m-0 text-xl font-normal text-soft">Tutorial</h3>
+            <div>
+              <Button onClick={startTutorial}>Start the tutorial</Button>
+            </div>
+          </div>
+        </Section>
+      )}
     </div>
   );
 }

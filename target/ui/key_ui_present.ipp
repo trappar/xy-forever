@@ -87,7 +87,7 @@ void present(Picture picture) {
     if (span.to >= span.from) flush_columns(to, span.from, span.to);
     const uint32_t drawn = cycles_div1024();
 #if defined(XYF_DISPLAY_SYNC)
-    const bool hold = (kind == xyf::screen::tutorial && lesson_moves()) || (kind == xyf::screen::menu && app.hold);
+    const bool hold = kind == xyf::screen::menu && app.hold;
     const bool animate = !last && !asks && (hold || xyf::ui::moves() || kind == xyf::screen::saver);
     const bool first = before.kind != uint32_t(kind) || (hold && !before.hold.on);
     if (animate && first) xyf::display_sync::begin(sync_state);

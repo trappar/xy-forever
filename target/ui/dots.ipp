@@ -35,13 +35,6 @@ int still_dot(Picture p, const Dot& d) {
     if (p == picture_usb || p == picture_ask) return share(uint32_t(usb_dot(d, p == picture_usb ? 36 : 47)));
     if (p == picture_wait) return 0; // (its light: the trace)
     if (p == picture_same) return d.v == 2 && d.u <= 6 ? share(63) : 0;
-    if (p == picture_done) { // two strokes through 24, 6 and 27, 9 and 35, 1 and the dots right beside them
-        const int down_ = d.x - d.y, up = d.x + d.y;
-        return (up >= 30 && up <= 36 && down_ >= 17 && down_ <= 19) ||
-                       (down_ >= 18 && down_ <= 34 && up >= 35 && up <= 37) ?
-                   share(63) :
-                   0;
-    }
     if (p == picture_wrong) p = picture_firmware; // (dimmer, its middle red: draw_dots)
     return share(picture_dots[(int(p) * 6 + d.v) * 30 + d.u]);
 }

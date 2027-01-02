@@ -13,14 +13,12 @@ To have the menu at every power-on, set **Settings → menu at power-on** to **a
 
 ## The tutorial
 
-After the first setup the OP-XY asks **learn XY Forever?** The tutorial takes about a minute. You hold PLAY to open XY Forever,
-look around Home, pick a firmware, turn on a sound pack, review and undo a change, and boot. A light band at the bottom says
-what to do, and a light box explains what you see. If you are stuck, the band also shows which knob or button to use.
+The tutorial teaches XY Forever on your computer, in eight steps, while you use the knobs and buttons of your OP-XY. It
+opens after the first setup. Later, start it on the website ([Settings](website.md#settings)), or on the OP-XY with
+**Settings → tutorial**: connect the USB cable and open `xy-forever.trappar.com/tutorial` in Chrome or Edge. If the website
+is open and connected already, it goes to the tutorial by itself.
 
-You practice on examples, so your own setup stays as it is, and nothing boots. **STOP** ends it at any time. Start it again
-from **Settings → tutorial**.
-
-During an install the website waits for the tutorial, then goes on by itself.
+You practice on examples, so your own setup stays as it is, and nothing boots. To end it, press **STOP** twice.
 
 ## Keys and knobs
 

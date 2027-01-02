@@ -5,6 +5,7 @@
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the
 // connect dialog, the dialog after an install, the notices and questions.
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { DeviceButton } from '@/components/device-button.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
@@ -17,7 +18,7 @@ import { OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { AskDialog } from '@/app/ask.tsx';
-import { LeaveButton, ReadyDialog, useFrom } from '@/app/back.tsx';
+import { LeaveButton, NextSite, ReadyDialog, useFrom } from '@/app/back.tsx';
 import { useConnection } from '@/link/connection.ts';
 import { useBattery, useDeviceCheck, useFreeSpace, useLibrary, usePacksOn } from '@/manage/data.ts';
 import { modsOn, useMods, useModsPage } from '@/manage/mods.ts';
@@ -27,6 +28,8 @@ import { navigatePath } from '@/app/routing.ts';
 import { ConnectDialog } from '@/components/connect-dialog.tsx';
 import { SiteFooter } from '@/components/site-footer.tsx';
 import { Dot, SiteHeader } from '@/components/site-header.tsx';
+import { AddYourOwn } from '@/tutorial/lesson.tsx';
+import { watchTutorial } from '@/tutorial/page.ts';
 
 const PAGES = [
   ['/manage/', 'Device', 'manage/device'],
@@ -46,6 +49,7 @@ export function AppShell() {
   const home = useMatch({ from: '/', shouldThrow: false });
   const manage = useMatch({ from: '/manage', shouldThrow: false });
   useDeviceCheck(connected && !outdated);
+  useEffect(() => (connected ? watchTutorial() : undefined), [connected]);
   const page = home ? (
     <Outlet />
   ) : manage ? (
@@ -73,7 +77,7 @@ export function AppShell() {
   );
 }
 
-/** Install (and the pages the site does not have): Home's header over one centred column. */
+/** Install and the tutorial (and the pages the site does not have): Home's header over one centred column. */
 function Column({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
@@ -236,10 +240,13 @@ function DisconnectButton() {
  * to open XY Forever later. Also once the OP-XY went away. */
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
+  const practiced = useConnection((s) => s.practiced);
+  const reopened = useConnection((s) => s.reopened);
   const connected = useConnection((s) => s.client !== null);
   const from = useFrom();
+  const shut = () => useConnection.setState({ installed: false });
   const close = () => {
-    useConnection.setState({ installed: false });
+    shut();
     openManage();
   };
   return (
@@ -247,18 +254,12 @@ function InstalledDialog() {
       <DialogContent data-testid="installed" aria-describedby={undefined} className="gap-6 p-8 sm:max-w-[540px]">
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <div className="flex flex-col gap-3">
-          <p className="m-0">
-            {from ? `Next, install ${from.name}.` : 'You’re all set.'}
-            {from && connected && (
-              <>
-                {' '}
-                Leave your <OpXy /> on and connected.
-              </>
-            )}
-          </p>
-          <p className="m-0 text-muted-foreground">
-            To open XY Forever later, hold <DeviceButton name="play" named /> while you switch your <OpXy /> on.
-          </p>
+          {from ? <NextSite name={from.name} /> : <AddYourOwn practiced={practiced} onLeave={shut} />}
+          {!reopened && (
+            <p className="m-0 text-muted-foreground">
+              To open XY Forever later, hold <DeviceButton name="play" named /> while you switch your <OpXy /> on.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col">
           {from ? (
