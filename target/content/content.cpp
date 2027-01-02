@@ -1,4 +1,4 @@
-#include "content/content.hpp"
+#include "content/content_job.hpp"
 namespace xyf { namespace content {
 namespace {
 bool id_char(uint8_t c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; }
@@ -182,5 +182,10 @@ bool join(char* out, const char* a, const uint8_t* b, uint32_t bn, const char* c
     }
     out[n] = 0;
     return true;
+}
+void note(Job& j, const char* text) {             // the detail: the text's last 31 bytes
+    uint32_t n = length(text), k = 0;
+    for (const char* t = n > 31 ? text + n - 31 : text; *t; ++t) j.detail[k++] = *t;
+    j.detail[k] = 0;
 }
 }}

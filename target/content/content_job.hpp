@@ -142,11 +142,7 @@ static inline uint32_t phase(const Job& j) {
 }
 static inline const uint8_t* bytes(const char* s) { return reinterpret_cast<const uint8_t*>(s); }
 using xyf_core::text::length;
-static inline void note(Job& j, const char* text) {             // the detail: the text's last 31 bytes
-    uint32_t n = length(text), k = 0;
-    for (const char* t = n > 31 ? text + n - 31 : text; *t; ++t) j.detail[k++] = *t;
-    j.detail[k] = 0;
-}
+void note(Job& j, const char* text);
 static inline void fail(Job& j, uint32_t error, uint32_t code, const char* why) {
     j.error = error;
     j.code = code;
