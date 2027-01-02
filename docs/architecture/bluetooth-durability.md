@@ -1,7 +1,8 @@
 # Bluetooth journal durability
 
 Part of [Bluetooth recovery](bluetooth-update.md). Only the simulator implements this provider.
-It uses the [bounded flush model](bluetooth-flush.md). No Blackfin build can send these commands.
+It uses the [bounded flush model](bluetooth-flush.md). No Blackfin build can send these commands: the
+[sender](bluetooth-sender.md#saved-progress) saves without a flush.
 
 ## What becomes durable
 

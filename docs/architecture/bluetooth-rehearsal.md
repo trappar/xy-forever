@@ -1,10 +1,10 @@
 # Bluetooth transfer rehearsal
 
 Part of [Bluetooth update recovery](bluetooth-update.md) for [#33](https://github.com/trappar/xy-forever/issues/33).
-**No Blackfin build can program the chip.** The separate `--xyf-ble-rehearsal` build exercises import, power,
+**This build cannot program the chip.** The separate `--xyf-ble-rehearsal` build exercises import, power,
 the physical confirmation and a complete transfer to a simulated chip. All Bluetooth frames stay in RAM and
 the real chip receives nothing. The [mode check](bluetooth-probe.md) is a different build and requires
-separate approval. The shipping product contains neither.
+separate approval, and so is the [sender](bluetooth-sender.md). The shipping product contains none of them.
 
 ## What runs after the hold
 

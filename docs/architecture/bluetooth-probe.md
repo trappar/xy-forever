@@ -10,7 +10,7 @@ to check the package and storage path without any mode change.
 
 ## What can run
 
-Only `--xyf-ble-probe` links the UART1 binding. The product has no Bluetooth update code.
+Only `--xyf-ble-probe` and the two [sender](bluetooth-sender.md) builds link the UART1 binding. The product has no Bluetooth update code.
 The Blackfin build refuses the writer at compile time. The verifier checks the diagnostic's four
 raw serial calls, their callers and seven stock spans. The stock dispatcher, updater and metadata
 writer remain forbidden. UART0 stays with the menu. No new USB command can start the test.
@@ -72,9 +72,17 @@ No observation authorizes a write or proves that the card flushed.
 
 ## Before considering a first write
 
-Keep programming disabled. Resolve durable storage and protected authorization, measure serial
-and storage timing, and review recovery when stock can issue exit before XY Forever runs. Test
-a partial application and System OFF away from the owner's device. A bare Nordic board cannot
-prove the OP-XY's power wiring or its first loader selection. Verify a job-independent repair kit,
-preservation of identity on first application start, and compatibility with OS 1.2.1. A successful
-mode check settles none of these. Never use the official updater as an experiment.
+All of these, for the exact build that writes:
+
+- The file is the official 1.0.2 application, by its SHA-256.
+- The chip's application and loader versions are confirmed on that OP-XY.
+- Both loaders in the official packages have updated to it in emulation.
+- Enough power, a warning not to switch off or unplug, and one hold for one attempt.
+- The [rehearsal](bluetooth-rehearsal.md) passed on the OP-XY (2027-01-01).
+- The [sender](bluetooth-sender.md) passed on the OP-XY with sending off.
+- It is shown to write only the Bluetooth application: neither loader, nor any other chip.
+- A repair build exists that doesn't depend on saved progress.
+- Someone independent reviewed it.
+- The maintainer says yes right before it.
+
+A power cut during the write is an accepted risk. Never use the official updater as an experiment.

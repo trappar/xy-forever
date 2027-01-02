@@ -14,6 +14,7 @@ device-tested), **planned**.
 - [Simulator](architecture/simulator.md): the offline simulator
 - [Simulator control](architecture/simulator-control.md): the simulator's control port: faults, power, device time, status
 - [Bluetooth transfer rehearsal](architecture/bluetooth-rehearsal.md) covers package staging and confirming an update without a physical chip write.
+- [Bluetooth sender](architecture/bluetooth-sender.md) covers the two builds for an update over UART1, their last gate and every line on the page.
 - [Bluetooth identity and owner decisions](architecture/bluetooth-identity.md) describes single-use holds, backups and interrupted first starts.
 - [Bluetooth journal durability](architecture/bluetooth-durability.md) covers cached writes, interrupted publication and physical confirmation.
 - [Terminal eMMC status](architecture/emmc-status.md) covers the isolated one-request diagnostic and physical confirmation.
