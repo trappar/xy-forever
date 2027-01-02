@@ -52,8 +52,7 @@ U32 pack_record_read(const char* id, PackRecord& r) {
     r.runs = r.sha = 0;
     r.bytes = r.files = 0;
     if (!join_name(path, xyf::blob::pack_records, id) || !join_name(path, path, sp::record_name)) return P::s_refused;
-    const U32 code =
-        file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(record), sizeof(record) - 1, size, mounted);
+    const U32 code = read_whole(path, record, sizeof(record) - 1, size);
     if (code) return code;
     json_t pool[json::small_count];
     const json::Document d = json::parse_in_place(record, size, pool, json::small_count, json::pack_schema);
@@ -90,7 +89,7 @@ static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t
         uint8_t head[0x48];
         uint32_t got = 0;
         if (!join_name(path, inbox_packs, name)) return;
-        if (file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) got = 0;
+        if (read_first(path, head, sizeof(head), got) != P::s_ok) got = 0;
         xyf::firmware_inbox::Preview preview;
         if (xyf::firmware_inbox::preview(head, got, preview)) {
             if (a.firmware_count != xpk::max_firmware) { // (more: the next boot's)

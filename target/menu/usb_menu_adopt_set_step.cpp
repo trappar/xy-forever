@@ -40,8 +40,7 @@ static void content_entry(AdoptSlot& a) {
 // The content state record read: what the set does in the state it names.
 static void state_read(AdoptSlot& a, bool tidy) {
     uint32_t got = 0;
-    const U32 code =
-        file_client::read_file(xyf::content::record_path, 0, true, a.piece, xyf::content::head_bytes, got, mounted);
+    const U32 code = read_first(xyf::content::record_path, a.piece, xyf::content::head_bytes, got);
     xyf::content::State st;
     st.kind = xyf::content::official;
     if (code == P::s_ok) xyf::content::parse(a.piece, got, st);

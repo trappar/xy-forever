@@ -422,7 +422,7 @@ U32 firmware_held(PackImportJob& j) {
         char path[file_engine::max_path];
         uint32_t bytes = 0;
         if (!join_name(path, firmware_root, j.firmware.id) || !join(path, path, "/content.sha256")) return P::s_refused;
-        U32 code = file_client::read_file(path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+        U32 code = read_whole(path, firmware_buffer(), firmware_buffer_bytes, bytes);
         if (!code) code = firmware_match(j, bytes);
         return code ? code : j.listed == j.layout.files ? P::s_ok : P::s_sha;
     }
@@ -437,7 +437,7 @@ U32 firmware_held(PackImportJob& j) {
             (i >= own && !join(path, path, "/content.sha256")))
             continue;
         uint32_t bytes = 0;
-        U32 code = file_client::read_file(path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+        U32 code = read_whole(path, firmware_buffer(), firmware_buffer_bytes, bytes);
         if (code == P::s_link) return code;
         if (!code && (code = firmware_match(j, bytes))) return code;
     }
@@ -614,7 +614,7 @@ __attribute__((noinline)) static U32 firmware_restore(PackImportJob& j, const ch
 static U32 firmware_keep_edits(PackImportJob& j) {
     uint8_t* const text = firmware_buffer();
     uint32_t bytes = 0;
-    U32 code = file_client::read_file(xc::managed_list, 0, false, text, firmware_buffer_bytes, bytes, mounted);
+    U32 code = read_whole(xc::managed_list, text, firmware_buffer_bytes, bytes);
     if (code) return code == P::s_not_found ? U32(P::s_ok) : code;
     xc::Line l;
     bool bad;
@@ -672,14 +672,12 @@ static bool firmware_hash_is(const uint8_t* a, const uint8_t* b) { // both 64 he
 static U32 firmware_relink(PackImportJob& j) {
     const uint8_t* const text = firmware_buffer();
     uint32_t bytes = 0;
-    U32 code =
-        file_client::read_file(xc::record_path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+    U32 code = read_whole(xc::record_path, firmware_buffer(), firmware_buffer_bytes, bytes);
     const bool record = code != P::s_not_found;
     if (!record) { // the baseline's are live for 1.2.1 alone (a record's .old: its unfinished switch starts over)
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         if (!c || c->default_index >= c->count || !xt::same(c->items[c->default_index].id, "opxy-121")) return P::s_ok;
-        code = file_client::read_file(xc::managed_list, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes,
-                                      mounted);
+        code = read_whole(xc::managed_list, firmware_buffer(), firmware_buffer_bytes, bytes);
         if (code == P::s_not_found) return P::s_ok;
     }
     if (code) return code;

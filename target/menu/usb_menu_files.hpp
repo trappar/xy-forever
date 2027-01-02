@@ -5,11 +5,14 @@
 #include "menu/usb_menu_transport.hpp"
 namespace usb_service {
 void read_file(uint8_t seq, const uint8_t* payload, U32 length);
+// file_client::read_file with this service's mount: a whole file (larger than capacity: s_too_large), or a file's first
+// bytes, at most capacity.
+U32 read_whole(const char* path, void* out, U32 capacity, uint32_t& bytes);
+U32 read_first(const char* path, void* out, U32 capacity, uint32_t& bytes);
 extern volatile U32 home;
 extern volatile U32 home_greeted;
 extern volatile U32 menu_usb;
-void say(const char* a, const char* b, const char* c, const char* d);
-void say(const char* a, const char* b = "", const char* c = "");
+void say(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void screen(uint8_t seq, const uint8_t* payload, U32 length);
 void peek(uint8_t seq, const uint8_t* payload, U32 length);
 void put_begin(uint8_t seq, const uint8_t* payload, U32 length);

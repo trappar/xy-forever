@@ -157,7 +157,7 @@ void adopt_fail(AdoptSlot& a, U32 error, U32 code) {
 // value 64 hex); false when it cannot be read. bytes: its "bytes" too, before it (0: none).
 bool record_sha(const char* path, uint8_t* out, U32* bytes) {
     uint32_t got = 0;
-    if (file_client::read_file(path, 0, true, files, 4096, got, mounted) != P::s_ok) return false;
+    if (read_first(path, files, 4096, got) != P::s_ok) return false;
     static const char key[] = "\"sha256\":\"", size[] = "\"bytes\":";
     if (bytes) *bytes = 0;
     for (U32 i = 0; i + sizeof(key) - 1 + 64 <= got; ++i) {
@@ -176,7 +176,7 @@ bool record_sha(const char* path, uint8_t* out, U32* bytes) {
 // not a dotted version; false after a failure (the job ended).
 bool upgrade_name(AdoptSlot& a) {
     uint32_t got = 0;
-    const U32 code = file_client::read_file(xa::upgrade_version, 0, true, a.piece, 64, got, mounted);
+    const U32 code = read_first(xa::upgrade_version, a.piece, 64, got);
     a.version[0] = 0;
     if (code == P::s_not_found) return true;
     if (code != P::s_ok) {

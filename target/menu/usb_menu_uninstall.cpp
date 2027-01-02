@@ -403,7 +403,7 @@ static U32 uninstall_plan(UninstallJob& u) {
     u.from = u.os ? uninstall_stock : uninstall_previous;
     if (u.os && u.complete) return P::s_ok;
     uint32_t got = 0;
-    const U32 code = file_client::read_file(xc::record_path, 0, true, files, xc::head_bytes, got, mounted);
+    const U32 code = read_first(xc::record_path, files, xc::head_bytes, got);
     if (code == P::s_ok) {
         xc::State state;
         xc::parse(files, got, state);

@@ -134,7 +134,7 @@ U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     if (firmware_id) {
         uint8_t head[0x48];
         uint32_t got = 0;
-        const U32 code = file_client::read_file(path, 0, true, head, sizeof(head), got, mounted);
+        const U32 code = read_first(path, head, sizeof(head), got);
         if (code) return code;
         if (!xyf::firmware_inbox::preview(head, got, j.firmware) || !xt::same(j.firmware.id, firmware_id))
             return P::s_image;
@@ -342,7 +342,7 @@ static U32 pack_progress_read(PackImportJob& j) {
     for (U32 k = 0; k != 2; ++k) {
         uint8_t* const in = j.ref_text + k * half;
         uint32_t got = 0;
-        const U32 code = file_client::read_file(j.progress[k], 0, false, in, half, got, mounted);
+        const U32 code = read_whole(j.progress[k], in, half, got);
         if (code == P::s_link) return code;
         if (code || got < progress_head + 4 || xyf::crc::update(0, in, got - 4) != P::get32(in + got - 4)) continue;
         const U32 count = P::get32(in + 16), member = P::get32(in + 20), refs = P::get32(in + 24);

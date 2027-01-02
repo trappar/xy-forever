@@ -37,9 +37,7 @@ static void save_log_write(bool ok) {
         const U32 line_n = xl::format(line, xl::max_line, save_times, now());
         uint32_t error = 0, old_n = 0;
         file_client::change(0x26u, xl::folder, error, mounted); // mkdir (it may exist)
-        if (file_client::read_file(xl::path, 0, false, reinterpret_cast<uint8_t*>(text), xl::max_text, old_n,
-                                   mounted) != P::s_ok)
-            old_n = 0;
+        if (read_whole(xl::path, text, xl::max_text, old_n) != P::s_ok) old_n = 0;
         const U32 n = line_n ? xl::merge(text, old_n, line, line_n) : 0u;
         const file_client::Reply o =
             n ? file_client::open(xl::part_path, storage_server::write_open_flags) : file_client::Reply();

@@ -94,12 +94,8 @@ void menu_log_load() {
     mlg::Log& l = mlog();
     uint32_t bytes = 0;
     U32 code = file_client::mount_ready(mounted);
-    if (code == P::s_ok)
-        code = file_client::read_file(mlg::path, 0, false, reinterpret_cast<uint8_t*>(l.out), mlg::file_max, bytes,
-                                      mounted);
-    if (code == P::s_not_found)
-        code = file_client::read_file(mlg::part_path, 0, false, reinterpret_cast<uint8_t*>(l.out), mlg::file_max, bytes,
-                                      mounted);
+    if (code == P::s_ok) code = read_whole(mlg::path, l.out, mlg::file_max, bytes);
+    if (code == P::s_not_found) code = read_whole(mlg::part_path, l.out, mlg::file_max, bytes);
     if (code == P::s_link || code == P::s_busy) return;
     menu_log_number("log: this is boot", mlg::load(l, l.out, code == P::s_ok ? bytes : 0u));
 }

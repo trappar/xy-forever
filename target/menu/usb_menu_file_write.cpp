@@ -117,7 +117,7 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
         put_expected = 0;
         result.put_ok = 0;                             // the staging holds the copy now
         say("Copying a file...", to, "Do not unplug or power off.");
-        code = file_client::read_file(from, 0, false, staged, image_capacity, bytes, mounted);
+        code = read_whole(from, staged, image_capacity, bytes);
         if (code == P::s_ok && (code = enter_writes()) == P::s_ok) {
             code =
                 file_client::write_file(to, staged, bytes, xyf::crc::update(0, staged, bytes), written, back, mounted);

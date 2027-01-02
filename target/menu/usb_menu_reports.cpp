@@ -34,7 +34,7 @@ static U32 stored_image(const char* id) {
     xyf::store::Info info;
     uint32_t got = 0, crc = 0;
     if (!join(r.path, xc::firmware, id, "/manifest.json")) return P::s_not_found;
-    U32 code = file_client::read_file(r.path, 0, false, r.buffer, sizeof(r.buffer), got, mounted);
+    U32 code = read_whole(r.path, r.buffer, sizeof(r.buffer), got);
     if (code != P::s_ok) return code;
     if (!xyf::package_record::info(reinterpret_cast<const char*>(r.buffer), got, r.record, info) ||
         !join(r.path, xc::firmware, id, "/os.ldr"))

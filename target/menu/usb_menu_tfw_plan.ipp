@@ -9,7 +9,7 @@ const U32 plan_reply_head = 12;
 // The last content switch did not finish: a stored file with wrong bytes stops it, and only a read tells.
 static bool plan_switch_unfinished(PackImportJob& j) {
     uint32_t bytes = 0;
-    if (!file_client::read_file(xc::record_path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted)) {
+    if (!read_whole(xc::record_path, firmware_buffer(), firmware_buffer_bytes, bytes)) {
         xc::State state;
         xc::parse(firmware_buffer(), bytes, state);
         return state.kind == xc::switching;
