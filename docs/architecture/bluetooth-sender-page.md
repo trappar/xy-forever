@@ -19,7 +19,7 @@ open in this start. Every way to an OS stays closed.
 Uninstall first opens in a start, while nothing else works, and only with an image file, an unfinished install or the saved
 answer there. The versions ask without those too. Once the chip was asked, it isn't asked again in that start, except by
 the install page. In the emulator the pages stand still for it for 14 ms with the chip in its loader, 4 ms with its application
-running, and 1.0 s if it doesn't answer.
+running, and 2.0 s if it doesn't answer: then it is asked a second time, in a session of its own, and not again.
 
 ## Uninstall
 

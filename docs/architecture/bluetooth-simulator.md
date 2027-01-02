@@ -63,7 +63,7 @@ and new launch decision. A new command reports -1 until processed.
 Faults 7, 8 and 9 lose the prepare, chunk 494 and finish replies. Fault 6 restarts the chip at chunk 494, fault 19
 sends one more greeting just as the session opens, and with fault 20 one flash bit never programs. With faults 21 and 22
 the session command is lost or arrives twice. Fault 23 addresses the spare loader and fault 24 changes the
-reported serial after the update.
+reported serial after the update. Fault 28: silent until reopened.
 The [update power check](../hardware/battery.md#bluetooth-update-power) differs from the
 [mode diagnostic](bluetooth-probe.md), which retains its own thresholds.
 

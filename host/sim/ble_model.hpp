@@ -68,7 +68,8 @@ enum class Fault {
     changed_identity, // the application after the update reports different identity bytes
     late_chunk, // the answer to chunk 494 takes longer than anyone waits (ble_board.cpp)
     lost_identity, // the new application's second answer, which names the chip
-    lost_leave // the exit or session command that leaves a session never arrives
+    lost_leave, // the exit or session command that leaves a session never arrives
+    lost_question // no answer until the port was opened once more (ble_board.cpp)
 };
 
 class Model : public Platform {

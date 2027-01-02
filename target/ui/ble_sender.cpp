@@ -398,7 +398,13 @@ enum class Found { silent, clean, unsaved, unknown, open };
 Found examine(const Story& s, App target, Byte* work) {
     port.saved = s.whose;
     port.answer = s.history;
-    session(Purpose::query, Task::inventory, App::none, work + owner::header_bytes, nullptr, nullptr);
+    // Asked once more if nothing came: on an OP-XY the first question after a long quiet can stay without an answer
+    // (docs/architecture/bluetooth-line.md). Not where the port itself failed.
+    for (U32 n = 2; n; --n)
+        if (session(Purpose::query, Task::inventory, App::none, work + owner::header_bytes, nullptr, nullptr) ==
+                Result::power_cycle ||
+            port.gate.answered())
+            break;
     const Version holds = port.gate.holds();
     const App app = app_of(holds);
     if (!port.gate.answered()) return Found::silent;

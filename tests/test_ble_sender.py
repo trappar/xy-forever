@@ -779,6 +779,27 @@ class BothWays(Page, packs.PackSetup):
         self.assertEqual(len(self.log_of('Bluetooth holds')), 1)
 
     @pytest.mark.gate
+    def test_a_silent_chip_is_asked_once_more(self):
+        """The first question lost: Device shows the version all the same. Both lost: no version, and no third one."""
+        (self.root / CANDIDATE).write_bytes(IMAGE.read_bytes())
+        self.sim.set('ble_fresh', 1)
+        for fault, said in (28, ['no answer', '1.0.1']), (1, ['no answer'] * 2):
+            with self.subTest(fault=fault):
+                self.sim.set('ble_trial', ON)
+                self.sim.set('ble_fault', fault)
+                before = len(self.log_of('Bluetooth holds'))
+                self.sim.advance(6500)
+                self.device()
+                self.sim.advance(3000)
+                holds = self.log_of('Bluetooth holds')[before:]
+                self.assertEqual(len(holds), len(said), holds)
+                for line, word in zip(holds, said, strict=True):
+                    self.assertIn(word, line)
+                self.sim.set('ble_fault', 0)
+                self.menu_again(startup_ready=True)
+                self.dev = self.connect(startup_ready=True)
+
+    @pytest.mark.gate
     def test_the_question_alone_finds_a_version_that_never_started(self):
         """Without the progress file and without either image: the saved answer alone asks."""
         for first in 2, 1:

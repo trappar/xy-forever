@@ -544,6 +544,10 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
             peer = &probe_peer();
         }
         peer->fault = Fault(shared->ble_fault.load());
+        if (peer->fault == Fault::lost_question) {
+            peer->fault = Fault::silence;
+            shared->ble_fault = 0;
+        }
         peer->pass(5100);
         return 1;
     }

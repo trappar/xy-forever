@@ -21,6 +21,12 @@ after a reopening, 20 tries each:
 So `ble_uart::begin` sends three zeros on their own after every opening,
 before any frame. Opening in the middle of a greeting can also give one damaged frame on the way in: it is skipped.
 
+## After a long quiet
+
+With the application running, the first version question after 24 minutes of quiet, and after 73 minutes, got no answer. The
+next one, in a new session 0.2 s later, was answered in 2 ms. The reason is not known. So a question without an answer is
+asked once more.
+
 ## Times
 
 | What | ms |
