@@ -33,6 +33,14 @@ class Crc32Test(unittest.TestCase):
             for sample in (image, image[1:-1], bytes([image[0] ^ 1]) + image[1:], image[:-1] + bytes([image[-1] ^ 1])):
                 self.assertEqual(f(0, sample), zlib.crc32(sample))
 
+    def test_tables(self):
+        """Table n: one byte, then n zero bytes, on an empty register (zlib's start value inverts it)."""
+        crc = xyf_hosttest.module('crc32')
+        for zeros in range(4):
+            for byte in range(256):
+                wanted = zlib.crc32(bytes([byte, *bytes(zeros)]), 0xFFFFFFFF) ^ 0xFFFFFFFF
+                self.assertEqual(crc.entry(256 * zeros + byte), wanted, (zeros, byte))
+
 
 if __name__ == '__main__':
     unittest.main()
