@@ -3,7 +3,7 @@
 Part of [Bluetooth application updates in the simulator](bluetooth-simulator.md): what the updater stores, what it does
 at each start, and what this doesn't show about a real OP-XY.
 
-The [owner flow](bluetooth-rehearsal.md#what-the-simulator-does-after-the-hold) adds inventory, an
+The [owner flow](bluetooth-rehearsal.md#in-the-simulator) adds inventory, an
 identity-bound record, and confirmation via About. The tables below describe the recovery harness.
 
 ## What is stored

@@ -18,6 +18,7 @@ on:
       - 'clients/python/src/xy_forever/usb_proto_ids.py'
       - 'xyf_dev/__init__.py'
       - 'xyf_dev/build/__init__.py'
+      - 'xyf_dev/build/ble_audit.py'
       - 'xyf_dev/build/build_formats.py'
       - 'xyf_dev/build/build_modules.py'
       - 'xyf_dev/build/compile.py'
