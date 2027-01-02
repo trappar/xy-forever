@@ -117,22 +117,28 @@ def unapproved(lines):
 # No jump, call, return, pair, push of several, LINK or parallel instruction.
 PLAIN = re.compile(r'(?:\b(?:r[0-7]|p[0-5]|fp|sp)(?:\.[hlb])?\b|\b(?:cc|[bwxz]|0x[0-9a-f]+|[0-9]+)\b|[\s\[\]()=+,;-])+')
 LEAVES = re.compile(r'\b(?:jump|call|rts|rti)\b')
+DIRECT = re.compile(r'(?:if !?cc )?jump(?:\.[sl])? 0x[0-9a-f]+(?: <[^>]*>)?(?: \(bp\))?;')
 
 
 def only_passing(lines, address, listing):
     """Whether address is nothing but a value on the way to another, each time these lines build it: the compiler changes
     an address in a register to the next one half by half, and between the halves the register holds neither. Only
-    where the other half is overwritten before anything can use the register. In doubt the address counts."""
+    where the other half is overwritten before anything can use the register. In doubt the address counts.
+    A direct jump may lead to the half that builds it: what follows is the same. A loop's end may not be there: the loop's
+    start follows."""
     steps = [(int(m[1], 16), m[2].lower()) if m else (None, '') for m in map(STEP.match, lines)]
     # Every number in an instruction is a possible target of a jump or a loop, and a jump through a register goes anywhere.
-    targets = {
-        int(n, 16) for m in map(STEP.match, listing.splitlines()) if m for n in re.findall(r'0x([0-9a-fA-F]+)', m[2])
-    }
+    targets, loops = set(), set()  # loops: named by anything but a direct jump
+    for m in filter(None, map(STEP.match, listing.splitlines())):
+        named = {int(n, 16) for n in re.findall(r'0x([0-9a-f]+)', m[2].lower())}
+        targets |= named
+        if not DIRECT.fullmatch(m[2].lower()):
+            loops |= named
     if any(re.search(r'\bjump(?:\.\w+)?\s*\(', code) for _, code in steps):
         return False
 
     def passes(i, reg, half):
-        if steps[i][0] in targets or not LOADED.fullmatch(steps[i][1]):
+        if steps[i][0] in loops or not LOADED.fullmatch(steps[i][1]):
             return False
         for at, code in steps[i + 1 :]:
             if at in targets:

@@ -116,6 +116,18 @@ ASKS = audit.ASK + 'E'
 PASSING = 0x8AB00100 + 4 * (
     sum(len(code) for code in itertools.takewhile(lambda c: c is not PARTS[ASKS], PARTS.values())) + 4
 )
+TO_IT = f'IF !CC JUMP 0x{PASSING:x} <{ASKS}+0x10> (BP);'
+LOOP = 'LSETUP(0x{:x} <x>, 0x{:x} <x>) LC1 = P1;'
+# The other place in that build: five jumps lead to the half that builds 0x8ab8fdb4.
+SECOND = [
+    'CC = R4 == 0x1;',
+    'R0.H = 0x8ab7;',
+    'R0.L = 0xfdb4;',
+    'IF !CC R7 = R0;',
+    'R0.H = 0x8ab8;',
+    'R1 = R7;',
+    'R0.L = 0x54;',
+]
 
 
 def between(*code):
@@ -125,6 +137,7 @@ def between(*code):
 def test_an_address_replaced_before_any_use_is_none():
     check(put(ASKS, 0, *NEXT))
     check(put(ASKS, 0, *NEXT, *NEXT))
+    check(put(ASKS, 0, *SECOND, TO_IT, TO_IT.replace('IF !CC JUMP', 'JUMP.S').replace(' (BP)', '')))
     check(between('[P1++] = R3;', 'R3 = B[P4 + 0xc4] (Z);', 'P2.H = 0x8ab0;', 'CC = R3 == 0x0;'))
     check(put(ASKS, 0, 'FP.L = 0xfea0;', 'FP.H = 0x8ab8;', 'FP.L = 0x44;'))
     check(put(ASKS, 0, *NEXT, f'IF CC JUMP 0x{PASSING + 12:x} <{ASKS}+0x4>;'))  # to right after it
@@ -170,13 +183,19 @@ def test_an_address_replaced_before_any_use_is_none():
         put(
             ASKS, 0, *NEXT, 'P2.H = 0x11a0;', 'P2.L = 0x4b88; /* P2=0x11a04b88 */', 'JUMP (P2);'
         ),  # may come back to anywhere
-        *(  # a way in: to the address's second half, between the two, to the half that replaces it
+        *(  # a way in: between the two halves, to the half that replaces it
             put(ASKS, 0, *NEXT, f'{way} 0x{PASSING + 4 * n:x} <{ASKS}+0x4>;')
             for way in ('IF CC JUMP', 'JUMP.S')
-            for n in range(3)
+            for n in (1, 2)
         ),
-        *(lambda p, n=n: (between()(p), p.update(other=[f'JUMP.L 0x{PASSING + 4 * n:x} <x>;'])) for n in range(3)),
-        put(ASKS, 0, *NEXT, f'LSETUP(0x{PASSING + 4:x} <x>, 0x{PASSING + 8:x} <x>) LC1 = P1;'),
+        *(lambda p, n=n: (between()(p), p.update(other=[f'JUMP.L 0x{PASSING + 4 * n:x} <x>;'])) for n in (1, 2)),
+        put(ASKS, 0, *NEXT[:5], 'R3 = R0;', *NEXT[5:], TO_IT),
+        put(ASKS, 0, *NEXT[:5], TO_IT, *NEXT[5:]),
+        # A loop's start or end on any of them, also beside a jump.
+        *(put(ASKS, 0, *NEXT, LOOP.format(PASSING + 4 * n, PASSING + 12)) for n in range(3)),
+        *(put(ASKS, 0, *NEXT, LOOP.format(PASSING - 8, PASSING + 4 * n)) for n in range(3)),
+        put(ASKS, 0, *NEXT, TO_IT, LOOP.format(PASSING - 8, PASSING)),
+        put(ASKS, 0, *NEXT, f'SOMETHING NEW 0x{PASSING:x};'),
     ],
 )
 def test_an_address_that_may_be_used_still_counts(change):
