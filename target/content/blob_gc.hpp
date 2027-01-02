@@ -49,11 +49,7 @@ template<class Io> void collect_close(Collect& g, Io& io) {
     g.fd = -1;
     g.dir = 0;
 }
-static inline int compare(const uint8_t* a, const uint8_t* b) {
-    for (uint32_t i = 0; i != 32; ++i)
-        if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
-    return 0;
-}
+int compare(const uint8_t* a, const uint8_t* b);
 static inline void exchange(Collect& g, uint32_t a, uint32_t b) {
     uint32_t* const x = reinterpret_cast<uint32_t*>(g.refs.data) + a * 8u; // the workspace is aligned (collect_begin)
     uint32_t* const y = reinterpret_cast<uint32_t*>(g.refs.data) + b * 8u;

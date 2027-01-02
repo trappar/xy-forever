@@ -44,6 +44,7 @@ HELPERS = {
     '__ZN10xy_forever11file_engine11upload_nameEPcmm',
     '__ZN3xyf12decimal_textEPcm',
     '__ZN3xyf3crc15update_volatileEmPVKhm',
+    '__ZN3xyf5spans8mismatchEPA3_Kmm',
     '__ZN3xyf7battery4passEmb',
 }
 # What the sender's code may name outside the module: UART1's four stock calls, its table and the update marker, the

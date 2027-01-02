@@ -22,19 +22,7 @@ struct Copy {
     uint32_t stage, count, written;
     int input, output;
 };
-static inline bool path(char* out, const char* a, const char* b) {
-    uint32_t n = 0;
-    for (; *a; ++a) {
-        if (n == 239) return false;
-        out[n++] = *a;
-    }
-    for (; *b; ++b) {
-        if (n == 239) return false;
-        out[n++] = *b;
-    }
-    out[n] = 0;
-    return true;
-}
+bool path(char* out, const char* a, const char* b);
 using records::scratch_name;
 static inline bool begin(Copy& c, const char* source, const char* temporary, const uint8_t* expected) {
     c.stage = 0;
@@ -50,13 +38,7 @@ static inline bool begin_restore(Copy& c, const char* source, const char* scratc
                                  const uint8_t* expected) {
     return begin(c, source, scratch, expected) && path(c.target, destination, "");
 }
-static inline bool matches(Copy& c) {
-    xyf_core::hash::Digest d;
-    if (!c.hash.finish(d)) return false;
-    uint32_t diff = 0;
-    for (uint32_t i = 0; i != 32; ++i) diff |= d.bytes[i] ^ c.expected[i];
-    return !diff;
-}
+bool matches(Copy& c);
 // A stock copy that has already checked its source and closed both files joins here.
 static const uint32_t open_readback = 6;
 // 0 more, 2 ready to publish, -1 failed. A failed/cut copy leaves only scratch bytes.

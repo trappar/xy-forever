@@ -1240,7 +1240,14 @@ def start_jobs(out, compiler, tools, mode):
 CORE_MODULES = (
     'cold_storage',
     'cold_heap',
+    'copy',
     'decimal',
+    'content',
+    'blob',
+    'pack_plan',
+    'replace',
+    'changes',
+    'span_check',
     'retained_lookup',
     'key_ui',
     'knob_input',
@@ -1287,6 +1294,8 @@ def compile_module(jobs, mode):
         cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
     for name in MENU_STATE_MODULES:
         cpp(name, target_file(SOURCE, name + '.cpp'))
+    cpp('text', SOURCE / 'native/text.cpp')
+    cpp('work', SOURCE / 'native/work.cpp')
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('packet_engine', SOURCE / 'target/platform/packet_engine.cpp')  # hash's and aes's hardware
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
@@ -1330,9 +1339,18 @@ MODULE_OBJECTS = (
     'descriptor',
     'ldr',
     'memory',
+    'text',
+    'work',
     'cold_storage',
     'cold_heap',
+    'copy',
     'decimal',
+    'content',
+    'blob',
+    'pack_plan',
+    'replace',
+    'changes',
+    'span_check',
     'retained_lookup',
     'key_ui',
     'knob_input',

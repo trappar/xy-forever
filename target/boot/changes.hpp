@@ -12,7 +12,7 @@
 // so a plan stopped part-way lists only what is left). setup: the saved setup differs from what boots in a way
 // the rows cannot say: one row, "other changes" "apply"; a firmware change is its own row then too. Home's
 // count, the marks on the Firmware and Content rows and the undo of one row all read this list (mods_io
-// changes()). Pure and header-only: static functions (an inline, weak function is a
+// changes()). Pure; the functions here are static (an inline, weak function is a
 // register call on Blackfin).
 namespace xyf { namespace changes {
 enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k_base_import, k_mod, k_mod_delete };
@@ -35,19 +35,7 @@ static inline void use(List& l, Row* rows, uint32_t room) {
     clear(l);
 }
 static inline uint32_t total(const List& l) { return l.count + l.more; }
-static inline void add(List& l, uint8_t kind, bool on, uint32_t ref, const char* name) {
-    if (l.count == l.room) {
-        ++l.more;
-        return;
-    }
-    Row& r = l.rows[l.count++];
-    r.kind = kind;
-    r.on = on ? 1 : 0;
-    r.ref = uint16_t(ref);
-    uint32_t n = 0;
-    for (; name && name[n] && n + 1 < name_bytes; ++n) r.name[n] = name[n];
-    r.name[n] = 0;
-}
+void add(List& l, uint8_t kind, bool on, uint32_t ref, const char* name);
 // The list as one word (FNV-1a): whether it changed.
 static inline uint32_t sum(const List& l) {
     uint32_t h = 2166136261u ^ l.more;

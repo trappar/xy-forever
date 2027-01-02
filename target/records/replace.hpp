@@ -10,13 +10,7 @@ namespace xyf { namespace records {
 XYF_SHARED_CONST const char* scratch_folder = "/yaffs2/xy-forever/tmp";
 XYF_SHARED_CONST char scratch_tail[] = "-b10bcace";
 static const uint32_t replace_piece = 4096; // bytes per write request (file_client::piece_max)
-static inline void scratch_name(char* out, uint32_t size) {
-    uint32_t n = 0;
-    for (; scratch_folder[n]; ++n) out[n] = scratch_folder[n];
-    for (const char* c = "/put-"; *c; ++c) out[n++] = *c;
-    xyf_core::text::hex32(out + n, size);
-    for (uint32_t i = 0; i != sizeof(scratch_tail); ++i) out[n + 8 + i] = scratch_tail[i];
-}
+void scratch_name(char* out, uint32_t size);
 enum Replaced : int { replace_more = 0, replace_done = 1, failed_write = -1, failed_verify = -2, failed_rename = -3 };
 struct Replace { // zeroed before the first step
     uint32_t step, at;

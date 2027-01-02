@@ -430,14 +430,19 @@ class NativeZipTests(unittest.TestCase):
             self.assertEqual(result.stderr.strip(), status)
 
     def test_freestanding_objects_have_no_runtime_symbols(self):
-        # zip, inflate and the CRC they share with the firmware (target/platform/crc32.cpp), freestanding -O2 (host/)
-        objects = [xyf_hosttest.program('zip_freestanding')]
+        # zip, inflate, the CRC and the progress callback they share with the firmware, freestanding -O2 (host/). Whatever
+        # one of them doesn't define itself, another one must.
         output = subprocess.run(
-            ['/usr/bin/nm', '-u', *map(str, objects)], check=True, capture_output=True, text=True
+            ['/usr/bin/nm', '-P', str(xyf_hosttest.program('zip_freestanding'))],  # -P: the same rows on every platform
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout
-        for line in output.splitlines():
-            if ' U ' in line:
-                self.assertTrue('xyf_core3zip' in line or '3xyf3crc' in line, line)
+        rows = [line.split()[:2] for line in output.splitlines() if line and not line.endswith(':')]
+        needed = {name for name, kind in rows if kind in 'Uvw'}
+        defined = {name for name, kind in rows if kind.isupper() and kind != 'U'}
+        self.assertTrue(any('inflate_raw' in name for name in needed & defined), output)  # the rows were read
+        self.assertEqual(needed - defined, set())
 
     def test_deterministic_damage_under_address_and_undefined_sanitizers(self):
         sanitized = xyf_hosttest.program('zip_bridge_sanitized')  # with host/test/fork_each.cpp

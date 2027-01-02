@@ -41,19 +41,19 @@ static const Cause causes[] = {
     {0x2d, "instruction fetch matches two CPLBs"},
     {0x2e, "supervisor resource in user mode"},
 };
-inline __attribute__((always_inline)) const char* cause_name(uint32_t excause) {
+static inline const char* cause_name(uint32_t excause) {
     for (uint32_t i = 0; i != sizeof(causes) / sizeof(causes[0]); ++i)
         if (causes[i].code == excause) return causes[i].name;
     return excause < 0x10 ? "software exception (EXCPT)" : "unknown exception";
 }
-// Inlined: a function address GCC keeps in a register for repeated calls is unresolved in the call audit.
+// Static: an inline (weak) function is a register call on Blackfin, which the builder's call audit rejects.
 // Appends to line from at (always NUL-terminated, cut at line_bytes - 1); returns the new end.
-inline __attribute__((always_inline)) uint32_t put(char* line, uint32_t at, const char* text) {
+static inline uint32_t put(char* line, uint32_t at, const char* text) {
     for (; *text && at + 1 < line_bytes; ++text) line[at++] = *text;
     line[at] = 0;
     return at;
 }
-inline __attribute__((always_inline)) uint32_t put_hex(char* line, uint32_t at, uint32_t value, uint32_t digits) {
+static inline uint32_t put_hex(char* line, uint32_t at, uint32_t value, uint32_t digits) {
     at = put(line, at, "0x");
     for (uint32_t i = digits; i-- && at + 1 < line_bytes;) line[at++] = "0123456789abcdef"[value >> (i * 4) & 15u];
     line[at] = 0;
