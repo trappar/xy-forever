@@ -135,7 +135,7 @@ struct Bluetooth : BluetoothKnown {
     // The caller's, of the install page. low: the power is known and not enough. cable: on USB power.
     Phase phase;
     bool powered, low, cable;
-    uint8_t percent;
+    uint16_t bar; // how far it runs, of ui::hold_full
     const char *title, *line;
 };
 #endif

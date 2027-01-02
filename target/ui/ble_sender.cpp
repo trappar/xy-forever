@@ -161,6 +161,8 @@ struct Port final {
     void progress(U32 sent) {
         const U32 all = release(target).bytes;
         while (percent != 100 && sent * 100 >= (percent + 1) * all) ++percent; // without a division
+        wire.done = sent; // the bar goes there (bluetooth_frame)
+        wire.all = all;
         if (sent != all && now_ms() - drawn < 250) return;
         drawn = now_ms();
         const char* text = sent == all ? "Checking Bluetooth..." : "Updating Bluetooth: ";
@@ -265,7 +267,7 @@ Result session(Purpose purpose, Task task, App target, Byte* image, const Byte* 
     static_assert(xyf::ble_sender::work_bytes == owner::header_bytes + 2 * image_room + xyf::ble_uart::batch_bytes,
                   "room for it");
     port.wire.batch = image + 2 * image_room;
-    port.wire.at = port.wire.count = 0;
+    port.wire.at = port.wire.count = port.wire.done = port.wire.all = 0;
     port.mark(0);
     if (!xyf::ble_uart::begin(port)) return Result::power_cycle;
     Result result = run_flow(port, task, image, release(target).bytes, release(target), 0);

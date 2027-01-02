@@ -4,6 +4,7 @@
 #include "boot/boot.hpp"
 #include "menu/usb_menu.hpp"
 #include "ui/battery.hpp"
+#include "ui/key_ui.hpp"
 #if !defined(XYF_BLE_SENDER)
 #include "../../native/ble_session.hpp"
 #endif
@@ -105,7 +106,12 @@ bool Port::receive(Wire& wire, U32 timeout_ms) {
             at = count = 0;
             const Byte* data = nullptr;
             stock<0x11a04b88u, void>(uart, &data, &count); // both outputs: raw bytes, never stock dispatch
-            if (!count) continue;
+            if (!count) { // nothing is there: the one place where the page may draw while the line is open
+#if defined(XYF_BLE_SENDER) || defined(XYF_SIM)
+                xy_forever::key_ui::bluetooth_frame(done, all);
+#endif
+                continue;
+            }
             const U32 base = word(uart + 0x24), address = XYF_ADDR(U32, data);
             if (count > batch_bytes || address < base || address - base > batch_bytes - count) return false;
             for (U32 i = 0; i < count; ++i) batch[i] = data[i];

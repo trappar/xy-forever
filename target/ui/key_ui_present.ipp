@@ -148,6 +148,9 @@ void present(Picture picture) {
 #endif
 }
 
+// Both buffers hold the page shown: its next moving picture draws only what moves.
+bool page_ready() { return page_now && drawn_in[0].page == page_now && drawn_in[1].page == page_now; }
+
 void show(uint32_t screen, const char* status) {
     ui_screen = screen;
     ui_status = status;

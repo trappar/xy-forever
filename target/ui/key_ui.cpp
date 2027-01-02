@@ -9,6 +9,7 @@
 #include "platform/packet_engine.hpp"
 #include "boot/cold_layout.hpp"
 #include "ui/key_ui.hpp"
+#include "platform/decimal.hpp"
 #if defined(XYF_EMMC_STATUS) || defined(XYF_SIM)
 #include "ui/emmc_question.hpp"
 #endif

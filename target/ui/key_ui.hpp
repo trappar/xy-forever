@@ -149,9 +149,12 @@ void where_leave(uint32_t before, uint32_t since);
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
 // waits: B only waits for A meanwhile, so a picture costs the least there.
 void job_frame(bool waits = false);
-// The Bluetooth page while the sender works: keys read and dropped, the power controller's messages taken, and a new line
-// drawn (null: none). Only from the menu's own action.
+// The Bluetooth page while the sender works: keys read and dropped, the power controller's messages taken. line: for the
+// simulator's log. Only from the menu's own action.
 void bluetooth_pass(const char* line);
+// The install page's next picture, where the sender finds nothing on the line: the waves, and the bar on its way to done of
+// all bytes. It draws and nothing else, and leaves the picture out rather than wait for anything.
+void bluetooth_frame(uint32_t done, uint32_t all);
 // A start's wait for A's first answer, before the menu (file_boot b_ask), ms so far. Past checking_ms A scans the whole
 // volume, as it has no checkpoint: with one the longest answer took 0.64 s, without 9.5-22 s. The screen says so and
 // moves. A does the check, on a memory of its own: B only asks for the answer, so the pictures cost it nothing but

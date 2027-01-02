@@ -300,6 +300,29 @@ TEST_CASE("present: a moving screen's pictures come a sixtieth of a second apart
     CHECK((all >= 58 * motion::tick && all < 60 * motion::tick)); // 60 a second, late passes made up for
 }
 
+TEST_CASE(
+    "present: a page is ready for an install once both buffers hold it, and a display that hangs costs no picture") {
+    start();
+    present(must);
+    CHECK(!page_ready());
+    present(moves);
+    CHECK(page_ready());
+    wait_pass = 1; // as the install page's pictures (key_ui_menu.ipp bluetooth_frame)
+    display.stuck = true;
+    for (uint32_t i = 0; i != 2000; ++i) {
+        display.now += 400;
+        REQUIRE(!frame_due(motion::full, true)); // nothing waits for it either
+    }
+    display.stuck = false;
+    display.step();
+    CHECK(frame_due(motion::full, true));
+    present(moves);
+    CHECK((page_ready() && !waited && !display.wrong));
+    wait_pass = 0;
+    present(changed); // another page: until the other buffer has it too, its next picture costs a whole copy
+    CHECK(!page_ready());
+}
+
 TEST_CASE("present: nothing new on a moving screen sends nothing") {
     start();
     present(changed);

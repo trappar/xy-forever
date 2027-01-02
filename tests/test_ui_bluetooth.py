@@ -133,6 +133,17 @@ class BluetoothPages(unittest.TestCase):
         done = self.draw()
         self.assertEqual(runs[30:125], done[30:125])  # the picture
 
+    def test_the_bar_drawn_over_the_last_one_is_as_a_new_one(self):
+        """Every place it can have, a step after another: the digits change under the bar, its edge inside them too."""
+        self.install()
+        full = self.lib.flow_bar_full()
+        for step in 7, 150, 2000:
+            self.page(RUNS)
+            self.draw()
+            for bar in [*range(0, full, step), full]:
+                self.assertTrue(self.lib.flow_bar_same(self.fb, bar), (step, bar))
+            self.assertEqual(self.lib.flow_bar_columns(self.fb, full), 0)  # nothing new: nothing drawn
+
     def test_no_key_does_anything_during_the_install(self):
         self.install()
         self.page(RUNS, percent=30)
@@ -194,14 +205,14 @@ class BluetoothPages(unittest.TestCase):
                 self.page(STOPPED, title=title, line=line)
                 self.draw()
 
-    def test_the_waves_only_fade_and_stand_still_once_the_hold_is_complete(self):
+    def test_the_waves_only_fade_and_stand_still_at_the_end(self):
         """Each ring of dots is from 0.45 of its light up to all of it in 3.2 s, the next one a fifth of a turn later. No
-        picture is asked for outside the time before the hold."""
+        picture is asked for before the chip answered, nor once the install ended."""
         self.install()
         for phase in LOOKS, READY, RUNS, DONE, STOPPED:
             self.page(phase, title=b'x')
             self.draw()
-            self.assertEqual(bool(self.lib.ui_moves()), phase == READY, phase)
+            self.assertEqual(bool(self.lib.ui_moves()), phase in (READY, RUNS), phase)
         self.page(READY)
         self.draw()
         dots = lambda: [

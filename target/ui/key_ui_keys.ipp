@@ -200,7 +200,8 @@ bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever:
 
 void dispatch(uint32_t key, uint32_t pressed);
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-// The Bluetooth line may be open: no picture of dots moves. works_alone: and every key is dropped.
+// The Bluetooth line may be open: no picture of dots moves but the install's (bluetooth_frame). works_alone: and every key
+// is dropped.
 enum : uint32_t { works_asks = 1, works_alone };
 volatile uint32_t bluetooth_works XYF_DATA = 0;
 uint32_t bluetooth_since XYF_DATA = 0; // the install page's pulse begins

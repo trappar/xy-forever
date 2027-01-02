@@ -8,6 +8,8 @@ struct Port {
     xyf_core::Byte* batch; // what was received and not read yet
     xyf_core::U32 at, count, sent;
     bool cleared; // since the opening (begin)
+    xyf_core::U32 done,
+        all; // the image's bytes the chip has confirmed, for the page's bar (all 0: none are on the way)
 #if defined(XYF_SIM)
     bool writing;
 #endif

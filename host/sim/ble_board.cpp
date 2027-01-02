@@ -429,6 +429,7 @@ void ble_open_session() {
     chip = {};
     chip.session = true;
 }
+bool display_hangs() { return shared->display_hangs != 0; }
 bool ble_sender() { return shared->ble_trial >= 3; }
 int ble_target() { return shared->ble_target; }
 bool ble_sending() { return shared->ble_trial >= 4; }

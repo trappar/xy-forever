@@ -39,6 +39,8 @@ HELPERS = {
     '__ZN8xyf_core4hash6Sha2566updateEPKhj',
     '__ZN8xyf_core4hash6Sha2566finishERNS0_6DigestE',
     '__ZN10xy_forever6key_ui14bluetooth_passEPKc',
+    # The page's next picture, where nothing is there to read: it only draws (key_ui_menu.ipp), 3 ms at most.
+    '__ZN10xy_forever6key_ui15bluetooth_frameEmm',
     '__ZN10xy_forever8usb_menu14menu_log_eventEPKcS2_S2_S2_',
     '__ZN10xy_forever9menu_link11usb_commandEm',
     '__ZN10xy_forever11file_engine11upload_nameEPcmm',

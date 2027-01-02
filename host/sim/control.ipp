@@ -223,6 +223,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"ble_trial", &shared->ble_trial},
                       {"ble_fresh", &shared->ble_fresh}, // 2: the sender's new chip has 1.0.2
                       {"ble_target", &shared->ble_target}, // 1, 2: the page's version changes as the hold ends
+                      {"display_hangs", &shared->display_hangs},
                       {"ble_fault", &shared->ble_fault},
                       {"ble_cut", &shared->ble_cut},
                       {"battery_turns", &shared->battery_turns}};

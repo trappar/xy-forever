@@ -156,16 +156,29 @@ class Sender(Page, packs.PackSetup):
         self.assertGreater(len(self.lines('menu: Bluetooth shows: Updating Bluetooth: ')), 3)
 
     @pytest.mark.gate
-    def test_the_waves_never_move_while_the_line_is_open(self):
-        """The picture's frames are counted at each opening and closing of the serial port: none between the two."""
+    def test_the_waves_move_while_the_line_is_open_only_during_the_install(self):
+        """The picture's frames are counted at each opening and closing of the serial port."""
         self.start()
         self.sim.advance(1500)
         self.hold()
         count = lambda what: [int(n) for n in re.findall(rf'Bluetooth line {what}: pulse=(\d+)', '\n'.join(self.log()))]
         opened, closed = count('opens'), count('closes')
-        self.assertEqual(opened, closed)
         self.assertEqual(len(opened), 3)  # Firmware's question, the page's look, the install
+        self.assertEqual(opened[:2], closed[:2])
         self.assertGreater(opened[2], opened[1] + 10)  # they moved before the hold
+        self.assertGreater(closed[2], opened[2] + 30)
+
+    @pytest.mark.gate
+    def test_a_display_that_hangs_during_the_install_changes_nothing(self):
+        self.start()
+        self.sim.advance(1500)
+        self.assertTrue(self.sim.control('realkey 7 1')['ok'])
+        self.sim.until(lambda: self.lines('menu: Bluetooth shows: Updating Bluetooth: 1'), 'a transfer')
+        self.sim.set('display_hangs', 1)
+        self.sim.control('realkey 7 0')
+        self.sim.until(lambda: len(self.lines('menu: Bluetooth: ')) > 1, 'an end', most=90)
+        self.assertEqual(self.said(), self.done)
+        self.assertEqual(self.counts(), (1, self.chunks, 0))
 
     @pytest.mark.gate
     def test_another_version_between_the_look_and_the_hold_is_refused(self):
@@ -674,7 +687,8 @@ class SenderBack(Sender):
         'test_back_from_a_failed_install_stays_on_home',
         'test_no_os_starts_beside_an_unfinished_update',
         'test_power_lost_right_before_the_erase',
-        'test_the_waves_never_move_while_the_line_is_open',
+        'test_the_waves_move_while_the_line_is_open_only_during_the_install',
+        'test_a_display_that_hangs_during_the_install_changes_nothing',
         'test_what_usb_asks_during_the_transfer_is_refused_and_not_done_later',
     ):
         vars()[once] = None
