@@ -826,7 +826,6 @@ uint32_t mods_done() {
 // files to delete, whose mods are off by now. The record without them follows; a cut before it finds what is done
 // (mods_plan) and does the rest.
 uint32_t mods_step() {
-    if (usb_menu::page_claim()) return moved(false);
     if (run.cancel && !sv.stay) { // STOP since the pack steps, as at sv_switch
         m::stop_later(run);
         sv.stay = 1;
@@ -848,9 +847,7 @@ uint32_t mods_step() {
     if (code == s_ok) return job_begin(sv_mods_saving);
     return mods_done(); // the files are deleted, or a computer made the switches meanwhile
 }
-uint32_t mods_saving() {
-    const JobNow job = job_poll();
-    if (job == job_runs) return moved(false);
+uint32_t mods_saving(JobNow job) {
     if (job != job_done) return fail(unsaved_mods);
     usb_menu::mods_stored();
     if (!usb_menu::mods_marked()) return mods_done();
@@ -1262,11 +1259,24 @@ bool boot_ready(uint32_t& draw) {
     if (sv.target[0] && !sv.tm_done) draw = test_mods_step();
     return !sv.target[0] || (sv.tm_done && sv.stage != sv_test_mods);
 }
+// The stages that begin with a request of storage: they wait until no other work has it.
+const uint32_t opens_storage = 1u << sv_plan_mark | 1u << sv_unmark | 1u << sv_mods | 1u << sv_switch |
+                               1u << sv_record | 1u << sv_once_mark | 1u << sv_mark;
+// The stages that wait for a job and show nothing of it.
+const uint32_t waits_for_job = 1u << sv_setup_marking | 1u << sv_plan_marking | 1u << sv_unmarking |
+                               1u << sv_mods_saving | 1u << sv_recording | 1u << sv_workspace | 1u << sv_test_mods |
+                               1u << sv_version | 1u << sv_marking;
+static_assert(sv_test_mods < 32, "a bit for every stage");
+bool stage_in(uint32_t set) { return (set >> sv.stage & 1u) != 0; }
 // One step of the converge sequence (as pump; every storage request bounded by the file client, jobs in slices): the
 // plan's operations in order (switch, record with the default), each a job that already skips what is done, on the
 // progress screen. Nonzero: draw again (as pump).
 uint32_t converge_follow() {
     auto& pk_plan = buffers().pk_plan;
+    if (stage_in(opens_storage) && usb_menu::page_claim()) return moved(false);
+    JobNow job = job_lost; // for the stages that only wait for their job: how it ended
+    if (stage_in(waits_for_job)) job = job_poll();
+    if (job == job_runs) return moved(false);
     switch (sv.stage) {
     case sv_check: { // a job ends first
         if (run.cancel) return stopped();
@@ -1315,8 +1325,6 @@ uint32_t converge_follow() {
     case sv_upgrade: return other_adding();
     case sv_finding: return finding();
     case sv_setup_marking: {
-        const JobNow job = job_poll();
-        if (job == job_runs) return moved(false);
         if (job != job_done) return fail(no_setup);
         sv.setup = 1;
         sv.stage = sv_check;
@@ -1325,7 +1333,6 @@ uint32_t converge_follow() {
     case sv_pack_scan: return pack_scan_step();
     case sv_plan_mark: // the plan unfinished from here (a resumed one says so already)
     case sv_unmark: { // a failed plan ended (then sv_failed)
-        if (usb_menu::page_claim()) return moved(false);
         const bool mark = sv.stage == sv_plan_mark;
         if (mark && usb_menu::plan_running()) {
             sv.marked = 1;
@@ -1344,8 +1351,6 @@ uint32_t converge_follow() {
     }
     case sv_plan_marking:
     case sv_unmarking: {
-        const JobNow job = job_poll();
-        if (job == job_runs) return moved(false);
         if (sv.stage == sv_unmarking) {
             sv.marked = 0;
             sv.stage = sv_failed;
@@ -1358,9 +1363,8 @@ uint32_t converge_follow() {
     case sv_pack_step: return pack_step();
     case sv_pack_running: return pack_running();
     case sv_mods: return mods_step();
-    case sv_mods_saving: return mods_saving();
+    case sv_mods_saving: return mods_saving(job);
     case sv_switch: { // the record made first: the switch's write window serves no reads
-        if (usb_menu::page_claim()) return moved(false);
         if (sv.why == why_once) { // the pack lists its pack steps changed, saved with the default unchanged
             const uint32_t packs = packs_pick(true);
             if (packs == 2) return fail(unsaved_packs);
@@ -1427,7 +1431,6 @@ uint32_t converge_follow() {
         return fail("Installing content failed: boot again to repair it.");
     }
     case sv_record: // the record, then the default (the config job)
-        if (usb_menu::page_claim()) return moved(false);
         if (!(sv.ops & xc::op_record)) { // no record: a boot once boots (no fingerprint), else the fingerprint
             uint32_t draw = 0;
             if (sv.why == why_once && !boot_ready(draw)) return draw;
@@ -1444,8 +1447,6 @@ uint32_t converge_follow() {
         run.job_total = run.counted = 1;
         return job_begin(sv_recording);
     case sv_recording: {
-        const JobNow job = job_poll();
-        if (job == job_runs) return moved(false);
         if (job == job_done) {
             run.job_done = 1;
             if (!sv.late) m::plan_complete(run); // the plan done: every dot lit before the boot
@@ -1457,7 +1458,6 @@ uint32_t converge_follow() {
         return fail("Can't save the settings: the earlier setup stays.");
     }
     case sv_once_mark: { // no fingerprint (the default is not converged, or a mod not deleted): a plain power-on converges again
-        if (usb_menu::page_claim()) return moved(false);
         const uint32_t code = usb_menu::mark_store(xc::plan_once_text, sizeof(xc::plan_once_text) - 1);
         if (code == xyf::usbp::s_busy) return moved(false);
         sv.marked = 0;
@@ -1466,26 +1466,18 @@ uint32_t converge_follow() {
         return job_begin(sv_marking); // written or not, it boots
     }
     case sv_workspace: { // per-firmware workspace swap for sv.target
-        const JobNow job = job_poll();
-        if (job == job_runs) return moved(false);
         if (job != job_done) return fail(no_workspace);
         sv.ws_done = 1;
         sv.stage = sv.why == why_once ? sv_record : sv_mark;
         return 1;
     }
     case sv_test_mods: {
-        const JobNow job = job_poll();
-        if (job == job_runs) return moved(false);
         if (job != job_done) return fail(no_test_mods);
         sv.stage = sv.why == why_once ? sv_record : sv_mark;
         return 1;
     }
-    case sv_version:
-        if (job_poll() == job_runs) return moved(false);
-        sv.stage = sv.why == why_once ? sv_record : sv_mark;
-        return 1;
+    case sv_version: sv.stage = sv.why == why_once ? sv_record : sv_mark; return 1;
     case sv_mark: { // the record's window closed first
-        if (usb_menu::page_claim()) return moved(false);
         uint32_t draw = 0;
         if (!boot_ready(draw)) return draw;
         if (sv.late == 2 && !run.cancel && index_of(sv.late_id) != ~0u) { // the firmware that ran, deleted now that
@@ -1508,7 +1500,6 @@ uint32_t converge_follow() {
         return 1;
     }
     case sv_marking: { // written or not, it boots: a fingerprint not stored converges again
-        if (job_poll() == job_runs) return moved(false);
         m::plan_complete(run); // nothing left before the boot: every dot lit
         sv.stage = sv_boot;
         return 1;
