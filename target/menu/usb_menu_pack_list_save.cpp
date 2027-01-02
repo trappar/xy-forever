@@ -135,6 +135,8 @@ static void content_window() {
         settle_begin();
     }
 }
+// The page's own scan is between two steps (a boot plan's is not it).
+static bool content_scanning() { return pack_scanning.into == &content.lists[content.front ^ 1u]; }
 // Facts come in many a second, and each showing looks at every row: they wait this long for each other (ms).
 static const U32 facts_wait = 100;
 // One pass (settings_view's): the page's reading and saves while it is on screen; a peek's end at any time. True when
@@ -172,7 +174,7 @@ bool content_step(xmenu::State& s) {
         c.stale = true;
         return changed;
     }
-    const bool running = pack_scanning.into == &c.lists[c.front ^ 1u]; // a scan's next step
+    const bool running = content_scanning(); // a scan's next step
     if (!page && ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
                   (s.storage != xmenu::storage_ready && s.storage != xmenu::storage_unknown) ||
                   (!c.scanned && !xy_forever::mods_io::start_looked()) || // its marks as saved: a reading tidies them
@@ -264,7 +266,11 @@ bool disk_short() {
     }
     return c.short_kib != 0;
 }
-void content_stale() { content.stale = true; }
+// A scan that runs may be past what changed, and its end clears stale: it starts again from the top.
+void content_stale() {
+    if (content_scanning()) pack_scan_end();
+    content.stale = true;
+}
 bool content_unread() { return content.stale; }
 void inbox_put(const char* path) {
     U32 n = 0;
