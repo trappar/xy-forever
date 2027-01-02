@@ -641,6 +641,7 @@ TUTORIAL = (0x8AC90000, 0x8ACA0000)  # B's practice tables (cold_layout.hpp)
 PACKS = (0x8ACA0000, 0x8ACC0000)  # B's Sound packs page (cold_layout.hpp)
 MTP_TABLE = (0x8ACC0000, 0x8AD80000)  # B's MTP objects (cold_layout.hpp)
 BOOT_ZERO_REGION = (0x8AD80000, 0x8AD90000)  # zero-initialized cold globals (cold_layout.hpp)
+UI_ASSETS = (0x8AD90000, 0x8AD98000)  # B's unpacked font and shapes (cold_layout.hpp)
 HAND_OVER = (0x8AC08000, 0x8AC10000)  # the start without a restart: stub, stack, record (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
@@ -706,6 +707,7 @@ def check_memory_map():
         PACKS,
         MTP_TABLE,
         BOOT_ZERO_REGION,
+        UI_ASSETS,
         HAND_OVER,
     )
     for name, own in (
@@ -718,6 +720,7 @@ def check_memory_map():
         ('PACKS', PACKS),
         ('MTP_TABLE', MTP_TABLE),
         ('BOOT_ZERO', BOOT_ZERO_REGION),
+        ('UI_ASSETS', UI_ASSETS),
         ('HAND_OVER', HAND_OVER),
     ):
         require(
@@ -756,6 +759,7 @@ def check_boot_reservations(boot):
             PACKS,
             MTP_TABLE,
             BOOT_ZERO_REGION,
+            UI_ASSETS,
             HAND_OVER,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
