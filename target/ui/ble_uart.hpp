@@ -6,12 +6,13 @@ namespace xyf { namespace ble_uart {
 struct Port {
     xyf_core::Byte batch[4096];
     xyf_core::U32 at, count, sent;
+    bool cleared; // since the opening (begin)
 #if defined(XYF_SIM)
     bool writing;
 #endif
     xyf_core::U32 now_ms();
     xyf_core::U32 marker();
-    bool begin();
+    bool open(); // for begin() below alone
     bool end();
     bool powered();
 #if defined(XYF_BLE_SENDER) || defined(XYF_SIM)
@@ -22,6 +23,18 @@ struct Port {
 #endif
     bool receive(xyf_core::ble::Wire& wire, xyf_core::U32 timeout_ms);
 };
+// The only way to start using the line. Three zeros go out on their own first: on an OP-XY every opening after a close
+// left one stray byte in the chip's receiver. The first version question then got an answer in 0 of 20 tries with no or
+// one zero before it, in 20 of 20 with two or three. Each port's send lets them through once, right here.
+constexpr xyf_core::U32 clearing = 3;
+template<class P> bool begin(P& port) {
+    xyf_core::ble::Wire zeros;
+    for (zeros.size = 0; zeros.size != clearing;) zeros.data[zeros.size++] = 0;
+    if (!port.open()) return false;
+    if (port.send(zeros)) return true;
+    port.end();
+    return false;
+}
 void arm();
 const char* pass();
 }}

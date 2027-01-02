@@ -53,8 +53,10 @@ BLE_SEND = '11a04b42'  # the stock serial send on UART1
 SENDER = (BLE, '__ZNK8xyf_core3ble', '__ZN3xyf8ble_uart', '__ZN3xyf10ble_sender', '__ZN10xy_forever11ble_journal')
 PORT_SEND = BLE + '12_GLOBAL__N_16sender4Port4send'
 GATE = BLE + '12_GLOBAL__N_14Gate'
-# The gate's three answers: an identity question, a request of one byte, and everything that programs.
-ASK, ONE, PROGRAMMING, EXACT = (GATE + name for name in ('3ask', '3one', '11programming', '5exact'))
+# The gate's four answers: an identity question, a request of one byte, everything that programs, and the three zeros
+# right after an opening.
+ASK, ONE, PROGRAMMING, EXACT, CLEARS = (GATE + name for name in ('3ask', '3one', '11programming', '5exact', '6clears'))
+HOST_STARTS = '__ZN3xyf10ble_sender11host_startsEv'  # lets a host's key start a run
 FILES = '__ZN10xy_forever11file_client'
 SENDER_HELPERS = HELPERS | {
     '__ZN10xy_forever6key_ui14bluetooth_passEPKc',
@@ -111,7 +113,7 @@ def unapproved(lines):
         if jump and jump[1] == 'CALL':
             name = jump[3] or ''
             met.add(name)
-            todo.append((i + 1, 0 if name.startswith((ASK, ONE, PROGRAMMING)) else None))
+            todo.append((i + 1, 0 if name.startswith((ASK, ONE, PROGRAMMING, CLEARS)) else None))
         elif jump:
             require(int(jump[2], 16) in at, 'Bluetooth sender: a path leaves the send: ' + code)
             todo.append((at[int(jump[2], 16)], tested))
@@ -135,6 +137,7 @@ def check_sender(raw, symbols, base, end, call_targets, on):
     programming() is. Nothing in the sender's code names another bus, chip or stock call."""
     everything = function_bodies(raw.text)
     bodies = {name: lines for name, lines in everything.items() if name.startswith(SENDER)}
+    require((HOST_STARTS in everything) != on, "Bluetooth sender: a host's key can start a run only with sending off")
     send = only(bodies, PORT_SEND, 'send')
     stock = {name for name in everything if 'stockILj%dE' % int(BLE_SEND, 16) in name}
     require(len(stock) == 1 and raw.loaders.get(int(BLE_SEND, 16)) == stock, 'Bluetooth sender: another serial send')

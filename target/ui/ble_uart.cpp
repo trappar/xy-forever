@@ -60,7 +60,8 @@ U32 armed XYF_DATA = 0, since XYF_DATA = 0;
 U32 Port::now_ms() { return clock::ms(); }
 U32 Port::marker() { return word(0x11b0128cu); }
 bool Port::powered() { return battery::probe_power(battery::state, now_ms(), menu::usb_resets()); }
-bool Port::begin() {
+bool Port::open() {
+    cleared = false;
     return binding() && service() && stock<0x11a049aau, U32>(uart, 1u, 1000000u, 1u, "BLE") && byte(uart + 12);
 }
 bool Port::end() {
@@ -75,6 +76,13 @@ bool Port::ready() { return service() && drained() && byte(uart + 12); }
 #if !defined(XYF_BLE_SENDER)
 bool Port::send(const Wire& wire) {
     if (!wire.size || wire.size > sizeof(wire.data) || !service() || !drained() || !byte(uart + 12)) return false;
+    const bool opening = !cleared;
+    cleared = true;
+    if (opening) {
+        if (marker() || wire.size != clearing || wire.data[0] || wire.data[1] || wire.data[2]) return false;
+        stock<0x11a04b42u, void>(uart, wire.data, wire.size, 0u);
+        return true;
+    }
 #if defined(XYF_SIM)
     if (!writing)
 #endif
@@ -124,7 +132,7 @@ const char* pass() {
     Result result = Result::conflict;
     if (!io.marker() && boot::link_up() && boot::storage_start.phase == 2 && !menu::menu_busy() && menu::usb_quiet()) {
         if (!io.powered()) result = Result::battery;
-        else if (io.begin()) {
+        else if (begin(io)) {
             Serial<Port> protocol = {io, 0, false, false};
             result = protocol.probe();
             if (!io.end()) result = Result::power_cycle;

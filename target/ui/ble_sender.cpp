@@ -46,16 +46,85 @@ struct Port final {
     bool receipt, save_failed, low, stuck;
     U32 drawn, percent, next_percent;
     char line[40];
+    // The frame sent last, for its line in the menu log: its answer's time, and the damaged frames that came since.
+    const char* what;
+    U32 sent_at, took, damaged, data, data_answered, data_slowest;
+    bool asked, heard;
+
+    bool open() { return wire.open(); }
+    bool end() { return wire.end(); }
+    static U32 put(char* text, U32 n, const char* more) {
+        while (*more) text[n++] = *more++;
+        return n;
+    }
+    // The last frame's line, or the image's frames in one. Never what an answer says.
+    void log_frame() {
+        if (!what) return;
+        char text[64], count[11];
+        U32 n = 0;
+        if (data) {
+            n = xyf::decimal_text(text, data_answered);
+            n = put(text, n, " answered, slowest ");
+            n += xyf::decimal_text(text + n, data_slowest);
+        } else if (heard) n = xyf::decimal_text(text, took);
+        n = put(text, n, data || heard ? " ms" : asked ? "no answer" : "no greeting");
+        if (damaged) {
+            n = put(text, n, ", damaged frames ");
+            n += xyf::decimal_text(text + n, damaged);
+        }
+        text[n] = 0;
+        xyf::decimal_text(count, data);
+        menu::menu_log_event("Bluetooth sent", what, data ? count : asked || !heard ? "" : "greeting", text);
+        what = nullptr;
+        data = data_answered = data_slowest = damaged = 0;
+    }
+    void sent(const Wire& out, bool image) {
+        Frame f;
+        if (!decode(out, f)) return; // the opening's zeros
+        const U32 at = now();
+        if (!image || !data) log_frame();
+        const Byte op = f.type == 13 ? f.data[0] : f.type;
+        what = image      ? "image" :
+               op == 9    ? "version" :
+               op == 0x10 ? "session?" :
+               op == 0xee ? "enter" :
+               op == 0x18 ? "exit" :
+               op == 2    ? "prepare" :
+               op == 3    ? "header" :
+                            "finish";
+        if (image) ++data;
+        asked = gate.waits();
+        heard = false;
+        sent_at = at;
+    }
+    void got(const Wire& in, bool waited) {
+        Frame f;
+        if (in.size == 1) return;
+        if (!decode(in, f)) {
+            ++damaged;
+            return;
+        }
+        if (heard || !(asked ? waited && !gate.waits() : f.route == 0x31 && f.type == 5)) return;
+        heard = true;
+        took = now() - sent_at;
+        if (!data) return;
+        ++data_answered;
+        if (took > data_slowest) data_slowest = took;
+    }
 
     // The one call that puts bytes on the line, and the gate right before it.
     __attribute__((noinline)) bool send(const Wire& out) {
+        const U32 image = gate.chunks();
         if (!wire.ready() || !gate.admit(out, marker(), fresh_power())) return false;
         stock<0x11a04b42u, void>(uart, out.data, out.size, 0u);
+        sent(out, gate.chunks() != image);
         return true;
     }
     bool receive(Wire& in, U32 timeout_ms) {
         if (!wire.receive(in, timeout_ms)) return false;
+        const bool waited = gate.waits();
         gate.hear(in);
+        got(in, waited);
         return true;
     }
     U32 now_ms() { return now(); }
@@ -157,16 +226,19 @@ Result session(Purpose purpose, Task task, Byte* image, const Byte* own, owner::
     port.purpose = purpose;
     port.gate.arm(purpose, own, hold);
     port.receipt = port.save_failed = port.low = port.stuck = false;
+    port.what = nullptr;
+    port.damaged = port.data = port.data_answered = port.data_slowest = 0;
     port.drawn = port.percent = 0;
     port.next_percent = image_bytes / 100;
     port.wire.at = port.wire.count = 0;
     if (port.saved.size) port.gate.recognise(port.saved); // (a chip without an application can't say which one it is)
     port.mark(0);
-    if (!port.wire.begin()) return Result::power_cycle;
+    if (!xyf::ble_uart::begin(port)) return Result::power_cycle;
     Result result = run_flow(port, task, image, image_bytes, official_102, 0);
     if (purpose != Purpose::query && result != Result::verified) settle();
+    port.log_frame();
     port.mark(0);
-    if (!port.wire.end()) result = Result::power_cycle;
+    if (!port.end()) result = Result::power_cycle;
     return result;
 }
 bool from_loader(Version v) { return port.gate.answered() && !port.gate.application() && port.gate.holds() == v; }
@@ -199,6 +271,9 @@ bool sends() {
     XYF_SIM_ONLY(sending = xyf_sim::ble_sending());
     return sending;
 }
+#if defined(XYF_BLE_HOST_STARTS)
+__attribute__((noinline)) bool host_starts() { return !sends(); }
+#endif
 bool saved_image(Byte* image) {
     Record record;
     Original whose = {};

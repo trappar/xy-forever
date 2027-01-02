@@ -327,7 +327,7 @@ Result start(Board& board, int action, const Byte* candidate) {
         if (xy_forever::xyf_boot::storage_start.phase != 2) return Result::media;
         board.port.writing = true;
         peer = &board;
-        if (!board.port.begin()) {
+        if (!xyf::ble_uart::begin(board.port)) {
             peer = nullptr;
             return Result::peer;
         }
@@ -433,6 +433,7 @@ Model* peer = nullptr;
 Wire incoming;
 uint64_t late = 0; // the line says nothing before this device time
 U32 offset = 0;
+bool stray = false; // a byte in the chip's receiver since the last close
 }
 bool ble_rehearsal() { return shared->ble_trial != 0; }
 bool ble_storage_trial() { return shared->ble_trial == 2; }
@@ -516,6 +517,10 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     if (address == 0x11a049aau) {
         if (r8(u + 12) || args[1] != 1 || args[2] != 1000000 || args[3] != 1) crash("bad Bluetooth open");
         incoming.size = offset = 0;
+        if (stray) { // opened in the middle of a greeting: its end comes first
+            incoming.size = 4;
+            std::memcpy(incoming.data, "\x01\xbb\x4c", 4);
+        }
         w8(u + 12, 1);
         if (ble_sender()) {
             delete sender_chip;
@@ -533,6 +538,7 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     if (!r8(u + 12)) crash("Bluetooth UART closed");
     if (address == 0x11a04c80u) {
         w8(u + 12, 0);
+        stray = true;
         if (sender_chip) {
             if (sender_chip->changes && !sender_chip->persist_flash()) crash("could not preserve Nordic flash");
             shared->ble_prepares += sender_chip->prepares;
@@ -549,6 +555,11 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
         if (args[3] || args[2] > sizeof(tx.data)) crash("invalid Bluetooth enqueue");
         tx.size = U32(args[2]);
         std::memcpy(tx.data, reinterpret_cast<const Byte*>(args[1]), tx.size);
+        const U32 zeros = U32(std::find_if(tx.data, tx.data + tx.size, [](Byte b) { return b != 0; }) - tx.data);
+        std::memmove(tx.data, tx.data + zeros, tx.size -= zeros);
+        const bool lost = stray && zeros < 2; // as on the real chip: the byte and what follows it are one broken frame
+        stray = false;
+        if (!tx.size || lost) return 0;
         if (ble_adapter() && shared->rw_open) crash("Bluetooth transmission with the write window open");
         Frame f;
         if (sender_chip && decode(tx, f) && f.type == 13 && f.data[0] == 2) sender_chip->look();

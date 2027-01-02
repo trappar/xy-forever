@@ -77,7 +77,10 @@ struct Bench {
     std::shared_ptr<owner::OneAttempt> hold = std::make_shared<owner::OneAttempt>(true); // a copy shares it
     U32 marker = pending;
     bool powered = true;
-    explicit Bench(Purpose p = Purpose::write) { gate.arm(p, image.data(), hold.get()); }
+    explicit Bench(Purpose p = Purpose::write, bool clear = true) {
+        gate.arm(p, image.data(), hold.get());
+        if (clear) CHECK(gate.admit({{0, 0, 0}, 3}, marker, powered));
+    }
     Wire wire(const Turn& t, int shift = 0) const {
         Frame f = t.f;
         const U32 n = gate.frames() + U32(shift);
@@ -315,8 +318,23 @@ void rewriting() {
     CHECK(check.gate.dead() && !check.send(r[7]));
 }
 }
+// The zeros after an opening: these three, first and once.
+void opening() {
+    const Turn first = ask(boot("1.0.1"));
+    const Wire zeros = {{0, 0, 0}, 3};
+    const Bench opened(Purpose::write, false), cleared;
+    refuses(opened, first, first);
+    for (const Wire& wrong : {Wire{{0, 0, 0}, 2}, Wire{{0, 0, 0, 0}, 4}, Wire{{0, 1, 0}, 3}, Wire{{}, 0}})
+        refuses(opened, wrong, first);
+    refuses(cleared, zeros, first);
+    Bench b;
+    CHECK(b.send(first) && b.gate.frames() == 1);
+    b.answer(first);
+    refuses(b, zeros, first);
+}
 int main() {
     sending = true;
+    opening();
     every_wrong_frame();
     switched_off();
     holds_and_units();

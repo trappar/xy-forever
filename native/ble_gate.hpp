@@ -60,6 +60,7 @@ class Gate {
     Step step;
     Stop stopped;
     Byte reply_route, reply_type, reply_op, greeted;
+    bool opening; // the line was just opened: the zeros that clear the chip's receiver come first (ble_uart.hpp begin)
     bool awaits, accepted, fresh, known, app, in_session, started, jumped, erases, leaves, left, unit, broken;
     bool tried, spoke,
         returned; // 1.0.2's last start: its exit left, the application was heard, the loader says 1.0.2 again
@@ -109,6 +110,11 @@ class Gate {
         if (!exact(wire, f, true)) return false;
         known = fresh = false;
         return true;
+    }
+    // The first thing after an opening, once: three zeros and nothing else. They are no frame to the chip.
+    __attribute__((noinline)) bool clears(const Wire& wire) {
+        opening = false;
+        return wire.size == 3 && !wire.data[0] && !wire.data[1] && !wire.data[2];
     }
     // Everything that can change the chip's flash passes here and nowhere else.
     __attribute__((noinline)) bool programming(const Wire& wire, U32 marker, bool powered) {
@@ -232,7 +238,7 @@ class Gate {
     }
 
 public:
-    // own: this gate's copy of the image, null for a query or a check.
+    // For one opening of the line. own: this gate's copy of the image, null for a query or a check.
     void arm(Purpose why, const Byte* own, owner::OneAttempt* decision) {
         image = own;
         hold = decision;
@@ -245,6 +251,7 @@ public:
         awaits = accepted = fresh = known = app = in_session = started = jumped = erases = leaves = left = unit =
             broken = tried = spoke = returned = false;
         version = Version::unknown;
+        opening = true;
     }
     // Whose chip it is: the application's answer, live (hear) or saved before an earlier erase.
     void recognise(const Byte* line, U32 size) {
@@ -274,6 +281,7 @@ public:
     // marker and powered as they are now. True: send exactly this.
     bool admit(const Wire& wire, U32 marker, bool powered) {
         Frame f;
+        if (opening) return clears(wire) || stop(Stop::frame);
         if ((stopped != Stop::none && !leaves) || (awaits && !leaves) || broken || !decode(wire, f))
             return stop(Stop::frame);
         const Byte op = f.type == 9 && !f.size ? 9 : f.type == 13 && f.size ? f.data[0] : 0;
@@ -328,6 +336,7 @@ public:
     bool opened_session() const { return started; }
     bool erased() const { return erases; } // a prepare left for the chip
     bool answered() const { return known; }
+    bool waits() const { return awaits; } // for an answer
     bool application() const { return known && app; }
     Version holds() const { return known ? version : Version::unknown; }
 };

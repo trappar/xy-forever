@@ -84,7 +84,27 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual(self.hold(), 'Stopped before the erase, as planned | ' + STILL_OLD)
         self.assertEqual(self.counts(), (0, 0, 0))
         self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
-        self.assertIn('Bluetooth erase | not sent', '\n'.join(menu_log.live(self.dev)[3]))
+        log = '\n'.join(menu_log.live(self.dev)[3])
+        self.assertIn('Bluetooth erase | not sent', log)
+        frames = re.findall(r'Bluetooth sent \| (.*)', log)
+        self.assertEqual(len(frames), 1 + int(re.search(r'frames sent \| (\d+)', log)[1]))  # the page's look, the run
+        self.assertRegex(frames[0], r'^version \| \d+ ms$')
+        self.assertRegex(frames[1], r'^version \| \d+ ms, damaged frames 1$')  # it opened in the middle of a greeting
+        self.assertFalse([line for line in frames if 'no answer' in line])
+
+    @pytest.mark.gate
+    def test_a_host_key_starts_a_run_only_with_sending_off(self):
+        key = lambda down: self.assertEqual(self.dev.call(P.ids.KEY, struct.pack('<II', 7, down))[0], P.ids.S_OK)
+        self.start(OFF)
+        self.assertEqual(self.said(), READY)
+        for trial, ends in (ON, 1), (OFF, 2):
+            self.sim.set('ble_trial', trial)
+            key(1)
+            key(0)
+            self.sim.advance(9000)
+            self.assertEqual(len(self.lines('menu: Bluetooth: ')), ends, self.log()[-12:])
+        self.assertEqual(self.said(), 'Stopped before the erase, as planned | ' + STILL_OLD)
+        self.assertEqual(self.counts(), (0, 0, 0))
 
     @pytest.mark.gate
     def test_sending_on_updates_the_emulated_chip(self):

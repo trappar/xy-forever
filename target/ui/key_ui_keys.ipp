@@ -296,10 +296,20 @@ void dispatch(uint32_t key, uint32_t pressed) {
         return;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    // Host-injected keys cannot request or confirm an operation on the Bluetooth page.
+    // Host-injected keys cannot request or confirm an operation on the Bluetooth page. Where sending is off they can, and
+    // one press holds the button to the end.
     if (key_injected && (app.screen == xyf::menu::Screen::bluetooth ||
-                         (app.screen == xyf::menu::Screen::about && key == xyf::menu::key_track1 + 1)))
+                         (app.screen == xyf::menu::Screen::about && key == xyf::menu::key_track1 + 1))) {
+#if defined(XYF_SIM) || (defined(XYF_BLE_SENDER) && defined(XYF_BLE_HOST_STARTS))
+#if defined(XYF_SIM)
+        if (!xyf_sim::ble_sender()) return end_hold();
+#endif
+        if (!xyf::ble_sender::host_starts()) return end_hold();
+        if (key == xyf::menu::key_track1 + 1 && !pressed) return;
+#else
         return end_hold();
+#endif
+    }
 #endif
     const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
     XYF_SIM_ONLY(log_key(action));

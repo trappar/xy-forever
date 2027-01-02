@@ -26,6 +26,7 @@ PARTS = {
     audit.EXACT + 'E': ['RTS;'],
     audit.ASK + 'E': [f'CALL 0x0 <{audit.EXACT}E>;', 'RTS;'],
     audit.ONE + 'E': [f'CALL 0x0 <{audit.EXACT}E>;', 'RTS;'],
+    audit.HOST_STARTS: ['R0 = 0x1 (X);', 'RTS;'],
 }
 
 
@@ -47,7 +48,17 @@ def check(change=None, on=False):
 
 def test_the_reviewed_shape_passes():
     check()
-    check(lambda p: p[audit.PROGRAMMING + 'E'].insert(0, f'CALL 0x0 <{audit.EXACT}E>;'), on=True)
+    check(sending, on=True)
+
+
+def sending(parts):
+    parts[audit.PROGRAMMING + 'E'].insert(0, f'CALL 0x0 <{audit.EXACT}E>;')
+    del parts[audit.HOST_STARTS]
+
+
+def test_a_host_key_starts_nothing_with_sending_on():
+    with pytest.raises(ValueError, match="host's key"):
+        check(lambda p: p[audit.PROGRAMMING + 'E'].insert(0, f'CALL 0x0 <{audit.EXACT}E>;'), on=True)
 
 
 def put(name, at, *code):

@@ -14,6 +14,12 @@ struct Said {
 enum class Page : xyf_core::Byte { none, test, update };
 // The progress file's image, where the staged file is gone. False: it has none, or not this one.
 bool saved_image(xyf_core::Byte* image);
+// Whether a host's key may open the page and start a run, as the hold does. Only where sending is off: the build with
+// sending on doesn't have this at all, and the image's check looks for that.
+#if defined(XYF_SIM) || !defined(XYF_BLE_SENDER_EMULATOR)
+#define XYF_BLE_HOST_STARTS 1
+bool host_starts();
+#endif
 bool sends(); // the switch of the last gate (native/ble_gate.hpp), for the page's words
 // Before the startup decision, once A serves files: an unfinished update keeps every OS from starting.
 void startup();
