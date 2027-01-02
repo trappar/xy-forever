@@ -31,6 +31,7 @@ TARGET_SOURCES = (
     'platform/crc32',
     'platform/copy',
     'platform/decimal',
+    'content/content',
     'platform/boot_services',
     'platform/otp_keys',
     'content/tfw_device_check',
