@@ -13,7 +13,8 @@ struct Json {
     const char* s;
     uint32_t n, at, values, depth, deepest;
     bool ok, first;
-    Json(const char* text, uint32_t from, uint32_t to)
+    // noinline: twelve places read a text.
+    __attribute__((noinline)) Json(const char* text, uint32_t from, uint32_t to)
         : s(text), n(to), at(from), values(0), depth(0), deepest(0), ok(true), first(false) {}
     bool fail() { return ok = false; }
     char peek() {
