@@ -431,6 +431,7 @@ Said look(Byte* work, App target, bool& verify) {
     next = Next::none;
     wanted = App::none;
     if (!release(target).bytes) return {again, nullptr};
+    files::staged(known.have); // (this can be the first question of the start)
     Story s;
     read(s);
     const Found found = examine(s, target, work);

@@ -267,6 +267,25 @@ class Sender(Page, packs.PackSetup):
         self.finishes()
 
     @pytest.mark.gate
+    def test_after_the_page_opened_by_itself_firmware_still_offers_the_other_version(self):
+        """Its look was the first question of the start: the files count from there too."""
+        for name, image in (CANDIDATE, IMAGE), (CANDIDATE_101, IMAGE_101):
+            (self.root / name).write_bytes(image.read_bytes())
+        self.stops(8, WRONG, POWER)
+        self.restarts()
+        self.assertEqual(self.hold(), self.done, self.log()[-12:])
+        seen = len(self.lines('menu: screen 13 '))
+        self.sim.advance(1000)
+        self.hardware_key(6)
+        self.sim.advance(1000)
+        self.hardware_key(10)
+        self.sim.advance(600)
+        self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
+        self.sim.advance(200)
+        self.hardware_key(10)
+        self.assertGreater(len(self.lines('menu: screen 13 ')), seen, self.log()[-12:])
+
+    @pytest.mark.gate
     def test_a_late_answer_is_not_waited_for_twice(self):
         self.stops(25, WRONG, POWER)
         self.assertEqual(self.counts()[1], 494)
