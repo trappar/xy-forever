@@ -1,4 +1,5 @@
-"""The device's hot loops in assembly against zlib: native/inflate_blackfin.s and target/platform/crc32_blackfin.s. The
+"""The assembly that only the device runs, in blackfin_run's interpreter: the read of the cycle counter
+(target/platform/hw.hpp XYF_CYCLES), and the hot loops against zlib: native/inflate_blackfin.s and target/platform/crc32_blackfin.s. The
 host and the simulator run the portable loops of inflate.cpp and crc32.cpp, so the assembly runs here, in
 blackfin_run's interpreter. For inflate this file plays the rest of inflate.cpp (block headers, look-up tables, the
 careful decoder) from RFC 1951; random and damaged streams must then end as they do in the C code."""
@@ -179,6 +180,60 @@ class Inflate:
             return 0, self.run(), ''
         except ValueError as error:
             return 1, None, str(error)
+
+
+CYCLES_CPP = """#include "platform/hw.hpp"
+extern "C" unsigned long long read_cycles() {
+    unsigned int low, high;
+    XYF_CYCLES(low, high);
+    return (unsigned long long)high << 32 | low;
+}
+"""
+
+
+@pytest.mark.gate
+@pytest.mark.toolchain
+class CyclesTests(unittest.TestCase):
+    def test_the_low_half_wraps_between_the_reads(self):
+        """The counter is 64 bits in two registers. Wherever its low half wraps, the time read is one that the counter
+        had during the read, also if reading CYCLES latches CYCLES2."""
+        with tempfile.TemporaryDirectory(prefix='xyf-cycles-') as tmp:
+            (Path(tmp) / 'cycles.cpp').write_text(CYCLES_CPP)
+            commands = [
+                [
+                    'g++',
+                    '-mcpu=bf707',
+                    '-Os',
+                    '-ffreestanding',
+                    '-I',
+                    REPO / 'target',
+                    '-c',
+                    'cycles.cpp',
+                    '-o',
+                    'cycles.o',
+                ],
+                ['ld', '-Ttext', hex(CODE), '-e', hex(CODE), '-o', 'cycles.elf', 'cycles.o'],
+                ['objdump', '-d', 'cycles.elf'],
+            ]
+            listing = blackfin(self, commands, Path(tmp))[-1][1]
+        cpu, wrap, latch = Blackfin(listing), 5 << 32, {}
+        for latched in (False, True):
+            for before in range(40):
+                start = wrap - before
+                now = lambda start=start: start + cpu.steps
+
+                def low(now=now):
+                    latch['high'] = now() >> 32
+                    return now()
+
+                cpu.special = {
+                    'CYCLES': low,
+                    'CYCLES2': lambda now=now, latched=latched: latch['high'] if latched else now() >> 32,
+                }
+                with self.subTest(before=before, latched=latched):
+                    cpu.call(symbols(listing)['_read_cycles'])
+                    time = cpu.r['R1'] << 32 | cpu.r['R0']
+                    self.assertTrue(start <= time <= now(), hex(time))
 
 
 @pytest.mark.gate

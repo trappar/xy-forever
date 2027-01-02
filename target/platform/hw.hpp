@@ -56,7 +56,16 @@ template<class F> using Fn = F*;
 extern "C" char xy_forever_module_end[] __asm__("__end");
 #define XYF_DATA __attribute__((section(".data")))
 #define XYF_TEXT_ENTRY __attribute__((section(".text.entry")))
-#define XYF_CYCLES(low, high) __asm__ volatile("%0 = CYCLES; %1 = CYCLES2;" : "=d"(low), "=d"(high))
+// Low, high, low again, until the low half did not wrap between them (every 10.75 s): else the time could be 2^32 cycles
+// off for one reading. Right whether or not reading CYCLES also latches CYCLES2.
+#define XYF_CYCLES(low, high)                                                                                          \
+    do {                                                                                                               \
+        unsigned int xyf_again;                                                                                        \
+        __asm__ volatile("1: %0 = CYCLES; %1 = CYCLES2; %2 = CYCLES; CC = %2 < %0 (IU); IF CC JUMP 1b;"                \
+                         : "=&d"(low), "=&d"(high), "=&d"(xyf_again)                                                   \
+                         :                                                                                             \
+                         : "CC");                                                                                      \
+    } while (0)
 #define XYF_STACK_POINTER(sp) __asm__ volatile("%0 = SP;" : "=d"(sp))
 #define XYF_FLUSH(a) __asm__ volatile("FLUSH [%0];" : : "a"(a) : "memory")
 #define XYF_FLUSHINV(a) __asm__ volatile("FLUSHINV [%0];" : : "a"(a) : "memory")
