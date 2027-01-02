@@ -15,15 +15,17 @@ static const uint32_t redraw_ms = 150, quiet_ms = 1000;
 #if defined(__bfin__) || defined(XYF_SIM)
 // These must survive the jobs that apply the changes. B keeps them in the persistent job slot.
 struct Buffers {
-    uint8_t document[xyf_core::json::config_bytes];
+    // The plan first: the code that reads it most then needs no offset for it.
+    xyf::packs::Plan pk_plan;              // the boot plan's steps
+    uint32_t pk_ms[xyf::packs::max_steps]; // each one's expected time (step_times.hpp)
+    xyf::packs::Plan ch_plan;              // the changes list's steps
+    xyf::packs::Index by_name;             // the packs a plan is made for, by name
     xyf::packs::Actual pk_actual;
     xyf::changes::List changes_list;
     xyf::changes::Row changes_rows[xyf::changes::max_rows];
-    xyf::packs::Choice choice;         // the saved pack lists
-    xyf::packs::Index by_name;         // the packs a plan is made for, by name
-    xyf::packs::Plan pk_plan, ch_plan; // the boot plan's steps, and the changes list's
-    uint32_t pk_ms[xyf::packs::max_steps]; // each pack step's expected time (step_times.hpp)
+    xyf::packs::Choice choice; // the saved pack lists
     char switches_view[xyf::open_xy::switches_bytes];
+    uint8_t document[xyf_core::json::config_bytes];
 };
 // One slice of the work, every menu-loop pass: the converge sequence's step, the record's read, a pack change's write.
 // Nonzero: draw again (the progress screen changed; the progress screen's motion is key_ui's, at its pace).
