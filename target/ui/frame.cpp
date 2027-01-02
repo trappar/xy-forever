@@ -1,17 +1,18 @@
 #include "ui/frame.hpp"
+#include "boot/cold_layout.hpp"
 #include "platform/decimal.hpp"
 #include "platform/hw.hpp"
 #include "ui/motion.hpp"
+#include "../../native/inflate.hpp"
 // What the menu's pages are drawn with (frame.hpp), in device pixels.
 namespace xyf { namespace ui {
 const char website[] = "xy-forever.trappar.com";
 const char product_name[] = "XY Forever";
 const char setup_title[] = "setting up XY Forever";
 
+#include "assets.ipp" // the font and the small shapes, unpacked
 namespace {
 using namespace gfx;
-#include "font_data.ipp"
-#include "shapes.ipp"
 
 struct FaceData {
     const uint8_t* glyphs;
@@ -19,7 +20,9 @@ struct FaceData {
 };
 // Keep the two base addresses together. Inlining the selection duplicates it across the Blackfin text routines.
 __attribute__((noinline)) FaceData face_data(font::Face f) {
-    return {f == font::small ? font_small_glyphs : f == font::tiny ? font_tiny_glyphs : font_body_glyphs, font_pixels};
+    need_assets();
+    const FontAssets& a = ui_assets().font;
+    return {f == font::small ? a.small_glyphs : f == font::tiny ? a.tiny_glyphs : a.body_glyphs, a.pixels};
 }
 const uint32_t lifted = 0xfe; // middle_dot: the font's period, raised
 // A glyph's 8 bytes (scripts/gen/font_tables.py): each 0x40 | six bits.
@@ -258,10 +261,12 @@ void outline(uint16_t* fb, int x, int y, int w, int h, Color c, int r) {
 Color mixed(Color bg, Color fg, uint32_t w) { return blend_at(bg, fg, w); }
 
 void shape(uint16_t* fb, Shape s, int x, int y, Color c) {
-    const uint16_t* const t = shape_table[s];
+    need_assets();
+    const ShapeAssets& all = ui_assets().shapes;
+    const uint16_t* const t = all.table[s];
     const int w = t[0], h = t[1];
     for (int j = 0; j != h; ++j) {
-        const uint8_t* p = shape_pixels + shape_rows[t[2] + j];
+        const uint8_t* p = all.pixels + all.rows[t[2] + j];
         for (int i = 0; i < w; i += 2) {
             const uint32_t pair = *p++;
             if (const uint32_t a = pair >> 3 & 7u) over(fb, x + i, y + j, c, weight[a]);
