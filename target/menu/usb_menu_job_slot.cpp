@@ -228,7 +228,7 @@ volatile U32 job_usb XYF_DATA = 0; // the job was started over USB
 // plan runs) and the step's label. Every job.status reply ends with it (job_status_reply).
 U32 plan_step_now XYF_DATA = 0;
 U32 plan_steps_now XYF_DATA = 0;
-char plan_label_now[32] XYF_DATA = {};
+char plan_label_now[32] XYF_BOOT_ZERO = {};
 // The slot's job ended (its step or stage says how): the slot free, the idle collector's wait from now.
 void job_finish(U32& ended_ms) {
     job_state = job_ended;
@@ -259,7 +259,7 @@ volatile U32 package_ms XYF_DATA = 0;
 // Only a completed package window can authorize a startup change, once. Opening another
 // window invalidates the previous confirmation even if it publishes to the same slot.
 volatile U32 package_closed XYF_DATA = 0;
-uint8_t package_token[32] XYF_DATA = {0};
+uint8_t package_token[32] XYF_BOOT_ZERO = {0};
 bool external_change_blocked() {
     if (startup_busy()) return true;
     package_closed = 0;
@@ -796,7 +796,7 @@ void boot_sweep_turn() {
 }
 // ---- The save-time log (save_log.hpp): the times of the running Save or switch ----------
 
-xl::Times save_times XYF_DATA = {};
+xl::Times save_times XYF_BOOT_ZERO = {};
 volatile U32 save_active XYF_DATA = 0; // a menu Save holds save_times
 void save_lap(U32 part) { xl::lap(save_times, now(), part); }
 

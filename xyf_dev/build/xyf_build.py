@@ -10,6 +10,7 @@ test --xyf-crash-trigger.
 """
 
 import argparse
+import itertools
 import json
 import re
 import struct
@@ -641,6 +642,7 @@ SERIAL_RING = (0x8AC80000, 0x8AC82000)  # the serial's receive ring on B (cold_l
 TUTORIAL = (0x8AC90000, 0x8ACA0000)  # B's practice tables (cold_layout.hpp)
 PACKS = (0x8ACA0000, 0x8ACC0000)  # B's Sound packs page (cold_layout.hpp)
 MTP_TABLE = (0x8ACC0000, 0x8AD80000)  # B's MTP objects (cold_layout.hpp)
+BOOT_ZERO_REGION = (0x8AD80000, 0x8AD90000)  # zero-initialized cold globals (cold_layout.hpp)
 HAND_OVER = (0x8AC08000, 0x8AC10000)  # the start without a restart: stub, stack, record (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
@@ -705,6 +707,7 @@ def check_memory_map():
         TUTORIAL,
         PACKS,
         MTP_TABLE,
+        BOOT_ZERO_REGION,
         HAND_OVER,
     )
     for name, own in (
@@ -716,6 +719,7 @@ def check_memory_map():
         ('TUTORIAL', TUTORIAL),
         ('PACKS', PACKS),
         ('MTP_TABLE', MTP_TABLE),
+        ('BOOT_ZERO', BOOT_ZERO_REGION),
         ('HAND_OVER', HAND_OVER),
     ):
         require(
@@ -753,6 +757,7 @@ def check_boot_reservations(boot):
             TUTORIAL,
             PACKS,
             MTP_TABLE,
+            BOOT_ZERO_REGION,
             HAND_OVER,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
@@ -791,12 +796,15 @@ def descriptor_words():
     return [0x584C4348, 1, 0, WARM_LEVEL, *stock_facts.helper_crcs()]
 
 
-def check_boot_zero(section, symbols, image_end):
+def check_boot_zero(section, symbols):
     """Both processors clear this range before use. Only initialized zero words outside the file may go there."""
     start, size = section['address'], section['size']
     end = start + size
     require(section['type'] == 1 and section['flags'] == 3, 'Expected writable boot data')
-    require(image_end <= start < end <= WIDE_STACK and not (start | end) & 3, 'Bad boot zero range')
+    require(
+        BOOT_ZERO_REGION[0] <= start <= end <= BOOT_ZERO_REGION[1] and size > 0 and not (start | end) & 3,
+        'Bad boot zero range',
+    )
     require(
         start == symbols['__boot_zero_start']['value'] and end == symbols['__boot_zero_end']['value'],
         'Boot zero symbols differ',
@@ -804,11 +812,22 @@ def check_boot_zero(section, symbols, image_end):
     require(section['data'] == bytes(size), 'Nonzero initializer omitted from boot image')
 
 
+def check_boot_heads(module, symbols):
+    """The rows cold_run writes right after the clearing (native/boot_zero.hpp): {address, two words} each. Each lies
+    in .boot_zero, has something to write, and no two write the same word."""
+    start, end = (symbols[name]['value'] - MODULE for name in ('__boot_heads_start', '__boot_heads_end'))
+    zero, zero_end = (symbols[name]['value'] for name in ('__boot_zero_start', '__boot_zero_end'))
+    require(0 <= start < end <= len(module) and not start & 3 and not (end - start) % 12, 'Bad boot head table')
+    rows = sorted(struct.iter_unpack('<3I', module[start:end]))
+    require(all(zero <= at <= zero_end - 8 and not at & 3 and first for at, first, _ in rows), 'Bad boot head')
+    require(all(b[0] - a[0] >= 8 for a, b in itertools.pairwise(rows)), 'Boot heads overlap')
+
+
 def verify_elf(out):
     sections, symbols = elf32((out / 'module.elf').read_bytes())
     module = (out / 'module.bin').read_bytes()
     require(not sections.get('.bss', {}).get('size', 0), 'Uninitialized target BSS')
-    check_boot_zero(sections.pop('.boot_zero'), symbols, MODULE + len(module))
+    check_boot_zero(sections.pop('.boot_zero'), symbols)
     initialized = [s for s in sections.values() if s['flags'] & 2 and s['type'] != 8 and s['size']]
     require(
         all(
@@ -826,6 +845,7 @@ def verify_elf(out):
         expected[at : at + section['size']] = section['data']
     require(bytes(expected) == module, 'ELF reconstruction differs')
     require(symbols['xy_forever_cold_entry']['value'] == MODULE, 'ELF entry differs')
+    check_boot_heads(module, symbols)
     return module, symbols
 
 
@@ -930,7 +950,8 @@ def verify(out, boot):
         require(not targets & BLE_UART_CALLS, 'Bluetooth UART outside diagnostic')
     if sender:
         on = mode == 'xyf-product'
-        check_sender(raw, symbols, MODULE, WIDE_STACK, call_targets, on)  # (its state lies past the image)
+        boot_zero = tuple(symbols[name]['value'] for name in ('__boot_zero_start', '__boot_zero_end'))
+        check_sender(raw, symbols, MODULE, MODULE + len(module), call_targets, on, boot_zero)
         check_releases(module, symbols, MODULE)
     allowed_targets |= set(HAND_OVER_TARGETS)
     rom.discard('04000008')  # its stub alone
@@ -1177,7 +1198,7 @@ def build(out, boot, mode):
         ):
             # Without jump tables the audit can follow every path to the serial send.
             jobs.cpp(name, SOURCE / (source + '.cpp'), ('-fno-jump-tables',))
-    jobs.link('module', MODULE, WIDE_STACK, 'xy_forever_cold_entry', module_objects(mode))
+    jobs.link('module', MODULE, WIDE_STACK, 'xy_forever_cold_entry', module_objects(mode), boot_zero=BOOT_ZERO_REGION)
     module, _ = verify_elf(out)
     build_stage2(jobs)
     candidate = package(module, MODULE)

@@ -1,6 +1,6 @@
 // Part of mods_save.ipp (in mods_io.cpp's anonymous namespace): the changes list (changes.hpp).
 namespace xch = xyf::changes;
-char undo_line[64] XYF_DATA = {};
+char undo_line[64] XYF_BOOT_ZERO = {};
 uint32_t changes_sum XYF_DATA = 0; // the list the menu last showed, and the firmware started last (menu_state)
 // The Changes list and the boot plan use the same saved packs. The boot plan also passes the firmware
 // deletions and resumes interrupted deletes. True if the record has marks or an off list to clear afterwards.

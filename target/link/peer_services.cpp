@@ -20,7 +20,8 @@ bool owned_buffer_range(U32 address, U32 count) {
     if (address < 0x8a000000u || address >= 0x90000000u || !count || count > 0x90000000u - address) return false;
     const U32 end = address + count;
     return !(address < cold_heap::arena_end && cold_heap::arena_context < end) &&
-           !(address < 0x8a810000u && 0x8a800000u < end) && !(address < XYF_STACK_END && 0x8ab00000u < end);
+           !(address < 0x8a810000u && 0x8a800000u < end) && !(address < XYF_STACK_END && 0x8ab00000u < end) &&
+           !(address < XYF_BOOT_ZERO_END && XYF_BOOT_ZERO_BEGIN < end);
 }
 U32 expected_spi(U32 role) { return role ? 0x20055004u : 0x20057004u; }
 U32 expected_tx(U32 role) { return role ? 0x20080000u : 0x20084000u; }

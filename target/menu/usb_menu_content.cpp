@@ -22,7 +22,7 @@ namespace usb_service {
 // default (default_commit).
 // Every write passed xyf::content::allowed (the job), the USB write area (ContentIo) and A's engine.
 
-xj::Record recovery_record XYF_DATA = {};
+xj::Record recovery_record XYF_BOOT_ZERO = {};
 volatile U32 recovery_offer XYF_DATA = 0; // 1 missing source, 2 invalid, 3 newer
 
 // the switch opens A's write window first without waiting in it (B keeps answering USB: job.status

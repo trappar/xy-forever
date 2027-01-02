@@ -34,7 +34,7 @@ PARTS = {
 }
 
 
-def check(change=None, on=False):
+def check(change=None, on=False, boot_zero=None):
     parts = {name: list(code) for name, code in PARTS.items()}
     if change:
         change(parts)
@@ -47,12 +47,17 @@ def check(change=None, on=False):
             lines.append(f'{at:08x}:\t00 00       \t{text}')
             at += 4
     symbols = {audit.CLOCK: {'value': 0x8AB06790}}
-    audit.check_sender(ModuleListing('\n'.join(lines) + '\n'), symbols, 0x8AB00000, 0x8AB88000, call_targets, on)
+    audit.check_sender(
+        ModuleListing('\n'.join(lines) + '\n'), symbols, 0x8AB00000, 0x8AB88000, call_targets, on, boot_zero
+    )
 
 
 def test_the_reviewed_shape_passes():
     check()
     check(sending, on=True)
+    check(put(audit.ASK + 'E', 0, 'P1.H = 0x8ad8;', 'P1.L = 0x0000;'), boot_zero=(0x8AD80000, 0x8AD90000))
+    with pytest.raises(ValueError, match=r'Bluetooth sender.*address'):
+        check(put(audit.ASK + 'E', 0, 'P1.H = 0x8ad9;', 'P1.L = 0x0000;'), boot_zero=(0x8AD80000, 0x8AD90000))
 
 
 def sending(parts):

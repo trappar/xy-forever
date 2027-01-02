@@ -2,7 +2,7 @@
 // in place (in its anonymous namespace, after mods_save.ipp). Their mod selection, Mod memory and safe mode fields
 // stay in the wire format: with no mods the device reports none and takes none (a set with a selection, Mod memory or safe
 // mode is refused). config.set never converges.
-char remote_reason[80] XYF_DATA = {};
+char remote_reason[80] XYF_BOOT_ZERO = {};
 uint32_t remote_set(uint32_t flags, const char* mods, const char*& reason) {
     reason = "";
     if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;

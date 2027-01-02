@@ -71,7 +71,7 @@ int p_mkdir(U32, const char* path, U32) {
     return fat_path(path) ? fat_result(F::make_folder(path)) : fat_fail(-F::e_io);
 }
 // A folder handle: the address of its slot word (the stock layer keeps it as an opaque DIR pointer).
-U32 fat_dirs[F::max_folders] XYF_DATA = {};
+U32 fat_dirs[F::max_folders] XYF_BOOT_ZERO = {};
 U32 p_opendir(U32, const char* path) {
     const int r = fat_path(path) ? F::open_folder(path) : -F::e_io;
     if (r < 0) {
@@ -86,14 +86,14 @@ int dir_slot(U32 dir) {
     return -1;
 }
 int p_closedir(U32, U32 dir) { return fat_result(F::close_folder(dir_slot(dir))); }
-F::Info fat_info XYF_DATA = {};
+F::Info fat_info XYF_BOOT_ZERO = {};
 int p_access(U32, const char* path, int) {
     return fat_path(path) ? fat_result(F::stat(path, fat_info)) : fat_fail(-F::e_io);
 }
 int p_rmdir(U32, const char* path) { return fat_path(path) ? fat_result(F::remove_folder(path)) : fat_fail(-F::e_io); }
 int p_unlink(U32, const char* path) { return fat_path(path) ? fat_result(F::remove_file(path)) : fat_fail(-F::e_io); }
 // The entry the stock readdir executor copies (889f6b7c: 0x10c bytes, after a cache flush of them).
-uint8_t fat_entry[0x120] XYF_DATA __attribute__((aligned(32))) = {};
+uint8_t fat_entry[0x120] XYF_BOOT_ZERO __attribute__((aligned(32))) = {};
 U32 p_readdir(U32, U32 dir) {
     const int r = F::next(dir_slot(dir), fat_info);
     if (r <= 0) {

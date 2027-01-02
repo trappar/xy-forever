@@ -35,7 +35,7 @@ struct Io {
     const char* config_error;
     char path[240];
 };
-Io io XYF_DATA = {};
+Io io XYF_BOOT_ZERO = {};
 Buffers& buffers() {
     static Buffers* pages XYF_DATA = nullptr;
     if (!pages) pages = &usb_menu::init_mods_buffers();

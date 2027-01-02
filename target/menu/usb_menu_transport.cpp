@@ -40,13 +40,13 @@ static int cdc_write(const uint8_t* data, U32 n) { return stock<0x88a132f6u, int
 #endif
 U32 stream_piece() { return pipe_depth() > 1 ? U32(P::max_data) : read_range_max; }
 uint8_t* const tx = XYF_PTR(uint8_t*, tx_frame);
-P::Parser parser XYF_DATA = {0, 0, 0, 0};
+P::Parser parser XYF_BOOT_ZERO = {0, 0, 0, 0};
 volatile U32 rx_quiet_from XYF_DATA = 0; // now() when input last ended
 
 // PUT state.
 volatile U32 put_expected XYF_DATA = 0;
 volatile U32 put_ms XYF_DATA = 0;
-uint8_t put_sha[32] XYF_DATA = {0};
+uint8_t put_sha[32] XYF_BOOT_ZERO = {0};
 // Raw storage: a global with a constructor would need dynamic init (none in
 // the cold link). put_begin() calls reset() before any use.
 xyf_core::hash::Sha256& hashing(U32 which) { return *reinterpret_cast<xyf_core::hash::Sha256*>(slot().hashes[which]); }
@@ -83,7 +83,7 @@ void marker_clear() {
 // Install log (usb_menu.hpp). Runs inside the stock writer: no
 // session step here (poll() requires muted sinks), bounded CDC waits only.
 volatile U32 log_open XYF_DATA = 0; // INSTALL running and the host keeps up
-static U32 saved_sinks[4] XYF_DATA = {0, 0, 0, 0};
+static U32 saved_sinks[4] XYF_BOOT_ZERO = {0, 0, 0, 0};
 // Core IPEND (BF70x 0x1fc02108, read by the stock dispatcher 11a007a8): any of
 // IVG5..IVG14 pending means a log call from an interrupt handler.
 static bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }

@@ -15,7 +15,7 @@ void log_shown(const char* line) {
     if (line && *line && !(line[0] == ' ' && !line[1])) xy_forever::usb_menu::menu_log_shown("screen:", line);
 }
 // the uninstall's progress screen (mods_view.hpp uninstall_progress), in the plans' layout.
-xyf::mods::Progress uninstall_run XYF_DATA = {};
+xyf::mods::Progress uninstall_run XYF_BOOT_ZERO = {};
 bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrome, Drawn& d, xyf::gfx::Span& span) {
     uint32_t done, total, unit;
     const uint32_t stage = xy_forever::usb_menu::uninstall_progress(done, total, unit);

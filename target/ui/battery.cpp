@@ -4,7 +4,7 @@
 // The battery's questions to the PSoC and the side LED (battery.hpp).
 namespace xyf { namespace battery {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-State state XYF_DATA = {};
+State state XYF_BOOT_ZERO = {};
 namespace { // inside battery: the builder scopes the stock call by its wrapper's name
 XYF_STOCK_WRAPPER
 const uint32_t psoc_link = 0x88a522ccu;  // the stock PSoC handler's link (0x88a522c8 + 4)

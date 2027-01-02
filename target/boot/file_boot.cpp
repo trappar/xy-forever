@@ -29,7 +29,8 @@
 // File boot (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
 // The result starts with its magic, so it belongs in the image.
-Result result XYF_DATA = {magic};
+Result result XYF_BOOT_ZERO = {};
+XYF_BOOT_HEAD(result, magic, 0);
 }}
 // Storage-image handoff read by cold.cpp: set to
 // 1 only after a commit and an exact copy to the RAM-boot source.

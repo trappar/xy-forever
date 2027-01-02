@@ -77,13 +77,13 @@ struct Save {
     uint32_t shown;
     char target[32], base[32], reason[80];
 };
-xg::Record rec XYF_DATA = {};
-Save sv XYF_DATA = {};
-m::Progress run XYF_DATA = {}; // the progress screen
-char label[48] XYF_DATA = {};
+xg::Record rec XYF_BOOT_ZERO = {};
+Save sv XYF_BOOT_ZERO = {};
+m::Progress run XYF_BOOT_ZERO = {}; // the progress screen
+char label[48] XYF_BOOT_ZERO = {};
 #include "mods_packs.ipp" // the saved pack inputs
 uint32_t plan_ms XYF_DATA = 0; // and the whole plan's
-char pk_label[xpk::label_bytes] XYF_DATA = {};
+char pk_label[xpk::label_bytes] XYF_BOOT_ZERO = {};
 const char* pk_title XYF_DATA = 0; // the sequence's own title, back after the pack steps
 static const char firmware[] = "/yaffs2/xy-forever/firmware/";
 static const char adopt_id[] = "opxy-121",

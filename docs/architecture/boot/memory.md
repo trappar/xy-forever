@@ -10,8 +10,10 @@ staging or framebuffer.
 - **Free at power-on:** outside every static bootloader segment and the arena (both build-checked); the 1.2.1 bootloader's disassembly loads no immediate in
   `0x8a000000..0x8c000000` but its stream buffer `0x8a000000`, and its initialized data holds no aligned pointer into `0x8ab00000..0x8ac00000` (one byte-table
   word at `0x1190029c` looks like one); its load path reads at most 8 MiB into `0x8a000000` (`88a34a12`) and then places our two records. Our own other buffers
-  are all elsewhere; peer DMA (`owned_buffer_range`) refuses `0x8ab00000..XYF_STACK_END`. The bounds are enforced offline;
+  are all elsewhere; peer DMA (`owned_buffer_range`) refuses `0x8ab00000..XYF_STACK_END` and `.boot_zero`. The bounds are enforced offline;
   byte checks alone do not qualify a new cold-time memory use on the device.
+- **`.boot_zero`** ([why](../build.md#empty-buffers)) lies above B's MTP objects, on A too, under the same data CPLB as the
+  module. An OS image may load there: by then USB is stopped and nothing of ours runs again.
 - **The serial receive ring** (`usb/mtp_usb.cpp`) lies apart from every other buffer: the USB interrupt writes it whenever USB is on, whatever B does. Only the
   processor touches it (the USB DMA writes the stack's own buffers), under the same data CPLB as the module (all SDRAM). It needs no clearing: `begin` empties
   it, and `serial_read` returns only bytes the interrupt put there. `menu_release` stops USB before an OS image is received.
