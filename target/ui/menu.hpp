@@ -47,9 +47,8 @@ enum class Screen : uint32_t {
     about,
     firmware,
     uninstall,
-    mods
+    mods,
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    ,
     bluetooth, // installs one version: one page from the hold to the end
     versions,  // the Bluetooth versions: from Device
 #endif

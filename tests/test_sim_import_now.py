@@ -28,9 +28,8 @@ from xyf_dev.host import xyf_host
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class ImportNow(held.Held):
     until, report, key = (getattr(resume.ImportStopResume, name) for name in ('until', 'report', 'key'))
-    acts, asks, at, begin_step, open_settings, turn, wait = (
-        getattr(tutorial.Tutorial, name)
-        for name in ('acts', 'asks', 'at', 'begin_step', 'open_settings', 'turn', 'wait')
+    acts, asks, at, begin_step, open_device, turn, wait = (
+        getattr(tutorial.Tutorial, name) for name in ('acts', 'asks', 'at', 'begin_step', 'open_device', 'turn', 'wait')
     )
     shown = adopt.AdoptBase.shown
 
@@ -352,7 +351,7 @@ class ImportNow(held.Held):
         a version installed while it is open starts, without a restart, on Home: no tutorial, no practice page left."""
         self.queued.write_bytes(held.archive(self.wanted))
         self.menu_again(startup_ready=True)
-        self.open_settings()
+        self.open_device()
         before = self.shown()
         self.assertEqual(before[-1], 'tutorial')
         self.sim.set('a_slow_ms', 800)

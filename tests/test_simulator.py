@@ -1311,8 +1311,9 @@ class SimulatorTest(Driver, unittest.TestCase):
         # (the last value: a turn stops there), set at once.
         self.assertTrue(self.sim.control('knob 1 1 10').get('ok'))
         self.sim.until(lambda: 'menu: screen 0 row 4' in log(), 'Device selected', 2000)
+        seen = log().count('menu: screen 0 row 3')  # (passed on the way down)
         self.assertTrue(self.sim.control('knob 1 -2').get('ok'))
-        self.sim.until(lambda: 'menu: screen 0 row 3' in log(), 'Settings selected', 2000)
+        self.sim.until(lambda: log().count('menu: screen 0 row 3') > seen, 'Settings selected', 2000)
         key(10, 1, 'menu: screen 3 ')
         key(10, 0, 'menu: real key 10 released')
         for knob, line in (
