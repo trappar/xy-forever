@@ -122,6 +122,10 @@ public:
     // Resume the shared session only after the write window is closed and gated.
     // A failed RW unmount is never eligible for a read-only remount.
     Result reopen_read_only();
+    // Before the OS starts: the mount found no checkpoint and scanned the volume, so save one, or the OS's own mount
+    // scans it again. With one it writes nothing. Mounted read-only and ready(), no open handles. Afterwards still so, or
+    // unmounted behind the gates (no room for it), and end() is ok; but for a failed unmount (stage failed: never hand off).
+    Result save_checkpoint();
     // after a begin_fresh/retry_fresh whose read-only mount failed with write_attempt (yaffs
     // wants to repair after an unclean shutdown): the CRC gates, then with the stock media callbacks
     // (end() put them back) mount RW (yaffs repairs), unmount (checkpoint), the callbacks as before,

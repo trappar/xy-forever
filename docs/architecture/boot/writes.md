@@ -6,8 +6,24 @@ Boot state uses power-safe A/B slots (`state-a.json` / `state-b.json`).
 Sequence on A: stock callbacks → read-write → write ≤ 4 KiB → read back → checkpoint → read-only, gates back. The volume
 stays mounted; without a saved checkpoint it is unmounted and mounted again instead
 ([storage server](../../hardware/storage-server.md#read-only-and-read-write-without-a-new-mount)). Writes are
-exact-path checked and happen only on an explicit user/host action or a power-on convergence; a power-on whose fingerprint matches writes nothing. The boot partition is written only by the stock
+exact-path checked and happen only on an explicit user/host action or a power-on convergence; a power-on whose fingerprint matches writes
+nothing, but for [a missing checkpoint](#the-checkpoint-before-the-os). The boot partition is written only by the stock
 writer `88a06a7e` (commit-last A/B, power-loss safe).
+
+### The checkpoint before the OS
+
+Without yaffs's checkpoint (an unclean shutdown, another tool's writes) A's mount scans the whole volume, and its
+read-only unmount saves none, so the OS's mount would scan it again. So at BOOT, with the image ready, A saves it
+(`a_boot`, `save_checkpoint`): the write window opened and closed in place. Every start of an OS does, the menu's too; a
+dry run doesn't. With a checkpoint (`+0xec` not 0: also after a window or the storage repair) nothing is written.
+
+- It never mounts, so A never scans twice. Refused (a handle open, a CRC mismatch): nothing changed. No room: unmounted
+  without one. Either way the OS starts and scans.
+- Only a failed unmount stops the start (`reason_unmount`), as without the save: stock's fails only with a handle open.
+- A power cut during it leaves no checkpoint: the next start scans and saves again.
+- B waits `boot_transfer_ms` (30 s) from BOOT for the save and the image (the slowest window close seen took 17 s, after
+  megabytes of writes). Past it both halt until a power cycle. So does a lasting eMMC write error
+  ([storage server](../../hardware/storage-server.md#read-only-and-read-write-without-a-new-mount)).
 
 ### A boot plan's write windows
 

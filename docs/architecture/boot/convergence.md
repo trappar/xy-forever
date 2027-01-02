@@ -7,10 +7,11 @@ Part of [boot architecture](../boot.md).
 Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/boot/converge.hpp`): the
 SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration), the default it
 converged to and the version the OS shows for it. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
-at once, writing nothing. B runs the plan in the menu, whose Home stays hidden: the start's picture stays until the plan has
-work worth a progress screen (`mods_save.ipp` `worth`), the firmware starts, or the plan fails (the menu, with the reason).
-It does so if the fingerprint differs or is missing, a journal or unfinished switch exists, or the default or its content
-is missing. It also does when another tool
+at once, writing nothing (but yaffs's [checkpoint](writes.md#the-checkpoint-before-the-os) when there was none). B runs
+the plan in the menu, whose Home stays hidden: the start's picture stays until the plan has work worth a progress screen
+(`mods_save.ipp` `worth`), the firmware starts, or the plan fails (the menu, with the reason). It does so if the
+fingerprint differs or is missing, a journal or unfinished switch exists, or the default or its content is missing. It
+also does when another tool
 changed `content/op1_factory.json` (`doubt_catalog`: A reads it, about 8 KB, and hashes it): its SHA-256 differs
 from the catalog line of the installed entry's `files.sha256`, or, in the official state, of the stock default's
 `content.sha256` while `content-official/` holds that catalog (the first start saves it; an older install's menu

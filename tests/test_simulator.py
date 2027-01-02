@@ -702,6 +702,60 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.assertEqual([kind for kind, _ in cut], ['logo', 'checking', 'starting'])
         self.assertTrue(1000 <= cut[1][1] < 4000 and cut[2][1] >= 12000, cut)  # board time: the start's own first
 
+    @pytest.mark.sim
+    def test_a_start_that_scanned_saves_the_checkpoint_for_the_os(self):
+        """Kept: the one write of a plain start, and its faults: a full volume, a slow save, a power cut in it. A scans once,
+        the OS's own mount finds the checkpoint; a start that finds one writes nothing."""
+        path = BASE + 'log/w/cut.txt'
+
+        def counts():
+            s = self.sim.status()
+            return [s[k] for k in ('unclean_mounts', 'os_scans', 'rw_mounts', 'storage_ops')]
+
+        def started(ons):
+            self.wait(lambda s: s['b'] == s['a'] == 'os' and s['power_ons'] > ons, what='the default starting')
+            self.assertEqual(self.sim.status()['rw_open'], 0)
+
+        def start():
+            """What a plain start adds to the counts."""
+            before, ons = counts(), self.sim.status()['power_ons']
+            self.sim.control('power plain')
+            started(ons)
+            return [b - a for a, b in zip(before, counts())]
+
+        def cut_while_writing():
+            self.sim.control('power')
+            self.wait(lambda s: s['listening'], what='menu with USB')
+            self.assertEqual(self.write(self.connect(startup_ready=True), b'new', path)[0], 0)
+            self.assertEqual(self.sim.status()['rw_open'], 1)
+
+        self.connect(startup_ready=True)
+        self.sim.advance(self.SETTLE_MS + 1000)
+        self.wait(lambda s: s['rw_open'] == 0, what='the window closed')
+        start()  # settles the default's fingerprint
+        self.assertEqual(start(), [0, 0, 0, 0])
+        for slow in (0, 17000):  # the slowest close seen on an OP-XY
+            cut_while_writing()
+            self.sim.set('unmount_ms', slow)
+            self.assertEqual(start(), [1, 0, 1, 0])
+            self.sim.set('unmount_ms', 0)
+            self.assertEqual(start(), [0, 0, 0, 0])
+        cut_while_writing()  # then a power cut during the save: the next start scans and saves again
+        self.sim.set('unmount_ms', 600000)
+        logged = len(self.sim.log.read_text())
+        self.sim.set('hold_clock', 1)
+        before, ons = counts(), self.sim.status()['power_ons']
+        self.sim.control('power plain')
+        self.until(lambda: 'the checkpoint takes' in self.sim.log.read_text()[logged:], 'the save', 100)
+        self.sim.control('power plain')
+        self.sim.set('unmount_ms', 0)
+        self.sim.set('hold_clock', 0)
+        started(ons + 1)
+        self.assertEqual([b - a for a, b in zip(before, counts())], [2, 0, 2, 0])
+        cut_while_writing()
+        self.sim.set('no_checkpoint', 1)  # no room: it starts, and the OS scans
+        self.assertEqual(start(), [1, 1, 1, 0])
+
     # -- fault hooks ----------------------------------------------------------------------------
     # B's own file requests end within their bound (file_client.cpp): a silent, slow or
     # lossy A is an error to the caller (link), and B's menu keeps answering USB.

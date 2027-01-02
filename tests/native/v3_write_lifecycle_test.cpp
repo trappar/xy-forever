@@ -91,6 +91,7 @@ struct Stock121ReadOnlySession {
     Result open_write_window(U32& step);
     Result close_write_window();
     Result reopen_read_only();
+    Result save_checkpoint();
 };
 }
 const U32 max_fds = 4;
@@ -152,6 +153,43 @@ TEST_CASE("write window: a volume scanned read-only is not scanned again") {
     Stock121ReadOnlySession denied_since; // a write was tried behind the gates: never opened
     denied = 1;
     CHECK((!open_window(denied_since) && scan_ends.empty() && media_guarded(denied_since.device_)));
+}
+
+TEST_CASE("before the OS: a scanned volume's checkpoint is saved in place, or the volume is left safe") {
+    using cold_storage::Result;
+    using cold_storage::Stock121ReadOnlySession;
+    const auto untouched = [] { return mounts.empty() && scan_ends.empty() && !syncs; };
+    reset();
+    checkpoints = true;
+    Stock121ReadOnlySession s;
+    CHECK((s.save_checkpoint() == Result::ok && s.ready() && word(s.device_ + 0xec) == 1));
+    CHECK((mounts.empty() && syncs == 1 && scan_ends == std::vector<int>{1, 2}));
+    CHECK((s.save_checkpoint() == Result::ok && syncs == 1 && scan_ends.size() == 2)); // it has one: nothing written
+    for (bool* room : {&last_page, &checkpoints}) { // none, or not for its last page: unmounted, no scan
+        reset();
+        checkpoints = true;
+        *room = false;
+        Stock121ReadOnlySession full;
+        CHECK((full.save_checkpoint() == Result::ok && mounts.empty() && !word(full.device_ + 0xe4)));
+        CHECK(
+            (!full.mounted_ && media_guarded(full.device_) && full.diagnostic_.stage == cold_storage::Stage::mounted));
+    }
+    for (int why = 0; why != 5; ++why) { // refused before anything changes: read-only and mounted, as it was
+        reset();
+        Stock121ReadOnlySession kept;
+        if (why == 0) handle_open = true;
+        if (why == 1) identities = false;
+        if (why == 2) word(kept.device_ + 0x38) = 1; // not in place: a mount would scan again
+        if (why == 3) kept.diagnostic_.handles = 1;
+        if (why == 4) denied = 1;
+        CHECK((kept.save_checkpoint() != Result::ok && untouched() && kept.mounted_));
+        CHECK((media_guarded(kept.device_) && word(kept.device_ + 0xe4) == 1 && word(kept.device_ + 0xe8) == 1));
+    }
+    reset();
+    fail_unmount = true; // never handed off: not gated, the stage failed
+    Stock121ReadOnlySession stuck;
+    CHECK((stuck.save_checkpoint() == Result::unmount && stuck.mounted_ && !media_guarded(stuck.device_)));
+    CHECK(stuck.diagnostic_.stage == cold_storage::Stage::failed);
 }
 
 TEST_CASE("write window: a volume with its checkpoint changes in place, or is mounted again") {
