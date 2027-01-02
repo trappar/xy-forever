@@ -170,7 +170,7 @@ static U32 firmware_layout(PackImportJob& j, U32& version) {
 U32 firmware_admit(PackImportJob& j) {
     for (U32 i = 0; i != 4; ++i)
         if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
-    const int folder = pack_kind(j.io, "/yaffs2/xy-forever", "firmware");
+    const int folder = own_kind(j.io, "firmware");
     if (folder != 1 && folder != -2) return P::s_storage;
     if (!join_name(j.target, firmware_root, j.firmware.id)) return P::s_refused;
     const int existing = folder == 1 ? pack_kind(j.io, firmware_root, j.firmware.id) : -2;
@@ -282,7 +282,7 @@ static U32 bluetooth_stage(PackImportJob& j) {
 U32 firmware_window(PackImportJob& j) {
     // Recreate the OS from the checked member even after a cut. A previous partial is never trusted.
     const auto& os = j.entries[j.os_index];
-    const int blobs = pack_kind(j.io, "/yaffs2/xy-forever", "blobs");
+    const int blobs = own_kind(j.io, "blobs");
     if ((blobs != 1 && blobs != -2) || (blobs == -2 && j.io.mkdir(xyf::blob::root)) || j.io.mkdir(firmware_root))
         return P::s_storage;
     char path[file_engine::max_path];

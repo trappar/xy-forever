@@ -311,7 +311,7 @@ void pack_job_pump() {
         if (window == P::s_busy) return;
         if (window) return pack_job_end(pack_error, window);
         ContentIo io = {};
-        const int tmp = pack_kind(io, "/yaffs2/xy-forever", "tmp");
+        const int tmp = own_kind(io, "tmp");
         if (tmp == -2 && io.mkdir(scratch_folder)) return pack_job_end(pack_error, P::s_storage);
         for (; j.moved != 2; ++j.moved) {
             if (!slot().paths.pack_from[j.moved][0]) { // a firmware: no records

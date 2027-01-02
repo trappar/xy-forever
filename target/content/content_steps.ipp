@@ -38,7 +38,7 @@ template<class Io> static void info_step(Job& j, Io& io) {
 
 // st_record: what content/ matches now, and what XY Forever installed.
 template<class Io> static void record_step(Job& j, Io& io) {
-    const uint32_t r = load(j, io, j.leg ? record_old : record_path, j.record, j.record.capacity);
+    const uint32_t r = load(j, io, j.leg ? record_old : record_path, j.record);
     if (r == x_more || r == x_failed) return;
     if (r == x_missing && !j.leg) {
         j.leg = 1;
@@ -65,7 +65,7 @@ template<class Io> static bool read_live_catalog(Job& j, Io& io) {
         fail(j, e_path, catalog);
         return false;
     }
-    const uint32_t r = load(j, io, j.path, j.file, j.file.capacity);
+    const uint32_t r = load(j, io, j.path, j.file);
     if (r == x_missing) fail(j, e_content, r_not_official, "no op1_factory.json");
     return r == x_done;
 }
@@ -96,7 +96,7 @@ template<class Io> static void candidate_step(Job& j, Io& io) {
         ++j.candidate;
         return;
     }
-    const uint32_t r = load(j, io, p, j.official, j.official.capacity);
+    const uint32_t r = load(j, io, p, j.official);
     if (r == x_more || r == x_failed) return;
     if (r == x_done && index_official(j) && j.official_catalog != ~0u) {
         j.lined = 1;
@@ -116,7 +116,7 @@ template<class Io> static void source_step(Job& j, Io& io) {
         return;
     }
     if (j.source == 0) {
-        const uint32_t r = load(j, io, saved_catalog, j.file, j.file.capacity);
+        const uint32_t r = load(j, io, saved_catalog, j.file);
         if (r == x_more || r == x_failed) return;
         j.source = 1; // the saved copy matched next; none saved: the live one put back
         if (r == x_done) start_candidates(j);
@@ -138,7 +138,7 @@ template<class Io> static void source_step(Job& j, Io& io) {
 
 // st_saved_list: the same copies saved already? (then nothing to write)
 template<class Io> static void saved_list_step(Job& j, Io& io) {
-    const uint32_t r = load(j, io, saved_list, j.plan, j.plan.capacity);
+    const uint32_t r = load(j, io, saved_list, j.plan);
     if (r == x_more || r == x_failed) return;
     j.leg = 0;
     j.stage = st_save;
@@ -151,7 +151,7 @@ template<class Io> static void saved_list_step(Job& j, Io& io) {
 
 // st_saved_catalog: and the catalog saved with it.
 template<class Io> static void saved_catalog_step(Job& j, Io& io) {
-    const uint32_t r = load(j, io, saved_catalog, j.plan, j.plan.capacity);
+    const uint32_t r = load(j, io, saved_catalog, j.plan);
     if (r == x_more || r == x_failed) return;
     j.leg = 0;
     j.stage = r == x_done && hash_equal(j.official.data + j.official_catalog, j.digest.bytes) ? st_mark : st_save;
@@ -176,14 +176,14 @@ template<class Io> static void save_step(Job& j, Io& io) {
             fail(j, e_path, saved_list);
             return;
         }
-        if (store(j, io, saved_list, j.official.data, j.official.length) == x_done) j.leg = 2;
+        if (store(j, io, saved_list, j.official) == x_done) j.leg = 2;
         return;
     }
     if (!allowed(Use::saved, saved_catalog, false)) {
         fail(j, e_path, saved_catalog);
         return;
     }
-    if (store(j, io, saved_catalog, j.file.data, j.file.length) == x_done) {
+    if (store(j, io, saved_catalog, j.file) == x_done) {
         j.stage = st_mark;
         j.leg = 0;
     }
@@ -191,7 +191,7 @@ template<class Io> static void save_step(Job& j, Io& io) {
 
 // st_load_saved: not the official state: the list saved before.
 template<class Io> static void load_saved_step(Job& j, Io& io) {
-    const uint32_t r = load(j, io, saved_list, j.official, j.official.capacity);
+    const uint32_t r = load(j, io, saved_list, j.official);
     if (r == x_more || r == x_failed) return;
     if (r == x_missing || !index_official(j) || j.official_catalog == ~0u) {
         fail(j, e_content, r_no_saved, "no saved official list");
@@ -211,7 +211,7 @@ template<class Io> static void target_step(Job& j, Io& io) {
             fail(j, e_path, j.target);
             return;
         }
-        const uint32_t r = load(j, io, p, j.list, j.list.capacity);
+        const uint32_t r = load(j, io, p, j.list);
         if (r == x_more || r == x_failed) return;
         if (r == x_missing) {
             fail(j, e_open, p);
@@ -288,7 +288,7 @@ template<class Io> static void mark_step(Job& j, Io& io) {
         fail(j, e_path, record_path);
         return;
     }
-    if (store(j, io, record_path, j.plan.data, j.plan.length) == x_done) j.leg = 2;
+    if (store(j, io, record_path, j.plan) == x_done) j.leg = 2;
 }
 
 // st_remove, legs 0 and 1: a previous file the target does not carry, then its .part.
@@ -411,7 +411,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
     }
     if (j.managed && j.leg == 0) {
         join(p, root, bytes(catalog), length(catalog));
-        const uint32_t r = load(j, io, p, j.file, j.file.capacity);
+        const uint32_t r = load(j, io, p, j.file);
         if (r == x_more || r == x_failed) return;
         if (r == x_done && hash_equal(j.target_catalog, j.digest.bytes)) {
             ++j.done;
@@ -434,7 +434,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
             }
             source = p;
         }
-        const uint32_t r = load(j, io, source, j.file, j.file.capacity);
+        const uint32_t r = load(j, io, source, j.file);
         if (r == x_more || r == x_failed) return;
         if (r == x_missing) {
             fail(j, e_open, source);
@@ -452,7 +452,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
         fail(j, e_path, p);
         return;
     }
-    if (store(j, io, p, j.file.data, j.file.length) == x_done) {
+    if (store(j, io, p, j.file) == x_done) {
         ++j.done;
         ++j.written;
         j.bytes += j.file.length;
@@ -473,7 +473,7 @@ template<class Io> static void final_step(Job& j, Io& io) {
         fail(j, e_path, record_path);
         return;
     }
-    if (store(j, io, record_path, j.plan.data, j.plan.length) == x_done) {
+    if (store(j, io, record_path, j.plan) == x_done) {
         j.stage = st_done;
         note(j, j.target);
     }

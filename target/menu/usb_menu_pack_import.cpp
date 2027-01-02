@@ -83,6 +83,7 @@ int pack_kind(ContentIo& io, const char* parent, const char* wanted) {
     }
     return -1;
 }
+int own_kind(ContentIo& io, const char* wanted) { return pack_kind(io, "/yaffs2/xy-forever", wanted); }
 void pack_peek_take(PackImportJob& j) {
     namespace pk = xyf::packs;
     U32 f = 0;
@@ -125,7 +126,7 @@ U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     char path[file_engine::max_path];
     const int store = pack_kind(j.io, "/yaffs2", "xy-forever");
     if (store != 1) return store == -1 ? P::s_storage : P::s_refused;
-    const int inbox = pack_kind(j.io, "/yaffs2/xy-forever", "inbox");
+    const int inbox = own_kind(j.io, "inbox");
     if (inbox != 1) return inbox == -1 ? P::s_storage : P::s_state;
     const int kind = pack_kind(j.io, inbox_packs, name);
     if (kind == -2) return P::s_not_found;
@@ -256,7 +257,7 @@ U32 pack_import_admit(PackImportJob& j) {
     if (status != zip::Status::ok) return pack_import_status(status);
     // installed only when a listing found the pack's folder: one that failed (-1) is storage (link: link), never
     // installed, which the boot plan takes as its .tfw used up (deleted)
-    const int kept = pack_kind(j.io, "/yaffs2/xy-forever", "packs");
+    const int kept = own_kind(j.io, "packs");
     if ((kept != 1 && kept != -2) || !join_name(j.target, kept_packs, j.layout.folder)) return P::s_refused;
     const int retained = kept == 1 ? pack_kind(j.io, kept_packs, j.layout.folder) : -2;
     if (retained == -1) return unread(j.io);
@@ -386,7 +387,7 @@ U32 pack_progress_remove(PackImportJob& j) {
 }
 
 U32 pack_import_window(PackImportJob& j) {
-    const int tmp = pack_kind(j.io, "/yaffs2/xy-forever", "tmp");
+    const int tmp = own_kind(j.io, "tmp");
     if (tmp != -2 && tmp != 1) return P::s_refused;
     char name[24];
     pack_resume_name(j, name);

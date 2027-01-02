@@ -23,7 +23,7 @@ static inline void prune_begin(Job& j, uint8_t* work) {
 template<class Io> static int prune_step(Job& j, blob::Collect& g, Io& io) {
     if (j.leg < 2) {
         Text& t = j.leg ? j.record : j.official;
-        const uint32_t r = load(j, io, j.leg ? record_path : managed_list, t, t.capacity);
+        const uint32_t r = load(j, io, j.leg ? record_path : managed_list, t);
         if (r == x_more) return 0;
         if (r == x_failed) return -1;
         if (!j.leg) {
@@ -59,7 +59,7 @@ template<class Io> static int prune_step(Job& j, blob::Collect& g, Io& io) {
         return 0;
     }
     if (j.leg == 6) {
-        const uint32_t r = store(j, io, record_path, j.official.data, j.official.length);
+        const uint32_t r = store(j, io, record_path, j.official);
         if (r == x_failed) return -1;
         if (r == x_done) j.leg = 0; // reload both lists and their indexes
         return 0;

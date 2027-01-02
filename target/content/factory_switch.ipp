@@ -9,7 +9,7 @@ template<class Io> static void managed_step(Job& j, Io& io) {
         j.leg = 1;
         return;
     }
-    const uint32_t r = load(j, io, managed_list, j.official, j.official.capacity);
+    const uint32_t r = load(j, io, managed_list, j.official);
     if (r == x_more || r == x_failed) return;
     j.leg = 0;
     if (r == x_missing && !j.factory) {
@@ -66,7 +66,7 @@ template<class Io> static bool factory_target(Job& j, Io& io) {
         fail(j, e_path, j.target);
         return false;
     }
-    const uint32_t r = load(j, io, j.path, j.list, j.list.capacity);
+    const uint32_t r = load(j, io, j.path, j.list);
     if (r == x_more || r == x_failed) return false;
     if (r == x_missing || !index_target(j)) {
         if (r == x_missing) fail(j, e_open, j.path);

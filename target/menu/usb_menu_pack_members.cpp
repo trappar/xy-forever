@@ -83,7 +83,7 @@ static U32 pack_import_member(PackImportJob& j) {
 // import cut short).
 static U32 pack_import_begin_blobs(PackImportJob& j) {
     if (const U32 closed = j.source.close()) return closed;
-    const int kind = pack_kind(j.io, "/yaffs2/xy-forever", "blobs");
+    const int kind = own_kind(j.io, "blobs");
     if (kind != 1 && kind != -2) return P::s_refused;
     if (kind == -2 && j.io.mkdir(xyf::blob::root)) return P::s_storage;
     j.member = 0;
@@ -257,7 +257,7 @@ U32 pack_records_write(const char* folder, const uint8_t* list, U32 list_bytes, 
 U32 pack_records_publish(ContentIo& io, const char* from, const char* id, const char* stale) {
     char records[file_engine::max_path];
     if (!join_name(records, xyf::blob::pack_records, id)) return P::s_refused;
-    const int root = pack_kind(io, "/yaffs2/xy-forever", "pack-records");
+    const int root = own_kind(io, "pack-records");
     if (root != 1 && root != -2) return root == -1 ? P::s_storage : P::s_refused;
     if (root == -2 && io.mkdir(xyf::blob::pack_records)) return P::s_storage;
     const int old = root == 1 ? pack_kind(io, xyf::blob::pack_records, id) : -2;
@@ -471,7 +471,7 @@ U32 pack_import_toggle(const char* name, bool enable) {
     if (!a_serving()) return P::s_link;
     ContentIo io = {};
     if (pack_kind(io, "/yaffs2", "xy-forever") != 1 || pack_kind(io, "/yaffs2", "content") != 1) return P::s_refused;
-    const int kept = pack_kind(io, "/yaffs2/xy-forever", "packs");
+    const int kept = own_kind(io, "packs");
     const int live = pack_kind(io, "/yaffs2/content", "dlc");
     const int from_kind = enable ? kept : live, to_kind = enable ? live : kept;
     const char* from_root = enable ? kept_packs : live_packs;
@@ -480,7 +480,7 @@ U32 pack_import_toggle(const char* name, bool enable) {
     char records[file_engine::max_path];
     if (!join_name(records, xyf::blob::pack_records, name)) return P::s_refused;
     if (from_kind != 1 || pack_kind(io, from_root, name) != 1 || !join_name(from, from_root, name) ||
-        pack_kind(io, "/yaffs2/xy-forever", "pack-records") != 1 || pack_kind(io, xyf::blob::pack_records, name) != 1 ||
+        own_kind(io, "pack-records") != 1 || pack_kind(io, xyf::blob::pack_records, name) != 1 ||
         pack_kind(io, records, sp::record_name) != 0)
         return P::s_not_found;
     if (!join_name(to, to_root, name)) return P::s_refused;

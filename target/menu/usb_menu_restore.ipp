@@ -65,7 +65,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     if (j.leg == list) {
-        const U32 result = xc::load(j, io, sr::list, j.official, j.official.capacity);
+        const U32 result = xc::load(j, io, sr::list, j.official);
         if (result == xc::x_more || result == xc::x_failed) return;
         if (result != xc::x_done || !sha_equal(j.digest.bytes, official_digest(false)) || !xc::index_official(j) ||
             !j.official_count || j.official_catalog == ~0u)
@@ -107,7 +107,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
             xyf::blob::scratch_name(j.part, j.plan.length);
             if (io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, j.part);
         }
-        if (xc::store(j, io, xc::record_path, j.plan.data, j.plan.length) == xc::x_done) {
+        if (xc::store(j, io, xc::record_path, j.plan) == xc::x_done) {
             if (switching) { // before the first file
                 const int fd = io.open(xc::restored, true);
                 if (fd < 0 || io.close(fd)) return xc::fail(j, xc::e_write, xc::restored);

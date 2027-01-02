@@ -3,13 +3,13 @@
 // A cut before the last rename simply runs the pass again. A missing asset stays missing.
 template<class Io> static void factory_adopt_step(Job& j, Io& io) {
     if (j.leg == 0) {
-        const uint32_t r = load(j, io, record_path, j.record, j.record.capacity);
+        const uint32_t r = load(j, io, record_path, j.record);
         if (r == x_done) parse(j.record.data, j.record.length, j.state);
         if (r == x_done || r == x_missing) j.leg = 1;
         return;
     }
     if (j.leg == 1 || j.leg == 2) {
-        const uint32_t r = load(j, io, j.leg == 1 ? original_list : saved_list, j.official, j.official.capacity);
+        const uint32_t r = load(j, io, j.leg == 1 ? original_list : saved_list, j.official);
         if (r == x_more || r == x_failed) return;
         if (r == x_missing) {
             if (j.leg == 1) ++j.leg;
@@ -31,7 +31,7 @@ template<class Io> static void factory_adopt_step(Job& j, Io& io) {
     if (j.index == j.official_count) {
         if (j.leg == 3) j.leg = j.original ? 4 : 5;
         const char* path = j.leg == 4 ? original_list : j.leg == 5 ? saved_list : managed_list;
-        if (store(j, io, path, j.list.data, j.list.length) == x_done && ++j.leg == 7) j.stage = st_done;
+        if (store(j, io, path, j.list) == x_done && ++j.leg == 7) j.stage = st_done;
         return;
     }
     const Ref& f = j.official_refs[j.index];
@@ -67,8 +67,7 @@ template<class Io> static void factory_adopt_step(Job& j, Io& io) {
         if (closed || !j.sha.finish(j.digest)) return fail(j, e_read, path);
         uint8_t* hex = j.official.data + f.hash;
         xyf_core::text::hex(hex, j.digest.bytes, 32);
-        if (!put(j.list, hex, 67 + f.bytes) || !managed_asset::begin(j.asset, path, hex))
-            return fail(j, e_size, path);
+        if (!put(j.list, hex, 67 + f.bytes) || !managed_asset::begin(j.asset, path, hex)) return fail(j, e_size, path);
         j.leg = 6;
         return;
     }

@@ -131,6 +131,7 @@ U32 pack_import_status(zip::Status status);
 U32 firmware_set_aside(const char* name);
 bool pack_import_name(const char* name);
 int pack_kind(ContentIo& io, const char* parent, const char* wanted);
+int own_kind(ContentIo& io, const char* wanted); // of a name in /yaffs2/xy-forever
 // a .tfw's facts for the Sound packs page, read by the import's admission alone (pack_peek_start: the header, the
 // encrypted name, the ZIP directory at the tail, which CBC lets decrypt on its own, and the manifest member): its
 // pack's name (its manifest.json), its folder (the pack's identity), its unpacked size (the
