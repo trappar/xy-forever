@@ -80,14 +80,14 @@ TEST_CASE("record, page and gate") {
            !*effect(row_usb, usb_modes) && !*effect(page_rows, 0)));
     for (uint32_t r = 0; r != rows; ++r)
         for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));
-    for (uint32_t r = rows; r != page_rows; ++r) CHECK(*effect(r, ~0u)); // the rows without a value
+    for (uint32_t r = rows; r != page_rows; ++r) CHECK(*effect(r, ~0u)); // Device's rows
     // settings.set's setting and value: power_on, usb, confirm, saver, each only with a value it has.
     CHECK((usb_settings == 5 && usb_row(0, power_always) == row_power_on && usb_row(1, usb_serial) == row_usb &&
            usb_row(2, 0) == row_confirm && usb_row(3, saver_off) == row_saver && usb_row(4, 0) == row_workspaces));
     CHECK((usb_row(0, 2) == rows && usb_row(1, usb_modes) == rows && usb_row(2, 2) == rows &&
            usb_row(3, saver_modes) == rows && usb_row(4, 2) == rows && usb_row(5, 0) == rows &&
            usb_row(0xffffffffu, 0) == rows));
-    CHECK((page_rows == 8 && std::strcmp(row_names[row_confirm], "ask before control") == 0 &&
+    CHECK((page_rows == 9 && row_bluetooth == rows && std::strcmp(row_names[row_confirm], "ask before control") == 0 &&
            std::strcmp(row_names[row_uninstall], "uninstall") == 0));
 }
 

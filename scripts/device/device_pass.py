@@ -142,11 +142,11 @@ T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polle
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
 # The saved configuration (target/records/config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
-# RGB, filter none) of the menu's frame (target/ui/menu_view.cpp draw_home): home's rows are 30 px apart from y 46:
-# firmware, sound packs, mods (only while an Open-XY starts next), settings. Knob 1 moves the selection, an outline from
-# x 3: row i's probe is (3, 59 + 30 i). The sound packs are row 1.
-HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 46, 30, 3, 1
-HOME_BAND = (46, 166)  # the rows' pixels (not the header, not the status box), compared before and after
+# RGB, filter none) of the menu's frame (target/ui/menu_view.cpp draw_home): home's rows are 25 px apart from y 43:
+# firmware, sound packs, mods (only while an Open-XY starts next), settings, device. Knob 1 moves the selection, an outline from
+# x 3: row i's probe is (3, 53 + 25 i). The sound packs are row 1.
+HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 5, 43, 25, 3, 1
+HOME_BAND = (43, 166)  # the rows' pixels (not the header, not the status box), compared before and after
 ACCENT = bytes((255, 182, 49))  # frame.hpp tone::amber: what the next boot changes
 # Protocol stage (docs/PROTOCOL.md).
 HELLO_ROUNDS = 5

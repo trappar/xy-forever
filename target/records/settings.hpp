@@ -109,7 +109,8 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // or at once when the page is left (usb_menu settings_view: the config job, so settings.json always holds a whole
 // record). A power cut before that loses only that change.
 // settings.set (usb_menu_settings.cpp) takes the same path as a knob (usb_menu settings_set).
-// The page's rows: the settings (their value: setting_value in menu State), then the tutorial and the pages About and Uninstall.
+// The page's rows are the settings (their value: setting_value in menu State). After them in the same tables, the rows of the
+// Device page, which has the look and the keys of this one: what each opens.
 enum Row : uint32_t {
     row_power_on = 0,
     row_usb,
@@ -117,16 +118,17 @@ enum Row : uint32_t {
     row_saver,
     row_workspaces,
     rows,
-    row_tutorial = rows,
+    row_bluetooth = rows,
+    row_tutorial,
     row_about,
     row_uninstall,
     page_rows
 };
-static const char* const row_names[page_rows] = {
-    "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
-    "tutorial",         "about",    "uninstall"};
+static const char* const row_names[page_rows] = {"menu at power-on", "USB mode",   "ask before control",
+                                                 "screen saver",     "workspaces", "bluetooth",
+                                                 "tutorial",         "about",      "uninstall"};
 // A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and what
-// each does (effects); page_effects: what the rows without a value open.
+// each does (effects); page_effects: what the Device page's rows open.
 static const char* const power_on_options[] = {"play held", "always"};
 static const char* const usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
 static const char* const confirm_options[] = {"off", "on"};
@@ -144,7 +146,8 @@ static const char* const effects[rows][saver_modes] = {
      "The screen stays on."},
     {"Every firmware shares one workspace.", "Each firmware keeps its own workspace."}};
 static const char* const page_effects[page_rows - rows] = {
-    "Practice the controls on examples.", "The version of XY Forever.", "Removes XY Forever from your OP-XY."};
+    "Change the Bluetooth version. Each OP-XY version you add includes one.", "Practice the controls on examples.",
+    "The version of XY Forever.", "Removes XY Forever from your OP-XY."};
 // Whether it is a switch: two values, off and on.
 static inline bool is_switch(uint32_t row) { return row == row_confirm || row == row_workspaces; }
 // settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its

@@ -378,6 +378,7 @@ void bind_flow(nb::module_ m) {
         const menu::Bluetooth& b = flow_state.bluetooth;
         return nb::make_tuple(unsigned(b.target), unsigned(b.selected), b.uninstalls);
     });
+    m.def("flow_device", [] { return unsigned(flow_state.device_selected); });
     m.def("flow_base", [] { return unsigned(flow_state.base_selected); });
     m.def("flow_held", [](unsigned ms) { flow_state.hold_for = ms; }); // a held button's time, for a picture
     m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });

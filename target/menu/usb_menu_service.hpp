@@ -16,9 +16,10 @@ const char* bluetooth_check(bool confirm); // the simulator's owner model
 #endif
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
 // The sender's pages (ui/ble_sender.hpp). bluetooth_ask, for the first page of a start that shows the chip's version:
-// looks for the files and asks the chip once (chip()). False: something else works now, call again. True: done, also
-// when there was nothing to ask for. bluetooth_sender: a look at target, then with confirm one attempt to install it.
-bool bluetooth_ask();
+// looks for the files and asks the chip once (chip()), without a file only if always. False: something else works now,
+// call again. True: done, also when there was nothing to ask for. bluetooth_sender: a look at target, then with confirm
+// one attempt to install it.
+bool bluetooth_ask(bool always);
 void bluetooth_turn(); // idle: the file from the stock updater's folder (usb_menu_bluetooth_sender.ipp)
 // Whether an uninstall may begin: s_ok, s_refused, or s_busy to ask again. running: its check works, so no question now.
 uint32_t bluetooth_uninstall(bool running);

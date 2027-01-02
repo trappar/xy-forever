@@ -41,7 +41,7 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host continue --dry-run           the whole boot path without starting the OS, then back
   uv run xyf-host hold on|off                  stay in the service across reboots
   uv run xyf-host uninstall                    DRY RUN: what the OP-XY can restore and what goes
-  uv run xyf-host uninstall --yes-uninstall    the OP-XY's own uninstall, as Settings and the website start it
+  uv run xyf-host uninstall --yes-uninstall    the OP-XY's own uninstall, as its Device page and the website start it
   uv run xyf-host write-stock-os STOCK_OS_LDR [--yes-write]   recovery: stock 1.2.1 into the boot partition
                                                alone; XY Forever's files and the content stay as they are
   uv run xyf-host --sim 127.0.0.1:7341,7342 status   the device simulator instead of the USB port: its USB

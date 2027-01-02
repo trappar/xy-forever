@@ -49,9 +49,6 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.catalog = catalog;
     s.firmware = 0; // it points into the catalog: the caller's menu_state sets it again
     s.note = 0;
-#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    const bool on_row = s.screen == Screen::firmware && !s.base_id[0] && bluetooth_row(s);
-#endif
     // read again (a rescan can follow any change on the device), the last reading shown meanwhile
     if (s.screen == Screen::content) s.pack_reload = true;
     uint32_t rows[max_bases];
@@ -59,9 +56,6 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     for (uint32_t i = 0; i != n; ++i)
         if (xyf_core::text::same(s.catalog->items[rows[i]].id, s.base_id)) s.base_selected = i;
     if (s.base_selected >= n) s.base_selected = n ? n - 1 : 0;
-#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (on_row) s.base_selected = n;
-#endif
     hold_base(s);
 }
 
@@ -86,7 +80,7 @@ const char* boot_label(const State& s) {
 }
 
 const char* main_label(const State&, uint32_t item) {
-    static const char* const names[main_items] = {"firmware", "sound packs", "mods", "settings"};
+    static const char* const names[main_items] = {"firmware", "sound packs", "mods", "settings", "device"};
     return item < main_items ? names[item] : "";
 }
 
@@ -96,6 +90,7 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     rows[n++] = item_content;
     if (loads_mods(next_startup(s), s.mods)) rows[n++] = item_mods; // only while what starts next can load them
     rows[n++] = item_settings;
+    rows[n++] = item_device;
     return n;
 }
 
@@ -135,11 +130,6 @@ const char* cannot_boot(const State& s) {
 }
 
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-bool bluetooth_row(const State& s) {
-    const Bluetooth& b = s.bluetooth;
-    if (b.unfinished != Bluetooth::App::none) return true;
-    return b.answered && (bluetooth_installs(s, Bluetooth::App::v101) || bluetooth_installs(s, Bluetooth::App::v102));
-}
 bool bluetooth_installs(const State& s, Bluetooth::App app) {
     const Bluetooth& b = s.bluetooth;
     return app == b.unfinished ? app != Bluetooth::App::none : app != b.now && b.have[uint32_t(app)];
@@ -152,7 +142,6 @@ Bluetooth::App bluetooth_first(const State& s) {
 __attribute__((cold)) Action bluetooth_open(State& s, Bluetooth::App app) {
     Bluetooth& b = s.bluetooth;
     if (s.screen != Screen::bluetooth) b.uninstalls = s.screen == Screen::uninstall;
-    b.seen = true;
     b.target = app;
     b.phase = Bluetooth::looks;
     b.title = b.line = 0;
@@ -264,19 +253,31 @@ Action browse(const State& s, uint32_t& at, uint32_t count, uint32_t k) {
     return Action::redraw;
 }
 
-// Settings: knob 1 the row, knob 2 its value (clamped); m3 or either knob's push the next value (wrapping), or opens
-// About or Uninstall, or starts the tutorial.
-Action settings_key(State& s, uint32_t k) {
-    uint32_t& at = s.settings_selected;
-    const uint32_t knob = turned(k);
-    if (knob == 1) return browse(s, at, settings::page_rows, k);
-    if (knob ? knob != 2 : (k != m3 || s.shift_held) && k != key_knob1 && k != key_knob1 + 1) return Action::none;
-    if (at >= settings::rows) {
-        if (knob) return Action::none;
-        if (at == settings::row_tutorial) return Action::tutorial;
-        s.screen = at == settings::row_about ? Screen::about : Screen::uninstall;
+// What m3 opens on a row of Device: the Bluetooth versions (the install page after an install that did not finish, if a file
+// says which), the tutorial, About, Uninstall.
+Action device_open(State& s, uint32_t row) {
+    if (row == settings::row_tutorial) return Action::tutorial;
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    if (row == settings::row_bluetooth) {
+        if (s.bluetooth.unfinished != Bluetooth::App::none && !s.bluetooth.either)
+            return bluetooth_open(s, s.bluetooth.unfinished);
+        s.bluetooth.selected = !bluetooth_installs(s, Bluetooth::App::v102); // one that it doesn't have
+        s.screen = Screen::versions;
         return Action::redraw;
     }
+#endif
+    s.screen = row == settings::row_about ? Screen::about : Screen::uninstall;
+    return Action::redraw;
+}
+// Settings: knob 1 the row, knob 2 its value (clamped); m3 or either knob's push the next value (wrapping). Device: the
+// same keys, and its rows open something.
+Action settings_key(State& s, uint32_t k) {
+    const Part p = part(s);
+    uint32_t& selected = p.first ? s.device_selected : s.settings_selected;
+    const uint32_t knob = turned(k), at = p.first + selected;
+    if (knob == 1) return browse(s, selected, p.n, k);
+    if (knob ? knob != 2 : (k != m3 || s.shift_held) && k != key_knob1 && k != key_knob1 + 1) return Action::none;
+    if (p.first) return knob ? Action::none : device_open(s, at);
     const uint32_t count = settings::option_counts[at], now = setting_value(s, at);
     const uint32_t to = now >= count ? 0 : knob ? moved(now, count, forward(k), 1) : now + 1 == count ? 0 : now + 1;
     if (to == now) return Action::none;
@@ -321,20 +322,7 @@ Action pick(State& s, uint32_t i) {
 Action firmware_key(State& s, uint32_t k) {
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
-#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    const bool row = bluetooth_row(s);
-    if (turned(k) == 1) return browse(s, s.base_selected, row ? n + 1 : n, k);
-    if (row && s.base_selected == n && !s.shift_held && (k == m3 || k == key_knob1)) { // the chip's row
-        if (s.bluetooth.unfinished != Bluetooth::App::none && !s.bluetooth.either)
-            return bluetooth_open(s, s.bluetooth.unfinished);
-        s.bluetooth.seen = true;
-        s.bluetooth.selected = !bluetooth_installs(s, Bluetooth::App::v102); // one that it doesn't have
-        s.screen = Screen::versions;
-        return Action::redraw;
-    }
-#else
     if (turned(k) == 1) return browse(s, s.base_selected, n, k);
-#endif
     if (s.base_selected >= n) return Action::none;
     const uint32_t entry = rows[s.base_selected];
     if (k == m2 && !s.shift_held) {
@@ -506,6 +494,7 @@ Action home_key(State& s, uint32_t k) {
         s.screen = Screen::firmware;
         break;
     }
+    case item_device: s.screen = Screen::device; break;
     default: s.screen = Screen::settings; break;
     }
     return Action::redraw;
@@ -530,13 +519,8 @@ Action back(State& s) {
         return Action::redraw;
     }
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (s.screen == Screen::versions) { // its row in Firmware, if that is still there
-        uint32_t rows[max_bases];
-        const uint32_t n = bases(s, rows);
-        s.base_selected = bluetooth_row(s) || !n ? n : n - 1;
-        s.screen = Screen::firmware;
-        return Action::redraw;
-    }
+    if (s.screen == Screen::versions)
+        s.device_selected = 0; // (also where XY Forever opened the install page by itself)
     if (s.screen == Screen::bluetooth) {
         const Bluetooth& b = s.bluetooth;
         // (asks: XY Forever opened here by itself, and what the versions show is not known yet.)
@@ -547,7 +531,13 @@ Action back(State& s) {
         return Action::redraw;
     }
 #endif
-    s.screen = s.screen == Screen::about || s.screen == Screen::uninstall ? Screen::settings : Screen::main;
+    s.screen = s.screen == Screen::about || s.screen == Screen::uninstall
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+                       || s.screen == Screen::versions
+#endif
+                   ?
+                   Screen::device :
+                   Screen::main;
     return Action::redraw;
 }
 }
@@ -595,14 +585,14 @@ Action key(State& s, uint32_t k, bool pressed) {
                      s.screen == Screen::bluetooth ? bluetooth_key(s, k) :
                      s.screen == Screen::versions  ? versions_key(s, k) :
 #endif
-                     s.screen == Screen::main      ? home_key(s, k) :
-                     s.screen == Screen::settings  ? settings_key(s, k) :
-                     s.screen == Screen::uninstall ? uninstall_key(s, k) :
-                     s.screen == Screen::content   ? content_key(s, k) :
-                     s.screen == Screen::mods      ? mods_key(s, k) :
-                     s.screen == Screen::changes   ? changes_key(s, k) :
-                     s.screen == Screen::firmware  ? firmware_key(s, k) :
-                                                     Action::none;
+                     s.screen == Screen::main                                   ? home_key(s, k) :
+                     s.screen == Screen::settings || s.screen == Screen::device ? settings_key(s, k) :
+                     s.screen == Screen::uninstall                              ? uninstall_key(s, k) :
+                     s.screen == Screen::content                                ? content_key(s, k) :
+                     s.screen == Screen::mods                                   ? mods_key(s, k) :
+                     s.screen == Screen::changes                                ? changes_key(s, k) :
+                     s.screen == Screen::firmware                               ? firmware_key(s, k) :
+                                                                                  Action::none;
     if (s.screen == Screen::firmware) hold_base(s);
     return a == Action::none && said ? Action::redraw : a; // its line goes
 }

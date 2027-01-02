@@ -78,6 +78,7 @@ TUTORIAL_PICTURES = {
     'address': (0, False, ''),
     '1': (1, True, ''),
     '1-settings': (1, True, '1+ 1+'),
+    '1-device': (1, True, '1+ 1+ 1+'),
     '3': (3, True, ''),
     '4': (4, True, ''),
     '4-home': (4, True, 'm1'),
@@ -231,6 +232,7 @@ def main():
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
+HOME_ROWS = ('firmware', 'packs', 'mods', 'settings', 'device')  # with an Open-XY that loads mods
 CYCLE = b'Turn the OP-XY off and on, then open this page.'
 
 
@@ -533,7 +535,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     # Settings: each row, its lines.
     start()
     row(2)
-    for i in range(8):
+    for i in range(5):
         save(f'settings-{i + 1}.png')
         lib.flow_turn(1, 1)
     lib.flow_turn(1, -9)
@@ -547,7 +549,24 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
         lib.flow_settings(note)
         save(f'settings-{name}.png')
     lib.flow_settings(b'')
-    lib.flow_turn(1, 6)
+    # Device: each row, without the chip's version; with it, and after an install that did not finish, also over a box.
+    start()
+    row(3)
+    for i in range(4):
+        save(f'device-{i + 1}.png')
+        lib.flow_turn(1, 1)
+    lib.flow_turn(1, -9)
+    with_shift('device-shift.png')
+    for name, now, unfinished in ('version', 1, 0), ('unfinished', 0, 2):
+        lib.flow_bluetooth(now, unfinished, 6)
+        save(f'device-{name}.png')
+        line(f'device-{name}-boxed.png', b'USB: checking files')
+    lib.flow_turn(1, 1)
+    save('device-unfinished-tutorial.png')
+    lib.flow_bluetooth(1, 0, 6)
+    save('device-tutorial.png')
+    lib.flow_bluetooth(0, 0, 0)
+    lib.flow_turn(1, 1)
     lib.flow_key(M3)
     save('about.png')
     lib.flow_key(M1)
@@ -589,7 +608,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     save('uninstall-hold.png')
     lib.flow_hold(M2, 0)
     lib.flow_library([(b'previous', b'Open-XY', b'0.0.9 full memory test build', 2, 1, 2048)], 0)
-    row(3)
+    row(9)
     lib.flow_turn(1, 9)
     lib.flow_key(M3)
     lib.flow_uninstall_check(3)
@@ -647,24 +666,21 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
     ):
         lib.ui_render_end(fb, title or b'uninstall failed', end, next or again)
         keep(f'uninstall-end-{name}.png')
-    # The Bluetooth pages: Firmware's row, the versions, the install from the hold to its end, Uninstall's step before it.
+    # The Bluetooth pages: the versions, the install from the hold to its end, Uninstall's step before it.
     chip = lambda now, unfinished, have: lib.flow_bluetooth(now, unfinished, sum(1 << v for v in have))
     on = lambda phase, power=2, cable=False, percent=0, title=b'', line=b'': lib.flow_bluetooth_page(
         phase, power, cable, percent, title, line
     )
-    for name, now, unfinished, have in (
-        ('bluetooth-01-row.png', 1, 0, (1, 2)),
-        ('bluetooth-02-row-again.png', 0, 2, (1, 2)),
-    ):
-        start()
-        chip(now, unfinished, have)
-        row(0)
-        lib.flow_turn(1, 30)
-        save(name)
+    start()
+    chip(1, 0, ())
+    row(3)
+    lib.flow_key(KNOB1)
+    save('bluetooth-01-versions-no-file.png')
+    chip(0, 0, ())
+    save('bluetooth-02-versions-no-answer.png')
     start()
     chip(1, 0, (2,))
-    row(0)
-    lib.flow_turn(1, 30)
+    row(3)
     lib.flow_key(KNOB1)
     save('bluetooth-03-versions.png')
     lib.flow_key(M3)
@@ -689,8 +705,7 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
         save(name)
     start()
     chip(1, 2, (1, 2))
-    row(0)
-    lib.flow_turn(1, 30)
+    row(3)
     lib.flow_key(KNOB1)
     on(1)
     save('bluetooth-11-unfinished.png')
@@ -886,13 +901,13 @@ def product_previews(lib, fb, out=None, small=None, touches=None):
             b'',
         )
         packs = [(b'opxy_content_field_recordings_%d_1_1_0.tfw' % i, i & 1, 1500 << 10) for i in range(12)]
-        for page in ('home', 'firmware', 'packs', 'mods', 'settings', 'review', 'uninstall'):
-            if page in ('firmware', 'packs', 'mods', 'settings'):
-                row(('firmware', 'packs', 'mods', 'settings').index(page))
+        for page in ('home', 'firmware', 'packs', 'mods', 'settings', 'device', 'review', 'uninstall'):
+            if page in HOME_ROWS:
+                row(HOME_ROWS.index(page))
             elif page == 'review':
                 lib.flow_key(M1)
             elif page == 'uninstall':
-                row(3)
+                row(4)
                 lib.flow_turn(1, 9)
                 lib.flow_key(M3)
                 lib.flow_uninstall_check(6)

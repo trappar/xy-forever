@@ -62,13 +62,11 @@ static bool bluetooth_question(bool always) {
     bluetooth_ran();
     return true;
 }
-bool bluetooth_ask() {
+bool bluetooth_ask(bool always) {
 #if defined(XYF_SIM)
     if (!xyf_sim::ble_sender()) return true;
 #endif
-    static bool done XYF_DATA = false;
-    if (!done) done = xyf::ble_sender::chip().asked || bluetooth_question(false);
-    return done;
+    return xyf::ble_sender::chip().asked || bluetooth_question(always);
 }
 // Before an uninstall changes anything: the stock OP-XY has 1.0.1. A chip that doesn't answer holds nothing up,
 // unless a saved answer says that an install was open: the uninstall would remove what its repair needs.

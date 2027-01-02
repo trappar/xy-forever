@@ -37,8 +37,8 @@ inline uint32_t turn_knob(uint32_t k) { return ((k & knob_bits) >> knob_shift) +
 // turns knob n back one row, the next key forward.
 static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // The pages: Home, then the ones its rows and m1 open. content: the sound packs. changes: Review, what the next boot
-// changes. firmware: the bases. mods: Open-XY's mods, by filter. about and uninstall: opened from Settings. The
-// simulator's log gives the numbers (its tests read them).
+// changes. firmware: the bases. mods: Open-XY's mods, by filter. device: the Bluetooth
+// chip and what is no setting; about and uninstall open from it. The simulator's log gives the numbers (its tests read them).
 enum class Screen : uint32_t {
     main = 0,
     settings = 3,
@@ -51,8 +51,9 @@ enum class Screen : uint32_t {
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     ,
     bluetooth, // installs one version: one page from the hold to the end
-    versions   // the Bluetooth versions: from Firmware's last row
+    versions,  // the Bluetooth versions: from Device
 #endif
+    device = 14
 };
 enum class Action : uint32_t {
     none,
@@ -76,7 +77,7 @@ enum class Action : uint32_t {
     bluetooth_check, // the install page opened, or m2 on it after a stop: look at the file and the chip
     bluetooth_confirm, // its hold, to the end
 #endif
-    tutorial // Settings' row: the caller starts it (tutorial.hpp)
+    tutorial // Device's row: the caller starts it (tutorial.hpp)
 };
 // An action that applies what waits, or boots.
 inline bool boots(Action a) {
@@ -86,7 +87,14 @@ inline bool boots(Action a) {
 // Home's rows, in order. m1 opens Review while the next boot changes something. On every page m1 goes back, m2 deletes
 // or undoes, m3 switches, m4 boots (Firmware: the selected one, once; Mods: resumes paused mods); SHIFT + m4 applies the
 // changes and stays.
-enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_mods = 2, item_settings = 3, main_items = 4 };
+enum MainItem : uint32_t {
+    item_firmware = 0,
+    item_content = 1,
+    item_mods = 2,
+    item_settings = 3,
+    item_device = 4,
+    main_items = 5
+};
 // what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not set yet (start());
 // waiting: A mounts (Home's values stay blank); checking: that takes longer than storage_long_ms (yaffs's full scan, no
@@ -108,8 +116,8 @@ inline bool storage_waits(uint32_t view) {
     return view == storage_checking || view == storage_repairing || view == storage_retrying;
 }
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-// The Bluetooth chip's pages (docs/architecture/bluetooth-sender.md, "The page"): Firmware's row under its list, the
-// versions, the install page, and Uninstall's step before it while the chip has another version than the stock OP-XY's.
+// The Bluetooth chip's pages (docs/architecture/bluetooth-sender.md, "The page"): the versions, opened from Device, the
+// install page, and Uninstall's step before it while the chip has another version than the stock OP-XY's.
 // The caller's, every pass: what the chip has (none: no application), the version whose install did not finish (none: no
 // such), whether the chip answered, which versions have a file, by App; whether Uninstall waits for the chip's answer;
 // either: nothing says which version did not finish, so each can be installed.
@@ -121,10 +129,10 @@ struct Bluetooth : BluetoothKnown {
     using App = xyf_core::ble::App;
     // ready: a hold may start the install (with powered). stopped: title and line say why, m2 looks again.
     enum Phase : uint8_t { looks, ready, runs, done, stopped };
-    // The keys'. target: the install page's. uninstalls: opened from Uninstall, where back goes. seen: opened in this start.
+    // The keys'. target: the install page's. uninstalls: opened from Uninstall, where back goes.
     App target;
     uint32_t selected; // the versions' row
-    bool uninstalls, seen;
+    bool uninstalls;
     // The caller's, of the install page. low: the power is known and not enough. cable: on USB power.
     Phase phase;
     bool powered, low, cable;
@@ -178,7 +186,7 @@ struct State {
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     Bluetooth bluetooth;
 #endif
-    uint32_t settings_selected;
+    uint32_t settings_selected, device_selected; // (Device's: from row_bluetooth)
     uint8_t setting_value[settings::rows];
     // the sound packs (Screen::content).
     // The caller (usb_menu_pack_list.cpp) sets every pass: pack_names (what each row shows),
@@ -376,8 +384,6 @@ uint32_t bases(const State& state, uint32_t* rows);
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
 const char* firmware_name(char* out, uint32_t bytes, const char* name, const char* version, uint32_t kind);
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-// Firmware's row under its list: a file for a version that the chip doesn't have, or an unfinished install.
-bool bluetooth_row(const State& state);
 // The versions page's rows, the newest first.
 inline Bluetooth::App bluetooth_version(uint32_t row) { return row ? Bluetooth::App::v101 : Bluetooth::App::v102; }
 // An install of it can start: another version than the chip's, with a file (an unfinished one has its own).
@@ -407,9 +413,18 @@ bool once_blocked(const State& state, uint32_t entry);
 inline bool resumes(const State& s) { return on_mods(s.screen) && s.mods && s.mods->held && s.mods->files; }
 extern const char note_hold[], note_import[], note_marked[], note_kept[], note_stays[], note_marked_first[],
     note_applies[], note_packs_unread[];
-// Settings and its pages.
-inline bool in_settings(Screen screen) {
-    return screen == Screen::settings || screen == Screen::about || screen == Screen::uninstall;
+// The rows of Settings or, with the same look and keys, of Device: n of settings.hpp's Row from first, and the selected
+// one, counted from there.
+struct Part {
+    uint32_t first, n;
+};
+inline Part part(const State& s) {
+    if (s.screen != Screen::device) return {0, settings::rows};
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+    return {settings::row_bluetooth, settings::page_rows - settings::row_bluetooth};
+#else
+    return {settings::row_tutorial, settings::page_rows - settings::row_tutorial}; // (no Bluetooth pages in this build)
+#endif
 }
 // A setting's value now (~0: not known yet).
 uint32_t setting_value(const State& state, uint32_t row);

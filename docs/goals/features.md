@@ -25,7 +25,7 @@ Part of [XY Forever goals](../GOALS.md).
 
    It shows what is installed and what a package would change, then installs
    with confirmation and a way back. Later goal: a package index and dependency rules.
-9. **Uninstall.** Restore a stock OS 1.2.1 OP-XY from Settings or the web app. Restore official
+9. **Uninstall.** Restore a stock OS 1.2.1 OP-XY from its Device page or the web app. Restore official
    content and the root `os.ldr`, write and verify the boot partition, remove the
    `xy-forever/` folder and restart.
 10. **Info.** Versions and storage use.

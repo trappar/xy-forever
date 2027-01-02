@@ -36,10 +36,10 @@ def from_menu(board, cut):
     if not board.control('power play')['ok']:
         raise RuntimeError('cannot start at the menu')
     board.advance(8000)
-    press(10)  # Firmware
-    board.advance(600)
-    board.control('knob 1 2 6')  # its last row: Bluetooth
+    board.control('knob 1 2 6')  # Home's last row: Device
     board.advance(200)
+    press(10)  # on its first row: Bluetooth
+    board.advance(600)
     press(10)  # the versions, 1.0.2 first
     press(10)
     board.advance(1500)

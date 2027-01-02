@@ -7,7 +7,7 @@
 #include "ui/menu.hpp"
 // The tutorial (docs/guide/menu.md): a page of the website explains (xy-forever.trappar.com/tutorial), the OP-XY shows
 // XY Forever's own pages with example data and says over menu.tutorial what was done on them (docs/protocol/cmd-tutorial.md).
-// It is offered once, after the first start's setup, and started from Settings or by the website.
+// It is offered once, after the first start's setup, and started from Device or by the website.
 //
 // The pages are drawn and answer keys with the real pages' own code (menu.hpp) on a State of their own. key() hands a key to
 // that State only when the step has a use for it, and what the State answers is carried out on the practice tables here; the

@@ -94,12 +94,10 @@ def sliders():
     return s
 
 
-def radio():  # radio waves (not the Bluetooth logo, which is a trademark)
-    s = Shape(17, 17).round(7, 7, 3, 3, 1)
-    for side in (-1, 1):
-        for r, h in ((4, 3), (7.5, 5.5)):
-            arc = [(8.5 + side * math.sqrt(max(0, r * r - v * v * 0.9)), 8.5 + v) for v in (-h, -h / 2, 0, h / 2, h)]
-            s.line(arc, 1.3)
+def device():  # an OP-XY: its screen, two knobs, four buttons
+    s = Shape(17, 17).outline(0, 3, 17, 11, 2).rect(3, 6, 5, 2).rect(10, 6, 1, 2).rect(13, 6, 1, 2)
+    for i in (3, 6, 9, 12):
+        s.rect(i, 10, 2, 2)
     return s
 
 
@@ -115,7 +113,7 @@ SHAPES = {
     'packs': packs(),
     'mods': mods(),
     'settings': sliders(),
-    'bluetooth': radio(),
+    'device': device(),
     'box': mark(3.5, False),
     'box_on': mark(3.5, True).line(CHECK, 2, 0),
     'ring': mark(7.5, False),

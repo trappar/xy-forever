@@ -44,7 +44,7 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    teaches it here, with [the tutorial page](site.md#the-tutorial)'s lesson, and asks for it during the setup already, so
    that the OP-XY never shows the address of that page in between. **Skip the tutorial** ends it there too. An OP-XY that
    is unplugged, or gives no answer for 5 s, is waited for: the same step goes on once it is back. Only right after an install by this page: an XY Forever found there already goes on at
-   once, also while somebody runs the tutorial from Settings. OP-XY 1.2.6 is added meanwhile, and the step lasts until both are over.
+   once, also while somebody runs the tutorial from Device. OP-XY 1.2.6 is added meanwhile, and the step lasts until both are over.
 
 **OP-XY 1.2.6** (`src/install/newer-os.ts`): the owner downloads the `.tfw` from teenage engineering (a direct link: their
 download page tells how to install it with te-boot). After that click the card asks for the file.

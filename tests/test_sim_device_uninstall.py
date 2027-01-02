@@ -189,12 +189,11 @@ class UninstallBase(AdoptBase):
         self.wait(lambda: len(self.lines(marker)) > seen, marker)
 
     def uninstall_page(self):
-        """home's last row (knob 1), Settings (its push), uninstall (knob 1, its push): the Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
+        """home's last row (knob 1), Device (its push), uninstall (knob 1, its push): the Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
         for marker, act in (
-            ('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10')),
-            ('menu: screen 3 ', lambda: self.press(KNOB1)),
-            ('menu: screen 3 row 3 setting 4', lambda: self.sim.control('knob 1 3 4')),  # (four rows at most a pass)
-            ('menu: screen 3 row 3 setting 7', lambda: self.sim.control('knob 1 3 4')),
+            ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10')),
+            ('menu: screen 14 ', lambda: self.press(KNOB1)),
+            ('menu: screen 14 row 4 setting 8', lambda: self.sim.control('knob 1 3 4')),
             (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1)),
         ):
             self.until_more(marker, act)
@@ -398,7 +397,7 @@ class LargeFiles(UninstallBase):
         self.sim.set('read_fault', 11)  # the third piece of the long file's second read: one mark that it is out
         self.wait(lambda: len(self.lines('fault: read failed')) > faults, 'within the second read')
         job = self.job()[1]['job']
-        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.until_more('menu: screen 14 ', lambda: self.press(M1))
         self.sim.set('a_slow_ms', 0)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'the check stopped')
         self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
@@ -592,7 +591,7 @@ class SizesOff(UninstallBase):
                 asked = self.sim.status()['to_a']
                 self.wait(lambda asked=asked: self.sim.status()['to_a'] > asked + 10, 'the OS read')
             job = self.job()[1]['job']
-            self.until_more('menu: screen 3 ', lambda: self.press(M1))
+            self.until_more('menu: screen 14 ', lambda: self.press(M1))
             self.sim.set('a_slow_ms', 0)
             self.wait(lambda: self.job()[1]['phase'] == 9, 'the check stopped')
             self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
@@ -694,7 +693,7 @@ class Look(UninstallBase):
         raw = self.dir / 'bootpart.bin'
         self.assertFalse(raw.exists() and any(raw.read_bytes()))
         # The page again: still the previous OS, never the damaged one. So for a client.
-        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.until_more('menu: screen 14 ', lambda: self.press(M1))
         self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB1))
         self.wait(lambda: self.restores()[-1:] == ['3'], 'the previous OS')
         self.assertEqual(self.restores().count('2'), 1)
@@ -754,7 +753,7 @@ class DeviceUninstall(UninstallBase):
     def test_settings_blocks_an_unavailable_target(self):
         self.uninstall_page()
         self.hold_m2(full=False)
-        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.until_more('menu: screen 14 ', lambda: self.press(M1))
         self.assertFalse(self.lines('menu: uninstall: '))  # let go early: no uninstall
         for path in (sim.STOCK_UPGRADE, 'xy-forever/firmware/opxy-121/os.ldr', 'xy-forever/recovery/os.ldr'):
             (self.root / path).write_bytes(b'wrong')
@@ -831,7 +830,7 @@ class DeviceUninstall(UninstallBase):
         self.sim.set('a_slow_ms', 300)
         self.assertEqual(self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', 1))[0], ids.S_OK)
         self.uninstall_page()
-        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.until_more('menu: screen 14 ', lambda: self.press(M1))
         self.sim.set('a_slow_ms', 0)
         self.wait(lambda: self.dev.call(ids.RESTORE_STATUS, bytes(4))[0] == ids.S_OK, 'the check')
         _, payload = self.dev.call(ids.RESTORE_STATUS, bytes(4))
@@ -860,7 +859,8 @@ class DeviceUninstall(UninstallBase):
         """m4 on home during a save boots once it is written, but not once home is left: it booted
         from any page, the Uninstall page too."""
         self.sim.set('hold_clock', 1)  # only the test's advances: a slow host would find the save over
-        self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 3 10'))
+        self.until_more('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10'))
+        self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 -2'))  # Settings
         self.boot_in_a_save()
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
         self.sim.set('a_slow_ms', 0)

@@ -56,7 +56,7 @@ enum Shape : uint32_t {
     shape_packs,
     shape_mods,
     shape_settings,
-    shape_bluetooth,
+    shape_device,
     shape_box, // 15 x 15: a row's state. A box where any number can be on, a ring where one can
     shape_box_on,
     shape_ring,

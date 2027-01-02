@@ -46,12 +46,12 @@ the user first. Since 1.0.
 
 ### 0x22 `boot.uninstall_start`
 
-Start the device's stock restoration and restart. Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, a request without
-a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A
-stale or unavailable token is refused. The device then checks every recovery file's contents, once, and stops before it changes anything if the confirmed
-destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Since 1.57 it also removes the root `os.ldr`
-and `previous-os.ldr`; over stock 1.2.1 Open-XY's files and the logs; and, with the complete factory set, `/yaffs2/bootloader.dev` last. Poll `job.status` for
-the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success.
+Start the device's stock restoration and restart. Starts the same uninstall as the Device page on the OP-XY. While the device's Uninstall page runs its own
+check, a request without a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token
+after confirmation. A stale or unavailable token is refused. The device then checks every recovery file's contents, once, and stops before it changes anything
+if the confirmed destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Since 1.57 it also removes
+the root `os.ldr` and `previous-os.ldr`; over stock 1.2.1 Open-XY's files and the logs; and, with the complete factory set, `/yaffs2/bootloader.dev` last. Poll
+`job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success.
 
 | Request field (4 to 8 bytes) | Type | Meaning |
 |---|---|---|

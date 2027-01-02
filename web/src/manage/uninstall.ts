@@ -120,7 +120,7 @@ export function uninstallWarning(choice: RestoreChoice | null, all = true): stri
 const changed = 'The restore check is no longer valid. Choose Uninstall again to check what your OP-XY can restore.';
 
 const BLUETOOTH =
-  'Uninstall needs Bluetooth 1.0.1. On your OP-XY, open Settings, then uninstall. It installs Bluetooth 1.0.1 first.';
+  'Uninstall needs Bluetooth 1.0.1. On your OP-XY, open Device, then uninstall. It installs Bluetooth 1.0.1 first.';
 
 /** Why it refused to start the job. Its check still holds: then not the check but the Bluetooth chip is why. */
 async function refusedWhy(client: Client, choice: RestoreChoice): Promise<string> {

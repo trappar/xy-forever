@@ -42,9 +42,10 @@ class BootScreens(I.PackSetup):
         add_firmware(entry, 'Mine', '', 'custom')
 
     def saver(self):
-        """Settings (home's last row), the screen saver turned once, then back home: settings.json
+        """Settings (home's last row but one), the screen saver turned once, then back home: settings.json
         saved on its own once quiet."""
         self.turn(1, 9)
+        self.turn(1, -1)
         self.press(KNOB1)
         self.turn(1, 3)
         self.turn(2, 1)

@@ -23,19 +23,24 @@ class Page:
             self.assertTrue(self.sim.control(f'realkey {key} {down}')['ok'])
             self.sim.advance(ms if down else 150)
 
+    def device(self):
+        """From Home to Device's first row, the chip's: Device is Home's last row. The chip answers there."""
+        self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
+        self.sim.advance(200)
+        self.hardware_key(10)
+        self.sim.advance(600)
+        self.assertTrue(self.sim.control('knob 1 -2 6')['ok'])
+        self.sim.advance(200)
+
     def page(self, turn=0):
-        """From Home: knob 1's push opens Firmware, its last row is the chip's, then the versions and the page
-        of the one that is offered first. After
+        """From Home: Device, its Bluetooth row, then the versions and the page of the one that is offered first. After
         an install that did not finish XY Forever opens on the page by itself."""
         self.sim.advance(6500)
         log = self.log()
         start = max(i for i, line in enumerate(log) if 'frame: menu at' in line)
         seen = len(self.lines('menu: Bluetooth: '))
         if not any('menu: opens on the unfinished Bluetooth install' in line for line in log[start:]):
-            self.hardware_key(10)
-            self.sim.advance(600)  # the chip's answer
-            self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
-            self.sim.advance(200)
+            self.device()
             self.hardware_key(10)
             if not self.lines('menu: Bluetooth: ')[seen:]:  # (an unfinished install: its page at once)
                 self.assertTrue(self.lines('menu: screen 13 '), self.log()[-15:])
@@ -45,17 +50,19 @@ class Page:
                 self.hardware_key(10)
             self.sim.until(lambda: self.lines('menu: Bluetooth: ')[seen:], 'the look at the chip', most=50)
 
-    def no_row(self):
-        """The Firmware page without the chip's row: its last row is a firmware, and no button there leads on."""
+    def nothing_to_install(self):
+        """Device has the chip's row all the same, and the versions open, but no button there leads on."""
         self.sim.advance(6500)
         versions, pages = (len(self.lines(line)) for line in ('menu: screen 13 ', 'menu: Bluetooth: '))
+        self.device()
         self.hardware_key(10)
         self.sim.advance(600)
-        self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
-        self.sim.advance(200)
-        for key in (10, 7, 7):
-            self.hardware_key(key, 1500)
-        self.assertEqual(len(self.lines('menu: screen 13 ')), versions)
+        self.assertEqual(len(self.lines('menu: screen 13 ')), versions + 1)
+        for turn in -2, 2:
+            self.sim.control(f'knob 1 {turn} 1')
+            self.sim.advance(200)
+            for key in (10, 8, 7):
+                self.hardware_key(key, 1500)
         self.assertEqual(len(self.lines('menu: Bluetooth: ')), pages)
 
     def checked(self):
@@ -126,8 +133,8 @@ class BluetoothImport(Page, packs.PackSetup):
         self.assertFalse((self.root / CANDIDATE).exists())
 
     @pytest.mark.gate
-    def test_without_a_file_firmware_has_no_bluetooth_row(self):
-        self.no_row()
+    def test_without_a_file_nothing_can_be_installed(self):
+        self.nothing_to_install()
         self.assertFalse(self.lines('menu: hold begins'))
         self.assertFalse((self.root.parent / 'bootpart.bin.ble-chip').exists())
 

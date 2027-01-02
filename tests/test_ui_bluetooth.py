@@ -6,14 +6,9 @@ import unittest
 import ui_preview as P
 from ui_preview import KNOB1, M1, M2, M3, M4
 
-MAIN, FIRMWARE, UNINSTALL, INSTALL, VERSIONS = 0, 9, 10, 12, 13  # menu Screen
+MAIN, UNINSTALL, INSTALL, VERSIONS, DEVICE = 0, 10, 12, 13, 14  # menu Screen
 OLD, NEW = 1, 2  # Bluetooth::App: 1.0.1, 1.0.2
 LOOKS, READY, RUNS, DONE, STOPPED = range(5)  # Bluetooth::Phase
-ROWS = (
-    (b'opxy-121', b'OP-XY', b'1.2.1', 1, 1, 18842),
-    (b'opxy-126', b'OP-XY', b'1.2.6', 1, 1, 19558),
-    (b'open-xy', b'Open-XY', b'0.9.8', 2, 1, 21811),
-)
 BAR = range(167, 194)  # the rows of the hold's bar, the progress bar and a note
 
 
@@ -23,19 +18,20 @@ class BluetoothPages(unittest.TestCase):
         cls.lib = P.build()
         cls.fb = P.framebuffer(cls.lib)
 
-    def firmware(self, now=OLD, unfinished=0, have=(OLD, NEW), rows=ROWS, turn=30):
-        self.lib.flow_library(list(rows), 0)
+    def device(self, now=OLD, unfinished=0, have=(OLD, NEW), row=0):
+        self.lib.flow_start(1)
         self.lib.flow_storage(1)
         self.lib.flow_bluetooth(now, unfinished, sum(1 << v for v in have))
+        self.lib.flow_turn(1, 9)
         self.lib.flow_key(KNOB1)
-        self.lib.flow_turn(1, turn)
-        self.at(FIRMWARE)
+        self.at(DEVICE)
+        self.lib.flow_turn(1, row)
 
     def page(self, phase, power=2, cable=False, percent=0, title=b'', line=b''):
         self.lib.flow_bluetooth_page(phase, power, cable, percent, title, line)
 
     def install(self, **chip):
-        self.firmware(**chip)
+        self.device(**chip)
         self.lib.flow_key(KNOB1)
         self.lib.flow_key(M3)
         self.at(INSTALL)
@@ -54,14 +50,14 @@ class BluetoothPages(unittest.TestCase):
         return {y for y in range(P.HEIGHT) if a[y] != b[y]}
 
     def test_the_way_there_and_back(self):
-        self.firmware()
+        self.device()
         self.draw()
         self.lib.flow_key(KNOB1)
         self.at(VERSIONS)
         self.draw()
         self.lib.flow_key(M1)
-        self.at(FIRMWARE)
-        self.assertEqual(self.lib.flow_base(), len(ROWS))  # its row again
+        self.at(DEVICE)
+        self.assertEqual(self.lib.flow_device(), 0)  # its row again
         self.lib.flow_key(M3)
         self.lib.flow_key(KNOB1)
         self.at(INSTALL)
@@ -75,35 +71,42 @@ class BluetoothPages(unittest.TestCase):
         self.lib.flow_key(M3)  # the one that is installed
         self.at(VERSIONS)
 
-    def test_the_row_is_there_only_with_something_to_install(self):
-        for now, have, there in (
-            (OLD, (NEW,), True),
-            (OLD, (OLD, NEW), True),
-            (NEW, (OLD,), True),
-            (OLD, (OLD,), False),
-            (NEW, (NEW,), False),
-            (0, (OLD, NEW), False),  # no answer
-        ):
-            with self.subTest(now=now, have=have):
-                self.firmware(now, have=have)
-                self.assertEqual(self.lib.flow_base(), len(ROWS) if there else len(ROWS) - 1)
-                self.lib.flow_key(KNOB1)
-                self.assertEqual(self.lib.flow_screen() == VERSIONS, there)
-        self.firmware(0, unfinished=NEW, have=())
-        self.assertEqual(self.lib.flow_base(), len(ROWS))
+    def test_the_row_is_always_there_with_the_chips_version(self):
+        column = lambda rows, x0, x1: [line[x0:x1] for line in rows[30:190]]
+        drawn = {}
+        for now, unfinished in (0, 0), (OLD, 0), (NEW, 0), (0, NEW), (OLD, NEW), (NEW, NEW):
+            for have in (), (OLD, NEW):
+                with self.subTest(now=now, unfinished=unfinished, have=have):
+                    self.device(now, unfinished, have)
+                    rows = self.draw()
+                    beside, says = column(rows, 176, 306), column(rows, 312, P.WIDTH)
+                    self.assertEqual(any(map(any, beside)), bool(now or unfinished))
+                    key = 'again' if unfinished else now  # (then no version: nobody saw it start)
+                    self.assertEqual(drawn.setdefault(key, (beside, says)), (beside, says))
+                    self.lib.flow_key(KNOB1)
+                    self.at(INSTALL if unfinished else VERSIONS)
+        self.assertEqual(len({str(drawn[now][0]) for now in drawn}), 4)
+        self.assertEqual(drawn[0][1], drawn[OLD][1])
+        self.assertEqual(drawn[0][1], drawn[NEW][1])
+        self.assertNotEqual(drawn[0][1], drawn['again'][1])
 
-    def test_the_list_stays_where_it_is_as_the_row_appears(self):
-        for count in 1, 5, 6, 7:
-            for turn in -30, 30:
-                with self.subTest(count=count, turn=turn):
-                    self.firmware(0, have=(), rows=(ROWS * 3)[:count], turn=turn)
-                    before = self.draw()
-                    self.lib.flow_bluetooth(OLD, 0, 1 << NEW)
-                    after = self.draw()
-                    edge = P.WIDTH - 6  # (the scroll bar: one row more)
-                    for y in range(P.HEIGHT):
-                        if before[y][:edge] != after[y][:edge]:
-                            self.assertFalse(any(before[y][:edge]), y)  # only where nothing was
+    def test_the_rows_text_is_whole_over_the_status_box(self):
+        self.addCleanup(self.lib.ui_chrome, b'v0.1.0', 0, b'')
+        for unfinished in 0, NEW:
+            self.device(unfinished=unfinished)
+            self.lib.ui_chrome(b'v0.1.0', 1, b'USB: checking files')
+            self.draw()
+            self.lib.ui_chrome(b'v0.1.0', 0, b'')
+
+    def test_without_a_file_nothing_installs(self):
+        self.device(have=())
+        self.lib.flow_key(KNOB1)
+        for turn in -1, 1:
+            self.lib.flow_turn(1, turn)
+            self.draw()
+            for key in M3, KNOB1:
+                self.lib.flow_key(key)
+                self.at(VERSIONS)
 
     def test_nothing_shifts_from_the_hold_to_the_end(self):
         self.install()
@@ -147,7 +150,7 @@ class BluetoothPages(unittest.TestCase):
             self.lib.flow_hold(M2, 0)
 
     def test_an_unfinished_install(self):
-        self.firmware(OLD, unfinished=NEW)
+        self.device(OLD, unfinished=NEW)
         self.draw()
         self.lib.flow_key(KNOB1)  # its page at once
         self.at(INSTALL)
@@ -162,22 +165,10 @@ class BluetoothPages(unittest.TestCase):
         self.at(MAIN)
         self.draw()
 
-    def test_the_row_names_only_a_version_that_was_seen_running(self):
-        pictures = []
-        for now in 0, OLD, NEW:  # no application, and either version
-            self.firmware(now, unfinished=NEW)
-            pictures.append(self.draw())
-        self.assertEqual(pictures[0], pictures[1])
-        self.assertEqual(pictures[0], pictures[2])
-        row = lambda: [line[30:200] for line in self.draw()[110:135]]  # its name
-        bare = row()
-        self.firmware(OLD)
-        self.assertNotEqual(bare, row())
-
     def test_from_the_page_it_opened_on_back_leads_home(self):
         """After an install that did not finish XY Forever opens on its page before it asked for the files: the versions are
         not known, also once the look found that nothing had been erased."""
-        self.firmware(OLD, unfinished=NEW)
+        self.device(OLD, unfinished=NEW)
         self.lib.flow_key(KNOB1)
         self.lib.flow_bluetooth(OLD, 0, 0, True)
         self.lib.flow_key(M1)
@@ -230,21 +221,13 @@ class BluetoothPages(unittest.TestCase):
     def test_uninstall_asks_for_101_first(self):
         for have, goes in ((OLD,), True), ((), False):
             with self.subTest(have=have):
-                self.firmware(NEW, have=have)
-                self.lib.flow_key(M1)
-                self.lib.flow_turn(1, 9)
-                self.lib.flow_key(KNOB1)  # settings
-                self.lib.flow_turn(1, 30)
+                self.device(NEW, have=have, row=3)
                 self.lib.flow_key(KNOB1)
                 self.at(UNINSTALL)
                 self.draw()
                 self.lib.flow_key(M2)
                 self.at(INSTALL if goes else UNINSTALL)
-        self.firmware(NEW, have=(OLD,))
-        self.lib.flow_key(M1)
-        self.lib.flow_turn(1, 9)
-        self.lib.flow_key(KNOB1)
-        self.lib.flow_turn(1, 30)
+        self.device(NEW, have=(OLD,), row=3)
         self.lib.flow_key(KNOB1)
         self.lib.flow_key(M2)
         self.assertTrue(self.lib.flow_bluetooth_state()[2])
@@ -252,6 +235,9 @@ class BluetoothPages(unittest.TestCase):
         self.draw()
         self.lib.flow_key(M1)
         self.at(UNINSTALL)
+        self.lib.flow_key(M1)
+        self.at(DEVICE)
+        self.assertEqual(self.lib.flow_device(), 3)
 
 
 if __name__ == '__main__':

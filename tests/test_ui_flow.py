@@ -8,7 +8,7 @@ from ui_preview import KNOB1, M3, SHIFT, shot
 
 NONE, REDRAW = 0, 1  # menu Action
 MAIN, SETTINGS, CONTENT, FIRMWARE_PAGE, UNINSTALL, MODS = 0, 3, 5, 9, 10, 11  # menu Screen
-FIRMWARE, CONTENT_ROW, SETTINGS_ROW = 0, 1, 3  # menu MainItem (2: mods)
+FIRMWARE, CONTENT_ROW, DEVICE_ROW = 0, 1, 9  # home's rows (the last one)
 AMBER, RED, FG, GREY = 0xFDA6, 0xFB0C, 0xF79E, 0x9CF3  # frame.hpp tone
 
 
@@ -40,7 +40,7 @@ class UiFlowTest(unittest.TestCase):
         lib = self.lib
         lib.flow_start(1)
         lib.flow_home(b'Open-XY 0.0.9', 0)
-        for row in range(4):
+        for row in range(dp.HOME_ROWS):
             lib.flow_draw(self.fb, b'')
             rows = shot(dp, self.fb)
             self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(rows, r)], [row])
@@ -128,7 +128,7 @@ class UiFlowTest(unittest.TestCase):
             )
 
         def uninstall():
-            self.open_row(2)
+            self.open_row(DEVICE_ROW)
             lib.flow_turn(1, 9)
             lib.flow_key(M3)
             lib.flow_uninstall_check(2)
@@ -152,7 +152,7 @@ class UiFlowTest(unittest.TestCase):
         """m4's label on every page that has it: white, amber while the next boot changes something, dim when it can't
         happen (and the status box says why)."""
         lib, dim = self.lib, 0x5AEB
-        for opened in (None, FIRMWARE, CONTENT_ROW, SETTINGS_ROW - 1):
+        for opened in (None, FIRMWARE, CONTENT_ROW, 2, DEVICE_ROW):  # (2: settings)
             for state, tone in ('plain', FG), ('changes', AMBER), ('full', dim):
                 lib.flow_start(1)
                 lib.flow_startup(1)
@@ -270,7 +270,7 @@ class UiFlowTest(unittest.TestCase):
             if name:
                 entries.append((b'previous', name, b'', 4, 1, 2048))
             lib.flow_library(entries, 0)
-            self.open_row(SETTINGS_ROW)
+            self.open_row(DEVICE_ROW)
             lib.flow_turn(1, 9)
             lib.flow_key(M3)
             self.assertEqual(lib.flow_screen(), UNINSTALL)

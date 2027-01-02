@@ -612,8 +612,10 @@ void bluetooth_power_step() {
 
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
 // ---- the Bluetooth pages (docs/architecture/bluetooth-sender.md, "The page") -----------------------------------------
-// Once the page that shows the chip's version is on screen: the files and the chip are asked, once in a start.
-bool bluetooth_asked XYF_DATA = false, bluetooth_opened XYF_DATA = false;
+// Once Device or Uninstall is on screen: the files and the chip are asked, once in a start, if there is something to
+// install (1). The versions ask it in any case (2).
+uint8_t bluetooth_asked XYF_DATA = 0;
+bool bluetooth_opened XYF_DATA = false;
 __attribute__((cold)) void bluetooth_known() {
     using App = xyf::menu::Bluetooth::App;
     xyf::menu::BluetoothKnown k;
@@ -666,13 +668,15 @@ __attribute__((cold)) void bluetooth_asks() {
         if (app.bluetooth.phase == xyf::menu::Bluetooth::looks) bluetooth_work(false);
         return;
     }
-    if (bluetooth_asked || (app.screen != Screen::firmware && app.screen != Screen::uninstall)) return;
+    const uint8_t want =
+        app.screen == Screen::versions ? 2 : app.screen == Screen::device || app.screen == Screen::uninstall;
+    if (bluetooth_asked >= want) return;
 #if defined(XYF_SIM) || defined(XYF_BLE_SENDER)
     bluetooth_works = works_asks;
-    bluetooth_asked = xy_forever::usb_menu::bluetooth_ask();
+    if (xy_forever::usb_menu::bluetooth_ask(want == 2)) bluetooth_asked = want;
     bluetooth_works = 0;
 #else
-    bluetooth_asked = true;
+    bluetooth_asked = want;
 #endif
 }
 #endif

@@ -4,18 +4,21 @@ Part of the [Bluetooth sender](bluetooth-sender.md).
 
 ## The way to it
 
-Firmware has a row for the chip under its list: its version, or "install it again" after an install that did not finish. It
-is there if an install is unfinished, or if the chip answered and there is a file for the version it doesn't have. It opens
-the two versions, or the install page of the one that did not finish, if a file says which. One without a file says which OP-XY version to add. From there, or from Uninstall, the install page opens.
+Home's Device page has a row for the chip, always: beside it the version, nothing while that isn't known, or "install again"
+after an install that did not finish. It opens the two versions, or the install page of the one that did not finish, if a
+file says which. A version without a file says which OP-XY version to add. From there, or from Uninstall, the install page
+opens. The versions and Uninstall lead back to Device. The install page leads back to where it was opened from, or to Home
+after an unfinished install.
 
 After an unfinished install XY Forever opens on that page by itself, if a saved file tells and it was not
 open in this start. Every way to an OS stays closed.
 
 ## The question
 
-`ask()` asks the chip for its version and sends nothing else. It runs by itself at most once a start, when Firmware or
-Uninstall first opens, while nothing else works, and only with an image file, an unfinished install or the saved answer
-there. In the emulator the pages stand still for it for 14 ms with the chip in its loader, 4 ms with its application
+`ask()` asks the chip for its version and sends nothing else. It runs by itself when Device or
+Uninstall first opens in a start, while nothing else works, and only with an image file, an unfinished install or the saved
+answer there. The versions ask without those too. Once the chip was asked, it isn't asked again in that start, except by
+the install page. In the emulator the pages stand still for it for 14 ms with the chip in its loader, 4 ms with its application
 running, and 1.0 s if it doesn't answer.
 
 ## Uninstall

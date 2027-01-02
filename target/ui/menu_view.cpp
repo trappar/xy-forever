@@ -144,12 +144,11 @@ void labels(uint16_t* fb, const State& s, const char* two, Color two_c, const ch
 }
 // The first of n rows shown when k fit: it moves only as far as the selected one needs, a row from the edge while there
 // are more.
-enum List : uint32_t { list_firmware = 0, list_packs, list_mods, list_filters, list_changes, list_settings, lists };
+enum List : uint32_t { list_firmware = 0, list_packs, list_mods, list_filters, list_changes, lists };
 uint32_t tops[lists] XYF_DATA = {};
-// apart: how many of the n at the end are no rows of the list itself; its last row needs none of them in sight.
-uint32_t top(List list, uint32_t n, uint32_t selected, uint32_t k, uint32_t apart = 0) {
+uint32_t top(List list, uint32_t n, uint32_t selected, uint32_t k) {
     uint32_t t = tops[list];
-    const uint32_t below = selected + 1 + apart == n ? selected + 1 : selected + 2;
+    const uint32_t below = selected + 1 == n ? selected + 1 : selected + 2;
     if (below > t + k) t = below - k;
     if (t + 1 > selected) t = selected ? selected - 1 : 0;
     const uint32_t last = n > k ? n - k : 0;
@@ -168,8 +167,8 @@ int struck(uint16_t* fb, int x, int y, const char* text, int max, Color bg = gfx
     return end;
 }
 // A row's state (its mark), its name, and a fact at the right (0: none).
-// (absent: no file here; chip: the Bluetooth row's.)
-enum Mark : uint32_t { off = 0, on, absent, chip, gone, bad, bad_on };
+// (absent: no file here.)
+enum Mark : uint32_t { off = 0, on, absent, gone, bad, bad_on };
 struct Row {
     const char* name;
     Mark mark;
@@ -189,16 +188,13 @@ void draw_row(uint16_t* fb, const Row& r, int x, int y, int w, bool selected, bo
         if (fills) ui::round(fb, x, y, w, row_h, tone::fill);
         else ui::outline(fb, x, y, w, row_h, tone::fg);
     }
-    const int at = r.mark == chip; // (its picture is larger)
-    static const uint8_t shapes[7][2] = {
-        {ui::shape_box, ui::shape_ring},     {ui::shape_box_on, ui::shape_ring_on},
-        {ui::shape_ring, ui::shape_ring},    {ui::shape_bluetooth, ui::shape_bluetooth},
-        {ui::shape_x, ui::shape_x},          {ui::shape_bad, ui::shape_bad_ring},
-        {ui::shape_bad_on, ui::shape_bad_on}};
-    ui::shape(fb, ui::Shape(shapes[r.mark][ring ? 1 : 0]), x + 7 - at, y + 4 - at,
-              r.mark == absent                                             ? tone::dim :
-              c == tone::fg && (r.mark == off || r.mark == chip || r.pale) ? tone::grey :
-                                                                             c);
+    static const uint8_t shapes[6][2] = {{ui::shape_box, ui::shape_ring},     {ui::shape_box_on, ui::shape_ring_on},
+                                         {ui::shape_ring, ui::shape_ring},    {ui::shape_x, ui::shape_x},
+                                         {ui::shape_bad, ui::shape_bad_ring}, {ui::shape_bad_on, ui::shape_bad_on}};
+    ui::shape(fb, ui::Shape(shapes[r.mark][ring ? 1 : 0]), x + 7, y + 4,
+              r.mark == absent                           ? tone::dim :
+              c == tone::fg && (r.mark == off || r.pale) ? tone::grey :
+                                                           c);
     const bool side = r.side && *r.side;
     const int side_width = side ? font::width(r.side, small) : 0, room = w - 40 - (side ? side_width + 12 : 0);
     if (r.mark == gone) struck(fb, x + 31, y + 17, r.name, room, bg);
@@ -217,13 +213,13 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
     for (uint32_t i = 0; i != n; ++i) {
         const uint32_t row = rows[i];
-        const int y = 46 + int(i) * 30;
+        const int y = 43 + int(i) * 25;
         const bool selected = i == at && !locked;
         static const uint8_t icons[main_items] = {ui::shape_firmware, ui::shape_packs, ui::shape_mods,
-                                                  ui::shape_settings};
-        if (selected) ui::outline(fb, 3, y, 158, 26, tone::fg);
-        ui::shape(fb, ui::Shape(icons[row]), 11, y + 5, locked ? tone::dim : selected ? tone::fg : tone::grey);
-        font::draw(fb, 37, y + 19, main_label(s, row), body, locked ? tone::dim : tone::fg);
+                                                  ui::shape_settings, ui::shape_device};
+        if (selected) ui::outline(fb, 3, y, 158, row_h, tone::fg);
+        ui::shape(fb, ui::Shape(icons[row]), 11, y + 2, locked ? tone::dim : selected ? tone::fg : tone::grey);
+        font::draw(fb, 37, y + 17, main_label(s, row), body, locked ? tone::dim : tone::fg);
         if (blank) continue;
         Color c = s.home_marks >> row & 1u ? tone::amber : selected ? tone::fg : tone::grey;
         char name[64], fitted[font::text_bytes];
@@ -238,7 +234,7 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                 value = bases(s, listed) ? "choose one" : "none yet";
                 c = tone::red;
             }
-            if (value && selected) ui::round(fb, 171, y, font::width(value, body) + 14, 26, tone::fill);
+            if (value && selected) ui::round(fb, 171, y, font::width(value, body) + 14, row_h, tone::fill);
         } else if (row == item_content && s.pack_failed) {
             value = "can't read";
             c = tone::red;
@@ -263,7 +259,7 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         if (!value) continue;
         if (!*value) value = counted.add(are_on).add(" of ").add(of).add(" on").text;
         const bool filled = row == item_firmware && selected;
-        font::draw(fb, 178, y + 19, value, body, c, filled ? tone::fill : gfx::black);
+        font::draw(fb, 178, y + 17, value, body, c, filled ? tone::fill : gfx::black);
     }
     if (blank) return;
     const uint32_t count = change_count(s);
@@ -276,38 +272,12 @@ void draw_home(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (s.undo_offer) ui::label(fb, 1, "undo");
     ui::label(fb, 3, "boot", cant ? tone::dim : count ? tone::amber : tone::fg);
 }
-#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-// The Bluetooth chip under the list: its version, and the newer one until the page was opened.
-__attribute__((cold)) void draw_bluetooth_row(uint16_t* fb, const State& s, int y, bool selected) {
-    const Bluetooth& b = s.bluetooth;
-    Text name, side;
-    name.add("Bluetooth");
-    // (No version without an application, nor one whose install did not finish: nobody saw it start.)
-    const bool again = b.unfinished != Bluetooth::App::none;
-    if (!again && b.now != Bluetooth::App::none) name.add(" ").add(xyf_core::ble::release(b.now).name);
-    Row r(name.text, chip, false, false, side.text);
-    if (again) {
-        side.add("install it again");
-        r.side_c = tone::red;
-    } else if (!b.seen && b.now == Bluetooth::App::v101 && b.have[uint32_t(Bluetooth::App::v102)])
-        side.add("1.0.2 is available");
-    gfx::fill(fb, 3, y - 7, 472, 1, tone::line);
-    draw_row(fb, r, 3, y, 472, selected, false, true);
-}
-#endif
 // Firmware: a filled ring at the one the OP-XY starts, the image's size at the right.
 void draw_firmware(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows), k = 7 - boxed;
-#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    const bool row = bluetooth_row(s), on_row = row && s.base_selected == n;
-    const uint32_t more = row ? 2 : 0; // it takes the room of two
-#else
-    const bool row = false, on_row = false;
-    const uint32_t more = 0;
-#endif
     ui::head(fb, "firmware", 0, false, chrome, s.shift_held);
-    if (!n && !row) {
+    if (!n) {
         ui::empty_page(fb, ui::picture_firmware, "no firmware yet", "Add one on your computer at", ui::website,
                        boxed != 0);
         return labels(fb, s, 0, 0, 0, 0);
@@ -315,8 +285,7 @@ void draw_firmware(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrom
     const catalog::Item *const next = next_startup(s), *was = 0; // was: what the last boot started, when it is listed
     for (uint32_t i = 0; i != n; ++i)
         if (rows[i] == s.catalog->default_index) was = &s.catalog->items[rows[i]];
-    // The row comes once the list is drawn: the last firmware needs no room below it, so the list stays where it is.
-    const uint32_t from = top(list_firmware, n + more, on_row ? n + 1 : s.base_selected, k, more);
+    const uint32_t from = top(list_firmware, n, s.base_selected, k);
     for (uint32_t i = from; i != n && i != from + k; ++i) {
         const catalog::Item& b = s.catalog->items[rows[i]];
         const bool install = (b.flags & catalog::flag_pending) != 0;
@@ -335,11 +304,7 @@ void draw_firmware(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrom
         }
         draw_row(fb, r, 3, first_y + int(i - from) * step, 472, i == s.base_selected, false, true);
     }
-    rail(fb, 477, 31, int(k) * step - 3, n + more, from, k);
-#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
-    if (row && n + 2 <= from + k) draw_bluetooth_row(fb, s, first_y + int(n - from) * step + 12, on_row);
-#endif
-    if (on_row || !n) return labels(fb, s, 0, 0, on_row ? "open" : 0, tone::fg);
+    rail(fb, 477, 31, int(k) * step - 3, n, from, k);
     const uint32_t entry = rows[s.base_selected < n ? s.base_selected : 0];
     const catalog::Item& b = s.catalog->items[entry];
     const bool marked = base_marked(s, entry), kept = !marked && !(s.base_deletable >> entry & 1u);
@@ -513,36 +478,40 @@ void draw_changes(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome
     const bool fixed = s.changes_selected < n && !changes::keep(s.changes->rows[s.changes_selected]);
     labels(fb, s, n ? "undo" : 0, fixed ? tone::dim : tone::fg, n ? "undo all" : 0, tone::fg);
 }
-// Settings: knob 1's rows, knob 2's value beside them, and in a column of its own what the selected value does.
+// Settings: knob 1's rows, knob 2's value beside them, and in a column of its own what the selected value does. Device: the
+// same, with what each row opens; only its Bluetooth row has something beside it, the chip's version.
 void draw_settings(uint16_t* fb, const State& s, uint32_t boxed, const ui::Chrome* chrome) {
     namespace st = settings;
-    ui::head(fb, "settings", 0, false, chrome, s.shift_held);
-    const uint32_t at = s.settings_selected, k = 7 - boxed, from = top(list_settings, st::page_rows, at, k);
-    for (uint32_t i = from; i != st::page_rows && i != from + k; ++i) {
-        const int y = first_y + int(i - from) * step;
+    const Part p = part(s);
+    const bool device = p.first != 0;
+    ui::head(fb, device ? "device" : "settings", 0, false, chrome, s.shift_held);
+    const uint32_t at = p.first + (device ? s.device_selected : s.settings_selected);
+    const char* says = st::effect(at, setting_value(s, at));
+    for (uint32_t i = p.first, y = first_y; i != p.first + p.n; ++i, y += step) { // (all of them fit)
         const bool selected = i == at;
-        if (selected) ui::outline(fb, 3, y, 166, row_h, tone::fg);
+        if (selected) ui::outline(fb, 3, int(y), 166, row_h, tone::fg);
         const int end =
-            font::draw(fb, 9, y + 17, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
-        if (i >= st::rows) {
-            ui::shape(fb, ui::shape_chevron, end + 8, y + 6, selected ? tone::fg : tone::grey);
-            continue;
+            font::draw(fb, 9, int(y) + 17, st::row_names[i], body, i == st::row_uninstall ? tone::red : tone::fg);
+        const char* value = st::option_text(i, setting_value(s, i));
+        Color c = selected ? tone::fg : tone::grey;
+        if (device) ui::shape(fb, ui::shape_chevron, end + 8, int(y) + 6, c);
+        else if (selected) ui::round(fb, 176, int(y), font::width(value, body) + 14, row_h, tone::fill);
+#if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
+        if (i == st::row_bluetooth) {
+            value = xyf_core::ble::release(s.bluetooth.now).name; // (none: no application, or not known)
+            if (s.bluetooth.unfinished != Bluetooth::App::none) {
+                value = "install again";
+                c = tone::red;
+                if (selected) says = "The last install did not finish.";
+            }
         }
-        const char* const value = st::option_text(i, setting_value(s, i));
-        if (selected) ui::round(fb, 176, y, font::width(value, body) + 14, row_h, tone::fill);
-        font::draw(fb, 183, y + 17, value, body, selected ? tone::fg : tone::grey, selected ? tone::fill : gfx::black);
+#endif
+        if (value) font::draw(fb, 183, int(y) + 17, value, body, c, selected && !device ? tone::fill : gfx::black);
     }
-    const int h = int(k) * step - 3;
-    gfx::fill(fb, 307, 31, 2, h, tone::line);
-    rail(fb, 307, 31, h, st::page_rows, from, k);
-    const uint32_t value = setting_value(s, at);
-    font::paragraph(fb, 315, first_y + 17, st::effect(at, value), 157, k, tone::fg, body);
-    labels(fb, s, 0, 0,
-           at >= st::rows     ? "open" :
-           !st::is_switch(at) ? "change" :
-           value              ? "turn off" :
-                                "turn on",
-           tone::fg);
+    const uint32_t k = 7 - boxed, value = setting_value(s, at);
+    gfx::fill(fb, 307, 31, 2, int(k) * step - 3, tone::line);
+    font::paragraph(fb, 315, first_y + 17, says, 157, k, tone::fg, body);
+    labels(fb, s, 0, 0, device ? "open" : !st::is_switch(at) ? "change" : value ? "turn off" : "turn on", tone::fg);
 }
 void draw_about(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::head(fb, "about", 0, false, chrome, s.shift_held);
@@ -740,7 +709,8 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     ui::page_start(fb);
     switch (s.screen) {
     case Screen::main: draw_home(fb, s, chrome); break;
-    case Screen::settings: draw_settings(fb, s, boxed, chrome); break;
+    case Screen::settings:
+    case Screen::device: draw_settings(fb, s, boxed, chrome); break;
 #if defined(XYF_SIM) || defined(XYF_BLE_PAGE)
     case Screen::bluetooth: draw_bluetooth(fb, s, Bluetooth::App::none, chrome); break;
     case Screen::versions: draw_versions(fb, s, chrome); break;

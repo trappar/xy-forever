@@ -9,7 +9,7 @@ not an installed dependency: a normal boot reads no stage-2 file. ABI 3's file f
 window, first-HELLO load and services are described in [package files](../storage/packages.md).
 No trial counter or rollback flow is implemented in the shipping product.
 
-**Uninstall** in Settings and USB `boot.uninstall_start` run the same device job. B stages the protected
+**Uninstall** on the Device page and USB `boot.uninstall_start` run the same device job. B stages the protected
 OS 1.2.1 image locally, checks its size and SHA-256, restores official content and publishes the verified
 root `os.ldr`. The shipping B writer commits and reads back the boot partition. Only then does the job remove
 the manager directory and [everything else](../storage/uninstall.md#what-goes-after-xy-forevers-folder) a stock drive lacks, close storage and restart. A cut before boot commit leaves XY Forever bootable.

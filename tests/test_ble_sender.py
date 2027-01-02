@@ -377,7 +377,7 @@ class Sender(Page, packs.PackSetup):
         self.finishes()
 
     @pytest.mark.gate
-    def test_after_the_page_opened_by_itself_firmware_still_offers_the_other_version(self):
+    def test_after_the_page_opened_by_itself_device_still_offers_the_other_version(self):
         """Its look was the first question of the start: the files count from there too."""
         for name, image in (CANDIDATE, IMAGE), (CANDIDATE_101, IMAGE_101):
             (self.root / name).write_bytes(image.read_bytes())
@@ -388,10 +388,7 @@ class Sender(Page, packs.PackSetup):
         self.sim.advance(1000)
         self.hardware_key(6)
         self.sim.advance(1000)
-        self.hardware_key(10)
-        self.sim.advance(600)
-        self.assertTrue(self.sim.control('knob 1 2 6')['ok'])
-        self.sim.advance(200)
+        self.device()
         self.hardware_key(10)
         self.assertGreater(len(self.lines('menu: screen 13 ')), seen, self.log()[-12:])
 
@@ -491,7 +488,7 @@ class Sender(Page, packs.PackSetup):
         self.assertEqual(self.counts()[0], 2)
         self.assertFalse(self.unfinished() or (self.root / ORIGINAL).exists())
         self.menu_again(startup_ready=True)
-        self.no_row()  # the new version runs, and there is no file for another one
+        self.nothing_to_install()  # the new version runs, and there is no file for another one
 
     @pytest.mark.gate
     def test_a_version_that_runs_is_never_written_again(self):
@@ -666,7 +663,7 @@ class SenderBack(Sender):
         'test_a_version_that_never_starts_is_still_written_again_without_the_progress_file',
         'test_a_version_that_never_starts_is_written_again_by_the_hold_after_a_failed_start',
         'test_a_version_that_runs_is_never_written_again',
-        'test_after_the_page_opened_by_itself_firmware_still_offers_the_other_version',
+        'test_after_the_page_opened_by_itself_device_still_offers_the_other_version',
         'test_an_open_page_and_usb_change_nothing_during_the_transfer',
         'test_a_damaged_record_alone_is_as_good_as_none',
         'test_any_op_xys_chip_is_installed',
@@ -702,7 +699,7 @@ class SenderBack(Sender):
     def test_the_other_versions_file_is_refused(self):
         self.sim.set('ble_trial', ON)
         (self.root / self.candidate).write_bytes(IMAGE.read_bytes())
-        self.no_row()  # another size
+        self.nothing_to_install()  # another size
         (self.root / self.candidate).write_bytes(IMAGE.read_bytes()[: IMAGE_101.stat().st_size])
         self.menu_again(startup_ready=True)
         self.page()
@@ -767,10 +764,19 @@ class BothWays(Page, packs.PackSetup):
                 self.assertEqual(self.hold(), f'Bluetooth 1.0.{3 - begun} is installed |', self.log()[-15:])
 
     @pytest.mark.gate
-    def test_nothing_is_asked_without_a_file_or_an_unfinished_install(self):
+    def test_without_a_file_only_the_versions_ask(self):
         self.sim.set('ble_trial', ON)
-        self.no_row()
+        self.sim.advance(6500)
+        self.device()
         self.assertFalse(self.log_of('Bluetooth holds'))
+        self.hardware_key(10)
+        self.sim.advance(600)
+        self.assertEqual(len(self.log_of('Bluetooth holds')), 1)
+        for _ in range(2):  # Device, and the versions again: asked once in a start
+            self.hardware_key(6)
+            self.hardware_key(10)
+            self.sim.advance(600)
+        self.assertEqual(len(self.log_of('Bluetooth holds')), 1)
 
     @pytest.mark.gate
     def test_the_question_alone_finds_a_version_that_never_started(self):

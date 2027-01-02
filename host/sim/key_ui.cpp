@@ -147,14 +147,15 @@ void log_progress() {
                  uint32_t(app.screen), app.main_selected, device_ms(), r.plan_now, r.plan_steps, plan_dots(r),
                  r.title ? r.title : "", r.note);
 }
-// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting
-// (settings.hpp Row), or the line saying why a row is refused (while storage starts).
+// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, Home's row and the setting, or the
+// row of Device (settings.hpp Row), or the line saying why a row is refused (while storage starts).
 void log_key(xyf::menu::Action action) {
     if (action != xyf::menu::Action::redraw) return;
     if (app.note) xyf_sim::log("menu: line: %s", app.note);
     else
         xyf_sim::log("menu: screen %u row %u setting %u", uint32_t(app.screen), app.main_selected,
-                     app.settings_selected);
+                     app.screen == xyf::menu::Screen::device ? xyf::menu::part(app).first + app.device_selected :
+                                                               app.settings_selected);
 }
 // The menu leaves to boot: what it boots.
 void log_boot(uint32_t once) {
@@ -356,7 +357,7 @@ void log_menu() {
         at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "",
                        xyf::changes::title(app.changes->rows[i]), xyf::menu::change_value(app, app.changes->rows[i]));
     changes.log(now);
-    { // home's rows and Settings' ("menu: rows firmware content settings | ...")
+    { // home's rows, Settings' and Device's ("menu: rows firmware content settings | ...")
         uint32_t shown[xyf::menu::main_items];
         const uint32_t n = xyf::menu::home_rows(app, shown);
         std::array<const char*, xyf::menu::main_items> labels{};

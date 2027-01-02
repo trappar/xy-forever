@@ -210,5 +210,5 @@ it('says that Bluetooth 1.0.1 comes first when the OP-XY refuses a check that st
     .mockRejectedValueOnce(new XyfError('busy', 'after the question'))
     .mockResolvedValueOnce({ checked: 1, token: 42 });
   const choice = { target: 'stock', label: 'OP-XY 1.2.1', os: true, content: true, token: 42 } as const;
-  await expect(run(choice)).rejects.toThrow('needs Bluetooth 1.0.1. On your OP-XY, open Settings, then uninstall');
+  await expect(run(choice)).rejects.toThrow('needs Bluetooth 1.0.1. On your OP-XY, open Device, then uninstall');
 });
