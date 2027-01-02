@@ -36,7 +36,7 @@ inline zip::Limits limits() {
     return result;
 }
 
-inline bool starts_with(const char* text, const char* start) {
+static inline bool starts_with(const char* text, const char* start) {
     while (*start)
         if (*text++ != *start++) return false;
     return true;

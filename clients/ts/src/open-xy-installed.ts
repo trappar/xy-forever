@@ -35,6 +35,12 @@ export interface ModFile {
   readonly crc32: string;
   /** What is wrong with the file itself, in plain words, or null. */
   readonly problem: string | null;
+  /** The file's bytes. */
+  readonly size: number;
+  /** What it is, in the manifest's words on one line, cut when far too long; '' for none. */
+  readonly description: string;
+  /** How to use it (the manifest's how_to); '' for none, or one Open-XY's standard doesn't allow. */
+  readonly guide: string;
 }
 
 interface StatusRow {
@@ -84,6 +90,15 @@ const NEXT_START = `${OPEN_XY_ROOT}/next-start.json`;
 const DAMAGED = 'The file is damaged.';
 const NO_CRC = '00000000';
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** As much of a description as the menu keeps (about_bytes); Open-XY's site takes 160 characters. */
+const MAX_DESCRIPTION = 255;
+/** value on one line, without control characters. */
+function describe(value: unknown): string {
+  const line = [...text(value).replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim()];
+  return line.length > MAX_DESCRIPTION ? `${line.slice(0, MAX_DESCRIPTION).join('').trimEnd()}…` : line.join('');
+}
+/** A how_to by Open-XY's standard, or '': never part of an instruction (as the menu). */
+const guideOf = (value: unknown): string => (/^[ -~]{1,240}$/.test(text(value)) ? text(value).trim() : '');
 
 /** A package's header fields, or null when head does not start one of size bytes. */
 function headerOf(head: Uint8Array, size: number) {
@@ -119,7 +134,8 @@ async function readHead(client: Client, path: string, size: number, options: Cal
 
 /** What a package's first bytes say of it. */
 export function modFile(id: string, size: number, head: Uint8Array): ModFile {
-  const unread = { id, name: id, kind: '', version: '', needs: '', crc32: '', problem: DAMAGED };
+  const none = { kind: '', version: '', needs: '', crc32: '', description: '', guide: '' };
+  const unread = { ...none, id, name: id, size, problem: DAMAGED };
   const header = headerOf(head, size);
   if (!header) return unread;
   // Another package format: a newer Open-XY may well read it, so only the loader can say.
@@ -138,6 +154,9 @@ export function modFile(id: string, size: number, head: Uint8Array): ModFile {
     needs: isObject(imports) ? text(imports['open-xy']) : '',
     crc32: header.crc32,
     problem: own === id ? null : `Its file has to be named ${own}.xymod.`,
+    size,
+    description: describe(manifest['description']),
+    guide: guideOf(manifest['how_to']),
   };
 }
 

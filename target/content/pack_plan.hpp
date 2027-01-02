@@ -78,16 +78,8 @@ struct Index {
 static inline void clear(Index& x) {
     for (uint32_t i = 0; i != index_slots; ++i) x.at[i] = 0;
 }
-static inline uint32_t hash(const char* name) {
-    uint32_t h = 5381;
-    while (*name) h = (h << 5) + h + uint8_t(*name++);
-    return h ^ h >> 10;
-}
-static inline void put(Index& x, const char* name, uint32_t tag) {
-    uint32_t h = hash(name) & (index_slots - 1);
-    while (x.at[h]) h = (h + 1) & (index_slots - 1);
-    x.at[h] = uint16_t(tag + 1);
-}
+uint32_t hash(const char* name);
+void put(Index& x, const char* name, uint32_t tag);
 static const uint32_t no_tag = ~0u;
 // The first tag put under name that is(tag) takes.
 template<class Is> static inline uint32_t find(const Index& x, const char* name, Is is) {
@@ -160,14 +152,8 @@ static inline bool any(const Choice& c, uint32_t lists) {
 
 // ---- the packs by name ----
 enum By : uint32_t { by_id = 1, by_source = 2, by_folder = 4 }; // a tag: the pack's index * 4 + 0, 1, 2
-static inline void add_pack(Index& x, const Actual& a, uint32_t i) {
-    put(x, a.packs[i].id, 4 * i);
-    if (a.packs[i].source[0]) put(x, a.packs[i].source, 4 * i + 1);
-}
-static inline void index_packs(Index& x, const Actual& a) {
-    clear(x);
-    for (uint32_t i = 0; i != a.count; ++i) add_pack(x, a, i);
-}
+void add_pack(Index& x, const Actual& a, uint32_t i);
+void index_packs(Index& x, const Actual& a);
 // The pack named name (by: its id, the .tfw it was imported from) that is(pack) takes, or a.count.
 template<class Is>
 static inline uint32_t pack_named(const Index& x, const Actual& a, const char* name, uint32_t by, Is is) {
@@ -214,13 +200,7 @@ static inline void duplicates(const Actual& a, const char* const* folders, const
     }
 }
 static inline bool runs(const Pack& k) { return k.kind == k_archive || k.runs_official; } // a .tfw: a TE sound pack
-static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
-    if (p.count == max_steps) return;
-    p.steps[p.count].op = op;
-    p.steps[p.count].pack = uint16_t(pack);
-    p.steps[p.count].link = link;
-    ++p.count;
-}
+void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0);
 // c: the saved inputs; x: the packs by name (index_packs).
 static inline void plan(const Choice& c, const Index& x, const Actual& a, Plan& p, uint32_t firmware = 0,
                         bool retry_delete = false) {

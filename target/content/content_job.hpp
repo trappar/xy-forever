@@ -140,36 +140,16 @@ static inline uint32_t phase(const Job& j) {
            j.stage >= st_mark   ? phase_content :
                                   phase_inputs;
 }
-// a + b[0..bn) + c into out (max_path); false when it does not fit.
-static inline bool join(char* out, const char* a, const uint8_t* b = 0, uint32_t bn = 0, const char* c = "") {
-    uint32_t n = 0;
-    for (; *a; ++a) {
-        if (n + 1 >= max_path) return false;
-        out[n++] = *a;
-    }
-    for (uint32_t i = 0; i != bn; ++i) {
-        if (n + 1 >= max_path || !b[i]) return false;
-        out[n++] = char(b[i]);
-    }
-    for (; *c; ++c) {
-        if (n + 1 >= max_path) return false;
-        out[n++] = *c;
-    }
-    out[n] = 0;
-    return true;
-}
 static inline const uint8_t* bytes(const char* s) { return reinterpret_cast<const uint8_t*>(s); }
 using xyf_core::text::length;
-static inline void note(Job& j, const char* text) {             // the detail: the text's last 31 bytes
-    uint32_t n = length(text), k = 0;
-    for (const char* t = n > 31 ? text + n - 31 : text; *t; ++t) j.detail[k++] = *t;
-    j.detail[k] = 0;
-}
-static inline void fail(Job& j, uint32_t error, uint32_t code, const char* why) {
-    j.error = error;
-    j.code = code;
-    j.stage = st_failed;
-    note(j, why);
+bool live_path(char* out, const uint8_t* rel, uint32_t n);          // a file of content/
+bool entry_path(char* out, const char* entry, const char* rest);    // firmware/<entry><rest>
+void note(Job& j, const char* text);
+void fail(Job& j, uint32_t error, uint32_t code, const char* why);
+void fail(Job& j, uint32_t error, const char* why); // without a code
+// A file request failed: e_link if processor A stopped answering, else error.
+template<class Io> static void fail_request(Job& j, const Io& io, uint32_t error, const char* why) {
+    fail(j, io.lost() ? uint32_t(e_link) : error, why);
 }
 #include "content/content_io.hpp"
 
@@ -256,7 +236,7 @@ static inline bool index_record(Job& j) {
 }
 // Both the path and its .part pass `allowed` (official: the path is an official file).
 static inline bool rule(Job& j, Use use, const uint8_t* rel, uint32_t n, bool official) {
-    return join(j.key, root, rel, n) && allowed(use, j.key, official) && join(j.key, root, rel, n, ".part") &&
+    return live_path(j.key, rel, n) && allowed(use, j.key, official) && join(j.key, root, rel, n, ".part") &&
            allowed(use, j.key, official);
 }
 // The target's files.sha256: its content/ lines (sorted), the catalog's hash. Fails the job on a refusal.
@@ -282,15 +262,15 @@ static inline bool index_target(Job& j) {
         }
         if (!rule(j, Use::install, rel, n, false)) {
             join(j.key, "", rel, n);
-            fail(j, e_path, 0, j.key);
+            fail(j, e_path, j.key);
             return false;
         }
         if (j.list_count == max_files) {
-            fail(j, e_size, 0, "files.sha256");
+            fail(j, e_size, "files.sha256");
             return false;
         }
         if (j.list_count && compare_ref(j.list, j.list_refs[j.list_count - 1], rel, n) >= 0) {
-            fail(j, e_list, 0, "files.sha256 order");
+            fail(j, e_list, "files.sha256 order");
             return false;
         }
         Ref& r = j.list_refs[j.list_count++];
@@ -299,7 +279,7 @@ static inline bool index_target(Job& j) {
         r.hash = l.hash;
     }
     if (bad) {
-        fail(j, e_list, 0, "files.sha256");
+        fail(j, e_list, "files.sha256");
         return false;
     }
     if (!catalog_seen) {
@@ -347,7 +327,7 @@ static inline bool plan(Job& j, bool switching_) {
             ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes,
                           j.managed && j.record_refs[i].hash ? j.record.data + j.record_refs[i].hash : 0, !lines++);
     ok = ok && put(t, lines ? "\n]}\n" : "]}\n");
-    if (!ok) fail(j, e_size, 0, "record");
+    if (!ok) fail(j, e_size, "record");
     return ok;
 }
 

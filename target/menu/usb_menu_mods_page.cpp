@@ -120,9 +120,8 @@ uint32_t adopt_stop() {
 }
 uint32_t content_set_check(const char* id, const char*& why) {
     why = 0;
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
-    if (!a_serving()) return P::s_link;
-    U32 code = file_client::mount_ready(mounted);
+    if (storage_used()) return P::s_busy;
+    U32 code = reach_storage();
     if (code != P::s_ok) return code;
     bool found = false;
     if (!official_121(id, found)) {
@@ -130,8 +129,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
         return found ? P::s_refused : P::s_not_found;
     }
     char path[file_engine::max_path];
-    join(path, firmware_root, "/", id);
-    join(path, path, "/content.sha256");
+    xc::entry_path(path, id, "/content.sha256");
     const char* const probes[2] = {path, xc::record_old};
     for (U32 k = 0; k != 2; ++k) {
         uint8_t record[file_client::record_bytes];
@@ -145,7 +143,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
     }
     ContentSetWork& w = cwork();                                         // no job: its work area is free
     uint32_t got = 0;
-    code = file_client::read_file(xyf::content::record_path, 0, true, w.page, xyf::content::head_bytes, got, mounted);
+    code = read_first(xyf::content::record_path, w.page, xyf::content::head_bytes, got);
     if (code == P::s_ok) {
         xyf::content::State st;
         xyf::content::parse(w.page, got, st);
@@ -155,8 +153,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
     return why ? P::s_refused : P::s_ok; // the content as it is (the build reads it all)
 }
 bool official_copy_due() {
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return false;
-    if (file_client::mount_ready(mounted) != P::s_ok) return false;
+    if (storage_used() || reach_storage() != P::s_ok) return false;
     const char* const probes[2] = {xyf::content::saved_catalog, xc::record_old};
     for (U32 k = 0; k != 2; ++k) {
         uint8_t record[file_client::record_bytes];
@@ -164,8 +161,7 @@ bool official_copy_due() {
         if (r.outcome || r.value == 0 || r.error != file_client::enoent) return false;
     }
     uint32_t got = 0;
-    const U32 code = file_client::read_file(xyf::content::record_path, 0, true, cwork().page, xyf::content::head_bytes,
-                                            got, mounted);
+    const U32 code = read_first(xyf::content::record_path, cwork().page, xyf::content::head_bytes, got);
     xyf::content::State st;
     st.kind = xyf::content::official;
     if (code == P::s_ok) xyf::content::parse(cwork().page, got, st);
@@ -183,8 +179,7 @@ bool os_version_due(const char* text) {
     uint8_t there[sizeof(line)];
     uint32_t got = 0;
     const U32 n = xyf::converge::os_version_line(text, line);
-    const U32 code =
-        file_client::read_file(xyf::converge::os_version_path, 0, false, there, sizeof(there), got, mounted);
+    const U32 code = read_whole(xyf::converge::os_version_path, there, sizeof(there), got);
     return code != P::s_link && code != P::s_busy &&
            !(code == P::s_ok && xyf::converge::mark_same(line, n, there, got));
 }
@@ -197,8 +192,8 @@ bool plan_running() {
     namespace cv = xyf::converge;
     uint8_t text[sizeof(cv::plan_running_text)];
     uint32_t got = 0;
-    U32 code = file_client::read_file(cv::mark_path, 0, false, text, sizeof(text), got, mounted);
-    if (code == P::s_not_found) code = file_client::read_file(cv::mark_old, 0, false, text, sizeof(text), got, mounted);
+    U32 code = read_whole(cv::mark_path, text, sizeof(text), got);
+    if (code == P::s_not_found) code = read_whole(cv::mark_old, text, sizeof(text), got);
     return code == P::s_ok && cv::plan_running(text, got);
 }
 void plan_progress(uint32_t step, uint32_t steps, const char* label) {
@@ -226,18 +221,18 @@ uint32_t firmware_set_aside(const char* name) { return usb_service::firmware_set
 uint32_t pack_bytes(const xyf::packs::Pack& p) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes];
-    if (p.kind != xyf::packs::k_archive || !join(path, inbox_packs, "/", p.id)) return 0;
-    if (file_client::mount_ready(mounted) != P::s_ok) return 0; // (stat is a raw request)
+    if (p.kind != xyf::packs::k_archive || !join_name(path, inbox_packs, p.id)) return 0;
+    if (mount_ready() != P::s_ok) return 0; // (stat is a raw request)
     const file_client::Reply st = file_client::stat(path, record);
     return st.outcome || st.value ? 0u : P::get32(record + 0x1c);
 }
 uint32_t pack_files(const xyf::packs::Pack& p) {
     if (p.kind != xyf::packs::k_retained && p.kind != xyf::packs::k_enabled) return 0;
-    return file_client::mount_ready(mounted) == P::s_ok ? ContentIo().pack_files(p.id) : 0u;
+    return mount_ready() == P::s_ok ? ContentIo().pack_files(p.id) : 0u;
 }
 bool pack_records_left(const char* id) {
     PackRecord r;
-    return file_client::mount_ready(mounted) == P::s_ok && !pack_record_read(id, r);
+    return mount_ready() == P::s_ok && !pack_record_read(id, r);
 }
 void input_seen() { input_ms = now() | 1u; }
 bool cleanup_defers() {
@@ -267,10 +262,8 @@ bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     if (p.kind != xpk::k_retained && p.kind != xpk::k_enabled && p.kind != xpk::k_foreign) return false;
     char path[file_engine::max_path], json[512];
     uint32_t got = 0;
-    return join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
-           join(path, path, "/", "manifest.json") &&
-           file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(json), sizeof(json), got, mounted) ==
-               P::s_ok &&
+    return join_name(path, p.kind == xpk::k_retained ? kept_packs : live_packs, p.id) &&
+           join_name(path, path, "manifest.json") && read_whole(path, json, sizeof(json), got) == P::s_ok &&
            xpk::manifest_text(json, got, "name", out, room) && out[0];
 }
 void pack_job_view(PackJobView& v) {

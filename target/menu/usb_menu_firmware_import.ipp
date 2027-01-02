@@ -4,9 +4,8 @@ namespace sr = xyf::stock_recovery;
 static const char factory_prefix[] = "firmware/blackfin/content/";
 // data's SHA-256 as 64 hex digits.
 static bool firmware_sha(const uint8_t* data, U32 n, uint8_t* hex) {
-    pack_hash::Sha256 h;
     pack_hash::Digest d;
-    if (!h.update(data, n) || !h.finish(d)) return false;
+    if (!sha_of(data, n, d)) return false;
     xt::hex(hex, d.bytes, 32);
     return true;
 }
@@ -15,12 +14,12 @@ static bool firmware_sha(const uint8_t* data, U32 n, uint8_t* hex) {
 // start checks it again. s_busy: ask again.
 U32 firmware_set_aside(const char* name) {
     char from[file_engine::max_path], to[file_engine::max_path];
-    if (!join(from, inbox_packs, "/", name) || !join(to, from, ".failed")) return P::s_bad_request;
+    if (!join_name(from, inbox_packs, name) || !join(to, from, ".failed")) return P::s_bad_request;
     if (closing || file_client::left_out()) return P::s_busy;
     const U32 code = enter_writes();
     if (code) return code;
     ContentIo io = {};
-    const bool ok = file_client::mount_ready(mounted) == P::s_ok && io.unlink(to) >= 0 && io.rename(from, to) == 0;
+    const bool ok = mount_ready() == P::s_ok && io.unlink(to) >= 0 && io.rename(from, to) == 0;
     settle_begin();
     return ok ? P::s_ok : io.lost() ? P::s_link : P::s_storage;
 }
@@ -171,9 +170,9 @@ static U32 firmware_layout(PackImportJob& j, U32& version) {
 U32 firmware_admit(PackImportJob& j) {
     for (U32 i = 0; i != 4; ++i)
         if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
-    const int folder = pack_kind(j.io, "/yaffs2/xy-forever", "firmware");
+    const int folder = own_kind(j.io, "firmware");
     if (folder != 1 && folder != -2) return P::s_storage;
-    if (!join(j.target, firmware_root, "/", j.firmware.id)) return P::s_refused;
+    if (!join_name(j.target, firmware_root, j.firmware.id)) return P::s_refused;
     const int existing = folder == 1 ? pack_kind(j.io, firmware_root, j.firmware.id) : -2;
     if (existing != 1 && existing != -2) return P::s_storage;
     U32 version;
@@ -216,7 +215,7 @@ U32 firmware_admit(PackImportJob& j) {
 
 static U32 firmware_write(PackImportJob& j, const char* file, const uint8_t* data, U32 n) {
     char path[file_engine::max_path];
-    if (!join(path, j.staging, "/", file) || j.io.unlink(path) < 0) return P::s_storage;
+    if (!join_name(path, j.staging, file) || j.io.unlink(path) < 0) return P::s_storage;
     uint32_t written = 0, crc = 0;
     return file_client::write_file(path, data, n, xyf::crc::update(0, data, n), written, crc, mounted);
 }
@@ -283,7 +282,7 @@ static U32 bluetooth_stage(PackImportJob& j) {
 U32 firmware_window(PackImportJob& j) {
     // Recreate the OS from the checked member even after a cut. A previous partial is never trusted.
     const auto& os = j.entries[j.os_index];
-    const int blobs = pack_kind(j.io, "/yaffs2/xy-forever", "blobs");
+    const int blobs = own_kind(j.io, "blobs");
     if ((blobs != 1 && blobs != -2) || (blobs == -2 && j.io.mkdir(xyf::blob::root)) || j.io.mkdir(firmware_root))
         return P::s_storage;
     char path[file_engine::max_path];
@@ -295,7 +294,7 @@ U32 firmware_window(PackImportJob& j) {
             uint32_t kind;
             const int found = j.io.list_one(j.staging, 0, name, kind);
             if (!found) break;
-            if (i >= 8 || found < 0 || !join(path, j.staging, "/", name) || j.io.unlink(path)) return P::s_storage;
+            if (i >= 8 || found < 0 || !join_name(path, j.staging, name) || j.io.unlink(path)) return P::s_storage;
         }
     }
     if (j.stock) {
@@ -386,7 +385,7 @@ __attribute__((noinline)) static void firmware_blob_path(const PackImportJob& j,
 __attribute__((noinline)) static U32 firmware_same(PackImportJob& j) {
     if (xt::same(j.firmware.id, "opxy-121")) return P::s_ok;
     char path[file_engine::max_path];
-    if (!join(path, firmware_root, "/", j.firmware.id) || !join(path, path, "/os.ldr")) return P::s_refused;
+    if (!xc::entry_path(path, j.firmware.id, "/os.ldr")) return P::s_refused;
     U32 crc = 0;
     U32 code = firmware_verify(j, path, j.entries[j.os_index].size, nullptr, &crc);
     if (code || crc != j.entries[j.os_index].crc32) return code ? code : U32(P::s_sha);
@@ -421,8 +420,8 @@ U32 firmware_held(PackImportJob& j) {
     if (j.plan && j.installed) { // by its own list, which must name every file the archive has
         char path[file_engine::max_path];
         uint32_t bytes = 0;
-        if (!join(path, firmware_root, "/", j.firmware.id) || !join(path, path, "/content.sha256")) return P::s_refused;
-        U32 code = file_client::read_file(path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+        if (!xc::entry_path(path, j.firmware.id, "/content.sha256")) return P::s_refused;
+        U32 code = read_whole(path, firmware_buffer(), firmware_buffer_bytes, bytes);
         if (!code) code = firmware_match(j, bytes);
         return code ? code : j.listed == j.layout.files ? P::s_ok : P::s_sha;
     }
@@ -437,7 +436,7 @@ U32 firmware_held(PackImportJob& j) {
             (i >= own && !join(path, path, "/content.sha256")))
             continue;
         uint32_t bytes = 0;
-        U32 code = file_client::read_file(path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+        U32 code = read_whole(path, firmware_buffer(), firmware_buffer_bytes, bytes);
         if (code == P::s_link) return code;
         if (!code && (code = firmware_match(j, bytes))) return code;
     }
@@ -566,7 +565,7 @@ static U32 firmware_record(PackImportJob& j) {
 // noinline: the build's check of call targets.
 __attribute__((noinline)) static U32 firmware_aside(PackImportJob& j, const char* rel, uint32_t size,
                                                     const uint8_t* hex, char* path, bool& kept) {
-    if (!join(path, sr::edited, "/", rel) || file_client::make_folders(path, mounted)) return P::s_storage;
+    if (!join_name(path, sr::edited, rel) || file_client::make_folders(path, mounted)) return P::s_storage;
     const U32 end = U32(xt::length(path));
     for (U32 n = 2; n != 100; ++n) {
         xyf::managed_asset::File there;
@@ -614,7 +613,7 @@ __attribute__((noinline)) static U32 firmware_restore(PackImportJob& j, const ch
 static U32 firmware_keep_edits(PackImportJob& j) {
     uint8_t* const text = firmware_buffer();
     uint32_t bytes = 0;
-    U32 code = file_client::read_file(xc::managed_list, 0, false, text, firmware_buffer_bytes, bytes, mounted);
+    U32 code = read_whole(xc::managed_list, text, firmware_buffer_bytes, bytes);
     if (code) return code == P::s_not_found ? U32(P::s_ok) : code;
     xc::Line l;
     bool bad;
@@ -672,14 +671,12 @@ static bool firmware_hash_is(const uint8_t* a, const uint8_t* b) { // both 64 he
 static U32 firmware_relink(PackImportJob& j) {
     const uint8_t* const text = firmware_buffer();
     uint32_t bytes = 0;
-    U32 code =
-        file_client::read_file(xc::record_path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+    U32 code = read_whole(xc::record_path, firmware_buffer(), firmware_buffer_bytes, bytes);
     const bool record = code != P::s_not_found;
     if (!record) { // the baseline's are live for 1.2.1 alone (a record's .old: its unfinished switch starts over)
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         if (!c || c->default_index >= c->count || !xt::same(c->items[c->default_index].id, "opxy-121")) return P::s_ok;
-        code = file_client::read_file(xc::managed_list, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes,
-                                      mounted);
+        code = read_whole(xc::managed_list, firmware_buffer(), firmware_buffer_bytes, bytes);
         if (code == P::s_not_found) return P::s_ok;
     }
     if (code) return code;

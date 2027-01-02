@@ -92,7 +92,7 @@ xyf::ble_sender::Said bluetooth_sender(xyf_core::ble::App target, bool confirm, 
     const bt::Release& want = bt::release(target);
     if (!want.bytes) return {"Open this page again.", nullptr};
     const bool first = target == bt::App::v101;
-    const U32 code = file_client::read_file(want.file, 0, false, data, want.bytes, bytes, mounted);
+    const U32 code = read_whole(want.file, data, want.bytes, bytes);
     const bool verified = !code && bytes == want.bytes && bt::approved(data, want);
     if (mounted && !bluetooth_close_window(false)) return {"Storage did not close", nullptr};
     if (code == P::s_not_found) {

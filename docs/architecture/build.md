@@ -39,7 +39,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
 candidates (for changes that must not alter the firmware). Builds are deterministic. Every function and
-constant has its own section, and the link leaves out those nothing refers to. Never linked, run on the host only:
+constant has its own section, and the link leaves out those nothing refers to. Code size: `compile.py`. Never linked, run on the host only:
 `native/tfw_os` and `native/package_policy`. The verifier re-checks every CRC span, every stock call target and every
 symbol rule ([safety rules](code-rules.md)).
 
@@ -49,7 +49,7 @@ The stock writer erases whole blocks and writes 128 sectors at a time. Keeping t
 512 KiB saves an erase and a write on the OP-XY. Globals that start empty are marked `XYF_BOOT_ZERO`: the ELF's
 `.boot_zero` section at `0x8ad80000..0x8ad90000`, outside the module window and left out of the flat image. First thing
 on every start, a hand-over included, `xy_forever_cold_run` clears it on both processors, then writes the first two words
-of each object named by `XYF_BOOT_HEAD` (a magic number, a version) from a table. The verifier checks that every
+of each `XYF_BOOT_HEAD` object (magic number, version) from a table and makes the CRC-32 tables. The verifier checks that every
 initializer is zero, the bounds and the table's rows. Implicit BSS is still forbidden.
 
 ### Stage-2 image audit
@@ -88,7 +88,7 @@ The USB service is translation units by command area (`target/menu/usb_menu_*.cp
 (`usb_menu_<area>.hpp`) for what other units use of it, and all include `usb_menu_internal.hpp` (the includes,
 `namespace usb_service`, the stock call wrapper). What a unit keeps to itself is `static`; a header's helpers are
 `static inline` (an inline or template function with external linkage is a weak symbol, called through a register on
-Blackfin, which the builder's call audit refuses). `usb_menu_home.cpp` dispatches requests from one table (protocol
+Blackfin, which the builder's call audit refuses); a longer one is shared from a `.cpp`. `usb_menu_home.cpp` dispatches requests from one table (protocol
 type, the gate it runs after, its handler). All device units build as C++17, so a header constant
 declared `XYF_SHARED_CONST` (`native/shared_const.hpp`) is one copy across the build; a plain `static` one is a copy per
 unit, at another address in each, so compare such text with `xt::same`, never by pointer.

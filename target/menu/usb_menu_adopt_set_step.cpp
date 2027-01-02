@@ -16,8 +16,7 @@ static void content_entry(AdoptSlot& a) {
     if (!stock && a.copy == us::adopt_content)
         return adopt_fail(a, found ? xc::e_info : xc::e_open, found ? P::s_refused : P::s_not_found);
     if (stock) {
-        join(a.path, firmware_root, "/", a.target);
-        join(a.path, a.path, "/content.sha256");
+        xc::entry_path(a.path, a.target, "/content.sha256");
         if (!stat_there(a, a.path, a.stock)) return; // it has one: nothing to do
     }
     // the saved official copies, when the previous entry's content is installed
@@ -40,8 +39,7 @@ static void content_entry(AdoptSlot& a) {
 // The content state record read: what the set does in the state it names.
 static void state_read(AdoptSlot& a, bool tidy) {
     uint32_t got = 0;
-    const U32 code =
-        file_client::read_file(xyf::content::record_path, 0, true, a.piece, xyf::content::head_bytes, got, mounted);
+    const U32 code = read_first(xyf::content::record_path, a.piece, xyf::content::head_bytes, got);
     xyf::content::State st;
     st.kind = xyf::content::official;
     if (code == P::s_ok) xyf::content::parse(a.piece, got, st);
@@ -124,7 +122,7 @@ static void content_open(AdoptSlot& a) {
         a.step = cs_compare;
         return;
     }
-    join(a.path, xa::content, "/", w.pool + w.file_ref[w.file_at]);
+    join_name(a.path, xa::content, w.pool + w.file_ref[w.file_at]);
     a.in = a.io.open(a.path, false);
     if (a.in == -2) { // gone since the listing: missing from the set
         ++w.file_at;
@@ -178,10 +176,7 @@ static void catalog_piece(AdoptSlot& a) {
         return;
     }
     if (close_in(a) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    const bool official = w.catalog_n <= xo::catalog_max && h.update(w.catalog, w.catalog_n) && h.finish(d) &&
-                          sha_equal(d.bytes, official_digest(true));
+    const bool official = w.catalog_n <= xo::catalog_max && sha_is(w.catalog, w.catalog_n, official_digest(true));
     if (!official && !catalog_put_back(w)) return adopt_fail(a, xc::e_catalog, P::s_refused);
     bool empty = false; // a folder with nothing in it: it goes too
     for (U32 i = 1; i < w.folders; ++i) empty |= !w.folder_n[i];
@@ -190,10 +185,7 @@ static void catalog_piece(AdoptSlot& a) {
 // cs_keep's next file opened: the set's list (leg 0), then the live catalog.
 static void keep_open(AdoptSlot& a) {
     if (a.leg) join(a.path, xa::live_catalog, "");
-    else {
-        join(a.path, firmware_root, "/", a.target);
-        join(a.path, a.path, "/content.sha256");
-    }
+    else xc::entry_path(a.path, a.target, "/content.sha256");
     a.in = a.io.open(a.path, false);
     if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
 }
@@ -202,10 +194,9 @@ static void keep_compare(AdoptSlot& a, ContentSetWork& w) {
     xyf::content::LineFinder f;
     xyf::content::find_begin(f, xyf::content::catalog);
     if (w.text_n <= xa::text_bytes) xyf::content::find_feed(f, reinterpret_cast<const uint8_t*>(w.text), w.text_n);
-    xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
     const bool same = f.found && w.text_n <= xa::text_bytes && w.catalog_n <= xo::catalog_max &&
-                      h.update(w.catalog, w.catalog_n) && h.finish(d) && xyf::content::hash_equal(f.hex, d.bytes);
+                      sha_of(w.catalog, w.catalog_n, d) && xyf::content::hash_equal(f.hex, d.bytes);
     if (!same) return void(a.step = ad_closing); // another tool's catalog: never saved as official
     a.plan_n = a.plan_at = 0;
     a.plan[a.plan_n++] = out_saved_list;
@@ -235,10 +226,8 @@ static void keep_piece(AdoptSlot& a) {
 // cs_compare: whether it differs from official (a file changed or missing), then the plan of writes.
 static void content_compare(AdoptSlot& a) {
     ContentSetWork& w = cwork();
-    xyf_core::hash::Sha256 h; // exact: the list made is the official one, or something differs
-    xyf_core::hash::Digest d;
-    a.differ = !h.update(reinterpret_cast<const uint8_t*>(w.text), w.text_n) || !h.finish(d) ||
-               !sha_equal(d.bytes, official_digest(false));
+    // exact: the list made is the official one, or something differs
+    a.differ = !sha_is(reinterpret_cast<const uint8_t*>(w.text), w.text_n, official_digest(false));
     a.plan_n = a.plan_at = 0;
     const bool lines = w.text_n != 0;
     if (a.copy == us::adopt_found && a.live && !a.stock && a.differ) a.record = 0;

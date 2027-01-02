@@ -44,7 +44,9 @@ class BluetoothPages(unittest.TestCase):
         self.lib.ui_cuts(), self.lib.ui_touches()
         self.lib.flow_draw(self.fb, b'')
         self.assertEqual((self.lib.ui_cuts(), self.lib.ui_touches()), (0, 0))
-        return [[self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] for x in range(P.WIDTH)] for y in range(P.HEIGHT)]
+        pixels = memoryview(self.fb).cast('B').cast('H')
+        right = (P.WIDTH - 1) * P.STRIDE  # where a row begins: each next pixel a stride before it
+        return [pixels[right + y :: -P.STRIDE].tolist() for y in range(P.HEIGHT)]
 
     def changed(self, a, b):
         return {y for y in range(P.HEIGHT) if a[y] != b[y]}

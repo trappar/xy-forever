@@ -5,6 +5,13 @@
 #include "menu/usb_menu_transport.hpp"
 namespace usb_service {
 void read_file(uint8_t seq, const uint8_t* payload, U32 length);
+U32 mount_ready();    // file_client's, for this service's mount
+// A answers file requests (a_serving) and its partition is mounted: s_ok, else why not.
+U32 reach_storage();
+// file_client::read_file with this service's mount: a whole file (larger than capacity: s_too_large), or a file's first
+// bytes, at most capacity.
+U32 read_whole(const char* path, void* out, U32 capacity, uint32_t& bytes);
+U32 read_first(const char* path, void* out, U32 capacity, uint32_t& bytes);
 extern volatile U32 home;
 extern volatile U32 home_greeted;
 extern volatile U32 menu_usb;
@@ -14,6 +21,7 @@ void peek(uint8_t seq, const uint8_t* payload, U32 length);
 void put_begin(uint8_t seq, const uint8_t* payload, U32 length);
 void put_data(uint8_t seq, const uint8_t* payload, U32 length);
 bool sha_equal(const uint8_t* a, const uint8_t* b);
+bool sha_of(const uint8_t* data, U32 n, xyf_core::hash::Digest& digest);
 bool sha_is(const uint8_t* data, U32 n, const uint8_t* want);
 const xyf::catalog::Item* catalog_item(const char* id);
 void put_end(uint8_t seq);

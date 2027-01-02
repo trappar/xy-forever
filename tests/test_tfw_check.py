@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 import p224_reference as ecdsa
+import packed
 import pytest
 from sim_base import UNAVAILABLE as SIM_UNAVAILABLE
 from source_text import usb_menu_text
@@ -435,6 +436,27 @@ class BuilderRules(unittest.TestCase):
                     builder.check_otp_data(data(0, value), symbols)
             builder.check_otp_data(data(0, 0x03FFFFFF, 0x04000200, 0x040201C4, 0x8AB0F7AB, 0x8AB0F7B8), symbols)
         builder.check_otp_data({}, symbols)
+
+    def test_deflated_data_is_audited_as_it_is_unpacked(self):
+        otp = {'__ZN10xy_forever8otp_keys10public_keyEPvPh': dict(value=0x8AB0F7AC, size=12)}
+
+        def audit(*arrays, names=('font_data_deflated', 'shapes_deflated')):
+            symbols, data = dict(otp), b''
+            for name, array in zip(names, arrays, strict=True):
+                symbols['__ZN12_GLOBAL__N_1L%sE' % name] = dict(value=0x8AB10000 + len(data), size=len(array))
+                data += array
+            builder.check_packed_otp_data({'.rodata': dict(address=0x8AB10000, data=data)}, symbols)
+
+        good = packed.pack(b'@' * 64)
+        audit(good, good)
+        for value in 0x04000048, 0x8AB0F7B0:
+            hidden = packed.pack(b'@' * 33 + struct.pack('<I', value) + b'@' * 32)
+            with self.subTest(value=hex(value)), self.assertRaisesRegex(ValueError, 'Stored'):
+                audit(good, hidden)
+        with self.assertRaisesRegex(ValueError, 'whole deflate stream'):
+            audit(good, good[:-1])
+        with self.assertRaisesRegex(ValueError, 'Deflated arrays differ'):
+            audit(good, names=('font_data_deflated',))
 
     def test_sources(self):
         keys = (ROOT / 'target/platform/otp_keys.cpp').read_text()

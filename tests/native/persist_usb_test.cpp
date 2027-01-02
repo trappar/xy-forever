@@ -17,11 +17,8 @@ namespace xg = xyf::config;
 namespace xc = xyf::converge;
 constexpr U32 s_ok = P::s_ok;
 U32 ticks, reply, reply_state, package_active, package_closed, package_ms, hash_active, boot_sweep, job_usb;
-U32 mounted;
 U32 enter_writes() { return s_ok; }
-namespace file_client {
-U32 mount_ready(U32&) { return s_ok; }
-}
+U32 mount_ready() { return s_ok; }
 uint8_t package_token[32], files[128];
 struct {
     U32 last_status;

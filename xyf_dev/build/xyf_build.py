@@ -37,7 +37,7 @@ from xyf_dev.build.build_modules import own_sources as build_sources
 from xyf_dev.build.compile import SOURCE, Jobs, compile_core, toolchain
 from xyf_dev.build.emmc_audit import check_emmc
 from xyf_dev.build.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
-from xyf_dev.build.otp_audit import ModuleListing, check_otp_data, check_otp_rules
+from xyf_dev.build.otp_audit import ModuleListing, check_otp_data, check_otp_rules, check_packed_otp_data
 from xyf_dev.build.outer import package, verify_outer
 from xyf_dev.build.smmr_audit import check_smmr_reads
 from xyf_dev.build.stage2_audit import STAGE2_ENTER, STAGE2_WINDOW, check_stage2_image, stage2_enter_sites
@@ -641,6 +641,7 @@ TUTORIAL = (0x8AC90000, 0x8ACA0000)  # B's practice tables (cold_layout.hpp)
 PACKS = (0x8ACA0000, 0x8ACC0000)  # B's Sound packs page (cold_layout.hpp)
 MTP_TABLE = (0x8ACC0000, 0x8AD80000)  # B's MTP objects (cold_layout.hpp)
 BOOT_ZERO_REGION = (0x8AD80000, 0x8AD90000)  # zero-initialized cold globals (cold_layout.hpp)
+UI_ASSETS = (0x8AD90000, 0x8AD98000)  # B's unpacked font and shapes (cold_layout.hpp)
 HAND_OVER = (0x8AC08000, 0x8AC10000)  # the start without a restart: stub, stack, record (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
@@ -706,6 +707,7 @@ def check_memory_map():
         PACKS,
         MTP_TABLE,
         BOOT_ZERO_REGION,
+        UI_ASSETS,
         HAND_OVER,
     )
     for name, own in (
@@ -718,6 +720,7 @@ def check_memory_map():
         ('PACKS', PACKS),
         ('MTP_TABLE', MTP_TABLE),
         ('BOOT_ZERO', BOOT_ZERO_REGION),
+        ('UI_ASSETS', UI_ASSETS),
         ('HAND_OVER', HAND_OVER),
     ):
         require(
@@ -756,6 +759,7 @@ def check_boot_reservations(boot):
             PACKS,
             MTP_TABLE,
             BOOT_ZERO_REGION,
+            UI_ASSETS,
             HAND_OVER,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
@@ -958,7 +962,9 @@ def verify(out, boot):
         'Module uses a boot-ROM entry outside 040201c4/04000048/04000054: ' + ', '.join(sorted(rom - ROM_TARGETS)),
     )
     check_otp_rules(raw, symbols)
-    check_otp_data(elf32((out / 'module.elf').read_bytes())[0], symbols)
+    sections = elf32((out / 'module.elf').read_bytes())[0]
+    check_otp_data(sections, symbols)
+    check_packed_otp_data(sections, symbols)
     require(OTP_CALLS <= targets, 'tfw.check lacks its ROM OTP calls')
     for needed in ('tfw_check5check', 'verify_header', 'otp_keys10public_key', 'otp_keys7aes_key'):
         require(has(needed), 'tfw.check lacks ' + needed)
@@ -1240,7 +1246,14 @@ def start_jobs(out, compiler, tools, mode):
 CORE_MODULES = (
     'cold_storage',
     'cold_heap',
+    'copy',
     'decimal',
+    'content',
+    'blob',
+    'pack_plan',
+    'replace',
+    'changes',
+    'span_check',
     'retained_lookup',
     'key_ui',
     'knob_input',
@@ -1287,6 +1300,8 @@ def compile_module(jobs, mode):
         cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
     for name in MENU_STATE_MODULES:
         cpp(name, target_file(SOURCE, name + '.cpp'))
+    cpp('text', SOURCE / 'native/text.cpp')
+    cpp('work', SOURCE / 'native/work.cpp')
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('packet_engine', SOURCE / 'target/platform/packet_engine.cpp')  # hash's and aes's hardware
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
@@ -1330,9 +1345,18 @@ MODULE_OBJECTS = (
     'descriptor',
     'ldr',
     'memory',
+    'text',
+    'work',
     'cold_storage',
     'cold_heap',
+    'copy',
     'decimal',
+    'content',
+    'blob',
+    'pack_plan',
+    'replace',
+    'changes',
+    'span_check',
     'retained_lookup',
     'key_ui',
     'knob_input',

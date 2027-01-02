@@ -51,7 +51,7 @@ void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
     else {
         CheckFile f = {reinterpret_cast<const char*>(payload), 0, 0};
         uint32_t got = 0;
-        code = file_client::read_file(f.path, 0, true, files, check_window, got, mounted);
+        code = read_first(f.path, files, check_window, got);
         f.bytes = got;
         const xyf_core::tfw_check::File file = {&f, check_read};
         if (!code) code = tfw_device_check::run(f.path, p + 4, file);

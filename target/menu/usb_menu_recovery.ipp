@@ -65,7 +65,7 @@ static U32 recovery_hash(xc::Job& j, ContentIo& io) {
 // A whole candidate file, as xc::load. One that cannot be read is passed over like a missing one, for the next
 // candidate may be good. Only a lost storage link ends the check.
 static U32 recovery_load(xc::Job& j, ContentIo& io, xc::Text& t) {
-    const U32 r = xc::load(j, io, j.path, t, t.capacity);
+    const U32 r = xc::load(j, io, j.path, t);
     if (r != xc::x_failed || io.lost()) return r;
     j.stage = xc::st_info;
     j.error = j.code = 0;
@@ -99,7 +99,7 @@ static bool recovery_os_path(xc::Job& j) {
                                  xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
     if (j.source >= 6 + j.candidate_count) return false;
     if (j.source < 6) xc::join(j.path, paths[j.source]);
-    else join(j.path, xc::firmware, j.candidates[j.source - 6], "/os.ldr");
+    else xc::entry_path(j.path, j.candidates[j.source - 6], "/os.ldr");
     return true;
 }
 // The factory list into j.official, from the first place with the right one (j.candidate). x_missing: none has it.
@@ -110,7 +110,7 @@ static U32 recovery_list(xc::Job& j, ContentIo& io) {
     if (!j.sub) {
         xc::note(j, "Checking factory list");
         if (j.candidate < 4) xc::join(j.path, paths[j.candidate]);
-        else join(j.path, xc::firmware, j.candidates[j.candidate - 4], "/content.sha256");
+        else xc::entry_path(j.path, j.candidates[j.candidate - 4], "/content.sha256");
         xyf::managed_asset::File file;
         if (io.stat_asset(j.path, file) || file.size > j.official.capacity) {
             ++j.candidate;
@@ -233,8 +233,8 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     if (j.leg == os_save) {
-        if (!j.sub && io.mkdir(sr::directory)) return xc::fail(j, xc::e_write, 0, sr::directory);
-        if (xc::store(j, io, sr::os, j.list.data, j.list.length) == xc::x_done) {
+        if (!j.sub && io.mkdir(sr::directory)) return xc::fail(j, xc::e_write, sr::directory);
+        if (xc::store(j, io, sr::os, j.list) == xc::x_done) {
             recovery_os = 1;
             j.leg = list_scan;
         }
@@ -260,7 +260,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         if (!j.sub) xc::join(j.path, sr::pin);
         const U32 r = recovery_hash(j, io);
         if (r == xc::x_more) return;
-        if (r == xc::x_failed) return xc::fail(j, xc::e_read, 0, j.path);
+        if (r == xc::x_failed) return xc::fail(j, xc::e_read, j.path);
         if (r == xc::x_done && sha_equal(j.digest.bytes, official_digest(false))) {
             recovery_content = 1;
             j.stage = xc::st_done;
@@ -270,8 +270,8 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     if (j.leg == pin_save || j.leg == list_save) {
         const bool pin = j.leg == pin_save;
         if (!j.sub && (io.mkdir(sr::directory) || io.mkdir(xyf::blob::pack_records) || io.mkdir(sr::pin_dir)))
-            return xc::fail(j, xc::e_write, 0, sr::directory);
-        if (xc::store(j, io, pin ? sr::pin : sr::list, j.official.data, j.official.length) == xc::x_done) {
+            return xc::fail(j, xc::e_write, sr::directory);
+        if (xc::store(j, io, pin ? sr::pin : sr::list, j.official) == xc::x_done) {
             if (pin && j.candidate) j.leg = list_save;
             else {
                 recovery_content = 1;
@@ -297,7 +297,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             j.done += copies.sizes[j.index++];
             return;
         }
-        if (r != ma::source || io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, 0, j.part);
+        if (r != ma::source || io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, j.part);
         // Retry the ordinary check: it can repair a damaged blob from another source.
         copies.bytes -= copies.sizes[j.index];
         copies.sizes[j.index] = 0;
@@ -315,11 +315,11 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         }
         const U32 r = recovery_hash(j, io);
         if (r == xc::x_more) return;
-        if (io.lost()) return xc::fail(j, xc::e_link, 0, j.path);
+        if (io.lost()) return xc::fail(j, xc::e_link, j.path);
         const bool good = r == xc::x_done && xc::hash_equal(hex, j.digest.bytes);
         if (good) {
             xyf::managed_asset::File blob;
-            if (io.stat_asset(j.path, blob)) return xc::fail(j, xc::e_read, 0, j.path);
+            if (io.stat_asset(j.path, blob)) return xc::fail(j, xc::e_read, j.path);
             if (blob.blob) {
                 ++j.index;
                 j.done += j.offset;
@@ -341,15 +341,15 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             return;
         }
         if (!j.source) ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
-        else if (j.source == 1) xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
+        else if (j.source == 1) xc::live_path(j.path, j.official.data + f.path, f.bytes);
         else xc::join(j.path, xc::saved_catalog);
         if (j.source == 1 && !recovery_live_path(j, io)) {
-            if (io.lost()) return xc::fail(j, xc::e_link, 0, j.path);
+            if (io.lost()) return xc::fail(j, xc::e_link, j.path);
             ++j.source;
             return;
         }
         if (!xyf::managed_asset::begin(j.asset, j.path, hex, true, cslot().bad_blob))
-            return xc::fail(j, xc::e_write, 0, j.path);
+            return xc::fail(j, xc::e_write, j.path);
         j.leg = asset_save;
         return;
     }
@@ -365,11 +365,11 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             j.leg = asset_begin;
             return;
         }
-        return xc::fail(j, io.lost() ? xc::e_link : xc::e_verify, 0, j.path);
+        return xc::fail_request(j, io, xc::e_verify, j.path);
     }
     // The live name still has the verified original bytes. Reuse the sealed blob for it.
     if ((!j.source || a.bound ? io.unlink(a.alias) : io.publish_blob_link(a.alias, j.path)) < 0)
-        return xc::fail(j, xc::e_rename, 0, j.path);
+        return xc::fail(j, xc::e_rename, j.path);
     ++j.index;
     j.done += a.kept.size;
     j.leg = asset_scan;

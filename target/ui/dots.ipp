@@ -40,7 +40,7 @@ int still_dot(Picture p, const Dot& d) {
     if (p == picture_same) return d.v == 2 && d.u <= 6 ? share(63) : 0;
     if (p == picture_wrong) p = picture_firmware; // (dimmer, its middle red: draw_dots)
     const bool radio = p == picture_radio || p >= picture_radio_first;
-    const int own = share(picture_dots[((radio ? 3 : int(p)) * 6 + d.v) * 30 + d.u]);
+    const int own = share(ui_assets().shapes.picture_dots[((radio ? 3 : int(p)) * 6 + d.v) * 30 + d.u]);
     if (p != picture_radio_first || !own) return own;
     return most(radio_dot(own, d.u, 0), d.u <= 1 ? own : 0);
 }
@@ -105,7 +105,7 @@ int knock_dot(const Dot& d, int t) {
 // 0.83 s); its end fades with the height, so it moves softly. Keeping this per-column work out of the
 // per-dot loop also keeps draw_dots smaller on Blackfin.
 __attribute__((noinline)) int wave_height(const Dot& d, uint32_t t) {
-    const uint8_t* const column = picture_dots + d.u; // (picture_packs is the first)
+    const uint8_t* const column = ui_assets().shapes.picture_dots + d.u; // (picture_packs is the first)
     if (d.u & 1 || !(column[0] & 63u)) return still;
     int tall = 5;
     while (tall && !(column[tall * 30] & 63u)) --tall;
@@ -171,7 +171,8 @@ int radio_dot(int own, int u, uint32_t t) {
 const uint16_t loop_ms[picture_wrong] = {0, 3200, 3600, 4200, 3000, 1900, 3200}; // (0: none, its waves run on)
 int moving_dot(Picture p, const Dot& d, int in, int bar) {
     // A wave has one height per column. Only its overlap with the dot depends on the row.
-    if (p == picture_packs) return share(picture_dots[d.u]) * most(least(bar - d.v * 256, 256), 0) >> 8;
+    if (p == picture_packs)
+        return share(ui_assets().shapes.picture_dots[d.u]) * most(least(bar - d.v * 256, 256), 0) >> 8;
     return p == picture_mods     ? tile_dot(d, in) :
            p == picture_firmware ? chip_dot(d, in) :
            p == picture_usb      ? signal_dot(d, in) :
@@ -183,13 +184,14 @@ int middle_of(int x, int y, int top) { return (width - 9 - x * 8) * column_strid
 // The picture's dots whose shade fb does not hold yet, and their columns. whole: all as they are at rest, else the moving
 // ones at ms.
 Span draw_dots(uint16_t* fb, Picture p, int top, bool whole, uint32_t ms) {
+    need_assets();
     Span span = nothing;
     Dot d;
     for (d.x = 0; d.x != across; ++d.x) {
         d.u = d.x < 29 ? 29 - d.x : d.x - 29;
         const int bar = !whole && p == picture_packs ? wave_height(d, ms) : 0;
         if (bar == still) continue;
-        const int grid = share(picture_rest[d.u]);
+        const int grid = share(ui_assets().shapes.picture_rest[d.u]);
         for (d.y = 0; d.y != down; ++d.y) {
             d.v = d.y < 5 ? 5 - d.y : d.y - 5;
             d.own = still_dot(p, d);

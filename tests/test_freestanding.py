@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from conftest import blackfin
 
+from xyf_dev.build.compile import size_flags
+
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     'records/store',
@@ -23,7 +25,14 @@ MODULES = (
     'ui/tutorial',
     'ui/tutorial_view',
     'platform/crc32',
+    'platform/copy',
     'platform/decimal',
+    'content/content',
+    'content/blob',
+    'content/pack_plan',
+    'records/replace',
+    'boot/changes',
+    'spans/span_check',
     'records/state',
     'records/state_write',
     'boot/stage2',
@@ -56,11 +65,24 @@ FLAGS = [
 # The OS-only .tfw extractor, tfw.check's verdict and the native codecs they
 # use. The codecs' aggregate copies (and tfw_check's zeroed View) call memcpy/memset, which
 # native/memory.cpp supplies; the extractor itself calls nothing outside xyf_core.
-EXTRACTOR = ('tfw_os', 'tfw', 'tfw_check', 'tfw_signature', 'p224', 'aes', 'hash', 'inflate', 'ldr', 'package_policy')
+EXTRACTOR = (
+    'text',
+    'work',
+    'tfw_os',
+    'tfw',
+    'tfw_check',
+    'tfw_signature',
+    'p224',
+    'aes',
+    'hash',
+    'inflate',
+    'ldr',
+    'package_policy',
+)
 SUPPLIED = {'_memcpy', '_memset'}
 # the hot loops in assembly beside their file
 ASSEMBLY = {'inflate': {'_xyf_inflate_run'}, 'platform/crc32': {'_xyf_crc32_words'}}
-SELF_CONTAINED = {'tfw_os', 'tfw_signature', 'p224', 'aes'}  # no calls outside xyf_core at all
+SELF_CONTAINED = {'text', 'tfw_os', 'tfw_signature', 'p224', 'aes'}  # no calls outside xyf_core at all
 # The signature check: its whole call tree, and the bound on its stack.
 SIGNATURE = ('tfw_signature', 'p224', 'hash')
 SIGNATURE_STACK = 3072
@@ -78,6 +100,7 @@ def compiled(test, folder, names, tmp, include=False, assemble=()):
         [
             'g++',
             *FLAGS,
+            *size_flags(Path(name).name),
             *(['-I', ROOT / 'target'] if include else []),
             '-S',
             ROOT / folder / (name + '.cpp'),

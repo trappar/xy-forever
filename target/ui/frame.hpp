@@ -42,6 +42,11 @@ extern uint32_t cuts, small_lines, touches;
 }
 // A dot between two facts ("synth . 1.2.0"), and the ellipsis, in a text: bytes UTF-8 never has, or the font's own.
 static const char middle_dot[] = "\xfe", ellipsis_text[] = "\x7f";
+// Unpacks the font and the shapes, if no picture did yet (assets.ipp).
+void prepare_assets();
+#if !defined(__bfin__)
+void assets_again(uint32_t lost); // (host only) unpacks them again for the next picture, with so many bytes missing
+#endif
 // The screen black (what every page starts with).
 void page_start(uint16_t* fb);
 // A box w x h px with round corners (r 1 to 4) over what is there; outline: its edge only, black inside.

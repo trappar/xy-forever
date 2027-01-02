@@ -29,7 +29,14 @@ TARGET_SOURCES = (
     'records/state_write',
     'records/store',
     'platform/crc32',
+    'platform/copy',
     'platform/decimal',
+    'spans/span_check',
+    'boot/changes',
+    'records/replace',
+    'content/pack_plan',
+    'content/blob',
+    'content/content',
     'platform/boot_services',
     'platform/otp_keys',
     'content/tfw_device_check',
@@ -51,6 +58,8 @@ TARGET_SOURCES = (
     'usb/mtp_session',
 )
 NATIVE_SOURCES = (
+    'text',
+    'work',
     'ble_wire',
     'ble_image',
     'ble_update',
@@ -82,4 +91,5 @@ SIM_SOURCES = (
     'stage2',
     'ble_model',
     'ble_board',
+    'packet_engine',
 )

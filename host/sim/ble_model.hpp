@@ -110,6 +110,8 @@ public:
     bool receive(Wire& wire, U32 timeout_ms) override;
     // Time passes and nobody reads the port.
     void pass(U32 ms);
+    // How many of the next ms, at most this many, pass without anything that pass() does at an ms.
+    U32 quiet(U32 most) const;
     // What the loader does on exit, whoever sends it: stock does without asking.
     void leave();
     bool valid() const;

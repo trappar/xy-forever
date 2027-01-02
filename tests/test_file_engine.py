@@ -280,9 +280,8 @@ class FileEngineTest(unittest.TestCase):
                 for op in OPS:
                     if op == 'raw':
                         continue
-                    with self.subTest(op=op, path=path):
-                        second = b'/yaffs2/x' if op == 'rename' else None
-                        self.assertEqual(self.decide(op, path, second), 'refuse_path')
+                    second = b'/yaffs2/x' if op == 'rename' else None
+                    self.assertEqual(self.decide(op, path, second), 'refuse_path', (op, path))
         # A C string ends at its first NUL: what follows is never part of the path.
         self.assertEqual(self.decide('unlink', b'/yaffs2/bootloader.dev\0.bak'), 'refuse_protected')
         self.assertEqual(self.decide('unlink', b'/yaffs2/bootloader.dev.bak\0'), 'allow')

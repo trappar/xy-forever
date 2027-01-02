@@ -66,10 +66,10 @@ class UiFlowTest(unittest.TestCase):
             lib.ui_battery(61 if 'battery' in on else -1, False)
             lib.flow_hold(SHIFT, int('shift' in on))
             lib.flow_draw(self.fb, b'')
-            over = list(self.fb)
+            over = self.fb[:]
             self.fb[:] = array(self.fb.typecode, [0xFFFF]) * len(self.fb)
             lib.flow_draw(self.fb, b'')
-            self.assertEqual(over, list(self.fb), on)
+            self.assertEqual(over, self.fb, on)
             over = self.fb[:]
             for hollow in (3, 0):  # they blink in place, as a page drawn again shows them
                 first, last = lib.ui_host_marks(self.fb, hollow)
@@ -82,9 +82,8 @@ class UiFlowTest(unittest.TestCase):
 
         def check(on, line, start):
             """The marks lit are on's, 4 px apart, the last ending at 476; the columns lit from start to the fact's end."""
-            lit = {
-                (x, y) for x in range(start, P.WIDTH) for y in range(line) if self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
-            }
+            column = lambda x: self.fb[(P.WIDTH - 1 - x) * P.STRIDE :][:line]
+            lit = {(x, y) for x in range(start, P.WIDTH) for y, shade in enumerate(column(x)) if shade}
             left, want = 480, set()
             for name in on:
                 left -= widths[name] + 4

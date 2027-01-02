@@ -10,7 +10,7 @@ template<class Io> static uint32_t load(Job& j, Io& io, const char* path, Text& 
         j.fd = io.open(path, false);
         if (j.fd < 0) {
             if (j.fd == -2 && !io.lost()) return x_missing;
-            fail(j, io.lost() ? e_link : e_open, 0, path);
+            fail_request(j, io, e_open, path);
             j.fd = -1;
             return x_failed;
         }
@@ -39,16 +39,19 @@ template<class Io> static uint32_t load(Job& j, Io& io, const char* path, Text& 
     j.fd = -1;
     j.sub = 0;
     if (c) {
-        fail(j, io.lost() ? e_link : e_read, 0, path);
+        fail_request(j, io, e_read, path);
         return x_failed;
     }
     j.sha.finish(j.digest);
     return x_done;
 }
-// data in path's place (records/replace.hpp), read back first. The caller checked path with `allowed`.
-template<class Io> static uint32_t store(Job& j, Io& io, const char* path, const uint8_t* data, uint32_t n) {
+template<class Io> static uint32_t load(Job& j, Io& io, const char* path, Text& t) {
+    return load(j, io, path, t, t.capacity);
+}
+// t in path's place (records/replace.hpp), read back first. The caller checked path with `allowed`.
+template<class Io> static uint32_t store(Job& j, Io& io, const char* path, const Text& t) {
     if (!j.sub) j.put.step = 0;
-    const int r = records::replace(j.put, io, path, data, n, j.buffer, sizeof(j.buffer));
+    const int r = records::replace(j.put, io, path, t.data, t.length, j.buffer, sizeof(j.buffer));
     j.fd = j.put.fd;
     j.sub = j.put.step;
     if (r == records::replace_more) return x_more;

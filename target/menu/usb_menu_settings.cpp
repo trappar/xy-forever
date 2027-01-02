@@ -211,13 +211,9 @@ bool settings_load() {
     if (!a_serving() || job_running() || closing) return false; // later: once A serves, the slot is free
     char text[xs::max_text + 1];
     uint32_t bytes = 0;
-    U32 code = file_client::mount_ready(mounted);
-    if (code == P::s_ok)
-        code =
-            file_client::read_file(xs::path, 0, false, reinterpret_cast<uint8_t*>(text), xs::max_text, bytes, mounted);
-    if (code == P::s_not_found)
-        code = file_client::read_file(xs::old_path, 0, false, reinterpret_cast<uint8_t*>(text), xs::max_text, bytes,
-                                      mounted);
+    U32 code = mount_ready();
+    if (code == P::s_ok) code = read_whole(xs::path, text, xs::max_text, bytes);
+    if (code == P::s_not_found) code = read_whole(xs::old_path, text, xs::max_text, bytes);
     if (code == P::s_ok) xs::parse(text, bytes, settings_record);
     else if (code == P::s_not_found) xs::defaults(settings_record);
     else xs::unreadable(settings_record);

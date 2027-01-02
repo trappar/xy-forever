@@ -460,7 +460,17 @@ const char* ble_inventory() {
     return r == Result::original ? nullptr : message(r);
 }
 uint32_t pulse_frames = 0;
-bool ble_staged() { return access((std::string(shared->root) + (release(App::v102).file + 7)).c_str(), F_OK) == 0; }
+// The menu asks in every pass: the file is looked for twice a second of device time.
+bool ble_staged() {
+    static uint64_t again = 0;
+    static bool there = false;
+    const uint64_t now = shared->clock_ns.load();
+    if (now >= again) {
+        there = access((std::string(shared->root) + (release(App::v102).file + 7)).c_str(), F_OK) == 0;
+        again = now + 500000000;
+    }
+    return there;
+}
 bool ble_needs_launch() { return offered && shared->ble_result == int(Result::launch_confirmation); }
 const char* ble_install(const uint8_t* data, owner::OneAttempt& hold) {
     if (shared->ble_harness || ble_uncertain() || ble_sender() || shared->rw_open || shared->partition ||
@@ -584,7 +594,7 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
         if (!tx.size || lost) return 0;
         if (ble_adapter() && shared->rw_open) crash("Bluetooth transmission with the write window open");
         Frame f;
-        if (sender_chip && decode(tx, f) && f.type == 13 && f.data[0] == 2) sender_chip->look();
+        if (sender_chip && tx.size < 32 && decode(tx, f) && f.type == 13 && f.data[0] == 2) sender_chip->look();
         late = sender_chip && peer->fault == Fault::late_chunk && peer->chunks == 493 ?
                    device_cycles() + 1500 * 400000ull :
                    0;
@@ -593,7 +603,11 @@ uint64_t ble_serial(uint32_t address, const uint64_t* args) {
     }
     if (offset == incoming.size) {
         if (device_cycles() < late || !peer->Model::receive(incoming, 1)) {
-            idle_pause(device_cycles() + 400000);
+            // To the chip's next event in one go, at most 10 ms: every ms on its own wakes both processors.
+            const U32 quiet = device_cycles() < late ? 0 : peer->quiet(9);
+            peer->pass(quiet);
+            const uint64_t deadline = device_cycles() + 400000ull * (1 + quiet);
+            while (device_cycles() < deadline) idle_pause(deadline);
             return 0;
         }
         if (ble_adapter() && shared->ble_delay_ms > 0) {

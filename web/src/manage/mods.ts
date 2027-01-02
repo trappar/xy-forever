@@ -3,10 +3,11 @@
 // own changes (switchMods; an older XY Forever changes settings.json at once). Switches made while a save runs go together in the next one (a write takes the OP-XY a moment).
 import { MutationObserver, useQuery } from '@tanstack/react-query';
 import { installedMods, isXyfError, switchMods } from 'xy-forever';
-import type { Client, InstalledMods } from 'xy-forever';
+import type { Client, InstalledMods, ModFile } from 'xy-forever';
 import { findOldMods, loadsMods, onAtLastStart } from 'xy-forever/app';
 import type { OldModList } from 'xy-forever/app';
 import { device, queryClient } from '@/link/device.ts';
+import { bytesText } from '@/lib/size.ts';
 import { useLibrary } from '@/manage/data.ts';
 import { reread, rereadStopped, showChange } from '@/manage/shown.ts';
 
@@ -70,6 +71,14 @@ export function modListed(
   const chosen = MOD_FILTERS.find(({ id }) => id === filter)!;
   return !('kind' in chosen) || mod.kind === chosen.kind;
 }
+
+const KINDS: Record<string, string> = { sample: 'sampler' };
+/** A mod's kind in the menu's word; '' when its file can't be read. */
+export const kindName = ({ kind }: Pick<ModFile, 'kind'>): string => KINDS[kind] ?? kind;
+
+/** A mod's facts on one line, as the menu has them: "synth · 1.2.0 · 37.4 KiB", without what its file doesn't say. */
+export const modFacts = (mod: Pick<ModFile, 'kind' | 'version' | 'size'>): string =>
+  [kindName(mod), mod.version, bytesText(mod.size)].filter(Boolean).join(' · ');
 
 let nameOrder: Intl.Collator | undefined;
 

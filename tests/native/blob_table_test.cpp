@@ -78,9 +78,14 @@ bt::State started(Yaffs& y) {
 
 TEST_CASE("blob table: every file is the folder's own answer, at one name read each") {
     Yaffs y(3000);
-    for (uint32_t i = 0; i != 2700; ++i) y.add(sha(i));
+    std::map<std::string, uint32_t> folder; // yaffs's own walk stops at the same file: every name is there once
+    for (uint32_t i = 0; i != 2700; ++i) folder[sha(i)] = y.add(sha(i));
     bt::State s = started(y);
-    for (uint32_t i = 0; i != 2800; ++i) CHECK(bt::find(s, y, sha(i).c_str()) == y.walk(sha(i)));
+    for (uint32_t i = 0; i != 2800; ++i) {
+        const auto own = folder.find(sha(i));
+        CHECK(bt::find(s, y, sha(i).c_str()) == (own == folder.end() ? 0 : own->second));
+        if (i % 100 == 50) CHECK(y.walk(sha(i)) == (own == folder.end() ? 0 : own->second));
+    }
     CHECK(s.count == 2700);
     CHECK(y.reads < 2700 + 2700 / 2); // the rest share a sum with another file
 }

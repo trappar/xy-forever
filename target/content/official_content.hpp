@@ -145,14 +145,14 @@ static const List lists[list_count] = {{"filter_types", 5},    {"fx_types", 6}, 
                                        {"engine_types_old", 9}};
 static const uint32_t catalog_max = 16384;   // the largest op1_factory.json restored (the mod job's bound)
 
-// Inlined: the build's call audit accepts only calls whose target address loads beside them.
-inline __attribute__((always_inline)) bool space(uint8_t c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
-inline __attribute__((always_inline)) uint32_t skip_space(const uint8_t* t, uint32_t n, uint32_t i) {
+// Static: an inline (weak) function is a register call on Blackfin, which the builder's call audit rejects.
+static inline bool space(uint8_t c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
+static inline uint32_t skip_space(const uint8_t* t, uint32_t n, uint32_t i) {
     while (i < n && space(t[i])) ++i;
     return i;
 }
 // One past the string at i (t[i] is '"'), or 0.
-inline __attribute__((always_inline)) uint32_t string_end(const uint8_t* t, uint32_t n, uint32_t i) {
+static inline uint32_t string_end(const uint8_t* t, uint32_t n, uint32_t i) {
     for (++i; i < n; ++i) {
         if (t[i] == '\\') ++i;
         else if (t[i] == '"') return i + 1;
@@ -160,7 +160,7 @@ inline __attribute__((always_inline)) uint32_t string_end(const uint8_t* t, uint
     return 0;
 }
 // One past the value at i, or i when there is none. Only its nesting is checked: the caller's hash decides.
-inline __attribute__((always_inline)) uint32_t value_end(const uint8_t* t, uint32_t n, uint32_t i) {
+static inline uint32_t value_end(const uint8_t* t, uint32_t n, uint32_t i) {
     const uint32_t start = i;
     uint32_t depth = 0;
     while (i < n) {
@@ -181,13 +181,13 @@ inline __attribute__((always_inline)) uint32_t value_end(const uint8_t* t, uint3
     }
     return depth ? start : i;
 }
-inline __attribute__((always_inline)) bool same_key(const uint8_t* t, uint32_t n, const char* key) {
+static inline bool same_key(const uint8_t* t, uint32_t n, const char* key) {
     uint32_t i = 0;
     for (; i != n && key[i]; ++i)
         if (t[i] != uint8_t(key[i])) return false;
     return i == n && !key[i];
 }
-inline __attribute__((always_inline)) uint32_t cut(uint8_t* t, uint32_t n, uint32_t from, uint32_t to) {
+static inline uint32_t cut(uint8_t* t, uint32_t n, uint32_t from, uint32_t to) {
     for (uint32_t k = to; k != n; ++k) t[k - (to - from)] = t[k];
     return n - (to - from);
 }

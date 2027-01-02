@@ -1,6 +1,7 @@
 // XY Forever USB service (usb_menu.hpp): The stage 2 loader (stage2.info).
 #include "menu/usb_menu_stage2.hpp"
 #include "platform/decimal.hpp"
+#include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_transport.hpp"
 namespace usb_service {
 // ---- Stage 2 (target/boot/stage2.hpp ABI 3; docs/STORAGE.md) ------------------------
@@ -58,7 +59,7 @@ __attribute__((noinline)) void stage2_load() {
     ++r[s2w_reads];
     uint8_t head[S2::header_bytes];
     uint32_t bytes = 0;
-    U32 code = file_client::read_file(S2::path, 0, true, head, S2::header_bytes, bytes, mounted);
+    U32 code = read_first(S2::path, head, S2::header_bytes, bytes);
     if (code == P::s_ok && bytes == S2::header_bytes) {
         const U32 image_bytes = P::get32(head + 24); // Header::image_bytes
         r[s2w_bytes] = image_bytes;
@@ -66,7 +67,7 @@ __attribute__((noinline)) void stage2_load() {
             s2_stop(s2_check, U32(S2::Check::size));
             return;
         }
-        code = file_client::read_file(S2::path, 0, false, staged, S2::header_bytes + image_bytes, bytes, mounted);
+        code = read_whole(S2::path, staged, S2::header_bytes + image_bytes, bytes);
     } else if (code == P::s_ok) code = P::s_range; // shorter than a header
     if (code != P::s_ok) {
         s2_stop(code == P::s_not_found ? s2_missing : code == P::s_link ? s2_link : s2_read, code);

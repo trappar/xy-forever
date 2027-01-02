@@ -178,12 +178,16 @@ bool job_running_not_gc();
 bool job_running();
 bool mtp_busy();
 // an MTP operation in flight
-#define XYF_OR_MTP_BUSY || mtp_busy() || transfer_held()
-#define XYF_AND_NOT_MTP_BUSY &&!mtp_busy() && !transfer_held()
+bool mtp_or_stream(); // or a read stream open (transfer_held)
+bool storage_used(); // by a job, its window's close, an MTP operation, a read stream or an upload
+#define XYF_OR_MTP_BUSY || mtp_or_stream()
+#define XYF_AND_NOT_MTP_BUSY &&!mtp_or_stream()
 void stop_idle_gc();
 bool storage_held(U32 type);
 bool busy_refuses(U32 type, bool later);
-bool join(char* out, const char* a, const char* b, const char* c = "");
+bool join(char* out, const char* a, const char* b, const char* c);
+bool join(char* out, const char* a, const char* b);
+bool join_name(char* out, const char* folder, const char* name); // folder/name
 using xyf::decimal_text;
 // ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit
 const U32 one_entry = 6 + file_client::max_name; // a file.list page of one entry

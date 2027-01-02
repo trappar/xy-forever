@@ -4,12 +4,12 @@ template<class Io> static void managed_step(Job& j, Io& io) {
     if (!j.leg) {
         managed_asset::File file;
         const int r = io.stat_asset(restored, file);
-        if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, restored);
+        if (r < 0) return fail_request(j, io, e_open, restored);
         j.replace_all = !r;
         j.leg = 1;
         return;
     }
-    const uint32_t r = load(j, io, managed_list, j.official, j.official.capacity);
+    const uint32_t r = load(j, io, managed_list, j.official);
     if (r == x_more || r == x_failed) return;
     j.leg = 0;
     if (r == x_missing && !j.factory) {
@@ -18,7 +18,7 @@ template<class Io> static void managed_step(Job& j, Io& io) {
     }
     j.managed = true;
     j.factory = !j.mods;
-    if (r == x_done && (!index_official(j) || j.official_catalog == ~0u)) return fail(j, e_list, 0, managed_list);
+    if (r == x_done && (!index_official(j) || j.official_catalog == ~0u)) return fail(j, e_list, managed_list);
     j.stage = st_target;
 }
 
@@ -62,14 +62,14 @@ static inline bool overlay_base(Job& j) {
 }
 
 template<class Io> static bool factory_target(Job& j, Io& io) {
-    if (!join(j.path, firmware, bytes(j.target), length(j.target), "/content.sha256")) {
-        fail(j, e_path, 0, j.target);
+    if (!entry_path(j.path, j.target, "/content.sha256")) {
+        fail(j, e_path, j.target);
         return false;
     }
-    const uint32_t r = load(j, io, j.path, j.list, j.list.capacity);
+    const uint32_t r = load(j, io, j.path, j.list);
     if (r == x_more || r == x_failed) return false;
     if (r == x_missing || !index_target(j)) {
-        if (r == x_missing) fail(j, e_open, 0, j.path);
+        if (r == x_missing) fail(j, e_open, j.path);
         return false;
     }
     return true;
@@ -85,16 +85,16 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
         const int r = io.stat_asset(j.path, a.kept);
         if (r > 0) return fail(j, e_content, r_stored, j.path);
-        if (r) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+        if (r) return fail_request(j, io, e_open, j.path);
         j.leg = 8;
         return;
     }
     if (j.leg == 8) {
-        join(j.path, root, rel, size);
+        live_path(j.path, rel, size);
         note(j, j.path);
         managed_asset::File live;
         const int r = io.stat_asset(j.path, live);
-        if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+        if (r < 0) return fail_request(j, io, e_open, j.path);
         // Another version's file is a sealed alias. After adoption a writable one is the owner's replacement: it stays,
         // as in a removal. The catalog (st_catalog) always follows the firmware.
         const bool owners = !r && !live.sealed && !j.replace_all && j.official_count && j.stage == st_copy;
@@ -109,14 +109,14 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         return;
     }
     if (j.leg == 9) {
-        if (io.unlink(a.alias) < 0) return fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        if (io.unlink(a.alias) < 0) return fail_request(j, io, e_write, a.alias);
         j.leg = 10;
         return;
     }
     if (j.leg == 10) {
         const int r = io.stage_blob_link(a.alias, hex);
         if (r > 0) return fail(j, e_content, r_stored, a.alias);
-        if (r) return fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        if (r) return fail_request(j, io, e_write, a.alias);
         j.leg = 11;
         return;
     }
@@ -138,7 +138,7 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
     }
     const int closed = io.close(j.fd);
     j.fd = -1;
-    if (closed || !j.sha.finish(j.digest)) return fail(j, io.lost() ? e_link : e_verify, 0, a.alias);
+    if (closed || !j.sha.finish(j.digest)) return fail_request(j, io, e_verify, a.alias);
     if (!hash_equal(hex, j.digest.bytes)) return fail(j, e_content, r_stored, a.alias);
     a.bound = true;
     j.cursor = 0;

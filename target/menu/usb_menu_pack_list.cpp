@@ -98,10 +98,8 @@ void content_read_pack(U32 i) {
     char path[file_engine::max_path], json[512];
     uint32_t got = 0;
     r.read = 1;
-    if (join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
-        join(path, path, "/", "manifest.json") &&
-        file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(json), sizeof(json), got, mounted) ==
-            P::s_ok) {
+    if (join_name(path, p.kind == xpk::k_retained ? kept_packs : live_packs, p.id) &&
+        join_name(path, path, "manifest.json") && read_whole(path, json, sizeof(json), got) == P::s_ok) {
         char name[32];
         if (xpk::manifest_text(json, got, "name", name, sizeof(name)) && name[0]) xt::copy(r.name, name);
     }
@@ -128,11 +126,8 @@ U32 inbox_load() {
     InboxWork& work = inbox_work();
     char* const text = work.text;
     uint32_t got = 0;
-    U32 code =
-        file_client::read_file(inbox_path, 0, false, reinterpret_cast<uint8_t*>(text), inbox_text_bytes, got, mounted);
-    if (code == P::s_not_found)
-        code = file_client::read_file(inbox_old, 0, false, reinterpret_cast<uint8_t*>(text), inbox_text_bytes, got,
-                                      mounted);
+    U32 code = read_whole(inbox_path, text, inbox_text_bytes, got);
+    if (code == P::s_not_found) code = read_whole(inbox_old, text, inbox_text_bytes, got);
     if (code == P::s_link || code == P::s_busy) return code;
     c.kept = c.kept_next = 0;
     c.inbox = 1;
@@ -173,11 +168,10 @@ static InboxHeader inbox_header(const char* tfw, uint8_t* key, U32& file) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes], head[xpk::identity_head];
     uint32_t got = 0;
-    if (!join(path, inbox_packs, "/", tfw)) return InboxHeader::failed;
-    if (file_client::mount_ready(mounted) != P::s_ok) return InboxHeader::retry; // stat is a raw request
+    if (!join_name(path, inbox_packs, tfw)) return InboxHeader::failed;
+    if (mount_ready() != P::s_ok) return InboxHeader::retry; // stat is a raw request
     const file_client::Reply st = file_client::stat(path, record);
-    if (st.outcome || st.value || file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok)
-        return InboxHeader::failed;
+    if (st.outcome || st.value || read_first(path, head, sizeof(head), got) != P::s_ok) return InboxHeader::failed;
     file = P::get32(record + 0x1c);
     const uint8_t* digest = xpk::tfw_identity(head, got);
     for (U32 k = 0; k != 8; ++k) key[k] = digest ? digest[k] : 0;

@@ -22,7 +22,7 @@ static U32 pack_import_member(PackImportJob& j) {
     if (member.directory) {
         if (sp::archive_parent(member.name) || !member.name[j.layout.relative_at]) return P::s_ok;
         char folder[file_engine::max_path];
-        if (!join(folder, j.staging, "/", member.name + j.layout.relative_at)) return P::s_refused;
+        if (!join_name(folder, j.staging, member.name + j.layout.relative_at)) return P::s_refused;
         for (char* p = folder + xt::length(j.staging) + 1; *p; ++p) {
             if (*p != '/') continue;
             *p = 0;
@@ -34,7 +34,7 @@ static U32 pack_import_member(PackImportJob& j) {
     // The member goes straight into a sealed file (mode 0444) that B writes itself, hashing what it sends: the blob
     // phase then publishes that file as the blob, with no copy and no read-back.
     char path[file_engine::max_path];
-    if (!join(path, j.staging, "/", member.name + j.layout.relative_at)) return P::s_refused;
+    if (!join_name(path, j.staging, member.name + j.layout.relative_at)) return P::s_refused;
     auto opened = file_client::create_blob(path);
     if (!opened.outcome && opened.value == P::s_storage && file_client::make_folders(path, mounted) == P::s_ok)
         opened = file_client::create_blob(path); // its folders first (mkdir -p), as open_write
@@ -83,7 +83,7 @@ static U32 pack_import_member(PackImportJob& j) {
 // import cut short).
 static U32 pack_import_begin_blobs(PackImportJob& j) {
     if (const U32 closed = j.source.close()) return closed;
-    const int kind = pack_kind(j.io, "/yaffs2/xy-forever", "blobs");
+    const int kind = own_kind(j.io, "blobs");
     if (kind != 1 && kind != -2) return P::s_refused;
     if (kind == -2 && j.io.mkdir(xyf::blob::root)) return P::s_storage;
     j.member = 0;
@@ -99,7 +99,7 @@ static U32 pack_import_blob(PackImportJob& j) {
     }
     const uint8_t* const expected = j.references[pack_import_done];
     char path[file_engine::max_path], file[file_engine::max_path];
-    if (!join(file, j.staging, "/", member.name + j.layout.relative_at)) return P::s_refused;
+    if (!join_name(file, j.staging, member.name + j.layout.relative_at)) return P::s_refused;
     switch (j.blob_step) {
     case pb_try: { // the member's file becomes the blob, unless one is there (A refuses: the target exists)
         ml::blob_path(path, reinterpret_cast<const char*>(expected));
@@ -234,11 +234,11 @@ U32 pack_records_write(const char* folder, const uint8_t* list, U32 list_bytes, 
                        U32 bytes, U32 files) {
     char path[file_engine::max_path], record[192 + 2 * file_client::max_name], hex[65];
     uint32_t written = 0, crc = 0;
-    if (!join(path, folder, "/", xyf::blob::pack_refs)) return P::s_refused;
+    if (!join_name(path, folder, xyf::blob::pack_refs)) return P::s_refused;
     const U32 code =
         file_client::write_file(path, list, list_bytes, xyf::crc::update(0, list, list_bytes), written, crc, mounted);
     if (code) return code;
-    if (!join(path, folder, "/", sp::record_name)) return P::s_refused;
+    if (!join_name(path, folder, sp::record_name)) return P::s_refused;
     xt::hex_text(hex, sha, 32);
     xyf_core::json::Writer w;
     w.begin(record, sizeof(record), xyf_core::json::pack_schema);
@@ -256,8 +256,8 @@ U32 pack_records_write(const char* folder, const uint8_t* list, U32 list_bytes, 
 // reads that one. Records there already are moved aside to stale, in tmp/, which the startup sweep empties.
 U32 pack_records_publish(ContentIo& io, const char* from, const char* id, const char* stale) {
     char records[file_engine::max_path];
-    if (!join(records, xyf::blob::pack_records, "/", id)) return P::s_refused;
-    const int root = pack_kind(io, "/yaffs2/xy-forever", "pack-records");
+    if (!join_name(records, xyf::blob::pack_records, id)) return P::s_refused;
+    const int root = own_kind(io, "pack-records");
     if (root != 1 && root != -2) return root == -1 ? P::s_storage : P::s_refused;
     if (root == -2 && io.mkdir(xyf::blob::pack_records)) return P::s_storage;
     const int old = root == 1 ? pack_kind(io, xyf::blob::pack_records, id) : -2;
@@ -475,19 +475,19 @@ U32 pack_import_toggle(const char* name, bool enable) {
     if (!a_serving()) return P::s_link;
     ContentIo io = {};
     if (pack_kind(io, "/yaffs2", "xy-forever") != 1 || pack_kind(io, "/yaffs2", "content") != 1) return P::s_refused;
-    const int kept = pack_kind(io, "/yaffs2/xy-forever", "packs");
+    const int kept = own_kind(io, "packs");
     const int live = pack_kind(io, "/yaffs2/content", "dlc");
     const int from_kind = enable ? kept : live, to_kind = enable ? live : kept;
     const char* from_root = enable ? kept_packs : live_packs;
     const char* to_root = enable ? live_packs : kept_packs;
     char from[file_engine::max_path], to[file_engine::max_path];
     char records[file_engine::max_path];
-    if (!join(records, xyf::blob::pack_records, "/", name)) return P::s_refused;
-    if (from_kind != 1 || pack_kind(io, from_root, name) != 1 || !join(from, from_root, "/", name) ||
-        pack_kind(io, "/yaffs2/xy-forever", "pack-records") != 1 || pack_kind(io, xyf::blob::pack_records, name) != 1 ||
+    if (!join_name(records, xyf::blob::pack_records, name)) return P::s_refused;
+    if (from_kind != 1 || pack_kind(io, from_root, name) != 1 || !join_name(from, from_root, name) ||
+        own_kind(io, "pack-records") != 1 || pack_kind(io, xyf::blob::pack_records, name) != 1 ||
         pack_kind(io, records, sp::record_name) != 0)
         return P::s_not_found;
-    if (!join(to, to_root, "/", name)) return P::s_refused;
+    if (!join_name(to, to_root, name)) return P::s_refused;
     PackRecord record;
     if (const U32 code = pack_record_read(name, record)) return code;
     if (!record.sha) return P::s_unsupported;
