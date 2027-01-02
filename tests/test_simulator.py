@@ -964,10 +964,11 @@ class SimulatorTest(Driver, unittest.TestCase):
         """Kept: Reset: A restarted alone never gets a request while in its bootloader. A restarts alone and its stock bootloader serves the link (no path policy). B
         asks before every file command whether A is still XY Forever: link, and no file request
         reaches the bootloader (before: read mode stayed latched and the open went to it)."""
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)  # B's own requests at the menu's start are over
         self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)  # read mode latched, mounted
         self.sim.set('a_boot_ms', 0)
-        self.wait(lambda s: s['clock_ms'] - s['b_sent_ms'] < 60, what='a keepalive just answered')
+        answered = lambda s: not s['outstanding'] and s['clock_ms'] - s['b_sent_ms'] < 60
+        self.wait(answered, what='a keepalive just answered')
         self.sim.control('reset a')
         self.wait(lambda s: s['a_bootloader'] == 1, what="A's stock bootloader on the link")
         self.assertEqual(dev.call(P.READ_FILE, raw_path(BASE + 'state-a.json'), timeout=5.0)[0], ids.S_LINK)
