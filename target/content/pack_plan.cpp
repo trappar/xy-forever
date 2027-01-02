@@ -18,4 +18,11 @@ void index_packs(Index& x, const Actual& a) {
     clear(x);
     for (uint32_t i = 0; i != a.count; ++i) add_pack(x, a, i);
 }
+void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link) {
+    if (p.count == max_steps) return;
+    p.steps[p.count].op = op;
+    p.steps[p.count].pack = uint16_t(pack);
+    p.steps[p.count].link = link;
+    ++p.count;
+}
 }}

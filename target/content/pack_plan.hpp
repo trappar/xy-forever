@@ -200,13 +200,7 @@ static inline void duplicates(const Actual& a, const char* const* folders, const
     }
 }
 static inline bool runs(const Pack& k) { return k.kind == k_archive || k.runs_official; } // a .tfw: a TE sound pack
-static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
-    if (p.count == max_steps) return;
-    p.steps[p.count].op = op;
-    p.steps[p.count].pack = uint16_t(pack);
-    p.steps[p.count].link = link;
-    ++p.count;
-}
+void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0);
 // c: the saved inputs; x: the packs by name (index_packs).
 static inline void plan(const Choice& c, const Index& x, const Actual& a, Plan& p, uint32_t firmware = 0,
                         bool retry_delete = false) {
