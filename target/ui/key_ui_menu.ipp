@@ -646,7 +646,8 @@ __attribute__((cold)) void bluetooth_known() {
         if (was != is) dirty = 1;
         was = is;
     }
-    // An unfinished install: XY Forever opens on its page.
+    // An unfinished install: XY Forever opens on its page, unless it was open in this start.
+    if (app.screen == xyf::menu::Screen::bluetooth) bluetooth_opened = true;
     if (k.unfinished == App::none || bluetooth_opened || app.screen != xyf::menu::Screen::main || app_action ||
         app.storage != xyf::menu::storage_ready || plan_covers() || uninstall_runs() ||
         xy_forever::mods_io::page_waits() || lesson_shown())

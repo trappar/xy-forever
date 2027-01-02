@@ -8,8 +8,8 @@ Firmware has a row for the chip under its list: its version, or "install it agai
 is there if an install is unfinished, or if the chip answered and there is a file for the version it doesn't have. It opens
 the two versions. One without a file says which OP-XY version to add. From there, or from Uninstall, the install page opens.
 
-After an unfinished install XY Forever opens on that page by itself, once a start, if a saved file tells. Every way to an
-OS stays closed.
+After an unfinished install XY Forever opens on that page by itself, if a saved file tells and it was not
+open in this start. Every way to an OS stays closed.
 
 ## The question
 

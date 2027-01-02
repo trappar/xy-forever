@@ -286,6 +286,16 @@ class Sender(Page, packs.PackSetup):
         self.assertGreater(len(self.lines('menu: screen 13 ')), seen, self.log()[-12:])
 
     @pytest.mark.gate
+    def test_back_from_a_failed_install_stays_on_home(self):
+        """XY Forever opens on the page by itself only if nobody was there in this start."""
+        self.stops(8, WRONG, POWER)
+        seen = len(self.lines('menu: Bluetooth: '))
+        self.hardware_key(6)
+        self.sim.advance(3000)
+        self.assertFalse(self.lines('menu: opens on the unfinished Bluetooth install'))
+        self.assertEqual(len(self.lines('menu: Bluetooth: ')), seen)
+
+    @pytest.mark.gate
     def test_a_late_answer_is_not_waited_for_twice(self):
         self.stops(25, WRONG, POWER)
         self.assertEqual(self.counts()[1], 494)
@@ -527,11 +537,14 @@ class SenderBack(Sender):
         'test_a_host_key_starts_a_run_only_with_sending_off',
         'test_a_silent_chip',
         'test_a_version_that_runs_is_never_written_again',
+        'test_after_the_page_opened_by_itself_firmware_still_offers_the_other_version',
         'test_an_open_page_and_usb_change_nothing_during_the_transfer',
         'test_another_chip_is_refused_before_a_session',
         'test_another_product',
+        'test_back_from_a_failed_install_stays_on_home',
         'test_no_os_starts_beside_an_unfinished_update',
         'test_power_lost_right_before_the_erase',
+        'test_the_waves_never_move_while_the_line_is_open',
         'test_what_usb_asks_during_the_transfer_is_refused_and_not_done_later',
     ):
         vars()[once] = None
