@@ -26,6 +26,8 @@ CXX_FLAGS = [
     '-fno-common',
     '-fno-tree-loop-distribute-patterns',
     '-fomit-frame-pointer',
+    '-ffunction-sections',  # with -fdata-sections: the link's --gc-sections leaves out what nothing refers to
+    '-fdata-sections',
     '-nostdinc++',
     '-Wall',
     '-Werror',

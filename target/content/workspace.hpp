@@ -20,15 +20,15 @@
 //   readers fall back to the .old a cut in 0.5.0 left). Schema "xy-forever.workspace-state", schema_version 1.
 // A higher schema_version reads as st_newer: never overwritten and never blocks booting.
 namespace xyf { namespace workspace {
-XYF_SHARED_CONST const char* state_path = "/yaffs2/xy-forever/workspace-state.json";
-XYF_SHARED_CONST const char* state_old = "/yaffs2/xy-forever/workspace-state.json.old";
-XYF_SHARED_CONST const char* fat_root = "/fat32/xy-forever";
-XYF_SHARED_CONST const char* parked_root = "/fat32/xy-forever/workspaces";
-XYF_SHARED_CONST const char* live_root = "/fat32/projects";
+XYF_SHARED_CONST char state_path[] = "/yaffs2/xy-forever/workspace-state.json";
+XYF_SHARED_CONST char state_old[] = "/yaffs2/xy-forever/workspace-state.json.old";
+XYF_SHARED_CONST char fat_root[] = "/fat32/xy-forever";
+XYF_SHARED_CONST char parked_root[] = "/fat32/xy-forever/workspaces";
+XYF_SHARED_CONST char live_root[] = "/fat32/projects";
 static const uint32_t file_count = 3;
-XYF_SHARED_CONST const char* live_files[file_count] = {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy",
-                                                       "/fat32/projects/workspace@players.oxy"};
-XYF_SHARED_CONST const char* file_names[file_count] = {"workspace.xy", "workspace.oxy", "workspace@players.oxy"};
+static const char* const live_files[file_count] = {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy",
+                                                   "/fat32/projects/workspace@players.oxy"};
+static const char* const file_names[file_count] = {"workspace.xy", "workspace.oxy", "workspace@players.oxy"};
 static const uint32_t max_text = 256;
 static const uint32_t id_bytes = 32;
 

@@ -29,11 +29,8 @@ def invoke(argv, commands):
     return result.stdout
 
 
-def compile_core(out, compiler, tools, commands, names=('ldr',), subdirectory='native', split_sections=False):
+def compile_core(out, compiler, tools, commands, names=('ldr',), subdirectory='native'):
     flags = [f for f in CXX_FLAGS if f != '-O2'] + ['-Os', '-fstack-usage']
-    # Narrow stage-2 modes need the linker to remove unused helpers from core objects too.
-    if split_sections:
-        flags += ['-ffunction-sections', '-fdata-sections']
     for name in names:
         invoke(
             [compiler['cxx'], *flags, '-S', SOURCE / subdirectory / (name + '.cpp'), '-o', out / (name + '.s')],
@@ -48,27 +45,16 @@ class Jobs:
     """A build's compiles and links. The compiles run side by side (commands keeps their order); every link first
     waits for them all. A file compiled again (other defines) first waits for the earlier compile of it."""
 
-    def __init__(self, out, compiler, tools, commands, flags, gc_modules):
+    def __init__(self, out, compiler, tools, commands, flags):
         self.out, self.compiler, self.tools, self.commands, self.flags = out, compiler, tools, commands, flags
-        self.gc_modules = gc_modules  # modules at their size limit: --gc-sections may drop their unused functions
         self.pool, self.pending, self.outputs = concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4), [], set()
 
     def cpp(self, name, path, defines=()):
-        sections = (
-            ['-ffunction-sections', '-fdata-sections']
-            if name in ('cold_storage', 'boot_services', 'retained_lookup')
-            else []
-        )
-        # The module is at its size limit: let --gc-sections drop unused
-        # functions of the XY Forever modules.
-        if name in self.gc_modules:
-            sections = ['-ffunction-sections', '-fdata-sections']
         out, tools = self.out, self.tools
         self.submit(
             [
                 self.compiler['cxx'],
                 *self.flags,
-                *sections,
                 *defines,
                 '-I',
                 SOURCE / 'target',

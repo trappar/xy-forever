@@ -38,11 +38,10 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
-candidates (for changes that must not alter the firmware). Builds are deterministic. Only the modules in
-`GC_MODULES` (`build_modules.py`) get section garbage collection, so unreferenced code in the others is
-linked into the product. Never linked, run on the host only: `native/tfw_os` and
-`native/package_policy`. The verifier re-checks every CRC span, every stock call target and every symbol rule
-([safety rules](code-rules.md)).
+candidates (for changes that must not alter the firmware). Builds are deterministic. Every function and
+constant has its own section, and the link leaves out those nothing refers to. Never linked, run on the host only:
+`native/tfw_os` and `native/package_policy`. The verifier re-checks every CRC span, every stock call target and every
+symbol rule ([safety rules](code-rules.md)).
 
 ### Empty buffers
 

@@ -15,7 +15,7 @@ READER = '__ZNK3xyf10emmc_probe12_GLOBAL__N_16Reader3mmrEm.isra.6'
 # code. The sample's six fixed calls go only to this padded load, outside the hardware loops.
 # Recheck the listing before changing either pin, including after a toolchain change.
 READ_ONLY = {
-    SAMPLE: '18fba4d753a677955b70f7c4470eac82213c0fb5570b55e7f88eab6c20875264',  # sampler SHA-256
+    SAMPLE: 'd7e058eeea7744e25c02eb8681659141a73cd6ef96a44a703265386bbec0322b',  # sampler SHA-256
     READER: '27c205cab617cb49f01911c3cda15f6adef268e1238b4757efd8d2da360de6db',  # reader SHA-256
 }
 

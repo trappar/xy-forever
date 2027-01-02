@@ -23,7 +23,6 @@ from xyf_dev.build import xyf_stage2 as S2
 from xyf_dev.build.ble_audit import BLE_SEND, check_releases, check_sender
 from xyf_dev.build.build_formats import Firmware, elf32, require
 from xyf_dev.build.build_modules import (
-    GC_MODULES,
     JSON_MODULES,
     MENU_STATE_MODULES,
     PACK_MODULES,
@@ -1234,7 +1233,7 @@ def start_jobs(out, compiler, tools, mode):
         flags = [*flags, '-DXYF_BLE_PROBE=1']
     if mode == HAND_OVER_FAULTS_MODE:
         flags = [*flags, *HAND_OVER_FAULTS_DEFINES]
-    return Jobs(out, compiler, tools, commands, flags, GC_MODULES)
+    return Jobs(out, compiler, tools, commands, flags)
 
 
 # The cold module's own modules (target/), compiled last with the USB service's hello and test defines (core_defines).
@@ -1396,11 +1395,7 @@ def build_stage2(jobs):
     """The product's stage 2 (ABI 3): a freestanding image at the window start, packed as main.xys2 (device path
     /yaffs2/xy-forever/stage2/main.xys2) for this stage 1."""
     out = jobs.out
-    jobs.cpp(
-        'stage2_main',
-        SOURCE / 'target/boot/stage2_main.cpp',
-        ('-ffunction-sections', '-fdata-sections'),
-    )
+    jobs.cpp('stage2_main', SOURCE / 'target/boot/stage2_main.cpp')
     jobs.link('stage2', STAGE2_WINDOW[0], STAGE2_WINDOW[1], 'xyf_stage2_main', ('stage2_main',))
     image = (out / 'stage2.bin').read_bytes()
     (out / 'main.xys2').write_bytes(

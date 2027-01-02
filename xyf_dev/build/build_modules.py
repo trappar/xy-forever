@@ -48,35 +48,6 @@ USB_STORAGE_MODULES = (
     'manifest',
     'recognise',
 )
-GC_MODULES = (
-    (
-        'inflate',
-        'stage2',
-        'store',
-        'state',
-        'state_write',
-        'library',
-        'catalog',
-        'crc32',
-        'pages',
-        'frame',
-        'gfx',
-        'menu',
-        'menu_view',
-        'tutorial',
-        'tutorial_view',
-        'manifest',
-        'package_record',
-        'recognise',
-        'usb_proto',
-        'filelist',
-    )
-    + JSON_MODULES
-    + TFW_TARGET_MODULES
-    + TFW_CHECK_MODULES
-    + PACK_MODULES
-    + MENU_STATE_MODULES
-)
 
 
 def target_file(source, name):
