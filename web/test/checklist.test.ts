@@ -13,7 +13,7 @@ import { ADOPT_DETAIL, ENTRY, SETUP_FILE, SETUP_SCHEMA } from '@/install/finish.
 
 import { FAIL_MS, POLL_MS, TUTORIAL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
 import { GONE_MS, OVER } from '@/tutorial/lesson.ts';
-import type { InstallDeps, Lease } from '@/install/checklist.ts';
+import type { InstallDeps, InstallFlow, Lease } from '@/install/checklist.ts';
 import { NEWER_TFW } from '@/install/newer-os.ts';
 import type { ReleasePin } from '@/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
@@ -22,12 +22,14 @@ import { FakeMidi, FakeUsb } from './fake-devices.ts';
 const os = vi.hoisted(() => ({
   bases: [] as { id: string; pending?: boolean }[],
   fails: null as Error | null, // what reading the library throws instead
+  reading: null as Promise<void> | null, // reading it ends with this
   add: vi.fn<typeof addFirmwareTfw>(),
   unpack: vi.fn<typeof importQueuedFirmware>(),
 }));
 vi.mock('xy-forever', async (original) => ({
   ...(await original<object>()),
   libraryBases: async () => {
+    await os.reading;
     if (os.fails) throw os.fails;
     return os.bases;
   },
@@ -154,6 +156,7 @@ function setup(more: Partial<InstallDeps> = {}) {
 beforeEach(() => {
   kept.clear();
   os.bases = [];
+  os.reading = null;
   os.fails = null;
   os.add.mockReset();
   os.unpack.mockReset();
@@ -744,6 +747,26 @@ describe('OP-XY 1.2.6 beside the install', () => {
     expect(skipped.v()).toMatchObject({ current: 6, newer: null });
     skipped.flow.setShown(false);
     expect(JSON.parse(kept.get('xyf.install')!).newer).toBe('over'); // a reload does not ask again
+  });
+
+  it('skipped, or given a wrong file, while the page reads the library after the setup: that stands', async () => {
+    for (const [act, newer] of [
+      [(f) => f.skipNewer(), null],
+      [(f) => f.chooseNewer(tfw([1, 2, 1], 'old.tfw')), { state: 'ask', reason: expect.stringMatching(/^old.tfw is/) }],
+    ] as [(f: InstallFlow) => void, object | null][]) {
+      const page = await settingUp();
+      const read = held<void>();
+      os.reading = read.work;
+      await page.ends();
+      expect(page.v()).toMatchObject({ setUp: true, newer: { state: 'ask' } });
+      act(page.flow);
+      await vi.waitFor(() => expect(page.newer()).toEqual(newer && expect.objectContaining(newer)));
+      read.end();
+      await second();
+      expect(page.newer()).toEqual(newer && expect.objectContaining(newer));
+      expect(page.v().current).toBe(newer ? 5 : 6);
+      page.flow.setShown(false);
+    }
   });
 
   it('says what a wrong file is, and asks for the right one', async () => {
