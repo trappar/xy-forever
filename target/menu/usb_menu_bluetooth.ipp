@@ -91,14 +91,14 @@ const char* bluetooth_check(bool confirm) {
     const U32 code = file_client::read_file(bt::candidate, 0, false, data, bt::image_bytes, bytes, mounted);
     const char* why = code == P::s_not_found ? "Add OP-XY 1.2.5 or 1.2.6 first" :
                       code || bytes != bt::image_bytes || !bt::approved(data, bt::official_102) ?
-                                               "Bluetooth image did not check" :
+                                               "Can't verify the Bluetooth file" :
                                                nullptr;
     bool rehearsal = true;
 #if defined(XYF_SIM)
     rehearsal = xyf_sim::ble_rehearsal() && !xyf_sim::ble_storage_trial();
 #endif
     if (rehearsal && confirm && !why && (!absent(trial_path) || !absent("/yaffs2/xy-forever/bluetooth.job")))
-        why = "Rehearsal stopped";
+        why = "Unfinished Bluetooth files found";
     if (mounted && !close_window(false)) return "Storage did not close";
 #if defined(XYF_SIM)
     if (!why && !confirm && !xyf_sim::ble_rehearsal()) return xyf_sim::ble_inventory();

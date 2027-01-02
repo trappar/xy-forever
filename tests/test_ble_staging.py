@@ -111,7 +111,7 @@ class BluetoothImport(packs.PackSetup):
         self.assertIn('File verified', self.checked())
         target.write_bytes(data + b'x')
         self.hardware_key(7, 1600)
-        self.assertIn('did not check', self.checked())
+        self.assertIn('verify the Bluetooth file', self.checked())
         target.write_bytes(data)
         self.sim.control('battery 50 -1')
         self.hardware_key(7)

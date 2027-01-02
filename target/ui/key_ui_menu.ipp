@@ -372,7 +372,7 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         const char* line = xy_forever::usb_menu::bluetooth_check(confirm);
         app.bluetooth_running = false;
         app.bluetooth_checked = !confirm && !line;
-        if (app.bluetooth_checked) app.bluetooth_power = "Checking power...";
+        if (app.bluetooth_checked) app.bluetooth_power = "Waiting for a battery reading";
         app.bluetooth_line = line ? line : "File verified, hold button 2";
 #if defined(XYF_SIM)
         if (app.bluetooth_checked && app.bluetooth_simulated)
@@ -514,7 +514,7 @@ void bluetooth_power_step() {
     if (!waiting) {
         const bool ready = B::update_power(s, now, bus);
         const char* reason = ready                    ? nullptr :
-                             !B::settled(s, now, bus) ? "Checking power..." :
+                             !B::settled(s, now, bus) ? "Waiting for a battery reading" :
                                                         "Charge above 50% or use USB power";
         if (app.bluetooth_power != reason) {
             app.bluetooth_power = reason;
